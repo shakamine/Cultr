@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 instance=${1:?Choose live or acceptance}
 case "$instance" in
-  live) port=43838; location=cultr; idle=600; unit=cultr ;;
+  live) ;;
   acceptance) port=43839; location=acceptance; idle=12; unit=cultr-acceptance ;;
   *) exit 2 ;;
 esac
@@ -25,6 +25,41 @@ if [[ -f $db ]]; then
   backup=$(mktemp "$state/backups/pre-update-XXXXXXXX.sqlite")
   sqlite3 -cmd '.timeout 5000' "$db" ".backup '$backup'"
   [[ $(sqlite3 "$backup" 'PRAGMA integrity_check') == ok ]]
+fi
+if [[ $instance == live ]]; then
+  host=shiny.example.org
+  public="$HOME/ShinyApps/cultr"
+  sites="$state/sites"
+  site="$sites/${release##*/}"
+  mkdir -p "$sites"
+  if [[ -e $public || -L $public ]]; then
+    [[ -L $public && $(readlink "$public") == "$sites/"* ]] || {
+      echo "Existing Cultr app directory is unmanaged." >&2; exit 1;
+    }
+  fi
+  if [[ ! -d $site ]]; then
+    stage=$(mktemp -d "$sites/.build-XXXXXXXX")
+    ln -s "$release/src" "$release/migrations" "$stage/"
+    cat > "$stage/.Rprofile" <<PROFILE
+.libPaths(c("$lib", .libPaths()))
+PROFILE
+    cat > "$stage/app.R" <<APP
+if (normalizePath(dirname(getNamespaceInfo("shiny", "path"))) != normalizePath("$lib") &&
+    normalizePath(getNamespaceInfo("shiny", "path")) != normalizePath(file.path("$lib", "shiny")))
+  stop("The Shiny worker must use the pinned Cultr library.")
+.libPaths(c("$lib", .libPaths()))
+Sys.setenv(CULTR_DB = "$db", CULTR_ORIGINS = "http://$host:3838")
+source("$release/app.R", local = TRUE)\$value
+APP
+    mv "$stage" "$site"
+  fi
+  touch "$site/restart.txt"
+  tmp_link=$(mktemp -d "$state/.publish-XXXXXXXX")
+  ln -s "$site" "$tmp_link/cultr"
+  mv -Tf "$tmp_link/cultr" "$public"
+  rmdir "$tmp_link"
+  echo "Cultr live URL: http://$host:3838/users/$(id -un)/cultr/"
+  exit 0
 fi
 cat > "$state/r-worker.new" <<WRAPPER
 #!/bin/sh
@@ -72,7 +107,6 @@ WantedBy=default.target
 UNIT
 mv "$unitfile.new" "$unitfile"
 systemctl --user daemon-reload
-if [[ $instance == live ]]; then systemctl --user enable "$unit.service"; fi
 systemctl --user restart "$unit.service"
 systemctl --user is-active "$unit.service"
 echo "Cultr $instance listener: http://127.0.0.1:$port/$location/"

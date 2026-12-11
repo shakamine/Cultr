@@ -55,12 +55,11 @@ def main():
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
         p.error("Use an SSH alias or host name.")
     if args.live_read_only:
-        base = "http://127.0.0.1:43838/cultr/"
-        with forward(host, 43838):
-            with codex_client(base + "mcp") as client:
-                assert client.discover() == TOOLS
-                assert client.call("list_cultures", limit=1)["schema_version"] == 1
-            subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
+        base = "http://shiny.example.org:3838/users/example/cultr/"
+        with codex_client(base + "mcp") as client:
+            assert client.discover() == TOOLS
+            assert client.call("list_cultures", limit=1)["schema_version"] == 1
+        subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
         print("PASS: live Codex discovery and inventory read.")
         return
     base = "http://127.0.0.1:43839/acceptance/"

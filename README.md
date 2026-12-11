@@ -39,22 +39,20 @@ Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `pr
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
 ```
 
-Preview and commit provide confirmation of intent. A trusted client can perform both. Every device or local process that can reach the trusted endpoint can read and write. Run this single-user deployment behind the specified loopback/SSH boundary. The app validates Host and supplied Origin, limits request sizes and result pages, and publishes only the six documented tools.
+Preview and commit provide confirmation of intent. A trusted client can perform both. Every device or local process that can reach the trusted endpoint can read and write. Run this single-user deployment on the trusted lab intranet. The app validates Host and supplied Origin, limits request sizes and result pages, and publishes only the six documented tools.
 
 ## Shiny Server deployment
 
-The deployment script sends the checked-in release to the SSH host, restores its pinned library and restarts one user service. It requires a Linux host with Shiny Server, R, SQLite CLI, Bash, flock, tar and user systemd. App releases, per-instance DBs, backups and logs are stored separately under `~/.local/share/cultr`. [Placement decision](docs/adr/0001-shiny-mcp.md)
+Open [Cultr on a private network](http://shiny.example.org:3838/users/example/cultr/). Codex uses `http://shiny.example.org:3838/users/example/cultr/mcp`. The shared Shiny Server serves the app from `~/ShinyApps/cultr/` under its existing user-directory route. Anyone with network access to the endpoint can read and write. Keep port 3838 within the trusted lab network.
+
+Deploy or update from the desired Git commit:
 
 ```sh
 bash scripts/deploy.sh my-server live
-ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:43838:127.0.0.1:43838 my-server
+python3 tests/server_acceptance.py my-server --live-read-only
 ```
 
-Open [the lab deployment through the tunnel](http://127.0.0.1:43838/cultr/). MCP uses `http://127.0.0.1:43838/cultr/mcp`. The shipped service binds only to server loopback. SSH requires access to the lab host. No application login is involved.
-
-For a read-only post-deployment check with Codex and Chrome, close any manual tunnel on port 43838 and run `python3 tests/server_acceptance.py my-server --live-read-only`.
-
-Use `ssh my-server systemctl --user status cultr` to inspect, or replace `status` with `start`, `stop` or `restart`. To update, run the same deploy command at the desired commit. Updates take an SQLite online backup before restarting an existing instance. The production unit is enabled for the user's systemd manager. When lingering is disabled, availability after the last login ends depends on the host's user-manager policy. The command above opens a login session and its tunnel together. Keep that shell open while using Cultr and exit it when finished.
+The installer restores the pinned library, takes an online backup and publishes an app-specific startup profile and release via an atomic symlink switch. The existing database remains at `~/.local/share/cultr/live/data/cultures.sqlite`. The shared server manages workers on demand. Refresh just Cultr with `ssh my-server touch ShinyApps/cultr/restart.txt`. The isolated acceptance instance retains its own DB and loopback port. [Deployment decision](docs/adr/0001-shiny-mcp.md)
 
 ## Reproduce the checks
 
