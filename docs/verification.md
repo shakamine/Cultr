@@ -48,3 +48,11 @@ The same suite tests a five-parent pool across two groups, a stale secondary-par
 On macOS, the M1 service and browser/MCP acceptance suites passed alongside the M2 tests. In the M2 browser scenario, Chrome performed passage, split, treatment and identification; the installed Codex client retrieved the records and committed a subsequent live-cell allocation. A fresh R worker recovered the same episodes and quantities. Both integration suites used disposable databases. Repeat with the commands in the README.
 
 Live deployment rehearses the migration on a separate copy of its online backup before switching the published release. The live read-only check requires the five new operation kinds to be discoverable over MCP.
+
+## M2 on the shared Shiny Server
+
+The deployment checks passed on a separate server instance.
+
+The numeric and M2 service suites also passed on Linux using the deployed R library and temporary databases. The service suite covered the five-dish scenario, receipt replay, rollback and reopen. A separate read-only comparison against the pre-update backup found the original rows and columns preserved across all ten schema-1 tables, including prior migration records. The live DB contained migrations 1 and 2, passed the SQLite integrity check and had no foreign-key violations. All synthetic writes ran against disposable databases.
+
+The temporary test listener was retired after the shared route was checked.
