@@ -47,12 +47,12 @@ The deployment script sends the checked-in release to the SSH host, restores its
 
 ```sh
 bash scripts/deploy.sh my-server live
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:43838:127.0.0.1:43838 my-server
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:43838:127.0.0.1:43838 my-server
 ```
 
 Open [the lab deployment through the tunnel](http://127.0.0.1:43838/cultr/). MCP uses `http://127.0.0.1:43838/cultr/mcp`. The shipped service binds only to server loopback. SSH requires access to the lab host. No application login is involved.
 
-Use `ssh my-server systemctl --user status cultr` to inspect, or replace `status` with `start`, `stop` or `restart`. To update, run the same deploy command at the desired commit. Updates take an SQLite online backup before restarting an existing instance. The production unit is enabled for the user's systemd manager. When lingering is disabled, availability after the last login ends depends on the host's user-manager policy. The SSH tunnel is needed while connecting.
+Use `ssh my-server systemctl --user status cultr` to inspect, or replace `status` with `start`, `stop` or `restart`. To update, run the same deploy command at the desired commit. Updates take an SQLite online backup before restarting an existing instance. The production unit is enabled for the user's systemd manager. When lingering is disabled, availability after the last login ends depends on the host's user-manager policy. The command above opens a login session and its tunnel together. Keep that shell open while using Cultr and exit it when finished.
 
 ## Reproduce the checks
 

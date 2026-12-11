@@ -6,14 +6,20 @@ quantity_value <- function(x, name, min = 0, max = Inf, positive = FALSE, whole 
   x
 }
 
+optional_quantity <- function(x, name, max = Inf) {
+  if (is.null(x) || identical(x, NA) ||
+      (is.numeric(x) && length(x) == 1L && is.na(x) && !is.nan(x))) return(NA_real_)
+  quantity_value(x, name, max = max)
+}
+
 cell_counts <- function(mode, concentration, volume_ml, viability_pct = NA_real_,
                         uncorrected_dilution = 1) {
   stopifnot(length(mode) == 1L, mode %in% c("live", "total"))
   c <- quantity_value(concentration, "concentration") *
     quantity_value(uncorrected_dilution, "uncorrected dilution", min = 1)
   quantity_value(volume_ml, "volume", positive = TRUE)
-  known <- !identical(viability_pct, NA_real_)
-  v <- if (known) quantity_value(viability_pct, "viability", max = 100) / 100 else NA_real_
+  v <- optional_quantity(viability_pct, "viability", max = 100) / 100
+  known <- !is.na(v)
   if (mode == "live") {
     if (known && v == 0 && c > 0) stop("Positive live concentration conflicts with zero viability.")
     live <- c
@@ -37,7 +43,7 @@ split_allocation <- function(harvested_parents, denominator, reference_ml, refer
   quantity_value(reference_ml, "reference volume", positive = TRUE)
   quantity_value(destinations, "destination count", positive = TRUE, whole = TRUE)
   quantity_value(available_ml, "available volume", max = reference_ml)
-  if (!identical(reference_live_cells, NA_real_)) quantity_value(reference_live_cells, "live cells")
+  reference_live_cells <- optional_quantity(reference_live_cells, "live cells")
   fraction <- 1 / harvested_parents / denominator
   ml <- reference_ml * fraction
   total_ml <- ml * destinations
