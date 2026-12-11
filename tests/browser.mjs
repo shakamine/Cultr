@@ -67,10 +67,47 @@ async function save() {
   await click('commit');
   await until('!document.getElementById("shiny-modal")', 'saved modal to close');
 }
+async function openTab() {
+  const target = await send('Target.createTarget', {url: 'about:blank'});
+  const tab = (await send('Target.attachToTarget', {targetId: target.targetId, flatten: true})).sessionId;
+  await send('Page.navigate', {url}, tab);
+  return tab;
+}
+
+async function raceTwoTabs(first) {
+  const tabs = [first, await openTab()];
+  for (const [index, tab] of tabs.entries()) {
+    session = tab;
+    await until(text('60% confluence'), 'source history in each tab');
+    await click('feed');
+    await fill('medium', 'Tab medium ' + (index + 1));
+    await delay(350);
+    await click('preview');
+    await until('!!document.getElementById("commit")', 'a pending preview in each tab');
+  }
+  await Promise.all(tabs.map(tab => send('Runtime.evaluate', {
+    expression: 'document.getElementById("commit").click()'
+  }, tab)));
+  const outcomes = [];
+  for (const tab of tabs) {
+    session = tab;
+    await until(text('Record saved.') + ' || ' + text('Group changed after preview.'), 'commit result');
+    outcomes.push(await evaluate(text('Group changed after preview.')));
+  }
+  assert.equal(outcomes.filter(Boolean).length, 1);
+  session = tabs[outcomes.indexOf(true)];
+  await until(text('Tab medium ' + (outcomes.indexOf(false) + 1)), 'winning edit in the conflicted tab');
+  await click('feed');
+  await fill('medium', 'Reconciled medium');
+  await save();
+  for (const tab of tabs) {
+    session = tab;
+    await until(text('Reconciled medium'), 'fresh result in both tabs');
+  }
+}
+
 try {
-  const t = await send('Target.createTarget', { url: 'about:blank' });
-  session = (await send('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId;
-  await send('Page.navigate', { url }, session);
+  session = await openTab();
   if (mode === 'read-only') {
     await until('!!document.querySelector("#current_table .empty, #current_table tbody tr")', 'the live inventory');
     await fill('inventory', 'frozen');
@@ -100,6 +137,7 @@ try {
     await click('feed'); await fill('medium', 'Browser feed'); await save();
     await until(text('Browser feed'), 'saved browser feed');
   }
+  if (mode === 'two-tabs') await raceTwoTabs(session);
   if (mode === 'branch') {
     const choose = async label => {
       await fill('search', label);
@@ -146,7 +184,7 @@ try {
     await fill('replacement_pct','64'); await fill('reason','Fixture transcription'); await save();
     await until(text('64% confluence') + ' && ' + text('Fixture transcription'), 'effective observation and correction');
   }
-  const result = {'lifecycle':'freeze, partial thaw, live balance refresh, harvests, end and corrections','branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
+  const result = {'two-tabs':'one committed concurrent edit, one stale preview and a successful fresh edit','lifecycle':'freeze, partial thaw, live balance refresh, harvests, end and corrections','branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
     'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};
   console.log('PASS: ' + result[mode] + '.');
 } finally {
