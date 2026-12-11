@@ -73,6 +73,10 @@ try {
   await send('Page.navigate', { url }, session);
   if (mode === 'read-only') {
     await until('!!document.querySelector("#current_table .empty, #current_table tbody tr")', 'the live inventory');
+    await fill('inventory', 'frozen');
+    await until(text('No frozen stock on this page.') + ' || ' + text('Remaining / frozen'), 'the live frozen inventory');
+    await fill('inventory', 'ended');
+    await until('document.querySelector("#inventory_title")?.textContent === "Ended cultures"', 'the ended inventory');
   } else {
     await until(text('G01') + ' && ' + text('60%'), 'the five-dish culture and its observation');
     assert.ok(await evaluate(text('representative') + ' && ' + text('5 ×')));
@@ -116,7 +120,33 @@ try {
     await choose('G02'); await click('action_identify'); await fill('label','Tracked dish'); await save();
     await choose('Tracked dish'); await click('observe'); await fill('scope','individual'); await fill('confluence_pct','65'); await save();
   }
-  const result = {'branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
+  if (mode === 'lifecycle') {
+    await click('action_freeze'); await fill('label', 'Fixture frozen stock'); await fill('vials', '4');
+    await fill('storage_location','Fixture freezer'); await save();
+    await fill('inventory','frozen');
+    await until(text('Fixture frozen stock') + ' && ' + text('4 / 4'), 'stock and freezer balance');
+    process.stdout.write('STOCK READY\n');
+    await until(text('3 / 4'), 'remote thaw to update the open inventory');
+    await evaluate('document.querySelector("[data-thaw-id]").click()');
+    await fill('label','Browser thaw'); await fill('quantity','2'); await save();
+    await until('document.querySelector(".detail h2")?.textContent === "Browser thaw"', 'new culture');
+    await click('action_harvest_supernatant'); await fill('label','Media fixture'); await fill('volume_ml','1'); await save();
+    await until(text('Media fixture') + ' && ' + text('2 → 2 active vessels'), 'continuing culture');
+    await click('action_harvest_cells'); await fill('label','Cells fixture'); await save();
+    await until(text('1 ×'), 'one vessel left after cell harvest');
+    await click('action_end'); await fill('reason','Fixture complete'); await save();
+    await fill('inventory','ended');
+    await until(text('Fixture complete'), 'ended group history');
+    await evaluate('Array.from(document.querySelectorAll(".detail tr")).find(row => row.textContent.includes("Fixture complete")).querySelector("[data-correct-id]").click()');
+    await fill('replacement_note','Reviewed end note'); await fill('reason','Add recorder note'); await save();
+    await until(text('Add recorder note') + ' && ' + text('Reviewed end note'), 'recorded end annotation');
+    await fill('inventory','active'); await fill('search','G01');
+    await until('document.querySelector(".detail h2")?.textContent === "G01"', 'source culture');
+    await evaluate('Array.from(document.querySelectorAll(".detail tr")).find(row => row.textContent.includes("60% confluence")).querySelector("[data-correct-id]").click()');
+    await fill('replacement_pct','64'); await fill('reason','Fixture transcription'); await save();
+    await until(text('64% confluence') + ' && ' + text('Fixture transcription'), 'effective observation and correction');
+  }
+  const result = {'lifecycle':'freeze, partial thaw, live balance refresh, harvests, end and corrections','branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
     'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};
   console.log('PASS: ' + result[mode] + '.');
 } finally {

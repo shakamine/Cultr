@@ -5,18 +5,18 @@ list_cultures <- function(db, a) {
     COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed'
               ORDER BY f.occurred_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
     g.status, g.revision, u.id AS unit_id,u.unit_label,u.identified_at, last.occurred_at AS last_observed_at, o.scope AS last_scope,
-    o.sampled_quantity AS last_sampled_quantity, o.confluence_pct AS last_confluence_pct,
+    o.sampled_quantity AS last_sampled_quantity, o.effective_pct AS last_confluence_pct,
     o.value_basis AS last_value_basis
     FROM culture_groups g JOIN episodes e ON e.id=g.episode_id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN identified_units u ON u.group_id=g.id
     LEFT JOIN events last ON last.id=(SELECT ev.id FROM events ev WHERE ev.group_id=g.id AND ev.kind='observe'
       ORDER BY ev.occurred_at DESC, ev.rowid DESC LIMIT 1)
-    LEFT JOIN observations o ON o.event_id=last.id
-    WHERE g.status='active' AND instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
+    LEFT JOIN effective_observations o ON o.event_id=last.id
+    WHERE g.status=? AND instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
       || ' ' || COALESCE(g.location,'')), lower(?)) > 0
     ORDER BY g.label, g.id LIMIT ? OFFSET ?"
-  list(cultures = records(query(db, sql, a$search %||% "", a$limit %||% 50L, a$offset %||% 0L)))
+  list(cultures = records(query(db, sql, a$status %||% "active", a$search %||% "", a$limit %||% 50L, a$offset %||% 0L)))
 }
 
 reference_data <- function(db, a) {
@@ -25,6 +25,7 @@ reference_data <- function(db, a) {
   list(cell_lines = records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset)),
        vessels = records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
        suspensions = records(query(db,"SELECT s.id,g.label AS source,s.collected_at,s.reference_ml,s.available_fraction,s.revision FROM suspensions s JOIN events e ON e.id=s.event_id JOIN culture_groups g ON g.id=e.group_id WHERE s.available_fraction>0 ORDER BY s.collected_at DESC,s.id LIMIT ? OFFSET ?",limit,offset)),
+       frozen_stocks = records(query(db, paste(stock_select, "ORDER BY s.label LIMIT ? OFFSET ?"), limit, offset)),
        quantity_units = as.list(c("dish", "well", "flask")), operations = as.list(names(operation_schemas)))
 }
 
@@ -36,13 +37,17 @@ require_group <- function(db, id) {
 
 culture_history <- function(db, a) {
   require_group(db, a$group_id)
-  sql <- "SELECT e.*, d.detail_json,o.confluence_pct, o.scope, o.sampled_quantity, o.method, o.value_basis
-    FROM events e LEFT JOIN observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id WHERE e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND (r.parent_id=? OR r.child_id=?))
-    ORDER BY e.occurred_at DESC, e.rowid DESC LIMIT ? OFFSET ?"
+  sql <- "SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct, o.scope, o.sampled_quantity, o.method, o.value_basis
+    FROM effective_events e LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id WHERE e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND (r.parent_id=? OR r.child_id=?))
+    ORDER BY e.occurred_at DESC, e.event_order DESC LIMIT ? OFFSET ?"
   events <- records(query(db, sql, a$group_id,a$group_id,a$group_id, a$limit %||% 50L, a$offset %||% 0L))
   parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
     WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
   list(parents=parents,events=lapply(events,function(e) {
+    e$event_order <- NULL
+    e["original_note"] <- list(e$note)
+    e["note"] <- list(e$effective_note)
+    e$effective_note <- NULL
     if (!is.null(e$detail_json)) {e$details <- decode(e$detail_json); e$detail_json <- NULL}
     e
   }))
@@ -53,6 +58,7 @@ plan_operation <- function(db, op) {
   if (!is.null(op$occurred_at)) op$occurred_at <- utc_instant(op$occurred_at, "occurred_at")
   if (!is.null(op$started_at)) op$started_at <- utc_instant(op$started_at, "started_at")
   if (!is.null(op$started_on)) op$started_on <- calendar_date(op$started_on, "started_on")
+  if (kind %in% lifecycle_kinds) return(plan_lifecycle(db, op))
   if (kind %in% branch_kinds) return(plan_branch(db,op))
   revision <- 0L
   changes <- list(kind = kind)
@@ -177,8 +183,10 @@ commit_operation <- function(db, draft_id, key, ctx) {
           WHERE v.draft_id=? AND v.revision!=g.revision",draft_id))) cultr_error("CONFLICT","A pooled parent changed.","group_id")
       if (op$kind=="seed_more" && query(db,"SELECT revision FROM suspensions WHERE id=?",op$suspension_id)$revision != d$expected_revision)
         cultr_error("CONFLICT","Suspension balance changed. Preview again.","suspension_id")
+      if (op$kind == "thaw" && query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision != d$expected_revision)
+        cultr_error("CONFLICT", "Vial balance changed. Preview again.", "stock_id")
       plan <- plan_operation(db, op)
-      change <- if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
+      change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
       result <- c(list(request_id = key), change)
       execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
               now, ctx$channel, ctx$client, "local_operator")
