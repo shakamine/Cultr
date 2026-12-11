@@ -47,7 +47,8 @@ async function until(expression, description) {
     if (await evaluate(expression)) return;
     await delay(100);
   }
-  throw Error('Timed out waiting for ' + description + '\n' + (await evaluate('document.body.innerText')).slice(0, 1100));
+  const detail = mode === 'read-only' ? '' : (await evaluate('document.body?.innerText || ""')).slice(0, 1100);
+  throw Error('Timed out waiting for ' + description + '\n' + detail);
 }
 const text = value => 'document.body?.innerText.includes(' + JSON.stringify(value) + ')';
 async function click(id) {
@@ -70,8 +71,12 @@ try {
   const t = await send('Target.createTarget', { url: 'about:blank' });
   session = (await send('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId;
   await send('Page.navigate', { url }, session);
-  await until(text('G01') + ' && ' + text('60%'), 'the five-dish culture and its observation');
-  assert.ok(await evaluate(text('representative') + ' && ' + text('5 ×')));
+  if (mode === 'read-only') {
+    await until('!!document.querySelector("#current_table .empty, #current_table tbody tr")', 'the live inventory');
+  } else {
+    await until(text('G01') + ' && ' + text('60%'), 'the five-dish culture and its observation');
+    assert.ok(await evaluate(text('representative') + ' && ' + text('5 ×')));
+  }
   if (mode === 'live') {
     process.stdout.write('READY\n');
     await until(text('External feed fixture'), 'MCP write to appear without refreshing');
@@ -91,7 +96,9 @@ try {
     await click('feed'); await fill('medium', 'Browser feed'); await save();
     await until(text('Browser feed'), 'saved browser feed');
   }
-  console.log('PASS: rendered Shiny records' + (mode === 'live' ? ', live MCP refresh and browser entry workflow.' : ' after restart.'));
+  const result = {'live': 'Shiny records, live MCP refresh and browser entry workflow',
+    'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};
+  console.log('PASS: ' + result[mode] + '.');
 } finally {
   try { await send('Browser.close'); } catch {}
   await Promise.race([closed, delay(3000)]);

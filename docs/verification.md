@@ -25,6 +25,12 @@ The acceptance instance used the committed application and a disposable SQLite d
 
 Two deployment findings were incorporated. The server's R startup settings overrode the intended package search path, so the worker wrapper now starts R with `--vanilla` and validates its library before activation. Shiny Server creates its own WebSocket to R, so the browser now obtains a one-use ticket with its original Host and Origin before its session can access any records. HTTP checks passed for invalid Host and Origin, tickets without a matching Origin, media type, request size and method. Socket inspection confirmed a loopback-only listener.
 
+## Live deployment
+
+The deployment checks passed on a separate server instance.
+
+The numeric, service and browser-boundary tests also passed in the deployed Linux worker library using disposable databases. Redeploying the populated acceptance instance created an online backup. All ten tables, including schema hashes, observation history and receipts, matched the updated database when the backup was opened separately. Its integrity and foreign-key checks passed. The existing system Shiny Server stayed active.
+
 ## Verification boundaries
 
 Recovery after a host reboot and unattended startup were not verified.

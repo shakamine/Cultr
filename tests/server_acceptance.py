@@ -6,12 +6,15 @@ import socket
 import subprocess
 import time
 
-from acceptance import check_boundary, live_browser, seed, verify
-from codex_client import reap
+from acceptance import TOOLS, check_boundary, live_browser, seed, verify
+from codex_client import codex_client, reap
 
 
 @contextmanager
 def forward(host, port):
+    # Never run a write scenario through an already occupied local port.
+    with socket.socket() as available:
+        available.bind(("127.0.0.1", port))
     command = ["ssh", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
                "-o", "ConnectTimeout=8", "-N", "-L", f"127.0.0.1:{port}:127.0.0.1:{port}", host]
     with subprocess.Popen(command) as proc:
@@ -45,10 +48,21 @@ done < "/sys/fs/cgroup$unit/cgroup.procs" """
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("ssh_host")
+    p.add_argument("--live-read-only", action="store_true",
+                   help="Check the live UI and MCP reader without creating fixtures.")
     args = p.parse_args()
     host = args.ssh_host
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
         p.error("Use an SSH alias or host name.")
+    if args.live_read_only:
+        base = "http://127.0.0.1:43838/cultr/"
+        with forward(host, 43838):
+            with codex_client(base + "mcp") as client:
+                assert client.discover() == TOOLS
+                assert client.call("list_cultures", limit=1)["schema_version"] == 1
+            subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
+        print("PASS: live Codex discovery and inventory read.")
+        return
     base = "http://127.0.0.1:43839/acceptance/"
     with forward(host, 43839):
         group = seed(base)
