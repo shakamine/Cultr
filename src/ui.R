@@ -23,15 +23,24 @@ elapsed_time <- function(row, zone) {
   if (abs(hours) < 48) sprintf("%.1f h", hours) else sprintf("%.1f days", hours / 24)
 }
 
-app_page <- function(page_key) {
+app_page <- function() {
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1"),
       tags$style(HTML(paste(readLines("src/style.css"), collapse = "\n"))),
-      tags$script(HTML("document.addEventListener('click', function(e) {
+      tags$script(HTML("$(document).on('shiny:connected', async function() {
+        try {
+          const response = await fetch('session-ticket', {method:'POST', cache:'no-store', mode:'same-origin'});
+          if (!response.ok) throw Error();
+          const body = await response.json();
+          Shiny.setInputValue('page_key', body.ticket, {priority:'event'});
+        } catch {
+          document.getElementById('current_table').textContent = 'Could not verify this browser connection. Reload to try again.';
+        }
+      });
+      document.addEventListener('click', function(e) {
         const b = e.target.closest('[data-culture-id]');
         if (b) Shiny.setInputValue('pick_group', b.dataset.cultureId, {priority:'event'});
       });"))),
-    div(style = "display:none", textInput("page_key", NULL, value = page_key)),
     tags$header(class = "mast", div(class = "mast-inner", tags$span(class = "brand", "Cultr"),
       tags$span(class = "mast-section", "Culture log"))),
     tags$main(class = "workspace",
@@ -73,7 +82,8 @@ mount_workspace <- function(input, output, session, db, zone) {
   history_page <- reactiveVal(0L)
   form <- reactiveVal(NULL)
   pending <- reactiveVal(NULL)
-  observeEvent(input$search, page(0L), ignoreInit = TRUE)
+  observeEvent(input$search, {page(0L); history_page(0L)}, ignoreInit = TRUE)
+  observeEvent(page(), history_page(0L), ignoreInit = TRUE)
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
   observeEvent(input$history_next, history_page(history_page() + 20L), ignoreInit = TRUE)
@@ -219,7 +229,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     tryCatch({
       draft <- call("preview_operation", list(operation = op))
-      pending(list(id = draft$draft_id, key = new_id(db)))
+      pending(list(id = draft$draft_id, key = new_id(db), label = op$label))
       values <- draft$operation[setdiff(names(draft$operation), c("kind", "group_id", "cell_line_id", "vessel_id"))]
       if (f$kind == "register_group") {
         m <- all_masters()
@@ -237,7 +247,10 @@ mount_workspace <- function(input, output, session, db, zone) {
     draft <- req(pending())
     tryCatch({
       saved <- call("commit_operation", list(draft_id = draft$id, request_id = draft$key))
-      if (saved$kind == "register_group") {selected_id(saved$entity_id); page(0L)}
+      if (saved$kind == "register_group") {
+        selected_id(saved$entity_id); page(0L); history_page(0L)
+        updateTextInput(session, "search", value = draft$label)
+      }
       pending(NULL); removeModal(); info("Record saved.")
     }, cultr_error = function(e) {pending(NULL); removeModal(); info(e$message, TRUE)})
   })

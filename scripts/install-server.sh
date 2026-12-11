@@ -44,6 +44,7 @@ log_file_mode 0600;
 bookmark_state_dir $state/bookmarks;
 server {
   listen $port 127.0.0.1;
+  server_name 127.0.0.1 localhost;
   location /$location {
     app_dir $release;
     log_dir $state/logs;
