@@ -1,0 +1,101 @@
+// Browser acceptance through Chrome's DevTools pipe. Run via tests/acceptance.py.
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const [url, mode] = process.argv.slice(2);
+const chrome = process.env.CULTR_CHROME || (process.platform === 'darwin'
+  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : 'google-chrome');
+const profile = mkdtempSync(join(tmpdir(), 'cultr-chrome-'));
+const browser = spawn(chrome, ['--headless', '--no-first-run', '--disable-background-networking',
+  '--disable-sync', '--disable-extensions', '--disable-component-update', '--remote-debugging-pipe',
+  '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+browser.stderr.resume();
+const closed = new Promise(resolve => browser.once('close', resolve));
+let seq = 0, buffer = Buffer.alloc(0), session;
+const pending = new Map();
+browser.stdio[4].on('data', chunk => {
+  buffer = Buffer.concat([buffer, chunk]);
+  let end;
+  while ((end = buffer.indexOf(0)) >= 0) {
+    const msg = JSON.parse(buffer.subarray(0, end).toString());
+    buffer = buffer.subarray(end + 1);
+    const cb = pending.get(msg.id);
+    if (cb) { pending.delete(msg.id); cb(msg); }
+  }
+});
+async function send(method, params = {}, sessionId) {
+  const id = ++seq;
+  const reply = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(Error('Chrome timeout: ' + method)); }, 12000);
+    pending.set(id, msg => { clearTimeout(timer); msg.error ? reject(Error(msg.error.message)) : resolve(msg.result); });
+  });
+  browser.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+  return reply;
+}
+async function evaluate(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true }, session);
+  if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+  return r.result.value;
+}
+async function until(expression, description) {
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    if (await evaluate(expression)) return;
+    await delay(100);
+  }
+  throw Error('Timed out waiting for ' + description + '\n' + (await evaluate('document.body.innerText')).slice(0, 1100));
+}
+const text = value => 'document.body?.innerText.includes(' + JSON.stringify(value) + ')';
+async function click(id) {
+  await until('!!document.getElementById(' + JSON.stringify(id) + ')', id);
+  await evaluate('document.getElementById(' + JSON.stringify(id) + ').click()');
+}
+async function fill(id, value) {
+  await until('!!document.getElementById(' + JSON.stringify(id) + ')', id);
+  await evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)});
+    el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', {bubbles:true}));
+    el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+}
+async function save() {
+  await delay(350);
+  await click('preview');
+  await click('commit');
+  await until('!document.getElementById("shiny-modal")', 'saved modal to close');
+}
+try {
+  const t = await send('Target.createTarget', { url: 'about:blank' });
+  session = (await send('Target.attachToTarget', { targetId: t.targetId, flatten: true })).sessionId;
+  await send('Page.navigate', { url }, session);
+  await until(text('G01') + ' && ' + text('60%'), 'the five-dish culture and its observation');
+  assert.ok(await evaluate(text('representative') + ' && ' + text('5 ×')));
+  if (mode === 'live') {
+    process.stdout.write('READY\n');
+    await until(text('External feed fixture'), 'MCP write to appear without refreshing');
+    await click('masters'); await click('add_line'); await fill('line_name', 'Browser line'); await save();
+    await click('masters'); await click('add_vessel'); await fill('vessel_name', 'Browser dish'); await save();
+    await click('new_group'); await fill('label', 'UI group');
+    // Select the browser-created masters through their visible option labels.
+    for (const [id, label] of [['cell_line_id','Browser line'], ['vessel_id','Browser dish']]) {
+      await evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)});
+        const item = Object.values(el.selectize.options).find(o => o.label === ${JSON.stringify(label)});
+        el.selectize.setValue(item.value); })()`);
+    }
+    await save();
+    await until('document.querySelector(".detail h2")?.textContent === "UI group"', 'browser-created group');
+    await click('observe'); await fill('confluence_pct', '60'); await save();
+    await until(text('60% confluence'), 'saved browser observation');
+    await click('feed'); await fill('medium', 'Browser feed'); await save();
+    await until(text('Browser feed'), 'saved browser feed');
+  }
+  console.log('PASS: rendered Shiny records' + (mode === 'live' ? ', live MCP refresh and browser entry workflow.' : ' after restart.'));
+} finally {
+  try { await send('Browser.close'); } catch {}
+  await Promise.race([closed, delay(3000)]);
+  if (browser.exitCode === null && browser.signalCode === null) { browser.kill('SIGTERM'); await closed; }
+  assert.notEqual(spawnSync('ps', ['-p', String(browser.pid)], {stdio:'ignore'}).status, 0);
+  rmSync(profile, {recursive:true, force:true});
+}

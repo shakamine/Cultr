@@ -1,0 +1,68 @@
+utc_now <- function(time = Sys.time()) format(time, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+new_id <- function(db) DBI::dbGetQuery(db, "SELECT lower(hex(randomblob(16))) AS id")$id[[1]]
+
+# DBI expects a length-one NA for each SQL NULL bound to a placeholder.
+bind_params <- function(values) unname(lapply(values, function(x) x %||% NA_character_))
+query <- function(db, sql, ...) {
+  p <- list(...)
+  DBI::dbGetQuery(db, sql, params = if (length(p)) bind_params(p))
+}
+execute <- function(db, sql, ...) {
+  p <- list(...)
+  DBI::dbExecute(db, sql, params = if (length(p)) bind_params(p))
+}
+records <- function(df) lapply(seq_len(nrow(df)), function(i)
+  lapply(as.list(df[i, , drop = FALSE]), function(x) if (is.na(x[[1]])) NULL else x[[1]]))
+
+write_transaction <- function(db, expr) {
+  DBI::dbExecute(db, "BEGIN IMMEDIATE")
+  complete <- FALSE
+  on.exit(if (!complete) DBI::dbRollback(db))
+  value <- force(expr)
+  DBI::dbCommit(db)
+  complete <- TRUE
+  value
+}
+
+migrate <- function(db, directory) {
+  files <- sort(list.files(directory, pattern = "^[0-9]{3}_[A-Za-z0-9_]+[.]sql$", full.names = TRUE))
+  if (!length(files)) stop("Migration files are missing.")
+  write_transaction(db, {
+    execute(db, "CREATE TABLE IF NOT EXISTS schema_migrations
+      (version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT NOT NULL) STRICT")
+    applied <- query(db, "SELECT version, sha256 FROM schema_migrations ORDER BY version")
+    versions <- as.integer(substr(basename(files), 1, 3))
+    if (!identical(versions, seq_along(files)) || !identical(applied$version, seq_len(nrow(applied))) ||
+        nrow(applied) > length(files)) stop("Unsupported database migration history.")
+    for (i in seq_along(files)) {
+      hash <- digest::digest(file = files[i], algo = "sha256")
+      if (i <= nrow(applied)) {
+        if (applied$sha256[i] != hash) stop("Previously applied migration has changed.")
+      } else {
+        # A semicolon at the end of a line terminates each top-level migration statement.
+        sql <- paste(readLines(files[i], warn = FALSE), collapse = "\n")
+        statements <- trimws(strsplit(sql, ";[[:blank:]]*(\n|$)", perl = TRUE)[[1]])
+        for (statement in statements[nzchar(statements)]) execute(db, statement)
+        execute(db, "INSERT INTO schema_migrations VALUES (?, ?, ?)", i, hash, utc_now())
+      }
+    }
+  })
+}
+
+database_path <- function() Sys.getenv("CULTR_DB", file.path(tools::R_user_dir("cultr", "data"), "cultr.sqlite"))
+open_database <- function(path = database_path(), migrations = "migrations") {
+  path <- path.expand(path)
+  if (!dir.exists(dirname(path)) && !dir.create(dirname(path), recursive = TRUE, mode = "0700"))
+    stop("Could not create the database directory.")
+  db <- DBI::dbConnect(RSQLite::SQLite(), path)
+  ready <- FALSE
+  on.exit(if (!ready) DBI::dbDisconnect(db))
+  if (path != ":memory:" && !Sys.chmod(path, "0600")) stop("Could not restrict database permissions.")
+  execute(db, "PRAGMA busy_timeout = 5000")
+  execute(db, "PRAGMA foreign_keys = ON")
+  query(db, "PRAGMA journal_mode = WAL")
+  migrate(db, migrations)
+  ready <- TRUE
+  db
+}
+change_version <- function(db) query(db, "SELECT version FROM change_state WHERE singleton=1")$version[[1]]

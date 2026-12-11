@@ -17,7 +17,7 @@ tool <- function(name, props = object()) list(name = name, description = paste("
 string <- list(type = "string")
 catalog <- list(list_probe = tool("list_probe"), preview_probe = tool("preview_probe", list(value = string)),
                 commit_probe = tool("commit_probe", list(draft = string, request_id = string)))
-invoke <- function(name, a) {
+invoke <- function(name, a, client) {
   if (name == "list_probe") return(list(rows = read_probe()))
   field <- if (name == "preview_probe") "value" else "draft"
   stopifnot(scalar_text(a[[field]]), nchar(a[[field]]) <= 80)
