@@ -59,12 +59,17 @@ A ratio-only entry may omit volume and counts. The remaining pool fraction still
 | Record | Meaning |
 | --- | --- |
 | `frozen_stocks` | Immutable lot ID and unique label, storage location, freeze event FK, initial and remaining vials, tracking flag and revision. The freeze event identifies the source group and records the affected vessel count. An individual label represents a single physical vial. Grouped vials have no invented identities. |
-| `thaw_draws` | Thaw event FK, stock FK, balance before draw, consumed vial count and destination group FK. Each thaw creates a new episode and a typed relation from the culture that supplied the frozen stock. Vial count and destination vessel count are independent. |
+| `thaw_draws` | Thaw event FK, stock FK, balance before draw, consumed vial count and destination group FK. Each draw from managed stock creates a new episode and a typed relation from the culture that supplied that stock. Vial count and destination vessel count are independent. |
 | `harvest_samples` | Labeled sample, event FK, material, count of source vessels and collected volume in mL. Supernatant requires volume. Its source group retains its quantity. Cell harvest consumes the affected units. |
 | `event_corrections` | Append order, corrective event and original event FKs, field name, previous and replacement JSON scalars, and required reason. Audit time, channel and operator come from the corrective event. Index by target, field and sequence supports repeated amendments. |
 | `effective_events`, `effective_observations` | Read views overlay the latest amendment on the original note or percentage. History exposes `original_note` and `original_confluence_pct`. Observations retain the original event ID, scope, number sampled and observation time. |
 | `end` event | Stores the reason, ended/disposed disposition, affected units and source balance in event details. Reaching zero closes the group. Both dispositions are accessible in ended inventory. |
 
-M3 uses the passage at freezing for thawed cultures and preserves unknown passage. One freeze uses one source group. One thaw draws from one stock and produces one destination group. Each draw has its own receipt. Destination medium, treatment and location describe the new culture and are optional. Preview binds the thaw to the stock revision. Other lifecycle operations bind to the group revision, including corrections after the group ends.
+M3 uses the passage at freezing for thawed cultures and preserves unknown passage. One freeze uses one source group. A managed thaw draws from one stock and produces one destination group. Each draw has its own receipt. Destination medium, treatment and location describe the new culture and are optional. Preview binds the thaw to the stock revision. Other lifecycle operations bind to the group revision, including corrections after the group ends.
 
 Correcting a number or note keeps the original and every amendment. Repeated corrections target the original event. Supported corrections leave quantity and provenance unchanged. Counts, event times, scope and biological relations are protected because editing them can affect descendants. The service has no event deletion operation. Each committed change advances the same counter used by the Shiny inventory, history and frozen stock views.
+
+
+### External vial provenance
+
+A thaw from outside the managed freezer uses the existing schema-3 thaw event and its `event_details` record. The episode holds the registered cell line, thaw time and nullable reported passage. The event records the source label, vials used, new culture group and occupied destination vessels. Its `changes.source_type` is `external`. Managed thaws continue to use `thaw_draws`, the stock revision and the source culture relation. Older managed thaw details may omit `source_type`. An external entry has no local parent, managed stock ID or remaining vial balance.

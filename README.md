@@ -15,7 +15,7 @@ Rscript --vanilla scripts/run.R
 
 Open [Cultr locally](http://127.0.0.1:4317/). The first command restores and checks the project library. Run it again after a dependency update. The second starts Shiny and MCP together. Stop the foreground app with Ctrl+C.
 
-Use **Reference data** to register a cell line and vessel. Choose **Register group**, enter its label and quantity, and preview and save. Select the label in **Current cultures** to observe, feed or inspect history. For a representative reading of one dish in a five-dish group, leave the sampled quantity at one.
+Use **Reference data** to register a cell line and vessel. Choose **Register group**, enter its label and quantity, and preview and save. Select the label in **Current cultures** to observe, feed or inspect history. For a representative reading of one dish in a five-dish group, leave the sampled quantity at one. **Performed at** defaults to the time of preview. The **Choose date and time…** option opens a calendar and 15-minute time choices in the configured lab time zone. Repeated times on a daylight-saving transition show their zone abbreviation.
 
 | Setting | Default and purpose |
 | --- | --- |
@@ -29,15 +29,18 @@ SQLite, its journal files, backups and local configuration stay outside version 
 
 ## Passage, split and identify
 
-1. Select the five-dish source and choose **Passage**. Enter the actual number harvested (one), the full suspension volume and, when measured, the counter mode, displayed concentration and viability. Select additional groups only for an actual physical pool. Use separate passage entries for separate suspensions.
-2. Enter a destination label, vessel and occupied quantity. On a plate with three occupied wells, enter three. Choose the ratio denominator or live cells per unit. Add a row for a second condition. Review the parent balance, counter results, volume and live cells per destination before saving.
-3. Select the four-dish source again and choose **Split**. Enter two labels with quantities two and two. The original group closes. The successors retain its episode, start and passage. Use **Treat** to record each condition.
-4. Select **Identify** when a physical dish receives a label. This creates a tracked single-unit group. **Source history** opens earlier group records with their original scope. A singleton can also receive a physical label at accession or seeding. Use **Seed from suspension** for a later draw against the same reference volume.
+1. Select the five-dish source and choose **Passage**. Enter the actual number harvested. **Cell suspension in tube (mL)** is the total after resuspension, before sampling or seeding. Select **Uncounted**, **Live** or **Total** according to the counter reading. Under **Counting details**, **Volume taken for counting (mL)** is the amount used up by the count. It reduces the available balance. Use **Pool additional groups** only for a physical pool.
+2. Enter one destination group. Select its vessel and enter the number of dishes, wells or flasks. **1:r split ratio** starts at 1:10. **Live cells per dish/well/flask** starts with an editable 500,000, taken from the roadmap example. Each method keeps its own entry while editing that destination. Only the selected method is saved. Use **+ Add destination** for another group and switch tabs to review it. On a phone, **Next: seeding** opens the destination fields and **Collection & count** returns to the source inputs.
+3. Select the four remaining dishes and choose **More actions → Split**. Enter the two new groups with two dishes each. Both retain the original episode, seeding time and passage. **Treat** records each condition.
+4. Choose **More actions → Identify** when a vessel receives a physical label. **Source history** opens earlier group records with their original scope. A singleton may also receive a physical label at accession or seeding.
+
+**Seed remaining suspension** appears in the active inventory when an earlier passage has a suspension with a remaining balance. Use it for a later allocation from that same suspension. The original count and reference volume still determine the dose. **Thaw** records seeding directly from frozen vials.
 
 ## Frozen stock, collection and corrections
 
-- Select an active culture and choose **Freeze**. Enter the number of source vessels used, the vial count, a stock label and its freezer location. A labeled single vial can be tracked individually. **Inventory → Frozen stock** shows the original and remaining vial counts and a link to the source culture.
+- Select an active culture and choose **More actions → Freeze**. Enter the number of source vessels used, the vial count, a stock label and its freezer location. A labeled single vial can be tracked individually. **Inventory → Frozen stock** shows the original and remaining vial counts and a link to the source culture.
 - Use **Thaw** on the stock row. Enter the vials used and the occupied destination units separately. Preview the remaining stock. The new culture starts at the thaw time with the passage recorded at freezing. Enter current destination conditions as needed.
+- For vials kept outside Cultr, choose **Inventory → Frozen stock → Thaw external vials**. Enter the vial label, lot or source, cell line and number thawed. Enter passage if known, then the destination vessel and quantity. This creates a culture with an external-source thaw event. The managed vial ledger is unchanged.
 - **Harvest cells** consumes the selected source vessels. **Collect supernatant** records a labeled sample and its volume and keeps those vessels active. **End or dispose** records a reason, disposition and affected count. When the last vessel is used, find the group under **Ended cultures**.
 - Select **Correct** beside an event in its own group's history. Change an observation percentage or an event note and supply a reason. The displayed reading uses the latest correction. History keeps each previous value, the replacement, reason, channel and entry time. The API also returns the original observation and note. The original measurement scope and sample count stay attached to the original group. Quantity, ancestry, scope and passage changes require downstream reconciliation and are restricted in M3. Deleting recorded operations is unavailable.
 
@@ -49,7 +52,7 @@ Add the matching `[mcp_servers.cultr]` entry to the client configuration, or run
 codex mcp add cultr --url http://127.0.0.1:4317/mcp
 ```
 
-Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `preview_operation` accepts one `operation`. The operation kinds are `register_cell_line`, `register_vessel`, `register_group`, `observe`, `feed`, `passage`, `seed_more`, `split_group`, `treat`, `identify`, `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end` and `correct`. Read frozen stock IDs and balances through `get_reference_data`. Pass `status="ended"` to `list_cultures` for the archive. Check the returned changes. Call `commit_operation` with the returned draft ID and a new request ID. After a lost response, call `get_operation_result` or resend the same draft and request ID. The built-in tool schemas describe all arguments. One example preview follows.
+Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `preview_operation` accepts one `operation`. The operation kinds are `register_cell_line`, `register_vessel`, `register_group`, `observe`, `feed`, `passage`, `seed_more`, `split_group`, `treat`, `identify`, `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end` and `correct`. Read frozen stock IDs and balances through `get_reference_data`. Pass `status="ended"` to `list_cultures` for the archive. Check the returned changes. Call `commit_operation` with the returned draft ID and a new request ID. After a lost response, call `get_operation_result` or resend the same draft and request ID. For a managed thaw, pass `stock_id`. For an external thaw, pass `external_source` and `cell_line_id`, plus `passage` if known. Both use `vials` for vials consumed and `quantity` for destination vessels. The built-in tool schemas describe all arguments. One example preview follows.
 
 ```json
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
@@ -166,12 +169,15 @@ python3 tests/server_acceptance.py my-server --live-read-only
 Run from the project directory. Unit/service tests require R packages from setup. Codex tests need the real CLI with app-server tool calls. Browser acceptance also needs Python 3, Node 20+ and Chrome. Set `CULTR_CHROME` to the executable on other installations.
 
 ```sh
-Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R"); source("tests/test_m2.R"); source("tests/test_m3.R")'
+Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R"); source("tests/test_m2.R"); source("tests/test_m3.R"); source("tests/test_external_thaw.R"); source("tests/test_form_time.R")'
 python3 tests/probe.py
 python3 tests/acceptance.py
 python3 tests/branch_acceptance.py
 python3 tests/lifecycle_acceptance.py
+python3 tests/forms_acceptance.py
 ```
+
+To repeat the form checks on my-server, run `python3 tests/forms_acceptance.py --shared-server my-server` after deployment. It uses the deployed code with a separate temporary database on the shared Shiny Server. The runner removes the test route after its clients disconnect.
 
 The local acceptance runner allocates a private temporary DB, starts and stops two R workers, drives the real Codex client and opens an isolated headless browser. It checks that a live Shiny page reflects MCP commits and that a reopened browser renders the recovered records. The JSON fixture contains synthetic data only.
 

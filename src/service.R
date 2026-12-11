@@ -183,7 +183,7 @@ commit_operation <- function(db, draft_id, key, ctx) {
           WHERE v.draft_id=? AND v.revision!=g.revision",draft_id))) cultr_error("CONFLICT","A pooled parent changed.","group_id")
       if (op$kind=="seed_more" && query(db,"SELECT revision FROM suspensions WHERE id=?",op$suspension_id)$revision != d$expected_revision)
         cultr_error("CONFLICT","Suspension balance changed. Preview again.","suspension_id")
-      if (op$kind == "thaw" && query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision != d$expected_revision)
+      if (op$kind == "thaw" && !is.null(op$stock_id) && query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision != d$expected_revision)
         cultr_error("CONFLICT", "Vial balance changed. Preview again.", "stock_id")
       plan <- plan_operation(db, op)
       change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)

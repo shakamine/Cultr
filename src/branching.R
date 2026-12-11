@@ -36,10 +36,10 @@ measurement <- function(op) {
   raw <- op[intersect(c("count_mode","concentration","volume_ml","viability_pct","uncorrected_dilution",
                          "instrument","counted_at","consumed_ml"), names(op))]
   if (is.null(op$count_mode)) {
-    if (length(setdiff(names(raw),c("volume_ml","consumed_ml")))) invalid("count_mode","Select the counter input mode.")
+    if (length(setdiff(names(raw),c("volume_ml","consumed_ml")))) invalid("count_mode","Select Live or Total for the counter reading.")
     return(list(input=raw, formula_version=1L, counts=NULL))
   }
-  if (is.null(op$concentration) || is.null(op$volume_ml)) invalid("concentration","Counting requires concentration and full volume.")
+  if (is.null(op$concentration) || is.null(op$volume_ml)) invalid("concentration","Enter the concentration and the volume of cell suspension in the tube.")
   if (!is.null(op$counted_at) && op$counted_at>op$occurred_at) invalid("counted_at","Counting must precede or coincide with seeding.")
   counts <- tryCatch(cell_counts(op$count_mode,op$concentration,op$volume_ml,op$viability_pct,
                                  op$uncorrected_dilution %||% 1), error=function(e) invalid("concentration", conditionMessage(e)))
@@ -107,7 +107,7 @@ plan_branch <- function(db,op) {
     live <- measured$counts$live_cells
     if (length(live) && is.na(live)) live <- NULL
     if (!is.null(op$consumed_ml) && (is.null(op$volume_ml) || op$consumed_ml>op$volume_ml))
-      invalid("consumed_ml","Sampling consumption must fit the measured reference volume.")
+      invalid("consumed_ml","Enter the volume in the tube before counting. The volume taken for counting cannot exceed it.")
     available <- if (is.null(op$consumed_ml)) 1 else 1-op$consumed_ml/op$volume_ml
     parents <- sum(vapply(sources,`[[`,0,"harvested"))
     check_labels(db,op$outputs)

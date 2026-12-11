@@ -64,10 +64,16 @@ lifecycle_schema <- function(kind, fields, required) {
 operation_schemas$freeze <- lifecycle_schema("freeze", list(quantity = int_field(), label = string_field(),
   vials = int_field(), storage_location = string_field(), tracking = string_field(values = c("group", "individual"))),
   c("quantity", "label", "vials", "storage_location"))
-operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field, occurred_at = instant_field,
+operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field,
+  external_source = string_field(300L, "Label, lot or origin of vials held outside Cultr."),
+  cell_line_id = id_field, passage = int_field(0L), occurred_at = instant_field,
   vials = int_field(), label = string_field(), vessel_id = id_field, quantity = int_field(),
   medium = string_field(), treatment = string_field(), location = string_field()), note_fields),
-  c("stock_id", "occurred_at", "vials", "label", "vessel_id", "quantity"))
+  c("occurred_at", "vials", "label", "vessel_id", "quantity"))
+operation_schemas$thaw$oneOf <- list(
+  list(required = list("stock_id"), `not` = list(anyOf = lapply(c("external_source","cell_line_id","passage"),
+    function(key) list(required=list(key))))),
+  list(required = list("external_source", "cell_line_id"), `not` = list(required=list("stock_id"))))
 for (kind in c("harvest_cells", "harvest_supernatant"))
   operation_schemas[[kind]] <- lifecycle_schema(kind, list(quantity = int_field(), label = string_field(), volume_ml = positive_field),
     c("quantity", "label", if (kind == "harvest_supernatant") "volume_ml"))

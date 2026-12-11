@@ -1,0 +1,21 @@
+source("src/load.R")
+source("src/ui.R")
+
+zone <- "America/New_York"
+fall <- quarter_hours("2026-11-01", zone)
+spring <- quarter_hours("2026-03-08", zone)
+winter <- quarter_hours("2026-12-10", zone)
+stopifnot(length(fall) == 100, !anyDuplicated(fall), length(spring) == 92,
+          !any(grepl("^02:", names(spring))), length(winter) == 96,
+          fall[["01:15 EDT"]] == "2026-11-01T05:15:00Z",
+          fall[["01:15 EST"]] == "2026-11-01T06:15:00Z",
+          winter[["10:15 EST"]] == "2026-12-10T15:15:00Z")
+manual <- list(performed_mode="pick", performed_day=as.Date("2026-11-01"), performed_slot=fall[["01:15 EST"]])
+stopifnot(performed_value(manual,zone) == fall[["01:15 EST"]])
+manual$performed_day <- as.Date("2026-11-02")
+err <- tryCatch(performed_value(manual,zone), cultr_error=identity)
+stopifnot(inherits(err,"cultr_error"), err$field=="occurred_at")
+before <- utc_now()
+now <- performed_value(list(performed_mode="now"),zone)
+stopifnot(before <= now, now <= utc_now())
+cat("PASS: local quarter-hour choices, both DST transitions, date validation and default current time.\n")

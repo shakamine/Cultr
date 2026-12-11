@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import { exerciseForms } from './form_layout.mjs';
 
 const [url, mode] = process.argv.slice(2);
 const chrome = process.env.CULTR_CHROME || (process.platform === 'darwin'
@@ -53,11 +54,17 @@ async function until(expression, description) {
 const text = value => 'document.body?.innerText.includes(' + JSON.stringify(value) + ')';
 async function click(id) {
   await until('!!document.getElementById(' + JSON.stringify(id) + ')', id);
-  await evaluate('document.getElementById(' + JSON.stringify(id) + ').click()');
+  await evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)});
+    for (let parent = el.closest('details'); parent; parent = parent.parentElement?.closest('details')) parent.open = true;
+    el.click(); })()`);
 }
 async function fill(id, value) {
   await until('!!document.getElementById(' + JSON.stringify(id) + ')', id);
   await evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)});
+    if (el.matches('[role="radiogroup"]')) {
+      const radio = Array.from(el.querySelectorAll('input[type="radio"]')).find(r => r.value === ${JSON.stringify(value)});
+      radio.click(); return;
+    }
     el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('input', {bubbles:true}));
     el.dispatchEvent(new Event('change', {bubbles:true})); })()`);
 }
@@ -112,6 +119,7 @@ try {
     await until('!!document.querySelector("#current_table .empty, #current_table tbody tr")', 'the live inventory');
     await fill('inventory', 'frozen');
     await until(text('No frozen stock on this page.') + ' || ' + text('Remaining / frozen'), 'the live frozen inventory');
+    await until('!!document.querySelector("#external_thaw")?.getClientRects().length', 'external vial action');
     await fill('inventory', 'ended');
     await until('document.querySelector("#inventory_title")?.textContent === "Ended cultures"', 'the ended inventory');
   } else {
@@ -127,8 +135,9 @@ try {
     // Select the browser-created masters through their visible option labels.
     for (const [id, label] of [['cell_line_id','Browser line'], ['vessel_id','Browser dish']]) {
       await evaluate(`(() => { const el = document.getElementById(${JSON.stringify(id)});
-        const item = Object.values(el.selectize.options).find(o => o.label === ${JSON.stringify(label)});
-        el.selectize.setValue(item.value); })()`);
+        const value = ${JSON.stringify(label)};
+        if (el.selectize) el.selectize.setValue(Object.values(el.selectize.options).find(o => o.label === value).value);
+        else { el.value = Array.from(el.options).find(o => o.text === value).value; el.dispatchEvent(new Event('change', {bubbles:true})); } })()`);
     }
     await save();
     await until('document.querySelector(".detail h2")?.textContent === "UI group"', 'browser-created group');
@@ -137,6 +146,7 @@ try {
     await click('feed'); await fill('medium', 'Browser feed'); await save();
     await until(text('Browser feed'), 'saved browser feed');
   }
+  if (mode === 'forms') await exerciseForms({send, session, click, fill, until, evaluate, save});
   if (mode === 'two-tabs') await raceTwoTabs(session);
   if (mode === 'branch') {
     const choose = async label => {
@@ -184,7 +194,7 @@ try {
     await fill('replacement_pct','64'); await fill('reason','Fixture transcription'); await save();
     await until(text('64% confluence') + ' && ' + text('Fixture transcription'), 'effective observation and correction');
   }
-  const result = {'two-tabs':'one committed concurrent edit, one stale preview and a successful fresh edit','lifecycle':'freeze, partial thaw, live balance refresh, harvests, end and corrections','branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
+  const result = {'forms':'responsive input, time selection, dose switching and external thaw','two-tabs':'one committed concurrent edit, one stale preview and a successful fresh edit','lifecycle':'freeze, partial thaw, live balance refresh, harvests, end and corrections','branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
     'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};
   console.log('PASS: ' + result[mode] + '.');
 } finally {
