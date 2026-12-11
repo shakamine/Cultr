@@ -61,14 +61,19 @@ Preview and commit provide confirmation of intent. A trusted client can perform 
 
 Open [Cultr on a private network](http://shiny.example.org:3838/users/example/cultr/). Codex uses `http://shiny.example.org:3838/users/example/cultr/mcp`. The shared Shiny Server serves the app from `~/ShinyApps/cultr/` under its existing user-directory route. Anyone with network access to the endpoint can read and write. Keep port 3838 within the trusted lab network.
 
-Deploy or update from the desired Git commit:
+For a local update, finish pending edits, take an online backup and stop the foreground worker. Check out the release, run `Rscript --vanilla scripts/setup.R`, then start `scripts/run.R` against the same DB. Check the inventory and a known history entry after startup.
+
+For a shared-server update, finish pending operator edits and retain the current release ID. From the Mac, check out the desired revision and run:
 
 ```sh
+ssh my-server 'readlink -f ~/ShinyApps/cultr'
+git rev-parse HEAD
 bash scripts/deploy.sh my-server live
+ssh my-server 'basename "$(readlink -f ~/ShinyApps/cultr)"'
 python3 tests/server_acceptance.py my-server --live-read-only
 ```
 
-The installer restores the pinned library, takes an online backup and publishes an app-specific startup profile and release via an atomic symlink switch. The existing database remains at `~/.local/share/cultr/live/data/cultures.sqlite`. The shared server manages workers on demand. Refresh just Cultr with `ssh my-server touch ShinyApps/cultr/restart.txt`. The isolated acceptance instance retains its own DB and loopback port. [Deployment decision](docs/adr/0001-shiny-mcp.md)
+Compare the published directory basename with the intended Git commit. The installer restores the pinned library, takes an online backup, rehearses migrations against a copy, checks the old rows and publishes an app-specific startup profile and release via an atomic symlink switch. The existing database remains at `~/.local/share/cultr/live/data/cultures.sqlite`. The shared server manages workers on demand. Refresh just Cultr with `ssh my-server touch ShinyApps/cultr/restart.txt`. The isolated acceptance instance retains its own DB and loopback port. [Deployment decision](docs/adr/0001-shiny-mcp.md)
 
 ## Back up and restore to a separate database
 
@@ -85,6 +90,76 @@ python3 scripts/copy-db.py restore "$snapshot" "$restore_dir/restored.sqlite"
 ```
 
 Take a baseline after first setup and repeat the backup command in routine use. Each deployment also takes a pre-update online backup and rehearses migration against a copy. The copy utility includes committed WAL changes, verifies SQLite integrity and foreign keys, and requires a new destination for either operation. A restore can be exercised by starting a separate local worker with `CULTR_DB` set to the restored file and a free `CULTR_PORT`. The app applies any pending migrations on first open. Retain the original backup for repeat restores.
+
+### Return a recovered DB to service
+
+Choose the snapshot by its backup time and the last expected operation receipt. Writes after that time require reconciliation. For local recovery, stop the worker, restore into a new file, then run `CULTR_DB="$restore_dir/restored.sqlite" Rscript --vanilla scripts/run.R` at the usual port. Verify inventory, history and a known request ID before resuming entry.
+
+For the shared server, the live wrapper expects `~/.local/share/cultr/live/data/cultures.sqlite`. Use a maintenance window. Close Cultr tabs, pause MCP writers and hold the same deployment lock as the installer. In one Bash session on my-server, prepare the recovery beside the live data on the same filesystem. Set `snapshot` to the selected backup's absolute path.
+
+```bash
+set -eu
+umask 077
+root="$HOME/.local/share/cultr"
+state="$root/live"
+public="$HOME/ShinyApps/cultr"
+exec 9>"$root/install.lock"
+flock -n 9
+site=$(readlink -f "$public")
+test -L "$public"
+test "$(dirname "$site")" = "$state/sites"
+release=$(dirname "$(readlink -f "$site/src")")
+work=$(mktemp -d "$state/recovery-XXXXXXXX")
+mkdir "$work/recovered"
+python3 "$release/scripts/copy-db.py" restore "${snapshot:?Select a backup}" "$work/recovered/cultures.sqlite"
+CULTR_LIBRARY=$(Rscript --vanilla -e 'source(path.expand("~/ShinyApps/cultr/.Rprofile")); cat(.libPaths()[1])')
+(cd "$release" && CULTR_LIBRARY="$CULTR_LIBRARY" Rscript --vanilla scripts/check-upgrade.R "$work/recovered/cultures.sqlite")
+mv -T "$public" "$work/published-link"
+```
+
+Allow existing Cultr sessions to drain after withdrawing the route. In the same shell, run the following check. Repeat it if handles are listed. Investigate any inspection errors before proceeding.
+
+```bash
+command -v lsof
+rc=0
+lsof -nP +D "$state/data" >"$work/open-handles" 2>"$work/inspection-errors" || rc=$?
+cat "$work/open-handles" "$work/inspection-errors"
+```
+
+Proceed when `rc` is 1 (no matches) and both files are empty. Keep the entire old directory together, including SQLite journals. In the same session:
+
+```bash
+test "$rc" -eq 1
+test ! -s "$work/open-handles"
+test ! -s "$work/inspection-errors"
+mv -T "$state/data" "$work/before-recovery"
+mv -T "$work/recovered" "$state/data"
+touch "$site/restart.txt"
+mv -T "$work/published-link" "$public"
+```
+
+From the Mac, run `python3 tests/server_acceptance.py my-server --live-read-only`. Confirm the expected culture and vial balances, one history chain and a known receipt via `get_operation_result`. Release the lock with `flock -u 9` on the server and resume entry. Retain the backup and the pre-recovery directory until reconciliation is complete. If the switch is interrupted, inspect the three directory locations before continuing. To revert a failed check, withdraw the Cultr link again if published, drain its workers, move the replacement data aside, return the retained directory to `$state/data` and republish the saved link. For a release rollback across a schema change, pair the earlier release with its matching pre-update backup.
+
+## M4 verification and remaining limits
+
+| Check | macOS local worker | Shared Shiny Server on my-server |
+| --- | --- | --- |
+| Concurrent tabs | Two Chrome tabs previewed changes at the same revision. One save succeeded. The other received a stale-preview error, saw the winning edit and saved a fresh preview. | Same result on the port 3838 user-directory route. MCP history contained exactly one winning feed and one subsequent reconciled feed. |
+| MCP retry | Two independent Codex clients sent the same freeze draft and request ID. Both obtained the same receipt. One stock was created, and a different payload with the same key returned `CONFLICT`. | Same result. The same request ID and draft still returned the original receipt after restoring and reopening the DB. |
+| Point-in-time recovery | A running worker was backed up, a marker was committed afterwards and a fresh worker opened the recovered DB at the same URL. The saved inventory, thaw provenance, history and receipt matched. The later marker was absent. | A temporary sibling of the live app used its deployed release and R library with separate synthetic data. Its route was withdrawn, workers drained, its data directory switched to the restored copy and the same URL republished. Chrome and Codex reopened it. |
+| Access boundary | Loopback accepted Chrome and Codex. The worker port refused a connection addressed to the Mac's own LAN IPv4 address. Invalid Host and Origin requests were rejected. | The lab Mac reached the production URL. The shared IPv4 listener bound to all interfaces on port 3838. Production returned HTTP 403 for both an untrusted Host and an untrusted Origin. |
+
+**Unverified network boundary.** The drill had no authorized client outside the lab or off VPN. External reachability, segment-to-segment ACLs and IPv6 filtering remain unverified. The host reported an active UFW service, but the session lacked permission to read effective rules. Application header checks establish which requests the app accepts. Enforcing intranet-only reachability also requires network controls. To close acceptance item A24, test the known port from an authorized off-network client, record the network position and DNS/TCP result, and correlate a denied connection with the applicable firewall or routing policy.
+
+**Recovery scope.** Production received read-only client checks. The shared-server recovery switched a synthetic database. Replacing live records, recovery after host reboot or disk loss, and restoring from off-host media remain untested. After an uncertain write, retain its draft and request ID, look up the result, and retry that same pair if necessary. On a stale preview, reload the affected record and review a fresh preview before saving.
+
+Repeat the M4 drills from the checkout. The shared drill creates and withdraws a unique synthetic app below the same user-directory route. Its files are removed after its workers exit. The Mac LAN address is optional and must belong to the test machine.
+
+```sh
+python3 tests/operational_acceptance.py --local-lan-address "$(ipconfig getifaddr en0)"
+python3 tests/operational_acceptance.py --shared-server my-server
+python3 tests/server_acceptance.py my-server --live-read-only
+```
 
 ## Reproduce the checks
 

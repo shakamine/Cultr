@@ -1,10 +1,13 @@
 """Check the deployed test instance through SSH, including a real idle worker exit."""
 import argparse
+import json
 from contextlib import contextmanager
 import re
 import socket
 import subprocess
 import time
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from acceptance import TOOLS, check_boundary, live_browser, seed, verify
 from codex_client import codex_client, reap
@@ -45,6 +48,19 @@ done < "/sys/fs/cgroup$unit/cgroup.procs" """
     return set(subprocess.check_output(["ssh", "-o", "BatchMode=yes", host, cmd], text=True).split())
 
 
+def check_live_authority(base):
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}).encode()
+    for name in ("Host", "Origin"):
+        extra = {name: "untrusted.invalid" if name == "Host" else "https://untrusted.invalid"}
+        try:
+            with urlopen(Request(base + "mcp", data=body, headers={**headers, **extra}), timeout=10):
+                raise AssertionError("Live route accepted an untrusted " + name)
+        except HTTPError as err:
+            assert err.code == 403 and "Access-Control-Allow-Origin" not in err.headers
+    print("PASS: live endpoint rejected untrusted Host and Origin with HTTP 403.")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("ssh_host")
@@ -56,6 +72,7 @@ def main():
         p.error("Use an SSH alias or host name.")
     if args.live_read_only:
         base = "http://shiny.example.org:3838/users/example/cultr/"
+        check_live_authority(base)
         with codex_client(base + "mcp") as client:
             assert client.discover() == TOOLS
             assert client.call("list_cultures", limit=1)["schema_version"] == 1

@@ -72,3 +72,9 @@ The numeric, M1 service, browser boundary and M2 branching suites passed, as did
 The installer backed up the database and verified the upgrade separately.
 
 Read-only checks covered tool discovery, inventory and reference data.
+
+## M4 operational drills • December 11, 2026
+
+The same test driver exercised the Mac loopback worker and a temporary app on the existing Linux port 3838 user-directory route. The temporary app used deployed application revision `30e9a89`, the pinned server library and a unique synthetic DB. Two Chrome tabs submitted competing previews. Two independent Codex app-server clients submitted the same freeze. After a live backup and a later marker, both environments reopened the original URL against a restored DB. The read-back included the surviving source quantity, remaining vials, thaw ancestry, full fixture histories and the original request receipt. All rehearsal clients exited and the temporary server route and files were removed.
+
+The M0 probe, the M1 through M3 local Chrome/Codex scenarios and the five R test suites also passed. The production route accepted the lab Mac and rejected invalid Host and Origin requests with HTTP 403. A24's off-network check remains open because no authorized external client was available. The [README](../README.md#m4-verification-and-remaining-limits) records results by environment, recovery scope, unresolved network checks and repeatable commands.
