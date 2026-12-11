@@ -32,6 +32,19 @@ def exercise(base):
         allocations = changes["allocations"]
         assert [(a["mode"], a["unit"], a["quantity"], a["dose"]) for a in allocations] == [
             ("live_cells", "well", 2, 120000), ("ratio", "dish", 1, 10)]
+        ended = [r for r in client.call("list_cultures",status="ended")["cultures"] if r["label"]=="Second dish"]
+        assert len(ended) == 2 and len({r["id"] for r in ended}) == 2
+        recorded = groups["From concentration"]
+        assert recorded["last_confluence_pct"] == 55
+        history = client.call("get_culture_history", group_id=recorded["id"])
+        measured, = [e for e in history["events"] if e["kind"]=="passage"]
+        assert measured["details"]["changes"]["allocations"][0]["ml_per_unit"] == 0.5
+        assert measured["details"]["changes"]["measurement"]["counts"]["live_cells"] is None
+        parent = client.call("get_culture_history",group_id=history["parents"][0]["id"])
+        uncounted, = [e for e in parent["events"] if e["kind"]=="passage" and e["group_id"]==parent["parents"][0]["id"]]
+        target, = uncounted["details"]["changes"]["allocations"]
+        assert target["live_basis"] == "target" and target["ml_per_unit"] is None
+        assert isclose(target["live_per_cm2"],500000 / 55)
         later, = [e for e in events if e["kind"] == "seed_more"]
         assert later["details"]["suspension_id"] == passage["details"]["suspension_id"]
         assert later["details"]["children"][0]["group_id"] == groups["Later dish"]["id"]
@@ -53,7 +66,7 @@ def exercise(base):
         record, = client.call("get_culture_history", group_id=saved["entity_id"])["events"]
         assert record["channel"] == "mcp" and record["details"]["changes"]["passage"] == 4
         assert not client.call("get_reference_data")["frozen_stocks"]
-    print("PASS: Codex verified the counting volume conversion, remaining mL, time, doses, later seeding and external thaws.", flush=True)
+    print("PASS: Codex verified revised destinations, target-only and concentration-only seeding, same-label ancestry, confluence and external thaws.", flush=True)
 
 
 def local():

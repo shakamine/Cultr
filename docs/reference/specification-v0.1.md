@@ -4,6 +4,8 @@ English implementation reference for the December 11, 2026 handoff, version 0.1.
 
 ## 0. Purpose and decisions
 
+**Passage recording clarification, December 11, 2026.** Record each distribution, including an entered live-cell target when the count is unknown. Missing measurements produce a warning for an unverified target and leave unsupported quantities unknown. Tube volume is optional. The operator-facing forms omit liquid balances. A fully harvested parent can pass its display label to one successor with a separate ID and episode. The current storage and calculation rules are documented in the [data dictionary](../data_dictionary.md).
+
 Begin at the current-cultures list. Select a culture and record daily work with few inputs. History and provenance follow from those operations. The first release runs in a single lab, for one operator, on a trusted intranet. Shiny Server is the main deployment, with local launch supported. Unify routine startup, shutdown and upgrades. One-time setup and auxiliary processes are acceptable.
 
 Prioritize the active list, observation, feed, passage, groups, counter input and external MCP reads and writes. A group normally stores only a label and a vessel count. Actual physical identification may begin at registration or later. Standard seeding quantities use live cells. Confluence is a separate metric. Preserve the scope and independence of observations throughout a group's history.

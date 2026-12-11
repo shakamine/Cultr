@@ -15,12 +15,12 @@ optional_quantity <- function(x, name, max = Inf) {
   quantity_value(x, name, max = max)
 }
 
-cell_counts <- function(mode, concentration, volume_ml, viability_pct = NA_real_,
+cell_counts <- function(mode, concentration, volume_ml = NULL, viability_pct = NA_real_,
                         uncorrected_dilution = 1) {
   stopifnot(length(mode) == 1L, mode %in% c("live", "total"))
   c <- quantity_value(concentration, "concentration") *
     quantity_value(uncorrected_dilution, "uncorrected dilution", min = 1)
-  quantity_value(volume_ml, "volume", positive = TRUE)
+  volume_ml <- if (is.null(volume_ml)) NA_real_ else quantity_value(volume_ml, "volume", positive = TRUE)
   v <- optional_quantity(viability_pct, "viability", max = 100) / 100
   known <- !is.na(v)
   if (mode == "live") {
@@ -29,7 +29,7 @@ cell_counts <- function(mode, concentration, volume_ml, viability_pct = NA_real_
     total <- if (known && v > 0) c / v else NA_real_
   } else {
     total <- c
-    live <- c * v
+    live <- if (c == 0) 0 else c * v
   }
   dead <- total - live
   result <- list(live_cells_ml = live, total_cells_ml = total, dead_cells_ml = dead,
@@ -64,27 +64,35 @@ split_allocation <- function(harvested_parents, denominator, reference_ml, refer
        total_live_cells = live * destinations)
 }
 
-allocation_per_unit <- function(mode, dose, parents, volume, live, area) {
+allocation_per_unit <- function(mode, dose, parents, volume, live, area, live_concentration=NULL) {
   quantity_value(dose, "seeding dose", positive = TRUE)
   if (mode == "ratio") {
     fraction <- reference_fraction(parents, dose)
+    cells <- if (!is.null(live)) live * fraction
+    ml <- if (!is.null(volume)) volume * fraction
   } else {
-    if (mode != "live_cells" || is.null(live) || live <= 0)
-      stop("Live-cell seeding needs a positive live count.")
-    fraction <- dose / live
+    if (mode != "live_cells") stop("Unknown seeding method.")
+    if (isTRUE(live == 0) || isTRUE(live_concentration == 0))
+      stop("A positive target conflicts with a measured zero live count.")
+    cells <- dose
+    fraction <- if (!is.null(live)) dose / live
+    ml <- if (!is.null(live_concentration)) dose / live_concentration else
+      if (!is.null(fraction) && !is.null(volume)) volume * fraction
   }
-  cells <- if (!is.null(live)) live * fraction
-  amounts <- list(fraction_per_unit = fraction, ml_per_unit = if (!is.null(volume)) volume * fraction,
+  amounts <- list(fraction_per_unit = fraction, ml_per_unit = ml,
                   live_per_unit = cells, live_per_cm2 = if (!is.null(cells) && !is.null(area)) cells / area)
   if (any(!is.finite(unlist(amounts)))) stop("Allocation exceeds the numeric range.")
-  amounts
+  c(amounts, list(live_basis=if (mode == "live_cells") "target" else "from_count"))
 }
 
-allocation_balance <- function(fractions, quantities, available, volume) {
-  used <- sum(fractions * quantities)
-  if (!is.finite(used) || used - available > 8 * .Machine$double.eps * max(used, available))
+allocation_balance <- function(fractions, quantities, available, volume, exact=TRUE, ml_per_unit=volume*fractions) {
+  used <- sum(fractions * quantities, na.rm=TRUE)
+  if (!is.finite(used) || (anyNA(fractions) && used >= available) ||
+      used - available > 8 * .Machine$double.eps * max(used, available))
     stop("Destinations exceed the available suspension.")
-  remaining <- max(0, available - used)
-  list(available_fraction = remaining, allocated_ml = if (!is.null(volume)) volume * used,
-       available_ml = if (!is.null(volume)) volume * remaining)
+  remaining <- if (exact && !anyNA(fractions)) max(0, available - used)
+  allocated <- if (length(ml_per_unit) && !anyNA(ml_per_unit)) sum(ml_per_unit * quantities)
+  if (isTRUE(is.infinite(allocated))) stop("Allocation exceeds the numeric range.")
+  list(available_fraction = remaining, allocated_ml = allocated,
+       available_ml = if (!is.null(volume) && !is.null(remaining)) volume * remaining)
 }

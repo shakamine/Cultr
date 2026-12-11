@@ -24,7 +24,7 @@ destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL) {
             textInput(id("location"),"Location"))))))
 }
 
-destination_editor <- function(kind, vessels, source_unit, source_vessel) {
+destination_editor <- function(kind, vessels, source_unit, source_vessel, source=NULL) {
   split <- kind == "split_group"
   tabs <- lapply(seq_len(if (split) 2L else 1L), destination_tab, kind=kind,
                  vessels=vessels, source_unit=source_unit, source_vessel=source_vessel)
@@ -32,15 +32,22 @@ destination_editor <- function(kind, vessels, source_unit, source_vessel) {
     div(class="section-head", tags$h3(if (split) "New groups" else "Seeding destinations"),
       actionButton("add_output", if (split) "+ Add group" else "+ Add destination")),
     do.call(tabsetPanel, c(tabs, list(id="destination_tabs", type="pills"))),
+    if (kind=="passage") conditionalPanel(sprintf("input.harvested === %d && input.destination_tabs === '1'",source$quantity),
+      tags$button(type="button",class="group-link reuse-label",`data-reuse-label`=source$label,"Use source label")),
     actionButton("remove_output", if (split) "Remove this group" else "Remove this destination",
                  class="remove-row"))
+}
+
+display_density <- function(x) {
+  if (is.null(x)) return("Unknown")
+  format(if (x >= 1) round(x) else signif(x,2), big.mark=",", scientific=FALSE, trim=TRUE)
 }
 
 branch_summary <- function(kind,changes) {
   allocations <- changes$allocations
   measurement <- changes$measurement
   tagList(
-    if (length(changes$sources)) data_table(c("Parent","Harvested","Remaining"),lapply(changes$sources,function(s)
+    if (length(changes$sources)) data_table(c("Parent group","Harvested","Still in culture"),lapply(changes$sources,function(s)
       tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(s$remaining)))),
     if (length(changes$successors)) data_table(c("Successor","Quantity"),lapply(changes$successors,function(s)
       tags$tr(tags$td(s$label),tags$td(s$quantity)))),
@@ -52,13 +59,12 @@ branch_summary <- function(kind,changes) {
       tags$summary(if (blank(measurement$counts$live_cells)) "Cell count details" else
         paste("Cell count ·", measurement$counts$live_cells, "live cells")),
       field_pairs(measurement$counts)),
-    if (length(allocations)) tagList(
-      data_table(c("Destination","Quantity","Requested dose","Suspension","Live cells","Live cells/cm²"),
+    if (length(allocations))
+      data_table(c("Destination","Quantity","Requested dose","Volume to seed","Live cells","Live cells/cm²"),
         lapply(allocations,function(a) tags$tr(tags$td(a$label,tags$small(paste(c(a$medium,a$treatment,a$location),collapse=" · "))),tags$td(paste(a$quantity,a$unit,a$vessel)),
           tags$td(if(a$mode=="ratio") paste0("1:",a$dose) else paste(a$dose,"/",a$unit)),
           tags$td(if (is.null(a$ml_per_unit)) "Unknown" else paste(a$ml_per_unit,"mL /",a$unit)),
-          tags$td(if (is.null(a$live_per_unit)) "Unknown" else paste(a$live_per_unit,"/",a$unit)),
-          tags$td(a$live_per_cm2 %||% "Unknown")))),
-      p(paste("Volume allocated (mL):",changes$allocated_ml %||% "Unknown",
-              "· Remaining (mL):",changes$available_ml %||% "Unknown"))))
+          tags$td(if (is.null(a$live_per_unit)) "Unknown" else paste(a$live_per_unit,"/",a$unit),
+                  if (a$mode=="live_cells") tags$small("Target")),
+          tags$td(display_density(a$live_per_cm2),if (a$mode=="live_cells" && !is.null(a$live_per_cm2)) tags$small("Target"))))))
 }

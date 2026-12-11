@@ -25,11 +25,16 @@ check_time <- function(db, g, at, structural = TRUE) {
   if (any(at < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
 }
 
-check_labels <- function(db, rows) {
+check_labels <- function(db, rows, replaced_parents=character()) {
   labels <- vapply(rows, `[[`, "", "label")
   if (anyDuplicated(tolower(labels))) invalid("label","Destination labels must be distinct.")
-  for (label in labels) if (nrow(query(db,"SELECT 1 FROM culture_groups WHERE label=?",label)))
-    cultr_error("CONFLICT","Group label already exists.","label")
+  for (label in labels) {
+    matches <- query(db, "SELECT id, status FROM culture_groups WHERE label=?", label)
+    if (!nrow(matches)) next
+    active <- matches$id[matches$status == "active"]
+    if (length(active) != 1L || !active %in% replaced_parents)
+      cultr_error("CONFLICT","That label is already used. A passage can reuse the label of a fully harvested parent.","label")
+  }
 }
 
 measurement <- function(op) {
@@ -37,18 +42,19 @@ measurement <- function(op) {
                          "instrument","counted_at","consumed_ml"), names(op))]
   if (is.null(op$count_mode)) {
     if (length(setdiff(names(raw),c("volume_ml","consumed_ml")))) invalid("count_mode","Select Live or Total for the counter reading.")
-    return(list(input=raw, formula_version=1L, counts=NULL))
+    return(list(input=raw, formula_version=2L, counts=NULL))
   }
-  if (is.null(op$concentration) || is.null(op$volume_ml)) invalid("concentration","Enter the concentration and the volume of cell suspension in the tube.")
   if (!is.null(op$counted_at) && op$counted_at>op$occurred_at) invalid("counted_at","Counting must precede or coincide with seeding.")
-  counts <- tryCatch(cell_counts(op$count_mode,op$concentration,op$volume_ml,op$viability_pct,
+  counts <- if (!is.null(op$concentration)) tryCatch(cell_counts(op$count_mode,op$concentration,op$volume_ml,op$viability_pct,
                                  op$uncorrected_dilution %||% 1), error=function(e) invalid("concentration", conditionMessage(e)))
   list(input=raw, concentration_unit="cells/mL", volume_unit="mL", measured_at=op$counted_at %||% op$occurred_at,
-       formula_version=1L, counts=counts)
+       formula_version=2L, counts=counts)
 }
 
-# The available fraction tracks sequential draws even for uncounted ratio-only entries.
-plan_allocations <- function(db, rows, parents, volume, live, available, template) {
+plan_allocations <- function(db, rows, parents, volume, live, available, template, measurement, exact) {
+  concentration <- measurement$counts$live_cells_ml
+  if (length(concentration) && is.na(concentration)) concentration <- NULL
+  if (isTRUE(measurement$input$viability_pct == 0)) concentration <- 0
   labels <- unlist(lapply(rows,`[[`,"unit_label"), use.names=FALSE)
   if (anyDuplicated(tolower(labels))) invalid("unit_label","Individual labels must be distinct.")
   allocations <- lapply(rows,function(d) {
@@ -56,17 +62,27 @@ plan_allocations <- function(db, rows, parents, volume, live, available, templat
       invalid("unit_label","An identified destination requires a single vessel with a unique physical label.")
     vessel <- records(query(db,"SELECT name,unit,area_cm2 FROM vessels WHERE id=?",d$vessel_id))
     if (!length(vessel)) invalid("vessel_id","Unknown destination vessel.")
-    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel[[1]]$area_cm2),
+    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel[[1]]$area_cm2,concentration),
                        error=function(e) invalid("dose",conditionMessage(e)))
     c(list(unit_label=d$unit_label, medium=d$medium %||% template$current_medium,
            treatment=d$treatment %||% template$treatment, location=d$location %||% template$location,
            label=d$label,vessel_id=d$vessel_id,vessel=vessel[[1]]$name,quantity=d$quantity,
            unit=vessel[[1]]$unit,mode=d$mode,dose=d$dose), amounts)
   })
-  balance <- tryCatch(allocation_balance(vapply(allocations,`[[`,0,"fraction_per_unit"),
-                                          vapply(allocations,`[[`,0,"quantity"),available,volume),
+  numeric_column <- function(name) vapply(allocations, function(a) a[[name]] %||% NA_real_, numeric(1))
+  balance <- tryCatch(allocation_balance(numeric_column("fraction_per_unit"),numeric_column("quantity"),
+                                         available,volume,exact,numeric_column("ml_per_unit")),
                       error=function(e) cultr_error("INSUFFICIENT_QUANTITY",conditionMessage(e),"outputs"))
   c(list(allocations=allocations),balance)
+}
+
+allocation_warnings <- function(allocations) {
+  warnings <- list()
+  if (any(vapply(allocations, function(a) a$mode=="live_cells" && is.null(a$ml_per_unit), logical(1))))
+    warnings <- list("The live-cell dose will be saved as a target. A live concentration is needed to calculate mL per destination.")
+  if (any(vapply(allocations, function(a) a$mode=="ratio" && is.null(a$live_per_unit), logical(1))))
+    warnings <- c(warnings, list("Live cells per destination are unknown for the split ratio."))
+  warnings
 }
 
 plan_branch <- function(db,op) {
@@ -79,8 +95,18 @@ plan_branch <- function(db,op) {
     latest <- query(db,"SELECT max(e.occurred_at) AS t FROM allocations a JOIN events e ON e.id=a.event_id WHERE a.suspension_id=?",stock$id)$t
     if (any(op$occurred_at < c(latest,stock$collected_at),na.rm=TRUE)) invalid("occurred_at","Seeding precedes collection or an existing allocation.")
     check_labels(db,op$outputs)
-    changes <- plan_allocations(db,op$outputs,stock$parents,stock$reference_ml,stock$reference_live,stock$available_fraction, decode(stock$template_json))
-    return(list(operation=op, expected_revision=stock$revision, changes=changes,warnings=if(is.null(stock$reference_live)) list("Live cell count is unknown.") else list()))
+    measured <- decode(stock$measurement_json)
+    available <- stock$available_fraction
+    exact <- !is.null(available)
+    if (!exact) {
+      # Known prior fractions still bound subsequent draws when a target has no measured fraction.
+      used <- query(db, "SELECT COALESCE(SUM(quantity*fraction_per_unit),0) AS used FROM allocations WHERE suspension_id=?",stock$id)$used
+      sampled <- if (is.null(stock$reference_ml)) 0 else (measured$input$consumed_ml %||% 0)/stock$reference_ml
+      available <- max(0, 1 - sampled - used)
+    }
+    changes <- plan_allocations(db,op$outputs,stock$parents,stock$reference_ml,stock$reference_live,available,
+                                decode(stock$template_json),measured,exact)
+    return(list(operation=op,expected_revision=stock$revision,changes=changes,warnings=allocation_warnings(changes$allocations)))
   }
   g <- group_snapshot(db,op$group_id)
   if (g$status!="active") cultr_error("CONFLICT","Source group has ended.","group_id")
@@ -106,14 +132,17 @@ plan_branch <- function(db,op) {
     measured <- measurement(op)
     live <- measured$counts$live_cells
     if (length(live) && is.na(live)) live <- NULL
-    if (!is.null(op$consumed_ml) && (is.null(op$volume_ml) || op$consumed_ml>op$volume_ml))
-      invalid("consumed_ml","Enter the volume in the tube before counting. The volume taken for counting cannot exceed it.")
-    available <- if (is.null(op$consumed_ml)) 1 else 1-op$consumed_ml/op$volume_ml
+    sampled <- op$consumed_ml %||% 0
+    if (!is.null(op$volume_ml) && sampled>op$volume_ml)
+      invalid("consumed_ml","The volume taken for counting exceeds the recorded tube volume.")
+    exact <- sampled == 0 || !is.null(op$volume_ml)
+    available <- if (is.null(op$volume_ml)) 1 else 1-sampled/op$volume_ml
     parents <- sum(vapply(sources,`[[`,0,"harvested"))
-    check_labels(db,op$outputs)
+    exhausted <- Filter(function(s) s$remaining == 0L, sources)
+    check_labels(db,op$outputs,vapply(exhausted,`[[`,"","group_id"))
     changes <- c(list(sources=sources,parents=parents,measurement=measured),
-                 plan_allocations(db,op$outputs,parents,op$volume_ml,live,available,g))
-    if (is.null(live)) warnings <- list("Live cell count is unknown.")
+                 plan_allocations(db,op$outputs,parents,op$volume_ml,live,available,g,measured,exact))
+    warnings <- allocation_warnings(changes$allocations)
   } else if (kind=="split_group") {
     check_labels(db,op$outputs)
     if (sum(vapply(op$outputs,`[[`,0,"quantity"))!=g$quantity)
