@@ -199,7 +199,8 @@ mount_workspace <- function(input, output, session, db, zone) {
             tags$details(class="more-actions", tags$summary(class="btn btn-default","More actions"),
               div(class="actions",
                 if (r$quantity>1) actionButton("action_split_group","Split"),
-                if (is.null(r$unit_id)) actionButton("action_identify","Identify"),
+                if (is.null(r$unit_id)) actionButton("action_identify", "Identify",
+                  title=paste("Track one", r$quantity_unit, "by its physical label.")),
                 actionButton("action_treat","Treat"),
                 lapply(c("freeze","harvest_cells","harvest_supernatant","end"),
                   function(k) actionButton(paste0("action_",k),title_for[[k]])))))),
@@ -212,7 +213,7 @@ mount_workspace <- function(input, output, session, db, zone) {
           tags$td(local_time(e$occurred_at, zone)), tags$td(switch(e$kind, observe = "Observation", feed = "Feed",
                                                                   register_group = "Group registered",title_for[[e$kind]])),
           tags$td(switch(e$kind, observe = paste0(e$confluence_pct, "% confluence · ", e$method, " (", e$value_basis, ")"),
-                         feed = e$medium, register_group = r$vessel, if (e$kind %in% lifecycle_kinds) lifecycle_summary(e$kind,e$details) else branch_summary(e$kind,e$details$changes)), tags$small(e$note),
+                         feed = e$medium, register_group = r$vessel, if (e$kind %in% lifecycle_kinds) lifecycle_summary(e$kind,e$details,r$quantity_unit) else branch_summary(e$kind,e$details$changes)), tags$small(e$note),
             if (e$group_id == r$id && e$kind != "correct") tags$button(type="button", class="group-link", `data-correct-id`=e$id,"Correct")),
           tags$td(if (e$kind == "observe") paste(gsub("_", " ", e$scope),
                     if (!is.null(e$sampled_quantity)) paste0(" · ", e$sampled_quantity, " sampled"))
@@ -407,7 +408,7 @@ mount_workspace <- function(input, output, session, db, zone) {
             field_grid(numericInput("concentration","Concentration (cells/mL)",NA,min=0),
                        numericInput("viability_pct","Viability (%)",NA,min=0,max=100))),
           extra_fields("Counting details",
-            wide_field(numericInput("consumed_ml","Volume taken for counting (mL)",NA,min=0),
+            wide_field(numericInput("consumed_ul",counting_volume_label,NA,min=0,step="any"),
               tags$small(class="field-hint","The amount used up by the count. It reduces the volume available for seeding.")),
             conditionalPanel("input.count_mode === 'live' || input.count_mode === 'total'",class="wide-field",
               field_grid(numericInput("uncorrected_dilution","Unapplied dilution factor",1,min=1),
@@ -432,7 +433,11 @@ mount_workspace <- function(input, output, session, db, zone) {
           vapply(m$suspensions,`[[`,"","id"),vapply(m$suspensions,function(x)
             paste(x$source,local_time(x$collected_at,zone,TRUE),
                   paste0(format(100*x$available_fraction,digits=3),"% remaining"),substr(x$id,1,8),sep=" · "), ""))),
-        if (kind=="identify") textInput("label","Physical vessel label (also the new group label)"),
+        if (kind=="identify") tagList(
+          textInput("label",paste("Label on the",unit)),
+          wide_field(tags$small(class="field-hint",
+            paste0("Use the ID written on this ",unit," to track it individually from the selected time. ",
+                   "Earlier observations stay with the source group.")))),
         if (kind=="treat") textInput("treatment","New treatment"),
         if (kind %in% c("split_group","seed_more"))
           wide_field(destination_editor(kind,m$vessels,unit,source_vessel)),
@@ -493,7 +498,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (f$kind=="passage" && length(pool_options()) && length(input$extra_parents))
       op$additional_pooled_sources <- lapply(input$extra_parents,function(id) list(group_id=id,harvested=input[[paste0("harvest_",id)]]))
-    for (key in setdiff(keys,c("outputs","additional_pooled_sources","occurred_at"))) {
+    for (key in setdiff(keys,c("outputs","additional_pooled_sources","occurred_at","consumed_ml"))) {
       if (f$kind=="passage" && blank(input$count_mode) && key %in% c("concentration","uncorrected_dilution","viability_pct","instrument","counted_at")) next
       if (key == "started_at" && input$precision != "second") next
       if (key == "started_on" && input$precision != "date") next
@@ -503,6 +508,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     tryCatch({
       if ("occurred_at" %in% keys) op$occurred_at <- performed_value(input,zone)
+      if (f$kind == "passage" && !blank(input$consumed_ul))
+        op$consumed_ml <- microliters_to_ml(input$consumed_ul)
       draft <- call("preview_operation", list(operation = op))
       pending(list(id = draft$draft_id, key = new_id(db), label = op$label))
       values <- draft$operation[setdiff(names(draft$operation), c("kind", "group_id", "cell_line_id", "vessel_id"))]
@@ -516,17 +523,20 @@ mount_workspace <- function(input, output, session, db, zone) {
         values$performed_at <- local_time(values$occurred_at,zone)
         values$occurred_at <- NULL
       }
-      entered <- field_pairs(values[setdiff(names(values),c("outputs","additional_pooled_sources","suspension_id","stock_id","event_id"))])
+      entered <- field_pairs(values[setdiff(names(values),c("outputs","additional_pooled_sources","suspension_id","stock_id","event_id","consumed_ml"))])
       showModal(modalDialog(title = paste("Preview ·", title_for[[f$kind]]), fade = FALSE,
         size=if (f$kind %in% c("passage","seed_more")) "l" else "m",
         if (!is.null(f$group)) p(paste(f$group$label, "· revision", draft$expected_revision)),
-        if (f$kind %in% lifecycle_kinds) lifecycle_summary(f$kind, draft),
+        if (f$kind %in% lifecycle_kinds) lifecycle_summary(f$kind, draft, f$group$quantity_unit),
         if(f$kind %in% branch_kinds) branch_summary(f$kind,draft$changes),
         if (f$kind %in% c(branch_kinds,lifecycle_kinds))
           tags$details(class="extra-fields", tags$summary("Entered values"), entered) else entered,
         lapply(draft$warnings,p), if (f$kind == "observe") p("One observation will be added to this group."),
         footer = tagList(modalButton("Cancel"), actionButton("commit", "Save record", class = "btn-primary"))))
-    }, cultr_error = function(e) info(paste(e$field, e$message, sep = " — "), TRUE))
+    }, cultr_error = function(e) {
+      field <- if (identical(e$field, "consumed_ml")) counting_volume_label else e$field
+      info(paste(field, e$message, sep=" — "), TRUE)
+    })
   })
   observeEvent(input$commit, {
     draft <- req(pending())

@@ -6,6 +6,10 @@ same <- function(actual, expected) {
 }
 fails <- function(expr) stopifnot(inherits(try(expr, silent = TRUE), "try-error"))
 
+same(microliters_to_ml(12.5), 0.0125)
+same(ml_to_microliters(0.1), 100)
+same(ml_to_microliters(microliters_to_ml(0)), 0)
+
 live <- cell_counts("live", 1.2e6, 5, 80)
 total <- cell_counts("total", 1.5e6, 5, 80)
 same(live, total)

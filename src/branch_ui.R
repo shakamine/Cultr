@@ -44,8 +44,10 @@ branch_summary <- function(kind,changes) {
       tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(s$remaining)))),
     if (length(changes$successors)) data_table(c("Successor","Quantity"),lapply(changes$successors,function(s)
       tags$tr(tags$td(s$label),tags$td(s$quantity)))),
-    if (!is.null(changes$unit_label)) p(paste("Identify",changes$unit_label,"·",changes$remaining,"remaining in the source.")),
+    if (!is.null(changes$unit_label)) p(paste(changes$unit_label,"· tracked individually ·",changes$remaining,"remaining in the source group.")),
     if (kind=="treat") p(paste(changes$previous_treatment %||% "Untreated","→",changes$treatment)),
+    if (!is.null(measurement$input$consumed_ml))
+      p(paste(ml_to_microliters(measurement$input$consumed_ml), "µL taken for counting")),
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",
       tags$summary(if (blank(measurement$counts$live_cells)) "Cell count details" else
         paste("Cell count ·", measurement$counts$live_cells, "live cells")),

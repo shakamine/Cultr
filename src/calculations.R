@@ -1,4 +1,7 @@
-# Pure functions. Concentrations are cells/mL, volumes are mL, viability is percent.
+# Service calculations use cells/mL, mL and percent viability.
+microliters_to_ml <- function(ul) ul / 1000
+ml_to_microliters <- function(ml) ml * 1000
+
 quantity_value <- function(x, name, min = 0, max = Inf, positive = FALSE, whole = FALSE) {
   if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x < min || x > max ||
       (positive && x <= 0) || (whole && x != floor(x)))

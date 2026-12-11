@@ -11,6 +11,16 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await until(visible(selector), 'visible ' + selector);
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   }
+  async function openPreview() {
+    await delay(350);
+    await click('preview');
+    await until(visible('#commit'), 'operation preview');
+  }
+  async function checkFreezeLabel(label) {
+    await click('action_freeze');
+    await until(contains('#quantity-label',label), 'freeze source unit');
+    await tap('.modal-footer [data-dismiss="modal"]');
+  }
   async function viewport(width, height) {
     await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:width<721}, session);
     await until('document.documentElement.clientWidth === ' + width, 'viewport resize');
@@ -47,6 +57,25 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
   await viewport(1366,768);
+  await until('document.querySelector("#action_identify")?.title.includes("Track one dish")', 'individual tracking action');
+  await click('action_identify');
+  await until(contains('.modal-body', 'Earlier observations stay with the source group.'), 'tracking explanation');
+  await until(contains('#label-label','Label on the dish'), 'physical dish label');
+  await fill('label','Dish A');
+  await openPreview();
+  await until(contains('.modal-body','4 remaining in the source group'), 'tracking preview');
+  await tap('.modal-footer [data-dismiss="modal"]');
+
+  await click('action_freeze');
+  await until(contains('#quantity-label','Dishes harvested for freezing'), 'freeze source quantity');
+  await fill('quantity','2'); await fill('vials','3');
+  await fill('label','Freeze preview'); await fill('storage_location','Fixture box');
+  await openPreview();
+  await until(contains('.modal-body','2 dishes harvested for freezing'), 'freeze inputs in preview');
+  await until(contains('.modal-body','3 of 5 still active'), 'freeze source balance in preview');
+  await until(contains('.modal-body','3 vials frozen'), 'frozen vial output');
+  await tap('.modal-footer [data-dismiss="modal"]');
+
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
   await fill('volume_ml','5');
@@ -67,6 +96,12 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('[data-passage-step="collection"]');
   await checkFit('small-phone-collection', '.step-next');
   await viewport(390,844);
+
+  await tap('#collection_section .extra-fields > summary');
+  await until(contains('#consumed_ul-label','Volume taken for counting (µL)'), 'counting volume unit');
+  await fill('consumed_ul','12.5');
+  assert.ok(await evaluate('document.querySelector("#consumed_ul").validity.valid'));
+  await tap('#collection_section .extra-fields > summary');
 
   // Select a date and quarter-hour using the app's displayed (lab) zone.
   await fill('performed_mode','pick');
@@ -107,13 +142,15 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('#destination_tabs a[data-value="1"]');
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First wells');
-  await delay(350);
-  await click('preview');
-  await until(visible('#commit'), 'two-destination preview');
+  await openPreview();
   await until(contains('.modal-body','120000 / well'), 'per-well preview');
+  await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   await checkFit('phone-preview','#commit',false);
   await tap('#commit');
   await until('!document.getElementById("shiny-modal")', 'saved passage');
+  await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
+  await until(contains('.detail h2','First wells'), 'well group selected');
+  await checkFreezeLabel('Wells harvested for freezing');
 
   await tap('#action_seed_more');
   await until(contains('.modal-body','Suspension from an earlier passage'), 'remaining suspension');
@@ -133,6 +170,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await checkFit('phone-external-thaw');
   await save();
   await until(contains('.detail','External vials · Incoming lot A'), 'readable external history');
+  await checkFreezeLabel('Flasks harvested for freezing');
   assert.equal(await evaluate('document.documentElement.scrollWidth'), 390);
   await click('new_group');
   await selectVessel('vessel_id','Example well');

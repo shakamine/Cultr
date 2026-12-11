@@ -1,5 +1,6 @@
 """Check responsive Shiny forms and their committed records through the Codex client."""
 import argparse
+from math import isclose
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,7 +24,12 @@ def exercise(base):
         events = client.call("get_culture_history", group_id=source)["events"]
         passage, = [e for e in events if e["kind"] == "passage"]
         assert passage["occurred_at"] == "2026-12-10T15:15:00Z"
-        allocations = passage["details"]["changes"]["allocations"]
+        changes = passage["details"]["changes"]
+        assert passage["details"]["operation"]["consumed_ml"] == 0.0125
+        assert changes["measurement"]["input"]["consumed_ml"] == 0.0125
+        assert isclose(changes["allocated_ml"], 0.7)
+        assert isclose(changes["available_ml"], 4.2875)
+        allocations = changes["allocations"]
         assert [(a["mode"], a["unit"], a["quantity"], a["dose"]) for a in allocations] == [
             ("live_cells", "well", 2, 120000), ("ratio", "dish", 1, 10)]
         later, = [e for e in events if e["kind"] == "seed_more"]
@@ -47,7 +53,7 @@ def exercise(base):
         record, = client.call("get_culture_history", group_id=saved["entity_id"])["events"]
         assert record["channel"] == "mcp" and record["details"]["changes"]["passage"] == 4
         assert not client.call("get_reference_data")["frozen_stocks"]
-    print("PASS: Codex verified the lab time, doses, later seeding and both external thaw records.", flush=True)
+    print("PASS: Codex verified the counting volume conversion, remaining mL, time, doses, later seeding and external thaws.", flush=True)
 
 
 def local():
