@@ -1,0 +1,109 @@
+string_field <- function(max = 120L, description = NULL, values = NULL, pattern = NULL) {
+  s <- list(type = "string", minLength = 1L, maxLength = max)
+  if (!is.null(description)) s$description <- description
+  if (!is.null(values)) s$enum <- as.list(values)
+  if (!is.null(pattern)) s$pattern <- pattern
+  s
+}
+int_field <- function(min = 1L, max = 1000000L) list(type = "integer", minimum = min, maximum = max)
+id_field <- string_field(32L, pattern = "^[a-f0-9]{32}$")
+request_field <- string_field(96L, pattern = "^[A-Za-z0-9._:-]+$")
+instant_field <- string_field(25L, "ISO 8601 timestamp to the second with Z or a numeric offset.")
+date_field <- string_field(10L, "Calendar date, YYYY-MM-DD.")
+note_fields <- list(note = string_field(2000L), performed_by = string_field())
+operation_schema <- function(kind, fields, required) {
+  schema_object(c(list(kind = string_field(values = kind)), fields), c("kind", required))
+}
+
+operation_schemas <- list(
+  register_cell_line = operation_schema("register_cell_line", list(name = string_field(),
+    clone = string_field(), source = string_field(300L), note = string_field(2000L)), "name"),
+  register_vessel = operation_schema("register_vessel", list(name = string_field(),
+    unit = string_field(values = c("dish", "well", "flask")), area_cm2 = list(type = "number", exclusiveMinimum = 0),
+    area_source = string_field(300L)), c("name", "unit")),
+  register_group = operation_schema("register_group", c(list(label = string_field(), cell_line_id = id_field,
+    vessel_id = id_field, quantity = int_field(), passage = int_field(0L), passage_source = string_field(),
+    started_at = instant_field, started_on = date_field, medium = string_field(),
+    treatment = string_field(), location = string_field()), note_fields),
+    c("label", "cell_line_id", "vessel_id", "quantity")),
+  observe = operation_schema("observe", c(list(group_id = id_field, occurred_at = instant_field,
+    scope = string_field(values = c("representative", "group_estimate")), sampled_quantity = int_field(),
+    confluence_pct = list(type = "number", minimum = 0L, maximum = 100L), method = string_field(),
+    value_basis = string_field(values = c("estimate", "measured"))), note_fields),
+    c("group_id", "occurred_at", "scope", "confluence_pct", "method")),
+  feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = instant_field,
+    medium = string_field()), note_fields), c("group_id", "occurred_at", "medium"))
+)
+page_fields <- list(limit = int_field(1L, 100L), offset = int_field(0L, 100000000L))
+define_tool <- function(name, description, properties, required = character()) {
+  list(name = name, description = description, inputSchema = schema_object(properties, required))
+}
+catalog <- list(
+  list_cultures = define_tool("list_cultures", "List active groups with their latest dated observation.",
+    c(list(search = string_field()), page_fields)),
+  get_culture_history = define_tool("get_culture_history", "Read dated events for one group, newest first.",
+    c(list(group_id = id_field), page_fields), "group_id"),
+  get_reference_data = define_tool("get_reference_data", "Read a page of each master, units and supported operations.",
+    page_fields),
+  preview_operation = define_tool("preview_operation", "Validate a proposed operation and return a durable draft and changes.",
+    list(operation = list(oneOf = unname(operation_schemas))), "operation"),
+  commit_operation = define_tool("commit_operation", "Commit one preview. Reuse the request ID after an uncertain response.",
+    list(draft_id = id_field, request_id = request_field), c("draft_id", "request_id")),
+  get_operation_result = define_tool("get_operation_result", "Look up a durable receipt by request ID.",
+    list(request_id = request_field), "request_id")
+)
+
+invalid <- function(field, message) cultr_error("VALIDATION_ERROR", message, field)
+validate_fields <- function(value, schema) {
+  if (!is_object(value)) invalid("arguments", "Expected a JSON object with unique keys.")
+  extra <- setdiff(names(value), names(schema$properties))
+  if (length(extra)) invalid(extra[1], "Unknown field.")
+  missing <- setdiff(unlist(schema$required), names(value))
+  if (length(missing)) invalid(missing[1], "Required field is missing.")
+  # Canonical field ordering makes hashes independent of JSON member order.
+  result <- object()
+  for (key in intersect(names(schema$properties), names(value))) {
+    spec <- schema$properties[[key]]
+    x <- value[[key]]
+    if (!is.null(spec$oneOf)) {
+      kind <- if (is_object(x)) x[["kind"]]
+      if (!scalar_text(kind) || !kind %in% names(operation_schemas)) invalid("kind", "Unknown operation.")
+      x <- validate_fields(x, operation_schemas[[kind]])
+    } else if (identical(spec$type, "string")) {
+      if (!scalar_text(x)) invalid(key, "Expected text.")
+      x <- trimws(enc2utf8(x))
+      if (!nzchar(x) || nchar(x) > spec$maxLength || grepl("[[:cntrl:]]", gsub("[\n\t]", "", x)))
+        invalid(key, "Invalid text or length.")
+      if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) invalid(key, "Unsupported value.")
+      if (!is.null(spec$pattern) && !grepl(spec$pattern, x)) invalid(key, "Invalid identifier.")
+    } else {
+      if (!is.numeric(x) || length(x) != 1L || !is.finite(x)) invalid(key, "Expected a finite number.")
+      if (x < (spec$minimum %||% -Inf) || x > (spec$maximum %||% Inf) ||
+          (!is.null(spec$exclusiveMinimum) && x <= spec$exclusiveMinimum)) invalid(key, "Number is out of range.")
+      if (spec$type == "integer") {
+        if (x != floor(x)) invalid(key, "Expected a whole number.")
+        x <- as.integer(x)
+      }
+    }
+    result[[key]] <- x
+  }
+  result
+}
+
+calendar_date <- function(x, field) {
+  date <- suppressWarnings(as.Date(x, "%Y-%m-%d"))
+  if (!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x) || is.na(date) || format(date, "%Y-%m-%d") != x)
+    invalid(field, "Expected a valid calendar date.")
+  x
+}
+utc_instant <- function(x, field) {
+  pattern <- "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+  if (!grepl(pattern, x)) invalid(field, "Use YYYY-MM-DDTHH:MM:SSZ or a numeric UTC offset.")
+  calendar_date(substr(x, 1, 10), field)
+  # Apply the explicit offset without relying on platform-specific %z parsing.
+  offset <- substr(x, 20, nchar(x))
+  seconds <- if (offset == "Z") 0 else
+    (if (substr(offset, 1, 1) == "-") -1 else 1) *
+    (as.integer(substr(offset, 2, 3)) * 3600 + as.integer(substr(offset, 5, 6)) * 60)
+  utc_now(as.POSIXct(substr(x, 1, 19), format = "%Y-%m-%dT%H:%M:%S", tz = "UTC") - seconds)
+}

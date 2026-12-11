@@ -91,7 +91,7 @@ mcp_dispatch <- function(req, catalog, invoke) {
   args <- params$arguments %||% object()
   value <- tryCatch({
     if (!is_object(args)) cultr_error("VALIDATION_ERROR", "Expected an argument object.", "arguments")
-    tool_result(invoke(params$name, args))
+    tool_result(invoke(params$name, args, req$HTTP_USER_AGENT %||% "MCP client"))
   }, cultr_error = function(e) {
     tool_result(list(schema_version = 1L, code = e$code, field = e$field, message = e$message), TRUE)
   }, error = function(e) {
@@ -107,7 +107,12 @@ with_mcp <- function(app, catalog, invoke, settings = authority_settings()) {
   app$httpHandler <- function(req) {
     if (!trusted_request(req, settings)) return(http_reply(403, "Untrusted Host or Origin."))
     if (identical(req$PATH_INFO, "/mcp")) return(mcp_dispatch(req, catalog, invoke))
-    original(req)
+    response <- original(req)
+    if (inherits(response, "httpResponse")) {
+      response$headers[["Cache-Control"]] <- "no-store"
+      response$headers[["Content-Security-Policy"]] <- "frame-ancestors 'self'"
+    }
+    response
   }
   app
 }

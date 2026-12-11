@@ -1,0 +1,62 @@
+source("src/load.R")
+path <- tempfile(fileext = ".sqlite")
+db <- open_database(path)
+on.exit(NULL)
+fixture <- decode(paste(readLines("tests/fixtures/culture.json"), collapse = ""))
+ctx <- list(channel = "shiny", client = "Service test")
+mcp <- list(channel = "mcp", client = "MCP test")
+call_tool <- function(name, args = object(), context = ctx) dispatch_tool(db, name, args, context)
+pre <- function(kind, fields) call_tool("preview_operation", list(operation = c(list(kind = kind), fields)))
+save <- function(draft, key = new_id(db), context = ctx)
+  call_tool("commit_operation", list(draft_id = draft$draft_id, request_id = key), context)
+code_is <- function(code, expr) {
+  err <- tryCatch({ force(expr); NULL }, cultr_error = identity)
+  stopifnot(inherits(err, "cultr_error"), identical(err$code, code))
+}
+lines <- save(pre("register_cell_line", fixture$cell_line))
+vessel <- save(pre("register_vessel", fixture$vessel))
+group <- save(pre("register_group", c(fixture$group, list(cell_line_id = lines$entity_id,
+                                                          vessel_id = vessel$entity_id))))
+id <- group$entity_id
+criteria <- list(group_id = id)
+group_inputs <- c(fixture$observation, criteria)
+obs <- pre("observe", group_inputs)
+stale <- pre("feed", c(fixture$feed, criteria))
+saved <- save(obs, "observation-1", mcp)
+stopifnot(identical(saved, save(obs, "observation-1", mcp)))
+code_is("CONFLICT", save(stale))
+code_is("CONFLICT", save(stale, "observation-1"))
+code_is("CONFLICT", save(obs, "another-key"))
+save(pre("feed", c(fixture$feed, criteria)))
+code_is("VALIDATION_ERROR", pre("observe", modifyList(group_inputs, list(sampled_quantity = 6))))
+code_is("VALIDATION_ERROR", pre("observe", modifyList(group_inputs, list(scope = "individual"))))
+code_is("VALIDATION_ERROR", pre("observe", modifyList(group_inputs, list(confluence_pct = 101))))
+code_is("VALIDATION_ERROR", pre("observe", c(group_inputs, list(sql = "unknown"))))
+code_is("VALIDATION_ERROR", pre("feed", c(criteria, list(medium = "X", occurred_at = "2026-02-30T18:00:00Z"))))
+code_is("VALIDATION_ERROR", call_tool("list_cultures", list(limit = 101)))
+code_is("VALIDATION_ERROR", call_tool("get_reference_data", list(unknown = "X")))
+code_is("CONFLICT", pre("register_cell_line", fixture$cell_line))
+rows <- call_tool("list_cultures", list(search = "example"))$cultures
+stopifnot(length(rows) == 1L, rows[[1]]$quantity == 5L, rows[[1]]$revision == 3L,
+          rows[[1]]$last_scope == "representative", rows[[1]]$last_confluence_pct == 60,
+          rows[[1]]$start_precision == "date", is.null(rows[[1]]$started_at), is.null(rows[[1]]$passage))
+events <- call_tool("get_culture_history", criteria)$events
+stopifnot(length(events) == 3L)
+ob <- Filter(function(e) e$kind == "observe", events)[[1]]
+stopifnot(ob$sampled_quantity == 1L, ob$target_quantity == 5L, ob$channel == "mcp",
+          ob$confluence_pct == 60, ob$revision_before == 1L)
+# Simulate a failure after mutating the group. Everything, including the audit receipt, must roll back.
+before <- change_version(db)
+bad <- pre("feed", c(fixture$feed, criteria))
+DBI::dbExecute(db, "CREATE TEMP TRIGGER fail_result BEFORE INSERT ON operation_results BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+stopifnot(inherits(try(save(bad, "retry-after-failure"), silent = TRUE), "try-error"))
+stopifnot(change_version(db) == before, length(call_tool("get_culture_history", criteria)$events) == 3)
+DBI::dbExecute(db, "DROP TRIGGER fail_result")
+save(bad, "retry-after-failure")
+DBI::dbDisconnect(db)
+db <- open_database(path)
+stopifnot(length(call_tool("list_cultures")$cultures) == 1L,
+          call_tool("get_operation_result", list(request_id = "observation-1"))$result$event_id == saved$event_id,
+          nrow(DBI::dbGetQuery(db, "PRAGMA foreign_key_check")) == 0)
+DBI::dbDisconnect(db)
+cat("PASS: masters, five dishes, observation scope, feed, history, replay, conflict, rollback and reopen.\n")
