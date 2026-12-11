@@ -59,7 +59,7 @@ Use `ssh my-server systemctl --user status cultr` to inspect, or replace `status
 Run from the project directory. Unit/service tests require R packages from setup. Codex tests need the real CLI with app-server tool calls. Browser acceptance also needs Python 3, Node 20+ and Chrome. Set `CULTR_CHROME` to the executable on other installations.
 
 ```sh
-Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R")'
+Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R")'
 python3 tests/probe.py
 python3 tests/acceptance.py
 ```

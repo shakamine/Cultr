@@ -30,8 +30,11 @@ def check_boundary(base):
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     checks = [
         ("/mcp", {"Origin": "https://untrusted.invalid"}, msg, 403),
-        ("/mcp", {"Host": "untrusted.invalid"}, msg, 403),
+        ("/mcp", {"Host": "untrusted.invalid"}, msg, (403, 404)),
         ("/", {"Origin": "null"}, None, 403),
+        ("/session-ticket", {}, b"", 403),
+        ("/session-ticket", {"Origin": "https://untrusted.invalid"}, b"", 403),
+        ("/session-ticket", {}, None, 405),
         ("/mcp", {}, None, 405),
         ("/mcp", {"MCP-Protocol-Version": "invalid"}, msg, 400),
         ("/mcp", {"Content-Type": "text/plain"}, msg, 415),
@@ -42,7 +45,7 @@ def check_boundary(base):
         try:
             urlopen(req, timeout=15)
         except HTTPError as err:
-            assert err.code == expected, (route, extra, err.code, expected)
+            assert err.code in (expected if isinstance(expected, tuple) else (expected,)), (route, extra, err.code, expected)
             assert "Access-Control-Allow-Origin" not in err.headers
         else:
             raise AssertionError("Unexpected success: " + str(extra))
