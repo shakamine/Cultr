@@ -1,7 +1,6 @@
 """Drive the MCP client in the installed Codex binary without a model turn."""
 import contextlib
 import json
-import os
 from pathlib import Path
 import queue
 import subprocess
