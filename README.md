@@ -66,7 +66,7 @@ python3 tests/acceptance.py
 
 The local acceptance runner allocates a private temporary DB, starts and stops two R workers, drives the real Codex client and opens an isolated headless browser. It checks that a live Shiny page reflects MCP commits and that a reopened browser renders the recovered records. The JSON fixture contains synthetic data only.
 
-For server acceptance, deploy `acceptance` in place of `live` and forward port 43839 on both ends. Use a fresh acceptance DB for the seed phase. The acceptance service has a 12-second worker idle timeout. On repeated runs, stop that service and archive its dedicated data directory before redeployment.
+For server acceptance, deploy `acceptance` in place of `live`. Run `python3 tests/server_acceptance.py my-server` to open a temporary SSH forward, run both clients, observe the old R worker exit via its systemd cgroup, and reconnect with Codex before opening Chrome. For manual phases, forward port 43839 on both ends. Use a fresh acceptance DB for the seed phase. The acceptance service has a 12-second worker idle timeout. On repeated runs, stop that service and archive its dedicated data directory before redeployment.
 
 ```sh
 python3 tests/acceptance.py --test-url http://127.0.0.1:43839/acceptance/ --phase seed

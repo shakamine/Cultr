@@ -1,0 +1,74 @@
+"""Check the deployed test instance through SSH, including a real idle worker exit."""
+import argparse
+from contextlib import contextmanager
+import re
+import socket
+import subprocess
+import time
+
+from acceptance import check_boundary, live_browser, seed, verify
+from codex_client import reap
+
+
+@contextmanager
+def forward(host, port):
+    command = ["ssh", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
+               "-o", "ConnectTimeout=8", "-N", "-L", f"127.0.0.1:{port}:127.0.0.1:{port}", host]
+    with subprocess.Popen(command) as proc:
+        try:
+            for _ in range(100):
+                if proc.poll() is not None:
+                    raise RuntimeError("SSH forward exited.")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                        break
+                except OSError:
+                    time.sleep(.1)
+            else:
+                raise TimeoutError("SSH forward did not start.")
+            yield
+        finally:
+            reap(proc)
+
+
+def worker_ids(host):
+    # Restrict inspection to the acceptance unit's cgroup. The SSH probe does not touch HTTP.
+    cmd = """set -eu
+unit=$(systemctl --user show cultr-acceptance.service -p ControlGroup --value)
+test -n "$unit"
+while read -r p; do
+  if test "$(cat "/proc/$p/comm" 2>/dev/null || true)" = R; then echo "$p"; fi
+done < "/sys/fs/cgroup$unit/cgroup.procs" """
+    return set(subprocess.check_output(["ssh", "-o", "BatchMode=yes", host, cmd], text=True).split())
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("ssh_host")
+    args = p.parse_args()
+    host = args.ssh_host
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
+        p.error("Use an SSH alias or host name.")
+    base = "http://127.0.0.1:43839/acceptance/"
+    with forward(host, 43839):
+        group = seed(base)
+        check_boundary(base)
+        live_browser(base, group)
+        verify(base, full=True)
+        old = worker_ids(host)
+        assert old, "The initial R worker must be present."
+        deadline = time.monotonic() + 50
+        while worker_ids(host):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("The acceptance R worker did not idle out.")
+            time.sleep(2)
+        # Codex is the first app client after idle shutdown.
+        verify(base, full=True)
+        new = worker_ids(host)
+        assert new and old.isdisjoint(new), (old, new)
+        subprocess.run(["node", "tests/browser.mjs", base, "verify"], check=True)
+        print("PASS: verified idle worker exit and cold MCP reconnection at the Shiny Server subpath.")
+
+
+if __name__ == "__main__":
+    main()
