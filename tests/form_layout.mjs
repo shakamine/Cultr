@@ -1,0 +1,145 @@
+// Called by the existing Chrome harness with a private synthetic database.
+import assert from 'node:assert/strict';
+import {writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+
+export async function exerciseForms({send, session, click, fill, until, evaluate, save}) {
+  const visible = selector => `!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`;
+  const contains = (selector, text) => `document.querySelector(${JSON.stringify(selector)})?.textContent.replace(/\\s+/g," ").includes(${JSON.stringify(text)})`;
+  async function tap(selector) {
+    await until(visible(selector), 'visible ' + selector);
+    await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  }
+  async function viewport(width, height) {
+    await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:width<721}, session);
+    await until('document.documentElement.clientWidth === ' + width, 'viewport resize');
+  }
+  async function selectVessel(id, name) {
+    await until(visible("#" + id), "visible vessel picker");
+    const value = await evaluate(`Array.from(document.getElementById(${JSON.stringify(id)}).options)
+      .find(o => o.text === ${JSON.stringify(name)}).value`);
+    await fill(id, value);
+  }
+  async function checkFit(name, footer='#preview', allFieldsFit=true) {
+    await until(visible(footer), 'visible footer action');
+    const sizes = await evaluate(`(() => {
+      const body = document.querySelector('.modal-body');
+      const v = document.documentElement;
+      const button = document.querySelector(${JSON.stringify(footer)}).getBoundingClientRect();
+      const controls = [...body.querySelectorAll('input, select, textarea, button')].map(el=>el.getBoundingClientRect())
+        .filter(r=>r.width>0 && r.height>0);
+      return {width:v.clientWidth, height:v.clientHeight, pageWidth:v.scrollWidth,
+        bodyWidth:body.clientWidth, bodyContentWidth:body.scrollWidth, bodyHeight:body.clientHeight,
+        contentHeight:body.scrollHeight, footerBottom:Math.ceil(button.bottom),
+        overflow:controls.some(r=>r.right>v.clientWidth+1 || r.left < -1)};
+    })()`);
+    console.log(name, JSON.stringify(sizes));
+    assert.equal(sizes.pageWidth, sizes.width);
+    assert.ok(sizes.bodyContentWidth <= sizes.bodyWidth + 1 && !sizes.overflow);
+    assert.ok(sizes.footerBottom <= sizes.height + 1);
+    if (allFieldsFit) assert.ok(sizes.contentHeight <= sizes.bodyHeight + 1, 'Default fields require scrolling');
+    if (process.env.CULTR_SCREENSHOTS) {
+      const image = await send('Page.captureScreenshot', {format:'png'}, session);
+      writeFileSync(join(process.env.CULTR_SCREENSHOTS, name + '.png'), Buffer.from(image.data,'base64'));
+    }
+  }
+
+  await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
+  await viewport(1366,768);
+  await click('action_passage');
+  await until(visible('#dest_1_ratio'), 'ratio input');
+  await fill('volume_ml','5');
+  await fill('count_mode','live');
+  await fill('concentration','1200000');
+  await fill('viability_pct','80');
+  assert.equal(await evaluate('document.querySelectorAll("input[name=count_mode]").length'),3);
+  assert.equal(await evaluate('document.querySelectorAll("input[name=dest_1_mode]").length'),2);
+  assert.equal(await evaluate(visible('#destination_tabs')), false);
+  await checkFit('desktop-passage');
+
+  await viewport(390,844);
+  await checkFit('phone-collection','.step-next');
+  await tap('.step-next');
+  await checkFit('phone-seeding');
+  await viewport(320,568);
+  await checkFit('small-phone-seeding', '#preview');
+  await tap('[data-passage-step="collection"]');
+  await checkFit('small-phone-collection', '.step-next');
+  await viewport(390,844);
+
+  // Select a date and quarter-hour using the app's displayed (lab) zone.
+  await fill('performed_mode','pick');
+  await until(visible('#performed_day input'), 'calendar picker');
+  await tap('#performed_day input');
+  await evaluate("document.querySelector('#performed_day input').focus()");
+  await until(visible('.datepicker-dropdown'), 'open calendar');
+  await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,10))).trigger('change')`);
+  await tap('.datepicker-dropdown .day.active');
+  await until(`Array.from(document.getElementById('performed_slot').options)
+    .some(o=>o.value === '2026-12-10T15:15:00Z' && o.text === '10:15 EST')`, 'local time choices');
+  await fill('performed_slot','2026-12-10T15:15:00Z');
+  await tap('.step-next');
+  await fill('dest_1_label','First wells');
+  await selectVessel('dest_1_vessel_id','Example well');
+  await until(contains('#dest_1_quantity-label','Number of wells'), 'well quantity label');
+  await until(contains('#dest_1_mode','Live cells per well'), 'well dose radio');
+  await fill('dest_1_quantity','2');
+  assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
+  await fill('dest_1_mode','live_cells');
+  await until(visible('#dest_1_cells'), 'cell-count default');
+  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '500000');
+  await fill('dest_1_cells','120000');
+  await fill('dest_1_mode','ratio');
+  await until(visible('#dest_1_ratio'), 'ratio default');
+  assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
+  await fill('dest_1_mode','live_cells');
+  await until(visible('#dest_1_cells'), 'retained edited cell count');
+  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '120000');
+  await tap('#add_output');
+  await until(visible('#dest_2_ratio'), 'selected second destination');
+  await fill('dest_2_label','Second dish');
+  await until(contains('#dest_2_mode','Live cells per dish'), 'independent second dose label');
+  await tap('#add_output');
+  await until(visible('#dest_3_ratio'), 'new third destination');
+  await tap('#remove_output');
+  await until(visible('#dest_2_ratio'), 'previous destination after removal');
+  await tap('#destination_tabs a[data-value="1"]');
+  await until(visible('#dest_1_cells'), 'return to first destination');
+  assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First wells');
+  await delay(350);
+  await click('preview');
+  await until(visible('#commit'), 'two-destination preview');
+  await until(contains('.modal-body','120000 / well'), 'per-well preview');
+  await checkFit('phone-preview','#commit',false);
+  await tap('#commit');
+  await until('!document.getElementById("shiny-modal")', 'saved passage');
+
+  await tap('#action_seed_more');
+  await until(contains('.modal-body','Suspension from an earlier passage'), 'remaining suspension');
+  await fill('dest_1_label','Later dish');
+  await save();
+  await until(contains('.detail h2','Later dish'), 'subsequent seeding');
+
+  await fill('inventory','frozen');
+  await until(contains('#current_table','No frozen stock'), 'empty managed stock');
+  await tap('#external_thaw');
+  await fill('external_source','Incoming lot A');
+  await fill('vials','2');
+  await fill('label','External thaw');
+  await selectVessel('vessel_id','Example flask');
+  await until(contains('#quantity-label','Number of flasks'), 'external thaw count label');
+  await fill('quantity','3');
+  await checkFit('phone-external-thaw');
+  await save();
+  await until(contains('.detail','External vials · Incoming lot A'), 'readable external history');
+  assert.equal(await evaluate('document.documentElement.scrollWidth'), 390);
+  await click('new_group');
+  await selectVessel('vessel_id','Example well');
+  await until(contains('#seed_live_per_unit-label','Initial live cells per well'), 'accession dose label');
+  await checkFit('phone-registration');
+  await tap('.modal-footer [data-dismiss="modal"]');
+  await click('masters'); await click('add_vessel');
+  await fill('unit', 'well');
+  await until(contains('#area_cm2-label','Culture area per well'), 'vessel area label');
+}

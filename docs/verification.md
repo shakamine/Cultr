@@ -78,3 +78,19 @@ Read-only checks covered tool discovery, inventory and reference data.
 The same test driver exercised the Mac loopback worker and a temporary app on the existing Linux port 3838 user-directory route. The temporary app used deployed application revision `30e9a89`, the pinned server library and a unique synthetic DB. Two Chrome tabs submitted competing previews. Two independent Codex app-server clients submitted the same freeze. After a live backup and a later marker, both environments reopened the original URL against a restored DB. The read-back included the surviving source quantity, remaining vials, thaw ancestry, full fixture histories and the original request receipt. All rehearsal clients exited and the temporary server route and files were removed.
 
 The M0 probe, the M1 through M3 local Chrome/Codex scenarios and the five R test suites also passed. The production route accepted the lab Mac and rejected invalid Host and Origin requests with HTTP 403. A24's off-network check remains open because no authorized external client was available. The [README](../README.md#m4-verification-and-remaining-limits) records results by environment, recovery scope, unresolved network checks and repeatable commands.
+
+## Responsive entry and external thaw • December 11, 2026
+
+Chrome exercised the same counted passage at three viewport sizes on the local Shiny worker. The desktop form showed collection and seeding side by side. Each phone stage preserved the other stage's entries. All visible default inputs and the primary action fit inside the viewport.
+
+| Viewport (CSS pixels) | Observed result |
+| --- | --- |
+| 1366 × 768 | The bottom of Preview changes moved from 1,598 px to 560 px from the top of the viewport. |
+| 390 × 844 | The document width fell from 466 px to 390 px. Both passage stages, the two-destination preview, external thaw and registration fit the viewport width. |
+| 320 × 568 | The collection and seeding actions ended at 545 px and 535 px. Both sets of default fields fit without scrolling. |
+
+The form scenario switched between ratio and live-cell entry, changed the first destination to wells, added and removed destination tabs, and saved two destinations with different doses. A later seeding used the same suspension. A browser using the Tokyo time zone selected 10:15 EST on the lab calendar and Codex read back 15:15 UTC. The R tests also covered the missing and repeated local times at both daylight-saving transitions.
+
+The browser recorded two externally supplied vials seeded into three flasks with unknown passage. A second thaw through the Codex client supplied a passage and returned one receipt on replay. Both records retained their origin and vial count. The frozen inventory stayed empty. The service test also reopened the external thaw from disk and checked that mixed external and registered stock parameters were rejected. All seven R suites, the M0 probe, the M1–M3 Chrome/Codex scenarios and the local M4 concurrency and recovery drill passed.
+
+The phone checks used Chrome viewport emulation. Physical iOS and Android devices, their on-screen keyboards, and mobile Safari remain untested. Expanded optional fields or a long list of destinations can scroll inside the form while its footer stays visible.

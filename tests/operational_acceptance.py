@@ -1,7 +1,7 @@
 """Exercise concurrent tabs, MCP replay and point-in-time recovery with synthetic data."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 import ipaddress
 from pathlib import Path
 import re
@@ -110,7 +110,8 @@ def local(lan_address):
             verify_restored(base, *result)
 
 
-def shared(host):
+@contextmanager
+def shared_site(host):
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
         raise ValueError("Invalid SSH host.")
     helper = Path("tests/shared_drill.py").read_text()
@@ -123,16 +124,20 @@ def shared(host):
     if not re.fullmatch(r"cultr-m4-[a-z0-9_]{8}", token):
         raise ValueError("Unexpected rehearsal identifier.")
     try:
-        base = LAB + token + "/"
-        check_boundary(base)
-        result = exercise(base)
-        remote("backup", token)
-        mark_after_backup(base)
-        remote("recover", token)
-        verify_restored(base, *result)
+        yield LAB + token + "/", lambda action: remote(action, token)
     finally:
         remote("cleanup", token)
         print("Removed the synthetic server route and rehearsal files.", flush=True)
+
+
+def shared(host):
+    with shared_site(host) as (base, remote):
+        check_boundary(base)
+        result = exercise(base)
+        remote("backup")
+        mark_after_backup(base)
+        remote("recover")
+        verify_restored(base, *result)
 
 
 if __name__ == "__main__":
