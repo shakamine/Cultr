@@ -66,3 +66,9 @@ Supernatant collection kept both vessels active. Two one-vessel cell harvests le
 On macOS, Chrome and the installed Codex client worked against the same disposable DB. Codex thawed one of four vials while the frozen inventory was open. Chrome displayed the new balance, thawed a second vial, recorded both sample types, ended the last vessel and corrected an end note and an observation. The online backup was taken with the worker running. A fresh worker opened a separate restored file and Codex recovered the two remaining vials, original and effective values, source relation, histories and receipt. The service suite also compared every table and read view with the restored DB, checked SQLite integrity and foreign keys and confirmed that later writes to the source left the restored balance intact. A second restore to an existing path was rejected.
 
 The numeric, M1 service, browser boundary and M2 branching suites passed, as did the M1 and M2 Chrome/Codex scenarios. Run the five R test files and three acceptance scripts listed in the README. The production URL uses read-only acceptance checks.
+
+## M3 on the shared Shiny Server
+
+The installer backed up the database and verified the upgrade separately.
+
+Read-only checks covered tool discovery, inventory and reference data.
