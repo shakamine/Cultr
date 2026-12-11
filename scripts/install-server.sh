@@ -64,6 +64,7 @@ UMask=0077
 Environment=R=$state/r-worker
 Environment=LANG=C.UTF-8
 ExecStart=$serverbin $state/server.conf
+SuccessExitStatus=143
 Restart=on-failure
 RestartSec=3
 [Install]
