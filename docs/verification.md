@@ -94,3 +94,7 @@ The form scenario switched between ratio and live-cell entry, changed the first 
 The browser recorded two externally supplied vials seeded into three flasks with unknown passage. A second thaw through the Codex client supplied a passage and returned one receipt on replay. Both records retained their origin and vial count. The frozen inventory stayed empty. The service test also reopened the external thaw from disk and checked that mixed external and registered stock parameters were rejected. All seven R suites, the M0 probe, the M1–M3 Chrome/Codex scenarios and the local M4 concurrency and recovery drill passed.
 
 The phone checks used Chrome viewport emulation. Physical iOS and Android devices, their on-screen keyboards, and mobile Safari remain untested. Expanded optional fields or a long list of destinations can scroll inside the form while its footer stays visible.
+
+The deployment checks passed on a separate server instance.
+
+The same form scenario then passed on a temporary sibling route using that deployed code and R library. It reproduced the viewport measurements above. The Codex client read back the browser's two seeding destinations, later seeding and external flask group, and replayed its own external thaw successfully. The synthetic route and database were removed after the clients disconnected. Production checks used reads only.
