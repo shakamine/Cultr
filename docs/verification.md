@@ -16,3 +16,15 @@
 - Headless Chrome displayed the restored five dishes and 60% representative observation. A subsequent external feed appeared in the open page without navigation. The browser also created both masters, a separate five-dish group, a single observation and a feed. Codex read the same quantities and observation fields with the respective channel recorded. A fresh worker and browser recovered both groups. SQLite integrity check returned ok with two episodes, two observations and six events.
 - HTTP checks passed for invalid Host/Origin, unsupported protocol, media type, oversized request and unsupported method. No CORS allow-origin header was returned for rejected requests.
 - The 39 locked packages were restored into an initially empty application library using the existing Mac package cache and CRAN. A repeat setup validated the versions and reported a synchronized lockfile.
+
+## Shiny Server acceptance • December 11, 2026
+
+The acceptance instance used the committed application and a disposable SQLite database.
+
+`python3 tests/server_acceptance.py my-server` passed at the real `/acceptance/` subpath through SSH. The first client was Codex. It created the masters, group and observation, replayed the commit and recovered the receipt. A live browser saw a subsequent external feed, completed its own registration and observation flow, and exposed the same fields to Codex. With no browser open, the initial worker disappeared from the acceptance unit's cgroup after its 12-second idle timeout. Codex then read the records through a new R worker before a fresh browser rendered the result. The direct SQLite check found two groups, two episodes, two observations, six events and ten committed operations. Integrity check returned ok and foreign-key check returned no rows.
+
+Two deployment findings were incorporated. The server's R startup settings overrode the intended package search path, so the worker wrapper now starts R with `--vanilla` and validates its library before activation. Shiny Server creates its own WebSocket to R, so the browser now obtains a one-use ticket with its original Host and Origin before its session can access any records. HTTP checks passed for invalid Host and Origin, tickets without a matching Origin, media type, request size and method. Socket inspection confirmed a loopback-only listener.
+
+## Verification boundaries
+
+Recovery after a host reboot and unattended startup were not verified.

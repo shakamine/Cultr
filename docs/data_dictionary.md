@@ -31,3 +31,9 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 - Culture labels are unique. Vessel area requires a stated source. Quantities count occupied units. The UI and MCP accept one million units per group, up to 120 characters for most labels and 2,000 for notes.
 - Observe records confluence as a percentage. Representative entry defaults to one sampled vessel. A group estimate may have an unknown sample count. Feed records the medium used. Free-text medium, treatment and location can later migrate to masters.
 - Separate episode and group identities will support administrative splits retaining start and passage. M2 will add actual use, biological relationships, optional individual identities and suspension allocation. Counter and allocation formulas are pure functions only in M1. Saved observations and feed records are append-only here. Corrections are a later milestone.
+
+## Numerical conventions
+
+`cell_counts()` accepts concentration in cells/mL and the full represented suspension volume in mL. With a live concentration, live cells equal concentration times volume. With a total concentration, multiply by the supplied viability fraction to obtain live concentration first. Only the outstanding dilution factor belongs in `uncorrected_dilution`; use 1 for a corrected instrument reading. Unknown viability preserves quantities that can be computed. A positive live concentration at zero viability is rejected.
+
+`split_allocation()` uses the actual number of harvested parents. At 1:r, one destination receives 1/r of one parent equivalent and 1/(harvested parents × r) of the reference pool. Five harvested dishes at 1:10 use 1/50 of the pool per destination. One harvested dish from a five-dish group uses 1/10 of its suspension. The fixed reference volume determines the dose. The available remainder determines whether another allocation fits. These functions do not create passage or seeding records in M1.
