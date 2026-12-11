@@ -98,3 +98,9 @@ The phone checks used Chrome viewport emulation. Physical iOS and Android device
 The deployment checks passed on a separate server instance.
 
 The same form scenario then passed on a temporary sibling route using that deployed code and R library. It reproduced the viewport measurements above. The Codex client read back the browser's two seeding destinations, later seeding and external flask group, and replayed its own external thaw successfully. The synthetic route and database were removed after the clients disconnected. Production checks used reads only.
+
+### Individual tracking, freeze quantities and counting volume
+
+On December 11, 2026, Chrome exercised these forms on the Mac and on my-server using release `95d3e97` with a separate synthetic DB. The identification form explained when individual tracking begins. Its preview left four of five dishes in the original group. A freeze preview showed two dishes harvested, three of five dishes still active, and three vials frozen. The source labels also matched well and flask cultures.
+
+Entering 12.5 µL for counting showed 12.5 µL in both the preview and saved history. Codex read 0.0125 mL from the committed operation and measurement. The 5 mL fixture had 4.2875 mL available after counting and allocating 0.7 mL for seeding. The local branch scenario also verified that a blank counting volume stays omitted. All seven local R suites and the branch and lifecycle browser scenarios passed. The production URL passed read-only Chrome and Codex checks.
