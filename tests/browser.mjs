@@ -96,7 +96,27 @@ try {
     await click('feed'); await fill('medium', 'Browser feed'); await save();
     await until(text('Browser feed'), 'saved browser feed');
   }
-  const result = {'live': 'Shiny records, live MCP refresh and browser entry workflow',
+  if (mode === 'branch') {
+    const choose = async label => {
+      await fill('search', label);
+      const selector = 'Array.from(document.querySelectorAll(".group-link")).find(b => b.textContent === ' + JSON.stringify(label) + ')';
+      await until('!!(' + selector + ')', label);
+      await evaluate(selector + '.click()');
+      await until('document.querySelector(".detail h2")?.textContent === ' + JSON.stringify(label), label);
+    };
+    await choose('G01'); await click('action_passage');
+    await fill('volume_ml', '5'); await fill('count_mode', 'live'); await fill('concentration','1200000');
+    await fill('viability_pct','80'); await fill('dest_1_label','Child wells'); await fill('dest_1_quantity','3');
+    const well = await evaluate('Array.from(document.querySelector("#dest_1_vessel_id").options).find(x => x.text === "Example well").value');
+    await fill('dest_1_vessel_id',well); await save();
+    await choose('G01'); await click('action_split_group');
+    await fill('dest_1_label','G02'); await fill('dest_1_quantity','2');
+    await fill('dest_2_label','G03'); await fill('dest_2_quantity','2'); await save();
+    await choose('G02'); await click('action_treat'); await fill('treatment','Plasmid A'); await save();
+    await choose('G02'); await click('action_identify'); await fill('label','Tracked dish'); await save();
+    await choose('Tracked dish'); await click('observe'); await fill('scope','individual'); await fill('confluence_pct','65'); await save();
+  }
+  const result = {'branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
     'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};
   console.log('PASS: ' + result[mode] + '.');
 } finally {

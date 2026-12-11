@@ -25,6 +25,7 @@ if [[ -f $db ]]; then
   backup=$(mktemp "$state/backups/pre-update-XXXXXXXX.sqlite")
   sqlite3 -cmd '.timeout 5000' "$db" ".backup '$backup'"
   [[ $(sqlite3 "$backup" 'PRAGMA integrity_check') == ok ]]
+  CULTR_LIBRARY="$lib" Rscript --vanilla scripts/check-upgrade.R "$backup"
 fi
 if [[ $instance == live ]]; then
   host=shiny.example.org

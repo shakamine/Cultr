@@ -1,0 +1,195 @@
+branch_kinds <- c("passage", "seed_more", "split_group", "identify", "treat")
+
+group_snapshot <- function(db, id) {
+  rows <- records(query(db, "SELECT g.*, e.cell_line_id, e.passage,e.started_at,e.started_on,e.start_precision,
+    u.id AS unit_id,u.unit_label,u.identified_at,
+    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed'
+      ORDER BY f.occurred_at DESC,f.rowid DESC LIMIT 1),g.medium) AS current_medium
+    FROM culture_groups g JOIN episodes e ON e.id=g.episode_id
+    LEFT JOIN identified_units u ON u.group_id=g.id WHERE g.id=?", id))
+  if (!length(rows)) cultr_error("NOT_FOUND","Unknown source group.","group_id")
+  rows[[1]]
+}
+
+check_time <- function(db, g, at, structural = TRUE) {
+  birth <- query(db,"SELECT max(e.occurred_at) AS t FROM group_relations r
+    JOIN events e ON e.id=r.event_id WHERE r.child_id=?",g$id)$t
+  bounds <- c(g$started_at, g$identified_at, birth)
+  bounds <- c(bounds,query(db,"SELECT max(e.occurred_at) AS t FROM events e JOIN group_relations r ON r.event_id=e.id
+    WHERE r.parent_id=? AND e.kind IN ('passage','identify','split_group')",g$id)$t)
+  if (structural) bounds <- c(bounds, query(db,"SELECT max(e.occurred_at) AS t FROM events e
+    WHERE e.kind!='register_group' AND (e.group_id=? OR EXISTS
+      (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?))",g$id,g$id)$t)
+  if (any(at < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
+}
+
+check_labels <- function(db, rows) {
+  labels <- vapply(rows, `[[`, "", "label")
+  if (anyDuplicated(tolower(labels))) invalid("label","Destination labels must be distinct.")
+  for (label in labels) if (nrow(query(db,"SELECT 1 FROM culture_groups WHERE label=?",label)))
+    cultr_error("CONFLICT","Group label already exists.","label")
+}
+
+measurement <- function(op) {
+  raw <- op[intersect(c("count_mode","concentration","volume_ml","viability_pct","uncorrected_dilution",
+                         "instrument","counted_at","consumed_ml"), names(op))]
+  if (is.null(op$count_mode)) {
+    if (length(setdiff(names(raw),c("volume_ml","consumed_ml")))) invalid("count_mode","Select the counter input mode.")
+    return(list(input=raw, formula_version=1L, counts=NULL))
+  }
+  if (is.null(op$concentration) || is.null(op$volume_ml)) invalid("concentration","Counting requires concentration and full volume.")
+  if (!is.null(op$counted_at) && op$counted_at>op$occurred_at) invalid("counted_at","Counting must precede or coincide with seeding.")
+  counts <- tryCatch(cell_counts(op$count_mode,op$concentration,op$volume_ml,op$viability_pct,
+                                 op$uncorrected_dilution %||% 1), error=function(e) invalid("concentration", conditionMessage(e)))
+  list(input=raw, concentration_unit="cells/mL", volume_unit="mL", measured_at=op$counted_at %||% op$occurred_at,
+       formula_version=1L, counts=counts)
+}
+
+# The available fraction tracks sequential draws even for uncounted ratio-only entries.
+plan_allocations <- function(db, rows, parents, volume, live, available, template) {
+  labels <- unlist(lapply(rows,`[[`,"unit_label"), use.names=FALSE)
+  if (anyDuplicated(tolower(labels))) invalid("unit_label","Individual labels must be distinct.")
+  allocations <- lapply(rows,function(d) {
+    if (!is.null(d$unit_label) && (d$quantity!=1L || nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",d$unit_label))))
+      invalid("unit_label","An identified destination requires a single vessel with a unique physical label.")
+    vessel <- records(query(db,"SELECT name,unit,area_cm2 FROM vessels WHERE id=?",d$vessel_id))
+    if (!length(vessel)) invalid("vessel_id","Unknown destination vessel.")
+    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel[[1]]$area_cm2),
+                       error=function(e) invalid("dose",conditionMessage(e)))
+    c(list(unit_label=d$unit_label, medium=d$medium %||% template$current_medium,
+           treatment=d$treatment %||% template$treatment, location=d$location %||% template$location,
+           label=d$label,vessel_id=d$vessel_id,vessel=vessel[[1]]$name,quantity=d$quantity,
+           unit=vessel[[1]]$unit,mode=d$mode,dose=d$dose), amounts)
+  })
+  balance <- tryCatch(allocation_balance(vapply(allocations,`[[`,0,"fraction_per_unit"),
+                                          vapply(allocations,`[[`,0,"quantity"),available,volume),
+                      error=function(e) cultr_error("INSUFFICIENT_QUANTITY",conditionMessage(e),"outputs"))
+  c(list(allocations=allocations),balance)
+}
+
+plan_branch <- function(db,op) {
+  kind <- op$kind
+  if (!is.null(op$counted_at)) op$counted_at <- utc_instant(op$counted_at,"counted_at")
+  if (kind == "seed_more") {
+    stocks <- records(query(db,"SELECT * FROM suspensions WHERE id=?",op$suspension_id))
+    if (!length(stocks)) cultr_error("NOT_FOUND","Unknown suspension.","suspension_id")
+    stock <- stocks[[1]]
+    latest <- query(db,"SELECT max(e.occurred_at) AS t FROM allocations a JOIN events e ON e.id=a.event_id WHERE a.suspension_id=?",stock$id)$t
+    if (any(op$occurred_at < c(latest,stock$collected_at),na.rm=TRUE)) invalid("occurred_at","Seeding precedes collection or an existing allocation.")
+    check_labels(db,op$outputs)
+    changes <- plan_allocations(db,op$outputs,stock$parents,stock$reference_ml,stock$reference_live,stock$available_fraction, decode(stock$template_json))
+    return(list(operation=op, expected_revision=stock$revision, changes=changes,warnings=if(is.null(stock$reference_live)) list("Live cell count is unknown.") else list()))
+  }
+  g <- group_snapshot(db,op$group_id)
+  if (g$status!="active") cultr_error("CONFLICT","Source group has ended.","group_id")
+  check_time(db,g,op$occurred_at)
+  changes <- list(source=g$label, quantity_before=g$quantity)
+  versions <- list()
+  warnings <- list()
+  if (kind=="passage") {
+    sources <- c(list(list(group_id=g$id,harvested=op$harvested)),op$additional_pooled_sources)
+    if (anyDuplicated(vapply(sources,`[[`,"","group_id"))) invalid("group_id","Choose distinct source groups.")
+    for (i in seq_along(sources)) {
+      s <- sources[[i]]
+      parent <- group_snapshot(db,s$group_id)
+      if (parent$status!="active" || s$harvested>parent$quantity)
+        cultr_error("INSUFFICIENT_QUANTITY","Insufficient active source vessels.","harvested")
+      if (i>1 && (is.null(g$passage) || !identical(parent$passage,g$passage) ||
+                   g$cell_line_id!=parent$cell_line_id || g$vessel_id!=parent$vessel_id))
+        invalid("additional_pooled_sources","Pooling requires the same line, vessel and known passage.")
+      check_time(db,parent,op$occurred_at)
+      versions[[parent$id]] <- parent$revision
+      sources[[i]] <- c(s,list(label=parent$label,unit_id=parent$unit_id,remaining=parent$quantity-s$harvested))
+    }
+    measured <- measurement(op)
+    live <- measured$counts$live_cells
+    if (length(live) && is.na(live)) live <- NULL
+    if (!is.null(op$consumed_ml) && (is.null(op$volume_ml) || op$consumed_ml>op$volume_ml))
+      invalid("consumed_ml","Sampling consumption must fit the measured reference volume.")
+    available <- if (is.null(op$consumed_ml)) 1 else 1-op$consumed_ml/op$volume_ml
+    parents <- sum(vapply(sources,`[[`,0,"harvested"))
+    check_labels(db,op$outputs)
+    changes <- c(list(sources=sources,parents=parents,measurement=measured),
+                 plan_allocations(db,op$outputs,parents,op$volume_ml,live,available,g))
+    if (is.null(live)) warnings <- list("Live cell count is unknown.")
+  } else if (kind=="split_group") {
+    check_labels(db,op$outputs)
+    if (sum(vapply(op$outputs,`[[`,0,"quantity"))!=g$quantity)
+      invalid("outputs","Split quantities must sum to the entire active group.")
+    changes <- c(changes,list(remaining=0L, successors=op$outputs,episode_id=g$episode_id))
+  } else if (kind=="identify") {
+    if (!is.null(g$unit_id)) invalid("group_id","This vessel is already identified.")
+    check_labels(db,list(op))
+    if (nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",op$label))) invalid("label","Unit label already exists.")
+    changes <- c(changes,list(unit_label=op$label,remaining=g$quantity-1L,identified_at=op$occurred_at))
+  } else changes <- c(changes,list(previous_treatment=g$treatment,treatment=op$treatment))
+  list(operation=op,expected_revision=g$revision,changes=changes,versions=versions,warnings=warnings)
+}
+
+consume_parent <- function(db,id,n) {
+  execute(db,"UPDATE culture_groups SET quantity=quantity-?,status=CASE WHEN quantity=? THEN 'ended' ELSE 'active' END,
+    revision=revision+1 WHERE id=?",n,n,id)
+}
+
+apply_branch <- function(db,plan,ctx,now) {
+  op <- plan$operation
+  kind <- op$kind
+  changes <- plan$changes
+  event <- new_id(db)
+  stock_id <- op$suspension_id
+  if (kind=="seed_more") {
+    stock <- records(query(db,"SELECT * FROM suspensions WHERE id=?",stock_id))[[1]]
+    template <- decode(stock$template_json)
+    sources <- records(query(db,"SELECT group_id,harvested,unit_id FROM suspension_sources WHERE suspension_id=?",stock_id))
+  } else {
+    template <- group_snapshot(db,op$group_id)
+    sources <- changes$sources %||% list(list(group_id=template$id))
+  }
+  source_id <- template$id
+  execute(db,"INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",event,source_id,kind,op$occurred_at,now,
+          "local_operator",ctx$channel,ctx$client,op$performed_by,if(kind=="seed_more") 0L else template$quantity,plan$expected_revision,op$note,NULL)
+  if (kind=="treat") {
+    execute(db,"UPDATE culture_groups SET treatment=?, revision=revision+1 WHERE id=?",op$treatment,source_id)
+  } else if (kind=="passage") {
+    stock_id <- new_id(db)
+    execute(db,"INSERT INTO suspensions VALUES (?,?,?,?,?,?,?,1,?,?)",stock_id,event,op$occurred_at,changes$parents,
+            op$volume_ml,changes$measurement$counts$live_cells,changes$available_fraction,json(changes$measurement),json(template))
+    for (s in sources) {
+      execute(db,"INSERT INTO suspension_sources VALUES (?,?,?,?)",stock_id,s$group_id,s$harvested,s$unit_id)
+      consume_parent(db,s$group_id,s$harvested)
+    }
+  } else if (kind=="seed_more") {
+    execute(db,"UPDATE suspensions SET available_fraction=?, revision=revision+1 WHERE id=?",changes$available_fraction,stock_id)
+  } else consume_parent(db,source_id,if(kind=="identify") 1L else template$quantity)
+
+  outputs <- if(kind=="identify") list(list(label=op$label,quantity=1L)) else op$outputs
+  children <- list()
+  for (i in seq_along(outputs)) {
+    d <- outputs[[i]]
+    child <- new_id(db)
+    episode <- template$episode_id
+    seeding <- kind %in% c("passage","seed_more")
+    if (seeding) {
+      episode <- new_id(db)
+      passage <- if (!is.null(template$passage)) template$passage+1L
+      execute(db,"INSERT INTO episodes VALUES (?,?,?,NULL,'second',?,?)",episode,template$cell_line_id,
+              op$occurred_at,passage,if (!is.null(passage)) "Parent passage + 1")
+    }
+    execute(db,"INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)",child,episode,d$label,
+            d$vessel_id %||% template$vessel_id,d$quantity,d$medium %||% template$current_medium,
+            d$treatment %||% template$treatment,d$location %||% template$location)
+    for (s in sources) execute(db,"INSERT INTO group_relations VALUES (?,?,?,?)",event,s$group_id,child,
+                               if(seeding) "passage" else if(kind=="identify") "identify" else "split")
+    if (seeding) {
+      a <- changes$allocations[[i]]
+      execute(db,"INSERT INTO allocations VALUES (?,?,?,?,?,?,?,?,?,?)",stock_id,child,event,d$quantity,d$mode,d$dose,
+              a$fraction_per_unit,a$ml_per_unit,a$live_per_unit,a$live_per_cm2)
+    }
+    unit_label <- if (kind=="identify") d$label else d$unit_label
+    if (!is.null(unit_label)) execute(db,"INSERT INTO identified_units VALUES (?,?,?,?)",new_id(db),child,unit_label,op$occurred_at)
+    children[[i]] <- list(group_id=child,label=d$label,quantity=d$quantity)
+  }
+  detail <- list(operation=op,changes=changes,children=children,suspension_id=stock_id)
+  execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
+  list(kind=kind,entity_id=source_id,event_id=event,children=children,suspension_id=stock_id)
+}

@@ -4,11 +4,12 @@ list_cultures <- function(db, a) {
     v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
     COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed'
               ORDER BY f.occurred_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
-    g.status, g.revision, last.occurred_at AS last_observed_at, o.scope AS last_scope,
+    g.status, g.revision, u.id AS unit_id,u.unit_label,u.identified_at, last.occurred_at AS last_observed_at, o.scope AS last_scope,
     o.sampled_quantity AS last_sampled_quantity, o.confluence_pct AS last_confluence_pct,
     o.value_basis AS last_value_basis
     FROM culture_groups g JOIN episodes e ON e.id=g.episode_id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
+    LEFT JOIN identified_units u ON u.group_id=g.id
     LEFT JOIN events last ON last.id=(SELECT ev.id FROM events ev WHERE ev.group_id=g.id AND ev.kind='observe'
       ORDER BY ev.occurred_at DESC, ev.rowid DESC LIMIT 1)
     LEFT JOIN observations o ON o.event_id=last.id
@@ -23,6 +24,7 @@ reference_data <- function(db, a) {
   offset <- a$offset %||% 0L
   list(cell_lines = records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset)),
        vessels = records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
+       suspensions = records(query(db,"SELECT s.id,g.label AS source,s.collected_at,s.reference_ml,s.available_fraction,s.revision FROM suspensions s JOIN events e ON e.id=s.event_id JOIN culture_groups g ON g.id=e.group_id WHERE s.available_fraction>0 ORDER BY s.collected_at DESC,s.id LIMIT ? OFFSET ?",limit,offset)),
        quantity_units = as.list(c("dish", "well", "flask")), operations = as.list(names(operation_schemas)))
 }
 
@@ -34,10 +36,16 @@ require_group <- function(db, id) {
 
 culture_history <- function(db, a) {
   require_group(db, a$group_id)
-  sql <- "SELECT e.*, o.confluence_pct, o.scope, o.sampled_quantity, o.method, o.value_basis
-    FROM events e LEFT JOIN observations o ON o.event_id=e.id WHERE e.group_id=?
+  sql <- "SELECT e.*, d.detail_json,o.confluence_pct, o.scope, o.sampled_quantity, o.method, o.value_basis
+    FROM events e LEFT JOIN observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id WHERE e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND (r.parent_id=? OR r.child_id=?))
     ORDER BY e.occurred_at DESC, e.rowid DESC LIMIT ? OFFSET ?"
-  list(events = records(query(db, sql, a$group_id, a$limit %||% 50L, a$offset %||% 0L)))
+  events <- records(query(db, sql, a$group_id,a$group_id,a$group_id, a$limit %||% 50L, a$offset %||% 0L))
+  parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
+    WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
+  list(parents=parents,events=lapply(events,function(e) {
+    if (!is.null(e$detail_json)) {e$details <- decode(e$detail_json); e$detail_json <- NULL}
+    e
+  }))
 }
 
 plan_operation <- function(db, op) {
@@ -45,6 +53,7 @@ plan_operation <- function(db, op) {
   if (!is.null(op$occurred_at)) op$occurred_at <- utc_instant(op$occurred_at, "occurred_at")
   if (!is.null(op$started_at)) op$started_at <- utc_instant(op$started_at, "started_at")
   if (!is.null(op$started_on)) op$started_on <- calendar_date(op$started_on, "started_on")
+  if (kind %in% branch_kinds) return(plan_branch(db,op))
   revision <- 0L
   changes <- list(kind = kind)
   if (kind == "register_cell_line") {
@@ -62,14 +71,21 @@ plan_operation <- function(db, op) {
     if (!nrow(query(db, "SELECT 1 FROM vessels WHERE id=?", op$vessel_id))) invalid("vessel_id", "Unknown vessel.")
     if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Choose one start precision.")
     if (is.null(op$passage) && !is.null(op$passage_source)) invalid("passage_source", "Supply a passage for this source.")
-    changes <- list(label = op$label, quantity_before = 0L, quantity_after = op$quantity, tracking = "unidentified")
+    if (!is.null(op$unit_label) && (op$quantity!=1L || nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",op$unit_label))))
+      invalid("unit_label","A new individual label requires one vessel and a unique label.")
+    changes <- list(label = op$label, quantity_before = 0L, quantity_after = op$quantity, tracking = if(is.null(op$unit_label)) "unidentified" else "identified")
   } else {
     group <- require_group(db, op$group_id)
     if (group$status != "active") cultr_error("CONFLICT", "The group has ended.", "group_id")
     if (!is.null(group$started_at) && op$occurred_at < group$started_at)
       invalid("occurred_at", "Event precedes the known culture start.")
     revision <- group$revision
+    check_time(db,group_snapshot(db,op$group_id),op$occurred_at,FALSE)
     if (kind == "observe") {
+      if (op$scope=="individual") {
+        if (is.null(group_snapshot(db,op$group_id)$unit_id)) invalid("scope","Identify the vessel first.")
+        op$sampled_quantity <- op$sampled_quantity %||% 1L
+      }
       if (op$scope == "representative" && is.null(op$sampled_quantity)) op$sampled_quantity <- 1L
       if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
         invalid("sampled_quantity", "Sample exceeds the number of vessels in the group.")
@@ -89,11 +105,16 @@ preview_operation <- function(db, op) {
     expires <- utc_now(now + 15 * 60)
     execute(db, "DELETE FROM operation_drafts WHERE expires_at <= ? AND NOT EXISTS
       (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now(now))
-    hash <- digest::digest(json(list(operation = plan$operation, revision = plan$expected_revision)),
+    payload <- list(operation=plan$operation, revision=plan$expected_revision)
+    payload$versions <- plan$versions
+    hash <- digest::digest(json(payload),
                            algo = "sha256", serialize = FALSE)
     execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
             plan$expected_revision, hash, utc_now(now), expires)
-    c(list(draft_id = id, expires_at = expires, warnings = list()), plan)
+    for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])
+    plan$versions <- NULL
+    plan$warnings <- plan$warnings %||% list()
+    c(list(draft_id = id, expires_at = expires), plan)
   })
 }
 
@@ -123,6 +144,10 @@ apply_operation <- function(db, op, revision, ctx, now) {
   quantity <- require_group(db, id)$quantity
   execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, kind, op$occurred_at %||% now,
           now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity, revision, op$note, op$medium)
+  if (kind=="register_group" && !is.null(op$unit_label))
+    execute(db,"INSERT INTO identified_units VALUES (?,?,?,?)",new_id(db),id,op$unit_label,now)
+  if (kind=="register_group" && !is.null(op$seed_live_per_unit))
+    execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(seed_live_per_unit=op$seed_live_per_unit)))
   if (kind == "observe")
     execute(db, "INSERT INTO observations VALUES (?,?,?,?,?,?)", event, op$confluence_pct, op$scope,
             op$sampled_quantity, op$method, op$value_basis)
@@ -148,8 +173,13 @@ commit_operation <- function(db, draft_id, key, ctx) {
       op <- decode(d$operation_json)
       if (!is.null(op$group_id) && require_group(db, op$group_id)$revision != d$expected_revision)
         cultr_error("CONFLICT", "Group changed after preview. Preview again.", "group_id")
-      plan_operation(db, op)
-      result <- c(list(request_id = key), apply_operation(db, op, d$expected_revision, ctx, now))
+      if (op$kind=="passage" && nrow(query(db,"SELECT 1 FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
+          WHERE v.draft_id=? AND v.revision!=g.revision",draft_id))) cultr_error("CONFLICT","A pooled parent changed.","group_id")
+      if (op$kind=="seed_more" && query(db,"SELECT revision FROM suspensions WHERE id=?",op$suspension_id)$revision != d$expected_revision)
+        cultr_error("CONFLICT","Suspension balance changed. Preview again.","suspension_id")
+      plan <- plan_operation(db, op)
+      change <- if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
+      result <- c(list(request_id = key), change)
       execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
               now, ctx$channel, ctx$client, "local_operator")
       execute(db, "UPDATE change_state SET version=version+1 WHERE singleton=1")

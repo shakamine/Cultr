@@ -34,6 +34,30 @@ operation_schemas <- list(
   feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = instant_field,
     medium = string_field()), note_fields), c("group_id", "occurred_at", "medium"))
 )
+positive_field <- list(type = "number", exclusiveMinimum = 0)
+nonnegative_field <- list(type = "number", minimum = 0)
+array_field <- function(items, min = 1L) list(type = "array", minItems = min, maxItems = 50L, items = items)
+destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
+  mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, unit_label=string_field(), medium = string_field(),
+  treatment = string_field(), location = string_field()), c("label","vessel_id","quantity","mode","dose"))
+split_destination <- schema_object(list(label = string_field(), quantity = int_field()), c("label","quantity"))
+source_fields <- list(group_id = id_field, occurred_at = instant_field)
+operation_schemas$register_group$properties$seed_live_per_unit <- nonnegative_field
+operation_schemas$register_group$properties$unit_label <- string_field()
+operation_schemas$observe$properties$scope <- string_field(values=c("representative","group_estimate","individual"))
+operation_schemas$passage <- operation_schema("passage", c(source_fields, list(harvested = int_field(),
+  additional_pooled_sources = array_field(schema_object(list(group_id=id_field, harvested=int_field()), c("group_id","harvested"))),
+  volume_ml = positive_field, consumed_ml = nonnegative_field, count_mode = string_field(values=c("live","total")),
+  concentration = nonnegative_field, viability_pct = list(type="number",minimum=0,maximum=100),
+  uncorrected_dilution = list(type="number",minimum=1), instrument = string_field(), counted_at = instant_field,
+  outputs = array_field(destination)), note_fields), c(names(source_fields),"harvested","outputs"))
+operation_schemas$seed_more <- operation_schema("seed_more", c(list(suspension_id=id_field, occurred_at=instant_field,
+  outputs=array_field(destination)),note_fields),c("suspension_id","occurred_at","outputs"))
+operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(outputs=array_field(split_destination,2L)),note_fields),
+  c(names(source_fields),"outputs"))
+operation_schemas$identify <- operation_schema("identify", c(source_fields,list(label=string_field()),note_fields),c(names(source_fields),"label"))
+operation_schemas$treat <- operation_schema("treat", c(source_fields,list(treatment=string_field()),note_fields),c(names(source_fields),"treatment"))
+
 page_fields <- list(limit = int_field(1L, 100L), offset = int_field(0L, 100000000L))
 define_tool <- function(name, description, properties, required = character()) {
   list(name = name, description = description, inputSchema = schema_object(properties, required))
@@ -69,6 +93,10 @@ validate_fields <- function(value, schema) {
       kind <- if (is_object(x)) x[["kind"]]
       if (!scalar_text(kind) || !kind %in% names(operation_schemas)) invalid("kind", "Unknown operation.")
       x <- validate_fields(x, operation_schemas[[kind]])
+    } else if (identical(spec$type, "array")) {
+      if (!is.list(x) || !is.null(names(x)) || length(x) < spec$minItems || length(x) > spec$maxItems)
+        invalid(key, "Invalid number of rows.")
+      x <- lapply(x, validate_fields, schema = spec$items)
     } else if (identical(spec$type, "string")) {
       if (!scalar_text(x)) invalid(key, "Expected text.")
       x <- trimws(enc2utf8(x))
