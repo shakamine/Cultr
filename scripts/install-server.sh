@@ -32,9 +32,10 @@ export R_LIBS_USER='$lib'
 export CULTR_DB='$db'
 export CULTR_PORT='$port'
 export CULTR_TZ='America/New_York'
-exec '$rbin' "\$@"
+exec '$rbin' --vanilla "\$@"
 WRAPPER
 chmod 700 "$state/r-worker.new"
+"$state/r-worker.new" --slave -e 'stopifnot(.libPaths()[1] == Sys.getenv("R_LIBS_USER"), requireNamespace("shiny", quietly=TRUE), requireNamespace("RSQLite", quietly=TRUE))'
 mv "$state/r-worker.new" "$state/r-worker"
 cat > "$state/server.conf.new" <<CONF
 run_as $(id -un);

@@ -1,7 +1,6 @@
 source("src/load.R")
 path <- tempfile(fileext = ".sqlite")
 db <- open_database(path)
-on.exit(NULL)
 fixture <- decode(paste(readLines("tests/fixtures/culture.json"), collapse = ""))
 ctx <- list(channel = "shiny", client = "Service test")
 mcp <- list(channel = "mcp", client = "MCP test")
