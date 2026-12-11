@@ -1,5 +1,4 @@
-# Keep the SSH forward open while using the lab deployment.
 [mcp_servers.cultr]
-url = "http://127.0.0.1:43838/cultr/mcp"
+url = "http://shiny.example.org:3838/users/example/cultr/mcp"
 startup_timeout_sec = 90
 tool_timeout_sec = 30
