@@ -1,0 +1,48 @@
+# Cultr roadmap and acceptance matrix
+
+Read the [English v0.1 specification](specification-v0.1.md) for definitions and the [verification record](../verification.md) for tested behavior. A requirement in this roadmap describes the target. Check migrations, tests and the verification record for its implementation status. A new checkout needs only this repository to restore dependencies and run the synthetic scenarios. Follow the [README](../../README.md) from the project root.
+
+| Stage | Work | Exit evidence |
+| --- | --- | --- |
+| M0 | Inspect repo, R, Shiny, SQLite, Codex and host. Establish storage and probe colocated HTTP MCP or document the same-host fallback. | Real Codex discovery, read, preview and commit without a browser; SQLite recovery, Shiny display, app subpath and idle reconnect. Verify the allowlist and replay. Record unavailable environments separately. |
+| M1 | Line/vessel masters, accession, current list, observation, feed, history and first migration. | Register five unidentified dishes, observe once, restart and recover the same scope and quantity. |
+| M2 | Partial passage, counts, seeding by live cells or split ratio, group split, treatment and identification. | Complete the branching scenario below with conserved quantities and provenance. Exercise UI and MCP using the same service. |
+| M3 | Freeze/thaw, cell and supernatant harvest, end/dispose, corrections, backup/restore and external change notification. | Preserve origins and quantities, recover after errors and restoration, and explain restricted operations. |
+| M4 | Operational acceptance on local and Shiny Server, multiple tabs, MCP replay, network limits and upgrade procedures. | Initial acceptance suite and repeatable deployment/runbook with explicit verification boundaries. |
+
+After M4, add lineage presentation, planning/protocols, historical comparisons, growth prediction and external AI review in stages. Preserve evidence and provenance at each stage. The first Codex session was scoped to M0 and the first M1 workflow. Use the current milestone request for subsequent work.
+
+## Branching scenario
+
+Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each. Assign no individual IDs. Two days later passage one unidentified dish into the wells actually used on a six-well plate. Leave four G01 dishes active. Give the child wells a new episode. Administratively divide the remaining four into G02 and G03 with two each. Preserve their original episode, seeding time and passage. Record the distinct treatments Plasmid A and Plasmid B as condition labels. Earlier observations retain their original target. After restart check quantities, conditions, biological provenance and administrative links.
+
+| ID | Acceptance criterion |
+| --- | --- |
+| A01 | One of five passaged leaves four and an unspecified parent dish. |
+| A02 | Splitting four into two plus two preserves quantity, passage and seeding time. |
+| A03 | Mid-episode identification starts individual history at identification. Earlier readings remain group-scoped. |
+| A04 | Three occupied wells on a six-well plate count as three culture units. |
+| A05 | One representative reading for five dishes stays one independent observation. |
+| A06 | Live 1.2E6/mL, 5 mL, 80% gives 6E6 live, 7.5E6 total, 1.5E6 dead. |
+| A07 | Total 1.5E6/mL at the same volume and viability gives identical results. |
+| A08 | Missing or zero viability yields only supported values. Reject contradictions. |
+| A09 | Apply only outstanding dilution. Keep an instrument-corrected display unchanged. |
+| A10 | Five pooled parents, 10 mL, 5E6 live and 1:10 give 0.2 mL and 1E5 live per destination. |
+| A11 | Six such destinations use 1.2 mL and 6E5 live cells. |
+| A12 | A subsequent identical aliquot still uses 0.2 mL. |
+| A13 | Excess parent use or excess allocation is rejected atomically. |
+| A14 | The UI and MCP produce the same calculation, validation and stored structure with channel provenance. |
+| A15 | Same request and payload commits once. Different payload with the same ID fails. |
+| A16 | A concurrent change after preview requires a new preview. |
+| A17 | A mid-save failure rolls back parents, children, relations and history. |
+| A18 | MCP commits refresh Shiny and the receipt remains retrievable. |
+| A19 | Supernatant collection continues the culture; full cell recovery ends only the affected units. |
+| A20 | Partial thaw preserves vial balance and links the new culture. |
+| A21 | Correcting an observation retains its original and reason, including after a split. |
+| A22 | Protect a passage with descendants against simple deletion. |
+| A23 | Restore to a different DB and compare quantities, provenance, history and schema version. |
+| A24 | Reject invalid Origin and network access outside the configured boundary. |
+| A25 | Connect without a browser and reconnect after idle worker shutdown. Report untested environments. |
+| A26 | Preserve unknown passage and date-only start without inventing zero or a precise time. |
+
+Prioritize scenario and invariant tests over a coverage percentage. Keep test databases separate from operational records.

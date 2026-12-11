@@ -1,5 +1,7 @@
 # Cultr
 
+[Product specification v0.1](docs/reference/specification-v0.1.md) · [Roadmap and acceptance criteria](docs/reference/roadmap.md)
+
 Cultr is a single-operator cell culture log. Register cell lines and vessel types, bring existing groups into the inventory, and record observations and feeds. Shiny and Codex use the same R service, SQLite transactions and durable request receipts.
 
 ## Local launch

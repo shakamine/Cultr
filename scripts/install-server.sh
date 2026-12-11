@@ -18,7 +18,7 @@ serverbin=$(command -v shiny-server)
 runtime=$(Rscript --vanilla -e 'cat(R.version$platform, as.character(getRversion()), sep="-")')
 lock=$(sha256sum renv.lock | cut -d' ' -f1)
 lib="$root/libraries/$runtime/$lock"
-mkdir -p "$state"/{data,logs,bookmarks,backups} "$lib" "$HOME/.config/systemd/user"
+mkdir -p "$state"/{data,backups} "$lib"
 CULTR_LIBRARY="$lib" Rscript --vanilla scripts/setup.R
 db="$state/data/cultures.sqlite"
 if [[ -f $db ]]; then
@@ -61,6 +61,7 @@ APP
   echo "Cultr live URL: http://$host:3838/users/$(id -un)/cultr/"
   exit 0
 fi
+mkdir -p "$state"/{logs,bookmarks} "$HOME/.config/systemd/user"
 cat > "$state/r-worker.new" <<WRAPPER
 #!/bin/sh
 export R_LIBS_USER='$lib'
