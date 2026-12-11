@@ -1,4 +1,5 @@
 # Shared form controls. Vessel units come from the selected master record.
+counting_volume_label <- "Volume taken for counting (µL)"
 field_grid <- function(...) div(class="field-grid", ...)
 wide_field <- function(...) div(class="wide-field", ...)
 extra_fields <- function(title, ...) tags$details(class="extra-fields",

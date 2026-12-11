@@ -2,9 +2,11 @@ lifecycle_titles <- c(freeze = "Freeze", thaw = "Thaw", harvest_cells = "Harvest
   harvest_supernatant = "Collect supernatant", end = "End or dispose", correct = "Correct record")
 
 lifecycle_inputs <- function(kind, group, zone) {
+  units <- unit_name(group$quantity_unit, TRUE)
+  quantity_label <- if (kind == "freeze") paste(tools::toTitleCase(units), "harvested for freezing") else paste("Number of", units)
   tagList(
     performed_input(zone),
-    numericInput("quantity", paste("Number of", unit_name(group$quantity_unit,TRUE)), if (kind == "end") group$quantity else 1L,
+    numericInput("quantity", quantity_label, if (kind == "end") group$quantity else 1L,
                  min = 1L, max = group$quantity, step = 1L),
     if (kind == "freeze") tagList(
       textInput("label", "Frozen stock label"), numericInput("vials", "Vials frozen", 1L, min = 1L, step = 1L),
@@ -18,7 +20,7 @@ lifecycle_inputs <- function(kind, group, zone) {
     record_notes())
 }
 
-lifecycle_summary <- function(kind, detail) {
+lifecycle_summary <- function(kind, detail, unit="vessel") {
   ch <- detail$changes
   if (kind == "correct")
     return(tagList(p(paste(gsub("_", " ", ch$field), "·", ch$previous %||% "(empty)", "→", ch$replacement)),
@@ -30,8 +32,11 @@ lifecycle_summary <- function(kind, detail) {
     return(tagList(p(origin), p(paste(ch$destination, "·", ch$occupied_units,
       unit_name(ch$quantity_unit %||% "vessel", ch$occupied_units != 1)))))
   }
+  if (kind == "freeze")
+    return(tagList(p(paste(ch$source, "·", ch$affected_units, unit_name(unit, ch$affected_units != 1),
+      "harvested for freezing ·", ch$quantity_after, "of", ch$quantity_before, "still active")),
+      p(paste(ch$vials_frozen, ngettext(ch$vials_frozen,"vial frozen","vials frozen"), "·", ch$stock_label, "·", ch$storage_location))))
   tagList(p(paste(ch$source, "·", ch$quantity_before, "→", ch$quantity_after, "active vessels")),
-    if (kind == "freeze") p(paste(ch$vials_frozen, "vials ·", ch$stock_label, "·", ch$storage_location)),
     if (!is.null(ch$sample)) p(paste(ch$sample, if (!is.null(ch$volume_ml)) paste("·", ch$volume_ml, "mL"))),
     if (kind == "end") p(paste(detail$operation$disposition, "·", detail$operation$reason)))
 }

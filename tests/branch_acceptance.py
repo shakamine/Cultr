@@ -30,6 +30,7 @@ def run():
                 passage, = [e for e in history if e["kind"]=="passage"]
                 assert passage["channel"]=="shiny"
                 details = passage["details"]
+                assert "consumed_ml" not in details["operation"]
                 assert details["changes"]["allocations"][0]["ml_per_unit"] == 0.5
                 assert details["changes"]["measurement"]["counts"]["live_cells"] == 6000000
                 now = passage["occurred_at"]
