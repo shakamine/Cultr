@@ -29,7 +29,7 @@ Two deployment findings were incorporated. The server's R startup settings overr
 
 The deployment checks passed on a separate server instance.
 
-The numeric, service and browser-boundary tests also passed in the deployed Linux worker library using disposable databases. Redeploying the populated acceptance instance created an online backup. All ten tables, including schema hashes, observation history and receipts, matched the updated database when the backup was opened separately. Its integrity and foreign-key checks passed. The existing system Shiny Server stayed active.
+The numeric, service and browser-boundary tests also passed in the deployed Linux worker library using disposable databases. Redeploying the populated acceptance instance created an online backup. All ten tables, including schema hashes, observation history and receipts, matched the updated database when the backup was opened separately. Its integrity and foreign-key checks passed. The existing system Shiny Server stayed active. During an intentional stop, the Shiny Server launcher closed its listener and returned 143. The user units accept that SIGTERM exit status as a clean shutdown.
 
 ## Verification boundaries
 
