@@ -65,14 +65,16 @@ app_page <- function() {
       tags$section(class = "panel-box", `aria-label` = "Active groups",
         div(class = "search-row",
           selectInput("inventory", "Inventory", c("Active cultures" = "active", "Frozen stock" = "frozen", "Ended cultures" = "ended"), selectize = FALSE),
-          conditionalPanel("input.inventory !== 'frozen'", textInput("search", "Find a culture", placeholder = "Group, cell line, clone or location"))),
+          conditionalPanel("input.inventory !== 'frozen'", class="culture-search",
+            textInput("search", "Find a culture", placeholder = "Group, cell line, clone or location"),
+            tags$button(type="button",id="clear-search",`aria-label`="Clear culture search",title="Clear search","×"))),
         uiOutput("current_table"), uiOutput("culture_pages")),
       uiOutput("details"))
   )
 }
 
 title_for <- c(register_cell_line = "Register cell line", register_vessel = "Register vessel",
-               register_group = "Register group", observe = "Record observation", feed = "Record feed", passage="Passage", split_group="Split group", identify="Identify vessel", treat="Treat", seed_more="Seed remaining suspension", lifecycle_titles)
+               register_group = "Register group", observe = "Record observation", feed = "Record feed", passage="Passage", split_group="Split group", identify="Identify vessel", treat="Treat", seed_more="Record additional seeding", lifecycle_titles)
 form_footer <- function(steps=FALSE) tagList(modalButton("Cancel"),
   if (steps) tags$button(type="button", class="btn btn-primary step-next",
                         `data-passage-step`="seeding", "Next: seeding"),
@@ -108,7 +110,9 @@ page_controls <- function(prefix, offset, has_next) {
 mount_workspace <- function(input, output, session, db, zone) {
   ctx <- list(channel = "shiny", client = substr(session$request$HTTP_USER_AGENT %||% "Shiny browser", 1, 200))
   call <- function(name, args = object()) dispatch_tool(db, name, args, ctx)
-  version <- reactivePoll(900, session, function() change_version(db), function() change_version(db))
+  db_version <- reactivePoll(900, session, function() change_version(db), function() change_version(db))
+  last_save <- reactiveVal(NULL)
+  version <- function() { last_save(); db_version() }
   selected_id <- reactiveVal(NULL)
   page <- reactiveVal(0L)
   history_page <- reactiveVal(0L)
@@ -131,8 +135,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (inventory() != "active") return(NULL)
     version()
     if (length(call("get_reference_data",list(limit=1L))$suspensions))
-      actionButton("action_seed_more","Seed remaining suspension",
-                   title="Seed more vessels from a suspension saved during passage.")
+      actionButton("action_seed_more",title_for[["seed_more"]],
+                   title="Record another destination from an earlier passage.")
   })
   output$inventory_title <- renderUI(tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures")))
   observeEvent(input$inventory, {page(0L); history_page(0L); selected_id(NULL)}, ignoreInit = TRUE)
@@ -179,7 +183,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     data_table(c("Group / cell line", "Passage", "Quantity", "Conditions / location", "Time since start", "Last observation"),
       lapply(rows, function(r) tags$tr(class = if (r$id == selected()$id) "chosen" else "",
         tags$td(tags$button(type = "button", class = "group-link", `data-culture-id` = r$id, r$label),
-                tags$small(paste(c(r$cell_line, r$clone), collapse = " / "))),
+                tags$small(paste(c(r$cell_line, r$clone), collapse = " / ")),
+                if (r$status=="ended") tags$small(paste("Record",substr(r$id,1,8)))),
         tags$td(r$passage %||% "Unknown"), tags$td(paste(r$quantity, "×", r$vessel), tags$small(r$quantity_unit)),
         tags$td(paste(c(r$medium, r$treatment), collapse = " · "), tags$small(r$location)),
         tags$td(elapsed_time(r, zone)), tags$td(if (is.null(r$last_observed_at)) "No observation" else
@@ -191,7 +196,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     r <- selected()
     if (is.null(r)) return(NULL)
     events <- history()$events
-    tags$section(class = "panel-box detail",
+    tags$section(class = "panel-box detail",`data-group-id`=r$id,
       div(class = "detail-head", div(tags$h2(r$label), tags$p(paste(c(r$cell_line, r$clone, r$vessel), collapse = " · "))),
           if (r$status == "active") div(class = "actions culture-actions",
             actionButton("observe", "Observe", class="btn-primary"), actionButton("feed", "Feed"),
@@ -206,7 +211,8 @@ mount_workspace <- function(input, output, session, db, zone) {
                   function(k) actionButton(paste0("action_",k),title_for[[k]])))))),
       if (!is.null(r$unit_id)) p(paste("Identified as",r$unit_label,"from",local_time(r$identified_at,zone))),
       if (length(history()$parents)) div(class="search-row",tags$strong("Source history"),lapply(history()$parents,function(parent)
-        tags$button(type="button",class="group-link",`data-source-id`=parent$id,paste(parent$label,"·",parent$relation)))),
+        tags$button(type="button",class="group-link",`data-source-id`=parent$id,
+          paste(parent$label,"·",parent$relation,"·",substr(parent$id,1,8))))),
       tags$h3("History"),
       data_table(c("Performed", "Operation", "Record", "Scope / quantity", "Entry"),
         lapply(head(events, 20L), function(e) tags$tr(
@@ -237,7 +243,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       tags$tr(tags$td(local_time(e$occurred_at,zone)),tags$td(title_for[[e$kind]]),
               tags$td(if(e$kind=="observe") paste0(e$confluence_pct,"% · ",e$scope) else if (e$kind %in% lifecycle_kinds) lifecycle_summary(e$kind,e$details) else e$note)))),
       lapply(h$parents,function(parent) tags$button(type="button",class="group-link",`data-source-id`=parent$id,
-        paste("Earlier source",parent$label))),page_controls("source",source_page(),length(h$events)>20L))
+        paste("Earlier source",parent$label,"·",substr(parent$id,1,8)))),page_controls("source",source_page(),length(h$events)>20L))
   })
 
   # Each query stays within the service page limit. Master pickers include older entries.
@@ -301,7 +307,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     record_modal(paste(title_for[[kind]], "·", r$label),
       performed_input(zone),
       if (kind == "observe") tagList(
-        numericInput("confluence_pct", "Confluence (%)", NA, min = 0, max = 100),
+        confluence_slider("confluence_pct", "Confluence (%)"),
         selectInput("scope", "Observation scope", c("Representative" = "representative", "Group estimate" = "group_estimate",if(!is.null(r$unit_id)) c("Individual"="individual")),selectize=FALSE),
         numericInput("sampled_quantity", "Vessels observed (optional)", 1, min = 1, max = r$quantity),
         textInput("method", "Method", "Visual estimate"),
@@ -362,7 +368,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       p(paste(title_for[[event$kind]], "·", local_time(event$occurred_at, zone))),
       selectInput("field", "Field to correct", fields, selectize = FALSE),
       if (event$kind == "observe") conditionalPanel("input.field === 'confluence_pct'",
-        numericInput("replacement_pct", "Corrected confluence (%)", event$confluence_pct, min = 0, max = 100)),
+        confluence_slider("replacement_pct", "Corrected confluence (%)", event$confluence_pct)),
       conditionalPanel("input.field === 'note'", textAreaInput("replacement_note", "Corrected note", event$note %||% "")),
       textInput("reason", "Reason for correction"), textInput("performed_by", "Corrected by (optional)"))
   })
@@ -374,7 +380,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     row <- if (kind != "seed_more") req(selected())
     m <- all_masters()
     if (kind == "seed_more" && !length(m$suspensions)) {
-      info("No suspension from an earlier passage has a remaining balance.")
+      info("No earlier passage is available for additional seeding.")
       return()
     }
     if (kind == "passage") {
@@ -400,16 +406,16 @@ mount_workspace <- function(input, output, session, db, zone) {
         tags$h3("Collection and count"),
         field_grid(performed_input(zone),
           numericInput("harvested", paste("Harvested",unit_name(unit,TRUE)),1,min=1,max=row$quantity,step=1),
-          wide_field(numericInput("volume_ml","Cell suspension in tube (mL)",NA,min=0),
-            tags$small(class="field-hint","Total after resuspension, before counting or seeding.")),
           wide_field(radioButtons("count_mode","Counter reading (cells/mL)",
             c("Uncounted"="", "Live"="live","Total"="total"),selected="",inline=TRUE)),
           conditionalPanel("input.count_mode === 'live' || input.count_mode === 'total'", class="wide-field",
             field_grid(numericInput("concentration","Concentration (cells/mL)",NA,min=0),
                        numericInput("viability_pct","Viability (%)",NA,min=0,max=100))),
           extra_fields("Counting details",
+            wide_field(numericInput("volume_ml","Cell suspension in tube (mL, optional)",NA,min=0,step="any"),
+              tags$small(class="field-hint","Total after resuspension, before counting or seeding.")),
             wide_field(numericInput("consumed_ul",counting_volume_label,NA,min=0,step="any"),
-              tags$small(class="field-hint","The amount used up by the count. It reduces the volume available for seeding.")),
+              tags$small(class="field-hint","Amount used up by the count.")),
             conditionalPanel("input.count_mode === 'live' || input.count_mode === 'total'",class="wide-field",
               field_grid(numericInput("uncorrected_dilution","Unapplied dilution factor",1,min=1),
                 textInput("instrument","Counter or method"),
@@ -425,14 +431,13 @@ mount_workspace <- function(input, output, session, db, zone) {
                       `aria-pressed`="true","Collection & count"),
           tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                       `aria-pressed`="false","Seeding")),
-        div(class="passage-columns", collect,destination_editor(kind,m$vessels,unit,source_vessel))),
+        div(class="passage-columns", collect,destination_editor(kind,m$vessels,unit,source_vessel,row))),
         record_notes(), wide=TRUE, steps=TRUE)
     } else {
       record_modal(title, performed_input(zone),
         if (kind=="seed_more") selectInput("suspension_id","Suspension from an earlier passage",stats::setNames(
           vapply(m$suspensions,`[[`,"","id"),vapply(m$suspensions,function(x)
-            paste(x$source,local_time(x$collected_at,zone,TRUE),
-                  paste0(format(100*x$available_fraction,digits=3),"% remaining"),substr(x$id,1,8),sep=" · "), ""))),
+            paste(x$source,local_time(x$collected_at,zone,TRUE),substr(x$id,1,8),sep=" · "), ""))),
         if (kind=="identify") tagList(
           textInput("label",paste("Label on the",unit)),
           wide_field(tags$small(class="field-hint",
@@ -473,6 +478,7 @@ mount_workspace <- function(input, output, session, db, zone) {
 
   observeEvent(input$preview, {
     f <- req(form())
+    req(is.null(pending()))
     keys <- setdiff(names(operation_schemas[[f$kind]]$properties), c("kind", "group_id"))
     op <- list(kind = f$kind)
     if (!is.null(f$group)) op$group_id <- f$group$id
@@ -507,6 +513,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!blank(value)) op[[key]] <- if (key=="started_on") as.character(value) else value
     }
     tryCatch({
+      if (f$kind=="observe" && is.null(op$confluence_pct))
+        invalid("confluence_pct","Choose a confluence value on the slider.")
       if ("occurred_at" %in% keys) op$occurred_at <- performed_value(input,zone)
       if (f$kind == "passage" && !blank(input$consumed_ul))
         op$consumed_ml <- microliters_to_ml(input$consumed_ul)
@@ -524,24 +532,30 @@ mount_workspace <- function(input, output, session, db, zone) {
         values$occurred_at <- NULL
       }
       entered <- field_pairs(values[setdiff(names(values),c("outputs","additional_pooled_sources","suspension_id","stock_id","event_id","consumed_ml"))])
-      showModal(modalDialog(title = paste("Preview ·", title_for[[f$kind]]), fade = FALSE,
-        size=if (f$kind %in% c("passage","seed_more")) "l" else "m",
+      show_review(paste("Preview ·", title_for[[f$kind]]),
         if (!is.null(f$group)) p(paste(f$group$label, "· revision", draft$expected_revision)),
         if (f$kind %in% lifecycle_kinds) lifecycle_summary(f$kind, draft, f$group$quantity_unit),
         if(f$kind %in% branch_kinds) branch_summary(f$kind,draft$changes),
         if (f$kind %in% c(branch_kinds,lifecycle_kinds))
           tags$details(class="extra-fields", tags$summary("Entered values"), entered) else entered,
-        lapply(draft$warnings,p), if (f$kind == "observe") p("One observation will be added to this group."),
-        footer = tagList(modalButton("Cancel"), actionButton("commit", "Save record", class = "btn-primary"))))
+        lapply(draft$warnings,function(w) p(class="record-warning",w)),
+        if (f$kind == "observe") p("One observation will be added to this group."))
     }, cultr_error = function(e) {
       field <- if (identical(e$field, "consumed_ml")) counting_volume_label else e$field
       info(paste(field, e$message, sep=" — "), TRUE)
     })
   })
+  resume_editing <- function() {
+    pending(NULL)
+    removeUI(selector="#record-review", immediate=TRUE)
+    session$sendCustomMessage("cultr-focus","preview")
+  }
+  observeEvent(input$edit_record, resume_editing())
   observeEvent(input$commit, {
     draft <- req(pending())
     tryCatch({
       saved <- call("commit_operation", list(draft_id = draft$id, request_id = draft$key))
+      last_save(saved$request_id)
       if (saved$kind %in% c("thaw","register_group")) updateSelectInput(session,"inventory",selected="active")
       if (saved$kind == "register_group") {
         selected_id(saved$entity_id); page(0L); history_page(0L)
@@ -552,6 +566,6 @@ mount_workspace <- function(input, output, session, db, zone) {
         updateTextInput(session,"search",value=first$label)
       }
       pending(NULL); removeModal(); info("Record saved.")
-    }, cultr_error = function(e) {pending(NULL); removeModal(); info(e$message, TRUE)})
+    }, cultr_error = function(e) {resume_editing(); info(e$message, TRUE)})
   })
 }

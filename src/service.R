@@ -24,7 +24,7 @@ reference_data <- function(db, a) {
   offset <- a$offset %||% 0L
   list(cell_lines = records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset)),
        vessels = records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
-       suspensions = records(query(db,"SELECT s.id,g.label AS source,s.collected_at,s.reference_ml,s.available_fraction,s.revision FROM suspensions s JOIN events e ON e.id=s.event_id JOIN culture_groups g ON g.id=e.group_id WHERE s.available_fraction>0 ORDER BY s.collected_at DESC,s.id LIMIT ? OFFSET ?",limit,offset)),
+       suspensions = records(query(db,"SELECT s.id,g.label AS source,s.collected_at,s.reference_ml,s.available_fraction,s.revision FROM suspensions s JOIN events e ON e.id=s.event_id JOIN culture_groups g ON g.id=e.group_id WHERE s.available_fraction>0 OR s.available_fraction IS NULL ORDER BY s.collected_at DESC,s.id LIMIT ? OFFSET ?",limit,offset)),
        frozen_stocks = records(query(db, paste(stock_select, "ORDER BY s.label LIMIT ? OFFSET ?"), limit, offset)),
        quantity_units = as.list(c("dish", "well", "flask")), operations = as.list(names(operation_schemas)))
 }

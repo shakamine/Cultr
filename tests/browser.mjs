@@ -104,7 +104,8 @@ async function raceTwoTabs(first) {
   assert.equal(outcomes.filter(Boolean).length, 1);
   session = tabs[outcomes.indexOf(true)];
   await until(text('Tab medium ' + (outcomes.indexOf(false) + 1)), 'winning edit in the conflicted tab');
-  await click('feed');
+  await until('!document.getElementById("record-review") && !!document.getElementById("medium")?.getClientRects().length',
+    'editable draft after the conflict');
   await fill('medium', 'Reconciled medium');
   await save();
   for (const tab of tabs) {
@@ -191,8 +192,8 @@ try {
     await fill('inventory','active'); await fill('search','G01');
     await until('document.querySelector(".detail h2")?.textContent === "G01"', 'source culture');
     await evaluate('Array.from(document.querySelectorAll(".detail tr")).find(row => row.textContent.includes("60% confluence")).querySelector("[data-correct-id]").click()');
-    await fill('replacement_pct','64'); await fill('reason','Fixture transcription'); await save();
-    await until(text('64% confluence') + ' && ' + text('Fixture transcription'), 'effective observation and correction');
+    await fill('replacement_pct','65'); await fill('reason','Fixture transcription'); await save();
+    await until(text('65% confluence') + ' && ' + text('Fixture transcription'), 'effective observation and correction');
   }
   const result = {'forms':'responsive input, time selection, dose switching and external thaw','two-tabs':'one committed concurrent edit, one stale preview and a successful fresh edit','lifecycle':'freeze, partial thaw, live balance refresh, harvests, end and corrections','branch':'browser partial passage, counted seeding, split, treatment and identification','live': 'Shiny records, live MCP refresh and browser entry workflow',
     'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};

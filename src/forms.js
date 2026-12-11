@@ -37,3 +37,33 @@ function nameDestinationTabs() {
 }
 $(document).on('input shiny:bound', '.destination input[id$="_label"]', nameDestinationTabs);
 $(document).on('shown.bs.tab', '#destination_tabs a', nameDestinationTabs);
+
+$(document).on('click', '#clear-search', function () {
+  $('#search').val('').trigger('input').focus();
+});
+$(document).on('click', '[data-reuse-label]', function () {
+  $('#dest_1_label').val(this.dataset.reuseLabel).trigger('input').focus();
+});
+
+// A fresh observation needs an explicit choice, even if the operator selects the midpoint.
+$(function () {
+  const slider = new Shiny.InputBinding();
+  slider.find = scope => $(scope).find('.confluence-slider');
+  slider.getValue = el => el.dataset.chosen ? el.valueAsNumber : null;
+  slider.subscribe = function (el, callback) {
+    const choose = () => {
+      el.dataset.chosen = 'true';
+      const label = el.value + '%';
+      el.parentElement.querySelector('output').textContent = label;
+      el.setAttribute('aria-valuetext', label);
+      callback(false);
+    };
+    $(el).on('input.cultr change.cultr click.cultr', choose).on('keydown.cultr', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); }
+    });
+  };
+  slider.unsubscribe = el => $(el).off('.cultr');
+  Shiny.inputBindings.register(slider, 'cultr.confluence');
+  Shiny.addCustomMessageHandler('cultr-focus', id => document.getElementById(id)?.focus());
+});
+$(document).on('shiny:bound', '#edit_record', () => document.getElementById('review-title')?.focus());

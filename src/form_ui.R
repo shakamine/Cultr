@@ -1,5 +1,22 @@
 # Shared form controls. Vessel units come from the selected master record.
 counting_volume_label <- "Volume taken for counting (µL)"
+confluence_slider <- function(id, label, recorded=NULL) {
+  prompt <- if (is.null(recorded)) "Choose a value" else paste0("Recorded ", recorded, "%")
+  div(class="form-group confluence-field",
+    tags$label(class="control-label", `for`=id, label),
+    tags$output(`for`=id, prompt),
+    tags$input(type="range", id=id, class="confluence-slider", min=0, max=100, step=5,
+      value=if (is.null(recorded)) 50 else 5*round(recorded/5), `aria-valuetext`=prompt))
+}
+
+show_review <- function(title, ...) {
+  insertUI(selector="#shiny-modal .modal-content", where="afterBegin",
+    ui=div(id="record-review", role="region", `aria-labelledby`="review-title",
+      div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",title)),
+      div(class="modal-body", ...),
+      div(class="modal-footer", modalButton("Cancel"), actionButton("edit_record","Back to edit"),
+          actionButton("commit","Save record",class="btn-primary"))))
+}
 field_grid <- function(...) div(class="field-grid", ...)
 wide_field <- function(...) div(class="wide-field", ...)
 extra_fields <- function(title, ...) tags$details(class="extra-fields",

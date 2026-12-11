@@ -1,6 +1,6 @@
 # Data dictionary
 
-Schema 3 applies the [initial](../migrations/001_initial.sql), [branching](../migrations/002_branching.sql) and [lifecycle](../migrations/003_lifecycle.sql) migrations in order. IDs are immutable random 128-bit identifiers encoded as lowercase hex. Labels and notes accept UTF-8. Missing values use SQL NULL. All timestamps with an exact time use UTC seconds. Calendar-only dates retain their original precision.
+Schema 4 applies the initial, branching, lifecycle and passage-record migrations in order. IDs are immutable random 128-bit identifiers encoded as lowercase hex. Labels and notes accept UTF-8. Missing values use SQL NULL. All timestamps with an exact time use UTC seconds. Calendar-only dates retain their original precision. [Migration files](../migrations)
 
 | Table | Meaning and constraints |
 | --- | --- |
@@ -8,7 +8,7 @@ Schema 3 applies the [initial](../migrations/001_initial.sql), [branching](../mi
 | `cell_lines` | ID, name, optional clone, source, note and registration time. The name and clone together identify a master entry. |
 | `vessels` | ID, unique name, quantity unit (dish, occupied well or flask), optional area per unit in cm² and its source. The service requires area and source together. |
 | `episodes` | ID, cell-line FK, `started_at` or `started_on`, precision (second, date, unknown), nullable passage and passage source. A missing passage is distinct from zero. The registration event identifies the initial group and its episode. |
-| `culture_groups` | ID, episode and vessel FKs, unique display label, positive active quantity in vessel units, original medium, treatment, location, status and revision. An index supports active-group listing. Active groups have positive quantities. Ended groups retain their identity at quantity zero. |
+| `culture_groups` | ID, episode and vessel FKs, display label, active quantity in vessel units, original medium, treatment, location, status and revision. A partial unique index enforces one active group per label. Ended groups retain their IDs at quantity zero. |
 | `events` | ID, group FK, kind, performed and recorded times, actor, channel, client, optional named performer, quantity at entry, revision before the operation, note and medium. Group and performed time are indexed. Registration time records accession, including when the actual start is unknown. |
 | `observations` | Event FK and primary key, confluence in percent, scope, optional sampled quantity, method and measured/estimate basis. Exactly one observation row represents one event. Confluence supports representative, group estimate and, for an identified singleton, individual. Pooled counts belong to the suspension. |
 | `operation_drafts` | Draft ID, canonical normalized operation JSON, target revision, SHA-256 of operation and revision, creation and expiration. Drafts last 15 minutes. Expired uncommitted drafts are collected during the next preview. Committed drafts retain their input. |
@@ -28,13 +28,13 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 ## Accession and observation conventions
 
 - M1's midpoint accession creates an episode with optional start time and passage. A date-only start supports calendar-day display. Full timestamps accept seconds and an explicit UTC offset. Display defaults to America/New_York and accepts an IANA name through `CULTR_TZ`.
-- Culture labels are unique. Vessel area requires a stated source. Quantities count occupied units. The UI and MCP accept one million units per group, up to 120 characters for most labels and 2,000 for notes.
+- Labels are unique among active groups. A passage can reuse a fully harvested parent's label for one successor. Other writes reject existing labels, including archived labels. Vessel area requires a stated source. Quantities count occupied units. The UI and MCP accept one million units per group, up to 120 characters for most labels and 2,000 for notes.
 - Observe records confluence as a percentage. Representative entry defaults to one sampled vessel. A group estimate may have an unknown sample count. Feed records the medium used. Free-text medium, treatment and location can later migrate to masters.
 - Administrative splits retain the episode, start and passage. Biological passage creates new destination episodes. Saved observations and feed records are append-only here. Schema 3 adds append-only corrections.
 
 ## Numerical conventions
 
-`cell_counts()` accepts concentration in cells/mL and the full represented suspension volume in mL. With a live concentration, live cells equal concentration times volume. With a total concentration, multiply by the supplied viability fraction to obtain live concentration first. Only the outstanding dilution factor belongs in `uncorrected_dilution`; use 1 for a corrected instrument reading. Unknown viability preserves quantities that can be computed. A positive live concentration at zero viability is rejected.
+`cell_counts()` accepts concentration in cells/mL and an optional full tube volume in mL. When both are known, total live cells equal live concentration times volume. With a total concentration, multiply by the supplied viability fraction to obtain live concentration first. Use 1 for `uncorrected_dilution` when the instrument has already corrected the reading. Unknown viability preserves quantities that can be computed. A positive live concentration at zero viability is rejected.
 
 `split_allocation()` uses the actual number of harvested parents. At 1:r, one destination receives 1/r of one parent equivalent and 1/(harvested parents × r) of the reference pool. Five harvested dishes at 1:10 use 1/50 of the pool per destination. One harvested dish from a five-dish group uses 1/10 of its suspension. The fixed reference volume determines the dose. The available remainder determines whether another allocation fits.
 
@@ -52,7 +52,11 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 
 Each passage increments a known parent passage by one. Unknown passage stays unknown. A cross-group pool requires a common line, vessel and known passage. Destination conditions default to the first selected parent's conditions at harvest and accept explicit overrides. Each destination row defines a new episode/group for passage; rows in an administrative split share the source episode. Structural operations follow the existing event chronology. Observations cannot be backdated across a membership change. Repeat seeding targets a suspension, consumes zero additional source vessels and records the prior suspension revision.
 
-A ratio-only entry may omit volume and counts. The remaining pool fraction still limits allocation, and unknown mL or cells remain NULL. Live-cell seeding requires a positive live count. Shiny accepts and displays the volume taken for counting in µL. The MCP operation and stored measurement use `consumed_ml` in mL (1,000 µL = 1 mL). An omitted counting volume leaves the full reference available and is distinct from an explicit zero. Specify an individual destination as one occupied unit with its own physical label. Register additional labeled destinations as separate rows.
+A ratio-only entry may omit volume and counts. Shiny accepts and displays the volume taken for counting in µL. The MCP operation and stored measurement use `consumed_ml` in mL (1,000 µL = 1 mL). An omitted counting volume is distinct from an explicit zero. Specify an individual destination as one occupied unit with its own physical label. Register additional labeled destinations as separate rows.
+
+Schema 4 allows target-only live-cell seeding. For live-cell mode, `dose` and `live_per_unit` represent the entered target. New allocation details identify its `live_basis` as `target`. For ratio mode the basis is `from_count`, and missing inputs leave the derived live count unknown. A live concentration supports required mL independently of total tube volume. Counter measurement version 2 retains per-mL readings even when whole-tube counts are unknown. UI density is rounded to the nearest whole cell/cm² at or above one, and to two significant figures below one.
+
+An unknown `fraction_per_unit` or `available_fraction` is stored as SQL NULL. Checks still reject allocations that already exceed the known quantity, even when an earlier target has an unknown fraction. Shiny displays the seeding amounts and parent vessel counts. MCP retains the optional calculation results for existing callers.
 
 ## Schema 3 operations and provenance
 

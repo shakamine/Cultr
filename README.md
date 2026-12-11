@@ -27,14 +27,20 @@ Use **Reference data** to register a cell line and vessel. Choose **Register gro
 
 SQLite, its journal files, backups and local configuration stay outside version control. Keep the database off shared or synchronized drives.
 
+Use **×** in **Find a culture** to clear the filter. Select confluence on the 0–100% slider in 5% steps. **Back to edit** returns from a preview to the same form, including its destination tabs and optional fields. Review the revised preview before saving.
+
 ## Passage, split and identify
 
-1. Select the five-dish source and choose **Passage**. Enter the actual number harvested. **Cell suspension in tube (mL)** is the total after resuspension, before sampling or seeding. Select **Uncounted**, **Live** or **Total** according to the counter reading. Under **Counting details**, enter the volume used up by the count in **Volume taken for counting (µL)**. An entry of 12.5 µL deducts 0.0125 mL from the available suspension. Use **Pool additional groups** only for a physical pool.
+1. Select the five-dish source and choose **Passage**. Enter the actual number harvested. Select **Uncounted**, **Live** or **Total** according to the counter reading. Under **Counting details**, optionally record the total volume after resuspension in mL and the volume taken for counting in µL. Use **Pool additional groups** only for a physical pool.
 2. Enter one destination group. Select its vessel and enter the number of dishes, wells or flasks. **1:r split ratio** starts at 1:10. **Live cells per dish/well/flask** starts with an editable 500,000, taken from the roadmap example. Each method keeps its own entry while editing that destination. Only the selected method is saved. Use **+ Add destination** for another group and switch tabs to review it. On a phone, **Next: seeding** opens the destination fields and **Collection & count** returns to the source inputs.
 3. Select the four remaining dishes and choose **More actions → Split**. Enter the two new groups with two dishes each. Both retain the original episode, seeding time and passage. **Treat** records each condition.
 4. When you label one dish, well or flask, choose **More actions → Identify** and enter the ID written on it. Labeling one dish in a group of five gives you one individually tracked dish and four dishes still in the original group. The labeled dish keeps its original passage and seeding time. Record future individual observations against its label. **Source history** shows earlier representative observations for the group. You can also enter a physical label for a single vessel during registration or seeding.
 
-**Seed remaining suspension** appears in the active inventory when an earlier passage has a suspension with a remaining balance. Use it for a later allocation from that same suspension. The original count and reference volume still determine the dose. **Thaw** records seeding directly from frozen vials.
+**Live cells per dish/well/flask** records the target you enter. With no usable live concentration, the preview shows a warning and you can save the target. A live concentration, or a total concentration with viability, supports a calculation of mL per destination even when the tube volume is unknown. Whole-tube counts require a tube volume. The preview and history round density for display and label target densities. Stored values retain full precision.
+
+When all vessels from a parent group are harvested in one passage, one destination can keep that group's label. **Use source label** fills the first destination with the primary parent's name. The new group and its episode receive new IDs. **Source history** opens the previous generation. A partially harvested parent keeps its label for the active vessels.
+
+**Record additional seeding** adds destinations to an earlier passage using its original measurement, if supplied. **Thaw** records seeding directly from frozen vials.
 
 ## Frozen stock, collection and corrections
 
@@ -169,7 +175,7 @@ python3 tests/server_acceptance.py my-server --live-read-only
 Run from the project directory. Unit/service tests require R packages from setup. Codex tests need the real CLI with app-server tool calls. Browser acceptance also needs Python 3, Node 20+ and Chrome. Set `CULTR_CHROME` to the executable on other installations.
 
 ```sh
-Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R"); source("tests/test_m2.R"); source("tests/test_m3.R"); source("tests/test_external_thaw.R"); source("tests/test_form_time.R")'
+Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R"); source("tests/test_m2.R"); source("tests/test_m3.R"); source("tests/test_external_thaw.R"); source("tests/test_form_time.R"); source("tests/test_passage_records.R")'
 python3 tests/probe.py
 python3 tests/acceptance.py
 python3 tests/branch_acceptance.py

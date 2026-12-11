@@ -48,7 +48,7 @@ def run():
                 assert by_kind["harvest_supernatant"]["details"]["changes"]["quantity_after"] == 2
                 assert by_kind["end"]["note"] == "Reviewed end note" and by_kind["end"]["original_note"] is None
                 observed, = [e for e in c.call("get_culture_history",group_id=source)["events"] if e["kind"] == "observe"]
-                assert (observed["confluence_pct"], observed["original_confluence_pct"]) == (64, 60)
+                assert (observed["confluence_pct"], observed["original_confluence_pct"]) == (65, 60)
                 assert c.call("get_operation_result",request_id="partial-thaw")["result"]["event_id"] == thaw["event_id"]
         print("PASS: Chrome and Codex shared lifecycle records, notification, replay and restored DB.")
 

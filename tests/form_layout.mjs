@@ -14,7 +14,8 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   async function openPreview() {
     await delay(350);
     await click('preview');
-    await until(visible('#commit'), 'operation preview');
+    await until(visible('#commit') + ' || !!document.querySelector(".shiny-notification-error")', 'operation preview');
+    assert.ok(await evaluate(visible('#commit')), await evaluate('document.querySelector(".shiny-notification-error")?.innerText'));
   }
   async function checkFreezeLabel(label) {
     await click('action_freeze');
@@ -57,6 +58,11 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
   await viewport(1366,768);
+  await fill('search','No matching fixture');
+  await until(contains('#current_table','No cultures match'), 'filtered inventory');
+  await tap('#clear-search');
+  await until(contains('#current_table','G01'), 'cleared inventory');
+  assert.equal(await evaluate('document.activeElement.id'), 'search');
   await until('document.querySelector("#action_identify")?.title.includes("Track one dish")', 'individual tracking action');
   await click('action_identify');
   await until(contains('.modal-body', 'Earlier observations stay with the source group.'), 'tracking explanation');
@@ -78,7 +84,6 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
-  await fill('volume_ml','5');
   await fill('count_mode','live');
   await fill('concentration','1200000');
   await fill('viability_pct','80');
@@ -98,6 +103,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await viewport(390,844);
 
   await tap('#collection_section .extra-fields > summary');
+  await fill('volume_ml','5');
   await until(contains('#consumed_ul-label','Volume taken for counting (µL)'), 'counting volume unit');
   await fill('consumed_ul','12.5');
   assert.ok(await evaluate('document.querySelector("#consumed_ul").validity.valid'));
@@ -133,7 +139,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '120000');
   await tap('#add_output');
   await until(visible('#dest_2_ratio'), 'selected second destination');
-  await fill('dest_2_label','Second dish');
+  await fill('dest_2_label','Draft dish');
   await until(contains('#dest_2_mode','Live cells per dish'), 'independent second dose label');
   await tap('#add_output');
   await until(visible('#dest_3_ratio'), 'new third destination');
@@ -145,7 +151,18 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await openPreview();
   await until(contains('.modal-body','120000 / well'), 'per-well preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
+  assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
   await checkFit('phone-preview','#commit',false);
+  await tap('#edit_record');
+  await until(visible('#dest_1_cells'),'editing first destination again');
+  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '120000');
+  assert.equal(await evaluate('document.querySelector("#consumed_ul").value'), '12.5');
+  assert.equal(await evaluate('document.querySelector("#performed_slot").value'), '2026-12-10T15:15:00Z');
+  await tap('#destination_tabs a[data-value="2"]');
+  assert.equal(await evaluate('document.querySelector("#dest_2_label").value'), 'Draft dish');
+  await fill('dest_2_label','Second dish');
+  await openPreview();
+  await until(contains('#record-review','Second dish'), 'updated destination in fresh preview');
   await tap('#commit');
   await until('!document.getElementById("shiny-modal")', 'saved passage');
   await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
@@ -154,6 +171,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await tap('#action_seed_more');
   await until(contains('.modal-body','Suspension from an earlier passage'), 'remaining suspension');
+  assert.ok(!await evaluate(contains('#suspension_id','% remaining')));
   await fill('dest_1_label','Later dish');
   await save();
   await until(contains('.detail h2','Later dish'), 'subsequent seeding');
@@ -180,4 +198,40 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await click('masters'); await click('add_vessel');
   await fill('unit', 'well');
   await until(contains('#area_cm2-label','Culture area per well'), 'vessel area label');
+  await tap('.modal-footer [data-dismiss="modal"]');
+
+  await fill('search','Second dish');
+  await until(contains('.detail h2','Second dish'),'single-dish source');
+  const sourceId = await evaluate('document.querySelector(".detail").dataset.groupId');
+  await click('action_passage');
+  await tap('.step-next');
+  await tap('[data-reuse-label]');
+  await fill('dest_1_mode','live_cells');
+  await openPreview();
+  await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
+  await until(contains('#record-review','9,091'), 'rounded density');
+  await tap('#commit');
+  await until('document.querySelector(".detail")?.dataset.groupId !== ' + JSON.stringify(sourceId)
+    + ' && ' + contains('.detail','9,091'),'same-label child history');
+
+  await click('action_passage');
+  await fill('count_mode','total');
+  await fill('concentration','1000000');
+  await fill('viability_pct','80');
+  await tap('.step-next');
+  await fill('dest_1_label','From concentration');
+  await fill('dest_1_mode','live_cells');
+  await fill('dest_1_cells','400000');
+  await openPreview();
+  await until(contains('#record-review','0.5 mL / dish'),'concentration-only seeding volume');
+  await tap('#commit');
+  await until(contains('.detail h2','From concentration'),'concentration-only child');
+  await click('observe');
+  await until(visible('#confluence_pct'),'confluence slider');
+  assert.equal(await evaluate('document.querySelector("#confluence_pct").step'), '5');
+  await evaluate('document.querySelector("#confluence_pct").focus()');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39},session);
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39},session);
+  await until(contains('.confluence-field output','55%'),'keyboard slider step');
+  await save();
 }
