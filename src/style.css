@@ -31,3 +31,5 @@ input.form-control,.selectize-input,.form-control { border-color:#a9bbb5; border
 .pairs dd { overflow-wrap:anywhere; } .empty { color:var(--muted); }
 .modal-content { border-radius:10px; } .modal-title { font-weight:650; } .modal-body .form-group { width:100%; }
 @media(max-width:640px) { .workspace { padding-top:18px; } .toolbar { align-items:flex-start; } .record-table th,.record-table td { padding:9px; } }
+.detail-head .actions { flex-wrap:wrap; }
+.destination { border-top:1px solid var(--line); padding-top:8px; }

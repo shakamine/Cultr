@@ -38,3 +38,13 @@ Recovery after a host reboot and unattended startup were not verified.
 ## Shared Shiny Server cutover • December 11, 2026
 
 The application was also tested in a per-user Shiny Server directory.
+
+## M2 local acceptance and deployment checks
+
+The schema-2 service test upgrades a populated schema-1 fixture and replays its original accession receipt. G01 starts with five unidentified dishes. Harvesting one leaves four, and three occupied child wells get the next passage. Splitting the four into G02/G03 preserves the original episode and passage. Their treatments diverge. Identifying one vessel creates a singleton from that time onward. The original representative observation remains with G01.
+
+The same suite tests a five-parent pool across two groups, a stale secondary-parent revision, an injected allocation failure and complete rollback, two seeding methods, fixed-reference follow-up allocation, overdraw rejection, stale suspension previews and uncounted passage with an identified source. Separate pure-function tests cover live, total, zero/missing viability, dilution, density and available volume.
+
+On macOS, the M1 service and browser/MCP acceptance suites passed alongside the M2 tests. In the M2 browser scenario, Chrome performed passage, split, treatment and identification; the installed Codex client retrieved the records and committed a subsequent live-cell allocation. A fresh R worker recovered the same episodes and quantities. Both integration suites used disposable databases. Repeat with the commands in the README.
+
+Live deployment rehearses the migration on a separate copy of its online backup before switching the published release. The live read-only check requires the five new operation kinds to be discoverable over MCP.

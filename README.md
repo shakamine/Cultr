@@ -2,7 +2,7 @@
 
 [Product specification v0.1](docs/reference/specification-v0.1.md) · [Roadmap and acceptance criteria](docs/reference/roadmap.md)
 
-Cultr is a single-operator cell culture log. Register cell lines and vessel types, bring existing groups into the inventory, and record observations and feeds. Shiny and Codex use the same R service, SQLite transactions and durable request receipts.
+Cultr is a single-operator cell culture log. Register cell lines and vessel types, bring existing groups into the inventory, and record observations, feeds, passages, splits, treatments and individual identification. Shiny and Codex use the same R service, SQLite transactions and durable request receipts.
 
 ## Local launch
 
@@ -27,6 +27,13 @@ Use **Reference data** to register a cell line and vessel. Choose **Register gro
 
 SQLite, its journal files, backups and local configuration stay outside version control. Keep the database off shared or synchronized drives.
 
+## Passage, split and identify
+
+1. Select the five-dish source and choose **Passage**. Enter the actual number harvested (one), the full suspension volume and, when measured, the counter mode, displayed concentration and viability. Select additional groups only for an actual physical pool. Use separate passage entries for separate suspensions.
+2. Enter a destination label, vessel and occupied quantity. On a plate with three occupied wells, enter three. Choose the ratio denominator or live cells per unit. Add a row for a second condition. Review the parent balance, counter results, volume and live cells per destination before saving.
+3. Select the four-dish source again and choose **Split**. Enter two labels with quantities two and two. The original group closes. The successors retain its episode, start and passage. Use **Treat** to record each condition.
+4. Select **Identify** when a physical dish receives a label. This creates a tracked single-unit group. **Source history** opens earlier group records with their original scope. A singleton can also receive a physical label at accession or seeding. Use **Seed from suspension** for a later draw against the same reference volume.
+
 ## Codex MCP
 
 Add the matching `[mcp_servers.cultr]` entry to the client configuration, or run the command below for local use. Select a single URL per registration. [Local configuration](config/codex.local.example.toml) · [Server configuration](config/codex.server.example.toml)
@@ -35,7 +42,7 @@ Add the matching `[mcp_servers.cultr]` entry to the client configuration, or run
 codex mcp add cultr --url http://127.0.0.1:4317/mcp
 ```
 
-Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `preview_operation` accepts one `operation`. The operation kind is `register_cell_line`, `register_vessel`, `register_group`, `observe` or `feed`. Check the returned changes. Call `commit_operation` with the returned draft ID and a new request ID. After a lost response, call `get_operation_result` or resend the same draft and request ID. The built-in tool schemas describe all arguments. One example preview follows.
+Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `preview_operation` accepts one `operation`. The operation kinds are `register_cell_line`, `register_vessel`, `register_group`, `observe`, `feed`, `passage`, `seed_more`, `split_group`, `treat` and `identify`. Check the returned changes. Call `commit_operation` with the returned draft ID and a new request ID. After a lost response, call `get_operation_result` or resend the same draft and request ID. The built-in tool schemas describe all arguments. One example preview follows.
 
 ```json
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
@@ -61,9 +68,10 @@ The installer restores the pinned library, takes an online backup and publishes 
 Run from the project directory. Unit/service tests require R packages from setup. Codex tests need the real CLI with app-server tool calls. Browser acceptance also needs Python 3, Node 20+ and Chrome. Set `CULTR_CHROME` to the executable on other installations.
 
 ```sh
-Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R")'
+Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); source("tests/test_calculations.R"); source("tests/test_service.R"); source("tests/test_boundary.R"); source("tests/test_m2.R")'
 python3 tests/probe.py
 python3 tests/acceptance.py
+python3 tests/branch_acceptance.py
 ```
 
 The local acceptance runner allocates a private temporary DB, starts and stops two R workers, drives the real Codex client and opens an isolated headless browser. It checks that a live Shiny page reflects MCP commits and that a reopened browser renders the recovered records. The JSON fixture contains synthetic data only.

@@ -52,7 +52,7 @@ def check_boundary(base):
     print("PASS: Host, Origin, media type, protocol, request size and method boundaries.")
 
 
-def seed(base):
+def seed(base, group_fields=None):
     with codex_client(base + "mcp") as c:
         assert c.discover() == TOOLS
         assert c.call("list_cultures")["cultures"] == [], "Use a fresh acceptance database."
@@ -60,7 +60,7 @@ def seed(base):
         for master, field in [("cell_line", "cell_line_id"), ("vessel", "vessel_id")]:
             saved = commit(c, preview(c, "register_" + master, FIX[master]), "fixture-" + master)
             ids[field] = saved["entity_id"]
-        group = commit(c, preview(c, "register_group", {**FIX["group"], **ids}), "fixture-group")
+        group = commit(c, preview(c, "register_group", {**FIX["group"], **(group_fields or {}), **ids}), "fixture-group")
         group_id = group["entity_id"]
         draft = preview(c, "observe", {**FIX["observation"], "group_id": group_id})
         result = commit(c, draft, "fixture-observe")

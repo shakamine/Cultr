@@ -59,6 +59,8 @@ def main():
         with codex_client(base + "mcp") as client:
             assert client.discover() == TOOLS
             assert client.call("list_cultures", limit=1)["schema_version"] == 1
+            operations = client.call("get_reference_data", limit=1)["operations"]
+            assert {"passage", "seed_more", "split_group", "treat", "identify"} <= set(operations)
         subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
         print("PASS: live Codex discovery and inventory read.")
         return
