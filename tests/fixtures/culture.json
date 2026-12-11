@@ -1,0 +1,7 @@
+{
+  "cell_line": {"name": "Example line", "clone": "Example clone", "source": "Synthetic fixture"},
+  "vessel": {"name": "Example 10 cm dish", "unit": "dish", "area_cm2": 55, "area_source": "Synthetic fixture"},
+  "group": {"label": "G01", "quantity": 5, "started_on": "2026-12-01", "medium": "Example medium", "location": "Example incubator"},
+  "observation": {"scope": "representative", "sampled_quantity": 1, "confluence_pct": 60, "method": "Visual estimate", "occurred_at": "2026-12-03T15:00:00Z"},
+  "feed": {"medium": "Example medium", "occurred_at": "2026-12-03T16:00:00Z"}
+}
