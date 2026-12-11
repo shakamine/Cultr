@@ -27,6 +27,10 @@ write_transaction <- function(db, expr) {
 migrate <- function(db, directory) {
   files <- sort(list.files(directory, pattern = "^[0-9]{3}_[A-Za-z0-9_]+[.]sql$", full.names = TRUE))
   if (!length(files)) stop("Migration files are missing.")
+  # A table rebuild can replace a referenced table. Validate every FK before publishing
+  # the schema and restore enforcement on this connection, including on rollback.
+  execute(db, "PRAGMA foreign_keys = OFF")
+  on.exit(execute(db, "PRAGMA foreign_keys = ON"))
   write_transaction(db, {
     execute(db, "CREATE TABLE IF NOT EXISTS schema_migrations
       (version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT NOT NULL) STRICT")
@@ -34,6 +38,7 @@ migrate <- function(db, directory) {
     versions <- as.integer(substr(basename(files), 1, 3))
     if (!identical(versions, seq_along(files)) || !identical(applied$version, seq_len(nrow(applied))) ||
         nrow(applied) > length(files)) stop("Unsupported database migration history.")
+    upgrading <- nrow(applied) < length(files)
     for (i in seq_along(files)) {
       hash <- digest::digest(file = files[i], algo = "sha256")
       if (i <= nrow(applied)) {
@@ -46,6 +51,8 @@ migrate <- function(db, directory) {
         execute(db, "INSERT INTO schema_migrations VALUES (?, ?, ?)", i, hash, utc_now())
       }
     }
+    if (upgrading && nrow(query(db, "PRAGMA foreign_key_check")))
+      stop("Foreign-key check failed during migration.")
   })
 }
 

@@ -58,16 +58,36 @@ operation_schemas$split_group <- operation_schema("split_group", c(source_fields
 operation_schemas$identify <- operation_schema("identify", c(source_fields,list(label=string_field()),note_fields),c(names(source_fields),"label"))
 operation_schemas$treat <- operation_schema("treat", c(source_fields,list(treatment=string_field()),note_fields),c(names(source_fields),"treatment"))
 
+lifecycle_schema <- function(kind, fields, required) {
+  operation_schema(kind, c(source_fields, fields, note_fields), c(names(source_fields), required))
+}
+operation_schemas$freeze <- lifecycle_schema("freeze", list(quantity = int_field(), label = string_field(),
+  vials = int_field(), storage_location = string_field(), tracking = string_field(values = c("group", "individual"))),
+  c("quantity", "label", "vials", "storage_location"))
+operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field, occurred_at = instant_field,
+  vials = int_field(), label = string_field(), vessel_id = id_field, quantity = int_field(),
+  medium = string_field(), treatment = string_field(), location = string_field()), note_fields),
+  c("stock_id", "occurred_at", "vials", "label", "vessel_id", "quantity"))
+for (kind in c("harvest_cells", "harvest_supernatant"))
+  operation_schemas[[kind]] <- lifecycle_schema(kind, list(quantity = int_field(), label = string_field(), volume_ml = positive_field),
+    c("quantity", "label", if (kind == "harvest_supernatant") "volume_ml"))
+operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field(), reason = string_field(2000L),
+  disposition = string_field(values = c("ended", "disposed"))), c("quantity", "reason", "disposition"))
+operation_schemas$correct <- operation_schema("correct", list(group_id = id_field, event_id = id_field,
+  field = string_field(values = c("note", "confluence_pct")), replacement_note = string_field(2000L),
+  replacement_pct = list(type = "number", minimum = 0, maximum = 100), reason = string_field(2000L),
+  performed_by = string_field()), c("group_id", "event_id", "field", "reason"))
+
 page_fields <- list(limit = int_field(1L, 100L), offset = int_field(0L, 100000000L))
 define_tool <- function(name, description, properties, required = character()) {
   list(name = name, description = description, inputSchema = schema_object(properties, required))
 }
 catalog <- list(
-  list_cultures = define_tool("list_cultures", "List active groups with their latest dated observation.",
-    c(list(search = string_field()), page_fields)),
+  list_cultures = define_tool("list_cultures", "List groups with their latest dated observation. Defaults to active groups.",
+    c(list(search = string_field(), status = string_field(values = c("active","ended"))), page_fields)),
   get_culture_history = define_tool("get_culture_history", "Read dated events for one group, newest first.",
     c(list(group_id = id_field), page_fields), "group_id"),
-  get_reference_data = define_tool("get_reference_data", "Read a page of each master, units and supported operations.",
+  get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stock (including exhausted lots), suspensions, units and supported operations.",
     page_fields),
   preview_operation = define_tool("preview_operation", "Validate a proposed operation and return a durable draft and changes.",
     list(operation = list(oneOf = unname(operation_schemas))), "operation"),

@@ -1,6 +1,6 @@
 # Data dictionary
 
-Schema 2 applies [the initial migration](../migrations/001_initial.sql) followed by [the branching migration](../migrations/002_branching.sql). IDs are immutable random 128-bit identifiers encoded as lowercase hex. Labels and notes accept UTF-8. Missing values use SQL NULL. All timestamps with an exact time use UTC seconds. Calendar-only dates retain their original precision.
+Schema 3 applies the [initial](../migrations/001_initial.sql), [branching](../migrations/002_branching.sql) and [lifecycle](../migrations/003_lifecycle.sql) migrations in order. IDs are immutable random 128-bit identifiers encoded as lowercase hex. Labels and notes accept UTF-8. Missing values use SQL NULL. All timestamps with an exact time use UTC seconds. Calendar-only dates retain their original precision.
 
 | Table | Meaning and constraints |
 | --- | --- |
@@ -30,7 +30,7 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 - M1's midpoint accession creates an episode with optional start time and passage. A date-only start supports calendar-day display. Full timestamps accept seconds and an explicit UTC offset. Display defaults to America/New_York and accepts an IANA name through `CULTR_TZ`.
 - Culture labels are unique. Vessel area requires a stated source. Quantities count occupied units. The UI and MCP accept one million units per group, up to 120 characters for most labels and 2,000 for notes.
 - Observe records confluence as a percentage. Representative entry defaults to one sampled vessel. A group estimate may have an unknown sample count. Feed records the medium used. Free-text medium, treatment and location can later migrate to masters.
-- Administrative splits retain the episode, start and passage. Biological passage creates new destination episodes. Saved observations and feed records are append-only here. Corrections are a later milestone.
+- Administrative splits retain the episode, start and passage. Biological passage creates new destination episodes. Saved observations and feed records are append-only here. Schema 3 adds append-only corrections.
 
 ## Numerical conventions
 
@@ -53,3 +53,18 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 Each passage increments a known parent passage by one. Unknown passage stays unknown. A cross-group pool requires a common line, vessel and known passage. Destination conditions default to the first selected parent's conditions at harvest and accept explicit overrides. Each destination row defines a new episode/group for passage; rows in an administrative split share the source episode. Structural operations follow the existing event chronology. Observations cannot be backdated across a membership change. Repeat seeding targets a suspension, consumes zero additional source vessels and records the prior suspension revision.
 
 A ratio-only entry may omit volume and counts. The remaining pool fraction still limits allocation, and unknown mL or cells remain NULL. Live-cell seeding requires a positive live count. An omitted sampling consumption leaves the full reference available; the omission remains distinguishable from an explicit zero in the original input. Specify an individual destination as one occupied unit with its own physical label. Register additional labeled destinations as separate rows.
+
+## Schema 3 operations and provenance
+
+| Record | Meaning |
+| --- | --- |
+| `frozen_stocks` | Immutable lot ID and unique label, storage location, freeze event FK, initial and remaining vials, tracking flag and revision. The freeze event identifies the source group and records the affected vessel count. An individual label represents a single physical vial. Grouped vials have no invented identities. |
+| `thaw_draws` | Thaw event FK, stock FK, balance before draw, consumed vial count and destination group FK. Each thaw creates a new episode and a typed relation from the culture that supplied the frozen stock. Vial count and destination vessel count are independent. |
+| `harvest_samples` | Labeled sample, event FK, material, count of source vessels and collected volume in mL. Supernatant requires volume. Its source group retains its quantity. Cell harvest consumes the affected units. |
+| `event_corrections` | Append order, corrective event and original event FKs, field name, previous and replacement JSON scalars, and required reason. Audit time, channel and operator come from the corrective event. Index by target, field and sequence supports repeated amendments. |
+| `effective_events`, `effective_observations` | Read views overlay the latest amendment on the original note or percentage. History exposes `original_note` and `original_confluence_pct`. Observations retain the original event ID, scope, number sampled and observation time. |
+| `end` event | Stores the reason, ended/disposed disposition, affected units and source balance in event details. Reaching zero closes the group. Both dispositions are accessible in ended inventory. |
+
+M3 uses the passage at freezing for thawed cultures and preserves unknown passage. One freeze uses one source group. One thaw draws from one stock and produces one destination group. Each draw has its own receipt. Destination medium, treatment and location describe the new culture and are optional. Preview binds the thaw to the stock revision. Other lifecycle operations bind to the group revision, including corrections after the group ends.
+
+Correcting a number or note keeps the original and every amendment. Repeated corrections target the original event. Supported corrections leave quantity and provenance unchanged. Counts, event times, scope and biological relations are protected because editing them can affect descendants. The service has no event deletion operation. Each committed change advances the same counter used by the Shiny inventory, history and frozen stock views.

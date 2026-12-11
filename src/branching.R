@@ -17,9 +17,11 @@ check_time <- function(db, g, at, structural = TRUE) {
   bounds <- c(g$started_at, g$identified_at, birth)
   bounds <- c(bounds,query(db,"SELECT max(e.occurred_at) AS t FROM events e JOIN group_relations r ON r.event_id=e.id
     WHERE r.parent_id=? AND e.kind IN ('passage','identify','split_group')",g$id)$t)
+  bounds <- c(bounds, query(db, "SELECT max(occurred_at) AS t FROM events
+    WHERE group_id=? AND kind IN ('freeze','harvest_cells','end')", g$id)$t)
   if (structural) bounds <- c(bounds, query(db,"SELECT max(e.occurred_at) AS t FROM events e
-    WHERE e.kind!='register_group' AND (e.group_id=? OR EXISTS
-      (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?))",g$id,g$id)$t)
+    WHERE e.kind NOT IN ('register_group','correct') AND (e.group_id=? OR EXISTS
+      (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=? AND r.relation!='thaw'))",g$id,g$id)$t)
   if (any(at < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
 }
 
