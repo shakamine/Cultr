@@ -10,8 +10,9 @@ Schema 8 allows optional sample labels. Schema 7 added branch-specific passage c
 | `episodes` | ID, cell-line FK, `started_at` or `started_on`, precision (second, date, unknown), initial passage and source. A missing passage is distinct from zero. The registration event identifies the initial group and its episode. |
 | `group_passages` | A per-group correction wins over the shared episode value, including an explicit unknown. New splits and identified units inherit the source correction. |
 | `group_episodes` | Read view of the effective passage, its source and the unchanged episode ID and start information for each group. |
-| `culture_groups` | ID, episode and vessel FKs, display label, active quantity in vessel units, original medium, treatment, location, status and revision. A partial unique index enforces one active group per label. Ended groups retain their IDs at quantity zero. |
+| `culture_groups` | ID, episode and vessel FKs, display label, active quantity in vessel units, original medium, initial treatment, location, status and revision. Older rows can retain a cached treatment value. A partial unique index enforces one active group per label. Ended groups retain their IDs at quantity zero. |
 | `events` | ID, group FK, kind, performed and recorded times, actor, channel, client, optional named performer, quantity at entry, revision before the operation, note and medium. Group and performed time are indexed. Registration time records accession, including when the actual start is unknown. |
+| `event_day_order`, `ordered_events` | Schema 14 adds a separate chronological key for day-only records and a read view for ordering mixed dates and instants. Earlier records keep their original values. |
 | `observations` | Event FK and primary key, confluence in percent, scope, optional sampled quantity, method and measured/estimate basis. Exactly one observation row represents one event. Confluence supports representative, group estimate and, for an identified singleton, individual. Pooled counts belong to the suspension. |
 | `operation_drafts` | Draft ID, canonical normalized operation JSON, target revision, SHA-256 of operation and revision, creation and expiration. Drafts last 15 minutes. Expired uncommitted drafts are collected during the next preview. Committed drafts retain their input. |
 | `operation_results` | Request ID primary key, unique draft FK, durable result JSON, commit time, actor, channel and client. The result identifies the entity and each created event. This table also audits master creation. |
@@ -21,7 +22,13 @@ The latest observation and medium use performed time, with insertion order as a 
 
 A group of five unidentified dishes has one group row, one episode and quantity five. A group estimate over five dishes also has one observation row. The event stores the size of the group at entry. The observation stores how many vessels were sampled when known. Internal IDs do not imply that a physical vessel has been identified.
 
-## Planning in schemas 10 through 12
+## Performed dates in schema 14
+
+The Shiny and MCP operations accept either a calendar date (`YYYY-MM-DD`) or a timestamp with an explicit offset in `occurred_at` and in time corrections through `replacement_at`. A date stays a date in the database and API. A timed value is normalized to UTC seconds. `recorded_at` always captures the exact entry time. Passage, Additional seeding and Thaw preserve date-only episode starts in `started_on`.
+
+The ordering key uses the lab day's lower boundary or the latest preceding relevant record on that day, including known start and count times. Insertion order resolves ties. Only ordering, consistency checks and chart positioning use this key. Day boundaries follow the lab time zone, including daylight-saving changes. Exact midnight remains distinguishable from an omitted time. Time corrections recalculate affected ordering keys in insertion order. Preview and commit reject a move beyond a later linked record with a known time.
+
+## Planning in schemas 10 through 13
 
 | Table | Meaning |
 | --- | --- |
@@ -31,6 +38,12 @@ A group of five unidentified dishes has one group row, one episode and quantity 
 | `plan_history` | Ordered item revisions with before and after snapshots, action, UTC instant, optional reason and optional copy source. The latest sequence drives the schedule refresh across Shiny sessions. |
 | `plan_destinations` | Schema 11 adds ordered references from a scheduled passage to its proposed groups. Each placeholder appears at most once per passage. The original intent is preserved if the final labels change. |
 | `plan_templates` | Schema 12 stores a name, JSON snapshot, creation and optional archive timestamps and a template change counter. Active names are unique. Rows store item kind, task title, notes, days from the first date, local time, group role and ordered destination roles. An absent offset means unscheduled. A role used as a destination maps to a planned group. |
+
+Schema 13 adds nullable `plan_items.amounts_json`. The application exposes this object as `amounts` in item snapshots, history and template rows. An absent value leaves the record form unchanged. Existing rows have no planned quantities after migration.
+
+- The item kind determines which fields apply. Vessel IDs refer to `vessels`. A collected volume retains its entered `volume_unit` (`mL` or `uL`).
+- Passage `outputs` follow the order of `plan_destinations`. A null slot keeps subsequent quantities aligned. Without named destinations there is one slot. Each slot can include `quantity`, `vessel_id` and a paired `mode` and `dose`. Additional seeding has one slot.
+- Freeze accepts `quantity`, `vials` and either `cells_per_vial` or both `wells_per_vial` and `confluence_pct`. The actual record retains its own values.
 
 Postponement updates only the day and revision of each affected item in one transaction. Each change adds a `plan_history` entry with the number of days and optional reason. Template application creates a fresh plan with new item IDs and records the template name in the initial history entries. Free text is retained verbatim in the template, including any names the author typed.
 
@@ -47,6 +60,9 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 - M1's midpoint accession creates an episode with optional start time and passage. A date-only start supports calendar-day display. Full timestamps accept seconds and an explicit UTC offset. Display defaults to America/New_York and accepts an IANA name through `CULTR_TZ`.
 - Labels are unique among active groups. A passage can reuse a fully harvested parent's label for one successor. Other writes reject existing labels, including archived labels. An area without a source raises a warning. Quantities count occupied units. The UI and MCP accept one million units per group, up to 120 characters for most labels and 2,000 for notes.
 - Observe records confluence as a percentage. Representative entry defaults to one sampled vessel. A group estimate may have an unknown sample count. Feed records the medium used. Free-text medium, treatment and location can later migrate to masters.
+- Each Treat adds an event with its own ID, performed time and `event_details.operation.treatment`. The group revision advances. Repeated names remain separate. Older records can include `changes.previous_treatment` on disk. The first such entry in membership order preserves the initial condition, including an explicit null. New events omit this field.
+- For Passage and Additional seeding, the original destination input in `operation.outputs` determines the initial treatment across the episode. Matching the child ID to its output position distinguishes an explicitly entered value from an automatic copy made by an older version. The original data stays on disk.
+- For `list_cultures`, `initial_treatment` holds the starting metadata and `treatment_count` counts dated entries. `recent_treatments` contains up to two entries in descending performed time and insertion order. The legacy `treatment` field returns the latest label or the initial value when there are no events. Use `get_culture_history` for the full sequence.
 - Administrative splits retain the episode, start and passage. Biological passage creates new destination episodes. Saved observations and feed records are append-only here. Schema 3 adds append-only corrections.
 
 ## Numerical conventions
@@ -64,7 +80,7 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 | `allocations` | One row per destination group. Quantities are occupied units. Dose is a parent-equivalent ratio denominator or live cells per unit. Derived fraction, mL, live cells per unit and live cells/cm² refer to the fixed reference. |
 | `group_relations` | Event, parent and child IDs with passage, split or identify relation type. Both directions are indexed. A child history returns its immediate parents. Earlier observations remain on the original group. History follows split and identify links back to the episode start. It includes earlier records and incoming links on that path, skipping transfers to other branches and their edits. The source group keeps all its own events. Later edits to those events appear with the original records. The owning group stays in `group_id`. `history_group_id` and `history_group_label` identify the branch at that point in history. |
 | `identified_units` | Immutable ID, unique physical label, singleton group and identification time. A new biological episode can receive a new label. Administrative identification preserves the episode and removes one unit from the source. |
-| `event_details` | Effective input, changes and children for branch events, and optional initial live dose for accession. Correction events preserve previous and revised values. Committed operation drafts preserve original inputs. |
+| `event_details` | Effective input and changes for treatments and branch events, children for branches, and optional initial live dose for accession. Correction events preserve previous and revised values. Committed operation drafts preserve original inputs. |
 | `draft_versions` | Per-source revision snapshot for a pooled preview. Commit rechecks every source under the write lock. Follow-up seeding uses the suspension revision. |
 
 Each passage increments a known parent passage by one. For an unknown parent, optional `destination_passage` sets the number on all new groups, including later seeding from the same suspension. The parent stays unknown. Omitting the number keeps both unknown. A cross-group pool requires a common line, vessel and known passage. Destination conditions default to the first selected parent's conditions at harvest and accept explicit overrides. Each passage destination has its own episode. Administrative splits share the source episode. Structural operations follow the existing event chronology. Observations cannot be backdated across a membership change. Repeat seeding targets a suspension, consumes zero additional source vessels and records the prior suspension revision.

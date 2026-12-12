@@ -1,0 +1,65 @@
+/* The controls and page fit are screen-only. Physical page geometry is shared
+   between the preview and the browser's print engine. */
+.pp-dialog { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
+.pp-main { display: grid; grid-template-columns: 244px minmax(0,1fr); min-height: 0; }
+.pp-settings { display: flex; flex-direction: column; gap: 18px; padding: 20px 18px; overflow: auto; }
+.pp-settings label { margin: 0; min-width: 0; }
+.pp-settings .form-control { min-width: 0; padding-inline: 8px; }
+.pp-fields, .pp-dates { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.pp-today { font-size: 13px; color: var(--muted); margin-top: -5px; }
+.pp-include { display: grid; gap: 6px; font-size: 14px; padding-top: 15px; border-top: 1px solid var(--line); }
+.pp-check { display: flex; align-items: center; gap: 8px; font-weight: 400; min-height: 29px; cursor: pointer; }
+.pp-check input[type=checkbox] { margin: 0; width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
+.pp-viewport { overflow: auto; background: #e5ece8; padding: 20px; min-height: 0; overscroll-behavior: contain; }
+.pp-empty { margin: 90px auto; max-width: 32ch; text-align: center; color: var(--muted); }
+.pp-pages { display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; gap: 16px; }
+.pp-frame { width: var(--pp-width); height: var(--pp-height); overflow: hidden; box-shadow: 0 2px 9px #17363324; }
+.pp-frame .pp-page { transform-origin: top left; transform: scale(var(--pp-scale,1)); }
+.pp-actual .pp-pages { justify-items: start; }
+.pp-actions { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.pp-actions .group-link { font-size: 13px; }
+.pp-count { font-size: 14px; margin-right: auto; }
+#pp-print { min-width: 94px; }
+@media screen and (max-width: 750px) {
+  .pp-main { display: block; overflow: auto; }
+  .pp-settings { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(0,1fr); align-items: start; gap: 10px; padding: 12px; }
+  .pp-include { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; border: none; }
+  .pp-include strong { display: none; }
+  .pp-viewport { padding: 12px; min-height: 160px; overscroll-behavior: auto; }
+  .pp-empty { margin: 42px auto; }
+  .pp-actions { padding: 10px 12px; gap: 9px; }
+  .pp-count, .pp-actions .group-link { font-size: 12px; }
+  #pp-print { min-width: 64px; }
+}
+
+.pp-page {
+  display: flex; flex-direction: column; box-sizing: border-box;
+  width: 8.5in; height: calc(11in - 1px); padding: .48in .52in .4in;
+  font: 11pt/1.32 Arial, sans-serif; color: #161616; background: white;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.pp-page[data-paper=A4] { width: 210mm; height: calc(297mm - 1px); }
+.pp-heading, .pp-footer { flex: none; display: flex; justify-content: space-between; align-items: baseline; }
+.pp-heading { font-size: 11pt; padding-bottom: 5pt; border-bottom: 1.5pt solid; }
+.pp-heading strong { font-size: 18pt; letter-spacing: -.045em; }
+.pp-list { flex: 1 1 0; min-height: 0; }
+.pp-day { font-weight: 700; font-size: 12pt; padding: 13pt 0 5pt; border-bottom: .75pt solid; }
+.pp-row {
+  display: grid; grid-template-columns: 13pt 37pt minmax(0,1fr) minmax(0,1.25fr);
+  gap: .17em 9pt; align-items: start; padding: .56em 0;
+  border-bottom: .5pt solid #bcbcbc; break-inside: avoid;
+}
+.pp-box { display: block; width: 10pt; height: 10pt; margin-top: 2pt; border: 1pt solid; }
+.pp-done::after { content: ''; display: block; width: 4pt; height: 7pt; margin-left: 2.1pt;
+  border: solid; border-width: 0 1.4pt 1.4pt 0; transform: rotate(43deg); }
+.pp-name { display: block; font-size: .9em; color: #454545; }
+.pp-note { grid-column: 3 / -1; font-size: .92em; color: #393939; }
+.pp-long .pp-group, .pp-long .pp-title { grid-column: 3 / -1; }
+.pp-footer { font-size: 9pt; padding-top: 6pt; border-top: .75pt solid; }
+.pp-output { display: none; }
+@media print {
+  body.pp-printing { padding: 0 !important; margin: 0 !important; background: white; }
+  body.pp-printing > :not(.pp-output), body.pp-printing #plan_dialog { display: none !important; }
+  body.pp-printing .pp-output { display: block; }
+  .pp-output .pp-page + .pp-page { break-before: page; }
+}

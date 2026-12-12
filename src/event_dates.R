@@ -1,0 +1,122 @@
+# A performed value has either day or second precision. Only the latter
+# describes an instant. The audit clock always records the exact time.
+day_only <- function(x) !is.null(x) && nchar(x)==10L
+performed_date <- function(x,field) {
+  if (day_only(x)) calendar_date(x,field) else utc_instant(x,field)
+}
+
+local_day_instants <- function(day,zone,step=60L) {
+  noon <- as.POSIXct(paste(day,"12:00"),format="%Y-%m-%d %H:%M",tz=zone)
+  if (is.na(noon)) return(noon[FALSE])
+  instants <- noon + seq(-86400,86400,by=step)
+  instants[format(instants,"%Y-%m-%d",tz=zone)==as.character(day)]
+}
+
+# Compare a calendar day to a precise limit by their overlap. Derive both
+# boundaries from the lab zone, including its 23- and 25-hour days.
+day_bounds <- function(day,zone=Sys.getenv("CULTR_TZ","America/New_York")) {
+  instants <- local_day_instants(day,zone)
+  if (!length(instants)) invalid("occurred_at","This date does not exist in the configured time zone.")
+  utc_now(c(instants[1],instants[length(instants)]+59))
+}
+earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else x
+latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else x
+
+insert_episode <- function(db,id,line,at,passage,source) {
+  date <- day_only(at)
+  execute(db,"INSERT INTO episodes VALUES (?,?,?,?,?,?,?)",id,line,
+          if (!date) at,if (date) at,if (date) "date" else "second",passage,source)
+}
+
+# For mixed-precision records put a day-only event after its predecessors
+# on that day. This UTC key is private to sorting, boundaries and chart layout.
+# No guessed time is returned as a performed value.
+day_order_key <- function(db,id,bounds) {
+  prior <- query(db,"WITH target AS (
+      SELECT id,group_id,kind,rowid AS position FROM events WHERE id=?
+    ), participants AS (
+      SELECT group_id FROM target WHERE kind NOT IN ('seed_more','thaw')
+      UNION SELECT r.parent_id FROM group_relations r JOIN target t ON t.id=r.event_id
+        WHERE t.kind='passage'
+    ), related AS (
+      SELECT event_id FROM group_relations WHERE child_id IN participants
+      UNION SELECT r.event_id FROM group_relations r JOIN events e ON e.id=r.event_id
+        WHERE r.parent_id IN participants AND e.kind IN ('split_group','identify','passage')
+      UNION SELECT a.event_id FROM allocations a JOIN allocations b ON b.suspension_id=a.suspension_id
+        WHERE b.event_id=?
+      UNION SELECT f.freeze_event_id FROM frozen_stocks f JOIN thaw_draws t ON f.id=t.stock_id WHERE t.event_id=?
+      UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON b.stock_id=a.stock_id WHERE b.event_id=?
+    ), times(at) AS (
+      SELECT e.sort_at FROM ordered_events e,target t WHERE e.rowid<t.position
+        AND ((e.group_id IN participants AND e.kind NOT IN ('correct','seed_more','register_group'))
+             OR e.id IN related)
+      UNION ALL SELECT started_at FROM group_episodes WHERE group_id IN participants
+      UNION ALL SELECT json_extract(d.detail_json,'$.operation.counted_at')
+        FROM target t JOIN event_details d ON d.event_id=t.id WHERE t.kind='passage'
+    )
+    SELECT max(at) AS prior FROM times WHERE at BETWEEN ? AND ?",
+    id,id,id,id,bounds[1],bounds[2])$prior
+  max(bounds[1],prior,na.rm=TRUE)
+}
+
+save_day_order <- function(db,id,day) {
+  key <- day_order_key(db,id,day_bounds(day))
+  execute(db,"INSERT OR REPLACE INTO event_day_order(event_id,sort_at) VALUES (?,?)",
+          id,key)
+}
+
+# A correction can move a later day-only transfer along the same day. An
+# exact record in a successor group or a later draw still limits that move.
+check_later_times <- function(db,id,key) {
+  conflict <- query(db,"WITH target AS (
+      SELECT rowid AS position,group_id,kind FROM events WHERE id=?
+    ), affected AS (
+      SELECT group_id FROM target WHERE kind!='seed_more'
+      UNION SELECT parent_id FROM group_relations,target WHERE event_id=? AND kind='passage'
+      UNION SELECT child_id FROM group_relations WHERE event_id=?
+    ), linked AS (
+      SELECT event_id FROM group_relations WHERE parent_id IN affected AND relation!='thaw'
+      UNION SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks f ON f.id=t.stock_id WHERE f.freeze_event_id=?
+      UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON a.stock_id=b.stock_id WHERE b.event_id=?
+      UNION SELECT a.event_id FROM allocations a JOIN allocations b ON a.suspension_id=b.suspension_id WHERE b.event_id=?
+    )
+    SELECT 1 FROM events e,target t WHERE e.rowid>t.position AND length(e.occurred_at)>10
+      AND e.kind NOT IN ('correct','register_group') AND e.occurred_at<?
+      AND ((e.group_id IN affected AND e.kind!='seed_more') OR e.id IN linked) LIMIT 1",
+    id,id,id,id,id,id,key)
+  if (nrow(conflict)) invalid("replacement_at","This time would put a later linked record before its source.")
+}
+
+revise_event_time <- function(db,changes,preview=FALSE) {
+  if (preview) {
+    execute(db,"SAVEPOINT time_review")
+    on.exit({
+      execute(db,"ROLLBACK TO time_review")
+      execute(db,"RELEASE time_review")
+    })
+  }
+  id <- changes$target_event_id
+  value <- changes$replacement
+  execute(db,"UPDATE events SET occurred_at=? WHERE id=?",value,id)
+  if (day_only(value)) save_day_order(db,id,value) else if (day_only(changes$previous))
+    execute(db,"DELETE FROM event_day_order WHERE event_id=?",id)
+  zone <- Sys.getenv("CULTR_TZ","America/New_York")
+  dates <- unique(vapply(c(changes$previous,value),function(x) {
+    if (day_only(x)) x else format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d",tz=zone)
+  },"",USE.NAMES=FALSE))
+  for (day in dates) {
+    later <- records(query(db,"SELECT e.id,e.kind,d.sort_at FROM event_day_order d
+      JOIN events e ON e.id=d.event_id WHERE e.occurred_at=?
+      AND e.rowid>(SELECT rowid FROM events WHERE id=?) ORDER BY e.rowid",day,id))
+    if (!length(later)) next
+    bounds <- day_bounds(day,zone)
+    for (e in later) {
+      key <- day_order_key(db,e$id,bounds)
+      if (key==e$sort_at) next
+      if (key>e$sort_at && e$kind %in% c("split_group","identify","passage","seed_more",
+                                       "freeze","thaw","harvest_cells","end"))
+        check_later_times(db,e$id,key)
+      execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)
+    }
+  }
+}

@@ -2,22 +2,35 @@
 $(function () {
   const key = 'cultr.cellFormat';
   const format = document.getElementById('cell_format');
+  const decimal = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 17, useGrouping: true});
   function formatCount(n) {
-    if (format.value === 'grouped') {
-      return n.toLocaleString('en-US', {maximumSignificantDigits: 17, useGrouping: true});
+    if (format.value === 'grouped') return decimal.format(n);
+    if (format.value === 'compact') {
+      // Shift the decimal point in the text so editing a formatted count
+      // never rounds away digits or introduces a floating-point tail.
+      const text = decimal.format(n);
+      const [whole, fraction = ''] = text.split('.');
+      const groups = whole.split(',');
+      if (groups.length === 1) return text;
+      const millions = groups.length > 2;
+      const tail = (groups.splice(millions ? -2 : -1).join('') + fraction).replace(/0+$/, '');
+      return groups.join(',') + (tail ? '.' + tail : '') + (millions ? 'M' : 'K');
     }
     const [digits, power] = n.toExponential().split('e');
     return (digits.includes('.') ? digits : digits + '.0') +
       (format.value === 'power' ? ' x 10^' : 'E') + Number(power);
   }
-  function parseCount(el) {
+  function parseCount(el, allowSuffix = true) {
     const text = el.value.trim();
     if (!text) return null;
-    const normalized = text.replace(/\s*[x×]\s*10\s*\^\s*/i, 'e');
+    const short = allowSuffix && /^([+-]?[\d,.]+)\s*([km])$/i.exec(text);
+    const normalized = short ? short[1] + (short[2].toUpperCase() === 'K' ? 'e3' : 'e6')
+      : text.replace(/\s*[x×]\s*10\s*\^\s*/i, 'e');
     if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) return text;
     const n = Number(normalized.replaceAll(',', ''));
     return Number.isFinite(n) ? n : text;
   }
+  window.cultrCounts={format:formatCount,parse:parseCount};
   function display(el) {
     if (el.matches('input.cell-count')) {
       const n = parseCount(el);
@@ -27,8 +40,9 @@ $(function () {
     }
   }
   function refresh(value) {
-    format.value = ['power', 'grouped'].includes(value) ? value : 'scientific';
+    format.value = ['power', 'grouped', 'compact'].includes(value) ? value : 'scientific';
     document.querySelectorAll('.cell-count').forEach(display);
+    document.dispatchEvent(new Event('cultr-count-format'));
   }
   try { refresh(localStorage.getItem(key)); } catch { refresh(); }
   format.addEventListener('change', () => {
@@ -65,6 +79,11 @@ $(function () {
   counts.find = scope => $(scope).find('input.cell-count');
   counts.initialize = display;
   counts.getValue = parseCount;
+  counts.receiveMessage = (el,data) => {
+    if (data.value==null) return;
+    el.value=formatCount(Number(data.value));
+    $(el).trigger('change');
+  };
   counts.subscribe = (el, callback) => {
     display(el);
     $(el).on('input.counts change.counts', e => {
@@ -74,6 +93,30 @@ $(function () {
   };
   counts.unsubscribe = el => $(el).off('.counts');
   Shiny.inputBindings.register(counts, 'cultr.cellCount', 30);
+});
+
+// The text field is the value to save. Rebuilding the preset list for a
+// different date must not replace a typed minute with a quarter hour.
+$(document).on('shiny:bound change', '#performed_slot', function (event) {
+  const clock = this.parentElement.querySelector('#performed_clock');
+  if (event.originalEvent && this.selectedIndex >= 0) {
+    $(clock).val(this.selectedOptions[0].text).trigger('change');
+    return;
+  }
+  const labels = Array.from(this.options, option => option.text);
+  const repeated = labels.some(label => label.length > 5);
+  // Repeated hours use a zone suffix. Allow a keyboard with letters on that day.
+  if (!repeated && clock.inputMode === 'text' && /^\d\d:\d\d \S+$/.test(clock.value)) {
+    $(clock).val(clock.value.slice(0,5)).trigger('change');
+  }
+  clock.inputMode = repeated ? 'text' : 'numeric';
+  this.selectedIndex = labels.indexOf(clock.value);
+});
+$(document).on('change', '#performed_clock', function () {
+  const value = this.value.trim().replace(/^(\d{1,2}):?(\d{2})$/, (_, h, m) => h.padStart(2,'0') + ':' + m);
+  if (this.value !== value) $(this).val(value).trigger('change');
+  const slots = this.parentElement.querySelector('#performed_slot');
+  slots.selectedIndex = Array.from(slots.options).findIndex(option => option.text === value);
 });
 
 // Only the presentation changes. The inventory, filter, sort and page stay bound.
@@ -163,6 +206,10 @@ function nameDestinationTabs() {
 $(document).on('input shiny:bound', '.destination input[id$="_label"]', nameDestinationTabs);
 $(document).on('shown.bs.tab', '#destination_tabs a', nameDestinationTabs);
 
+// Shiny also sets the filter when a newly registered group is selected.
+$(document).on('input change shiny:bound', '#search', function () {
+  this.classList.toggle('has-filter', this.value.trim().length > 0);
+});
 $(document).on('click', '#clear-search', function () {
   $('#search').val('').trigger('input').focus();
 });

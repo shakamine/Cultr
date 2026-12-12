@@ -85,20 +85,13 @@ vessel_quantity <- function(id, unit, value=1L) numericInput(id,
 # Build actual instants on this local day. DST gaps drop out and repeated times
 # have distinct offsets, even when the browser uses a different time zone.
 quarter_hours <- function(day, zone) {
-  noon <- as.POSIXct(paste(day,"12:00"), format="%Y-%m-%d %H:%M", tz=zone)
-  if (is.na(noon)) return(character())
-  instants <- noon + seq(-86400, 86400, by=900)
-  instants <- instants[format(instants, "%Y-%m-%d", tz=zone) == as.character(day)]
+  instants <- local_day_instants(day,zone,900L)
   stats::setNames(utc_now(instants), format(instants, "%H:%M %Z", tz=zone))
 }
 
-time_slot <- function(choices, previous, zone) {
-  clock <- if (blank(previous)) Sys.time() else as.POSIXct(previous, format="%Y-%m-%dT%H:%M:%SZ", tz="UTC")
-  if (is.na(clock)) clock <- Sys.time()
-  clock <- as.POSIXct(floor(as.numeric(clock)/900)*900, origin="1970-01-01", tz="UTC")
-  same_time <- which(names(choices) == format(clock,"%H:%M %Z",tz=zone))
-  if (!length(same_time)) same_time <- which(substr(names(choices),1,5) == format(clock,"%H:%M",tz=zone))
-  unname(choices[if (length(same_time)) same_time[1] else 1L])
+local_clock_choices <- function(day,zone) {
+  instants <- local_day_instants(day,zone)
+  time_choices(stats::setNames(utc_now(instants),format(instants,"%H:%M %Z",tz=zone)))
 }
 
 time_choices <- function(choices) {
@@ -108,22 +101,60 @@ time_choices <- function(choices) {
   choices
 }
 
+performed_clock <- function(day, zone, initial) {
+  choices <- time_choices(quarter_hours(day,zone))
+  if (is.null(initial)) {
+    # Start near the current time, even when switching from date only.
+    now <- Sys.time()
+    clock <- now - as.numeric(now) %% 900
+    text <- format(clock,"%H:%M %Z",tz=zone)
+    if (!text %in% names(choices)) text <- substr(text,1,5)
+  } else {
+    # Keep the original minute and disambiguate a repeated local hour.
+    minutes <- local_clock_choices(day,zone)
+    text <- names(minutes)[match(sub(":[0-9]{2}Z$",":00Z",initial),minutes)]
+  }
+  div(class="form-group shiny-input-container",
+    tags$label(class="control-label",`for`="performed_clock","Time"),
+    div(class="performed-clock",
+      tags$input(id="performed_clock",type="text",class="form-control",value=text,
+        placeholder="HH:MM",autocomplete="off",inputmode="numeric"),
+      tags$select(id="performed_slot",class="form-control shiny-input-select",
+        `aria-label`="Choose a time in 15-minute steps",title="Choose a time in 15-minute steps",
+        lapply(seq_along(choices),function(i) tags$option(value=choices[[i]],
+          selected=if (isTRUE(names(choices)[i]==text)) "selected",names(choices)[i])))))
+}
+
 performed_input <- function(zone, initial=NULL) {
-  clock <- if (is.null(initial)) Sys.time() else as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
-  today <- format(clock, "%Y-%m-%d", tz=zone)
-  choices <- quarter_hours(today, zone)
+  mode <- if (is.null(initial)) "now" else if (nchar(initial)==10L) "day" else "pick"
+  day <- if (mode=="day") initial else {
+    clock <- if (mode=="now") Sys.time() else as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
+    format(clock,"%Y-%m-%d",tz=zone)
+  }
   tagList(selectInput("performed_mode", "Performed at",
-    c("Now"="now","Choose date and time…"="pick"), selected=if (is.null(initial)) "now" else "pick",selectize=FALSE),
-    conditionalPanel("input.performed_mode === 'pick'", class="wide-field",
-      field_grid(dateInput("performed_day","Date",value=today,format="yyyy-mm-dd",autoclose=TRUE),
-        selectInput("performed_slot","Time",time_choices(choices),
-                    selected=time_slot(choices,initial,zone),selectize=FALSE))))
+    c("Now"="now","Date only"="day","Date and time"="pick"),selected=mode,selectize=FALSE),
+    conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
+      field_grid(dateInput("performed_day","Date",value=day,format="yyyy-mm-dd",autoclose=TRUE),
+        conditionalPanel("input.performed_mode === 'pick'",performed_clock(day,zone,if (mode=="pick") initial)))))
 }
 
 performed_value <- function(input, zone) {
   if (identical(input$performed_mode, "now")) return(utc_now())
-  if (!identical(input$performed_mode, "pick") || blank(input$performed_day) ||
-      blank(input$performed_slot) || !input$performed_slot %in% quarter_hours(input$performed_day, zone))
-    invalid("occurred_at","Choose a date and a time on that date.")
-  input$performed_slot
+  if (blank(input$performed_day)) invalid("occurred_at","Choose a date.")
+  day <- calendar_date(as.character(input$performed_day),"occurred_at")
+  if (identical(input$performed_mode,"day")) return(day)
+  if (!identical(input$performed_mode,"pick")) invalid("occurred_at","Choose how to record the date.")
+  if (is.null(input$performed_clock)) {
+    if (!blank(input$performed_slot) && input$performed_slot %in% quarter_hours(day,zone))
+      return(input$performed_slot)
+    invalid("occurred_at","Choose a time on the selected date.")
+  }
+  clock <- trimws(input$performed_clock)
+  clock <- sub("^([0-9]{1,2})([0-9]{2})$","\\1:\\2",clock)
+  clock <- sub("^([0-9]):","0\\1:",clock)
+  choices <- local_clock_choices(day,zone)
+  if (clock %in% names(choices)) return(choices[[clock]])
+  if (any(startsWith(names(choices),paste0(clock," "))))
+    invalid("occurred_at","This time occurs twice. Choose or type the time with its zone abbreviation.")
+  invalid("occurred_at","Enter a valid local time (HH:MM) or select Date only.")
 }

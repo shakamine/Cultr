@@ -29,6 +29,17 @@ test_lineage <- function() {
     stopifnot(!anyDuplicated(groups),setequal(groups,ids(view$groups)),
               identical(groups[attrs(nodes,"aria-current")=="true"],id),
               identical(attrs(find(".lineage-summary"),"data-selected-id"),id))
+    focused <- one(view$groups,id)
+    detail_ids <- c(focused$entry_event_id,focused$exit_event_id,
+      ids(Filter(function(e) e$group_id==id && e$kind %in% c("observe","feed","freeze"),view$events)))
+    edits <- find(".lineage-record button")
+    edit_ids <- attrs(edits,"data-correct-id")
+    stopifnot(!anyDuplicated(edit_ids),setequal(edit_ids,detail_ids),
+              identical(attrs(find(".lineage-number button"),"data-passage-group"),id))
+    for (i in seq_along(edits)) {
+      linked <- one(view$events,edit_ids[i])$group_id!=id
+      stopifnot(grepl(if (linked) "Edit linked record" else "Edit record",as.character(edits[[i]])))
+    }
     for (kind in c("observe","feed")) {
       marker <- paste0('data-lineage-event="',kind,'"')
       marked <- vapply(nodes,function(node) grepl(marker,as.character(node),fixed=TRUE),TRUE)
@@ -68,10 +79,23 @@ test_lineage <- function() {
   tracked <- child(identified)
   late <- reading(root,3,90)
   late_feed <- save("feed",group_id=left,occurred_at=at(3),medium="After identification")
+  # Grid timestamps follow actual membership, even if a later feed is logged
+  # in the same second as the transfer and the group has a newer observation.
+  cards <- function() api("list_cultures")$cultures
+  before <- cards()
+  stopifnot(identical(one(before,tracked)$medium_at,at(3)),
+            identical(one(before,tracked)$treatment_at,at(3)),
+            identical(one(before,left)$medium,"After identification"))
   save("correct",group_id=root,event_id=early$event_id,field="confluence_pct",replacement_pct=45)
   save("correct",group_id=root,event_id=medium$event_id,field="medium",replacement_text="Revised")
   save("correct",group_id=root,event_id=medium$event_id,field="occurred_at",replacement_at=at(2))
   save("correct",group_id=tracked,event_id=identified$event_id,field="passage",replacement_passage=5L)
+  after <- cards()
+  stopifnot(identical(one(after,root)$medium_at,at(2)),
+            identical(one(after,left)$medium_at,at(3)),
+            identical(one(after,tracked)$medium,"Initial"),
+            is.null(one(after,tracked)$medium_at),
+            identical(one(after,tracked)$treatment_at,at(3)))
 
   # A27-A29. Switching overlays must leave the path and stored history intact.
   version <- change_version(db)
@@ -110,6 +134,7 @@ test_lineage <- function() {
   # A30. The label is reused across two different episodes.
   reused <- child(save("passage",group_id=tracked,harvested=1L,occurred_at=at(4),
                        outputs=list(output("Tracked"))))
+  stopifnot(is.null(one(cards(),reused)$treatment),one(cards(),reused)$treatment_count==0L)
   path <- lineage_data(db,reused)
   before <- one(path$groups,tracked)
   after <- one(path$groups,reused)
@@ -125,6 +150,7 @@ test_lineage <- function() {
   post_pool <- reading(right,6,80)
   more <- save("seed_more",suspension_id=pool$suspension_id,occurred_at=at(7),outputs=list(output("More",2L)))
   added <- child(more)
+  stopifnot(is.null(one(cards(),added)$treatment),one(cards(),added)$treatment_count==0L)
   path <- lineage_data(db,added,observe=TRUE,feed=TRUE)
   inputs <- Filter(function(e) e$child_id==added,path$edges)
   stopifnot(setequal(ids(path$groups),c(root,left,right,added)),!anyDuplicated(ids(path$groups)),
@@ -180,6 +206,13 @@ test_lineage <- function() {
   uneven <- lineage_data(db,joined)
   stopifnot(setequal(ids(uneven$groups),c(root,right,other,joined)),length(uneven$edges)==3L)
   render(uneven,joined,"tree")
+  # A pooled exit can be owned by a group outside the selected ancestry.
+  source <- lineage_data(db,other)
+  stopifnot(identical(ids(source$groups),other),one(source$events,one(source$groups,other)$exit_event_id)$group_id==right)
+  render(source,other,"timeline")
+  save("freeze",group_id=joined,quantity=1L,vials=1L,occurred_at=at(13))
+  # The final freeze serves as both a marker and the group's exit.
+  render(lineage_data(db,joined),joined,"tree")
   cat("PASS: timeline and tree selection, scopes, event filters, corrections, pooled paths and stock links.\n")
 }
 test_lineage()

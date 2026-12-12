@@ -66,7 +66,7 @@ plan_template_save <- function(db,a) {
   }
   rows <- lapply(items,function(i) {
     source <- role(i)
-    list(kind=i$kind,title=if (i$kind=="task") i$title,notes=i$notes,time=i$time,
+    list(kind=i$kind,title=if (i$kind=="task") i$title,notes=i$notes,time=i$time,amounts=i$amounts,
       offset=if (!is.null(i$day)) as.integer(as.Date(i$day)-first),
       role=source,destinations=lapply(i$destinations,role,destination=TRUE))
   })

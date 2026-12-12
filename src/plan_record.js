@@ -1,0 +1,39 @@
+// Format the stored entries for the schedule, printout and record form. Never
+// fill in an omitted value from a record form's initial values.
+window.cultrAmountText = (item,data)=>{
+  const a=item.amounts;
+  if (!a) return '';
+  const vessel=id=>data.vessels.find(v=>v.id===id);
+  const source=data.groups.find(g=>g.id===item.group_id);
+  const count=window.cultrCounts.format;
+  const units=(n,unit='vessel')=>n+' '+(n===1?unit:({dish:'dishes',well:'wells',flask:'flasks'})[unit] || unit+'s');
+  const target=(q,unit)=>{
+    const v=vessel(q.vessel_id);
+    if (v) return q.quantity?q.quantity+' × '+v.name:v.name;
+    return q.quantity?units(q.quantity,unit):'';
+  };
+  const parts=[];
+  if (a.sampled_quantity) parts.push(units(a.sampled_quantity,source?.unit)+' observed');
+  if (a.harvested) parts.push(units(a.harvested,source?.unit)+' harvested');
+  if (a.quantity || a.vessel_id) {
+    const prefix=item.kind==='split_group'?'First group · ':'';
+    parts.push(prefix+target(a,source?.unit)+(item.kind==='freeze'?' harvested':''));
+  }
+  if (a.vials) parts.push(units(a.vials,'vial'));
+  if (a.cells_per_vial) parts.push(count(a.cells_per_vial)+' cells/vial');
+  if (a.wells_per_vial) parts.push(a.wells_per_vial+' well equivalents/vial at '+a.confluence_pct+'% confluence');
+  if (a.seed_live_per_unit!=null)
+    parts.push(count(a.seed_live_per_unit)+' live cells/'+(vessel(a.vessel_id)?.unit || 'vessel'));
+  if (a.volume!=null) parts.push(a.volume+' '+(a.volume_unit==='uL'?'μL':'mL'));
+  for (const [j,q] of (a.outputs || []).entries()) {
+    if (!q) continue;
+    const dest=item.destinations?.[j];
+    const name=dest?.label || dest?.planned_label || data.planned.find(g=>g.id===dest?.planned_id)?.label;
+    const unit=vessel(q.vessel_id)?.unit || 'vessel';
+    const values=[target(q)];
+    if (q.mode==='ratio') values.push('1:'+q.dose);
+    if (q.mode==='live_cells') values.push(count(q.dose)+' live cells/'+unit);
+    parts.push([name || 'Destination '+(j+1),...values].filter(Boolean).join(' · '));
+  }
+  return parts.join(' · ');
+};

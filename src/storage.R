@@ -70,6 +70,8 @@ open_database <- function(path = database_path(), migrations = "migrations") {
   query(db, "PRAGMA journal_mode = WAL")
   migrate(db, migrations)
   # Upgrade fixtures also write records through this service before migrating.
+  if (!DBI::dbExistsTable(db,"event_day_order"))
+    execute(db,"CREATE TEMP VIEW ordered_events AS SELECT rowid AS rowid,*,occurred_at AS sort_at FROM events")
   if (!DBI::dbExistsTable(db,"group_passages"))
     execute(db,"CREATE TEMP VIEW group_episodes AS SELECT g.id AS group_id,e.id,e.cell_line_id,
       e.started_at,e.started_on,e.start_precision,CAST(e.passage AS INTEGER) AS passage,

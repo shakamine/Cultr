@@ -10,7 +10,7 @@ editable_fields <- function(kind, operation) {
       register_group=c("medium","location"),
       observe=c("method","value_basis","occurred_at"),
       feed=c("medium","occurred_at"),
-      treat="treatment",
+      treat=c("treatment","occurred_at"),
       passage=if (!is.null(operation$count_mode)) "instrument",
       freeze=c("stock_label","storage_location","vial_contents"),
       thaw=c("location","medium",if (is.null(operation$stock_id)) "external_source"),
@@ -61,14 +61,15 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
 }
 
 check_edit_time <- function(db, group, event, at) {
-  # An observation or feed may move within the same membership interval.
-  bounds <- query(db, "SELECT e.occurred_at,e.rowid AS position FROM events e
+  # An observation, feed or treatment may move within the same membership interval.
+  bounds <- query(db, "SELECT e.occurred_at,e.sort_at,e.rowid AS position FROM ordered_events e
     WHERE e.kind IN ('split_group','passage','identify','thaw','freeze','harvest_cells','end')
     AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id
       AND (r.child_id=? OR (r.parent_id=? AND r.relation!='thaw'))))",group$id,group$id,group$id)
-  lower <- c(group$started_at, group$identified_at, bounds$occurred_at[bounds$position < event$event_order])
-  upper <- bounds$occurred_at[bounds$position > event$event_order]
-  if (any(at < lower) || any(at > upper))
+  lower <- c(group$started_at,earliest_at(group$started_on),earliest_at(group$identified_at),
+             bounds$sort_at[bounds$position < event$event_order])
+  upper <- vapply(bounds$occurred_at[bounds$position > event$event_order],latest_at,"")
+  if (any(latest_at(at) < lower) || any(earliest_at(at) > upper))
     invalid("replacement_at","Keep the event within the original group's start and quantity changes.")
 }
 
@@ -100,7 +101,7 @@ plan_correction <- function(db, op, group) {
     }
   }
   if (field=="occurred_at") {
-    after <- utc_instant(after,"replacement_at")
+    after <- performed_date(after,"replacement_at")
     check_edit_time(db,group,target,after)
     op$replacement_at <- after
   }
@@ -113,6 +114,7 @@ plan_correction <- function(db, op, group) {
     invalid("field","Replacement matches the current value.")
   changes <- list(target_event_id=target$id, target_kind=target$kind, target_at=target$occurred_at,
                   field=field, previous=before, replacement=after, reason=op$reason)
+  if (field=="occurred_at") revise_event_time(db,changes,preview=TRUE)
   if (field=="volume_ml") {
     changes$previous_unit <- target$display_volume_unit
     changes$replacement_unit <- op$replacement_volume_unit
@@ -122,7 +124,7 @@ plan_correction <- function(db, op, group) {
     if (field=="source_quantities") changes$labels <- target$source_labels
     if (field=="destination_quantities") changes$labels <- target$destination_labels
   }
-  warnings <- if (field=="stock_label" && clear) list("This stock will appear as Unlabeled with its freeze date and time.")
+  warnings <- if (field=="stock_label" && clear) list("This stock will appear as Unlabeled with its freeze date and any recorded time.")
   if (field=="passage") {
     changes$anchor <- group$label
     if (has_external_pool_source(db,changes$impact))
@@ -140,7 +142,7 @@ apply_correction <- function(db, changes, group_id) {
   value <- changes$replacement
   if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
   if (field %in% c("note","confluence_pct")) return() # Supplied by the effective_* views.
-  if (field=="occurred_at") execute(db,"UPDATE events SET occurred_at=? WHERE id=?",value,id)
+  if (field=="occurred_at") revise_event_time(db,changes)
   if (field=="performed_by") execute(db,"UPDATE events SET performed_by=? WHERE id=?",value,id)
   if (field=="method") execute(db,"UPDATE observations SET method=? WHERE event_id=?",value,id)
   if (field=="value_basis") execute(db,"UPDATE observations SET value_basis=? WHERE event_id=?",value,id)
@@ -148,10 +150,6 @@ apply_correction <- function(db, changes, group_id) {
   if (field=="medium") {
     execute(db,"UPDATE events SET medium=? WHERE id=?",value,id)
     if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)
-  }
-  if (field=="treatment") {
-    latest <- query(db,"SELECT id FROM events WHERE group_id=? AND kind='treat' ORDER BY occurred_at DESC,rowid DESC LIMIT 1",group_id)
-    if (latest$id==id) execute(db,"UPDATE culture_groups SET treatment=? WHERE id=?",value,group_id)
   }
   if (field=="volume_ml") execute(db,"UPDATE harvest_samples SET volume_ml=? WHERE event_id=?",value,id)
   if (field=="sample_label") execute(db,"UPDATE harvest_samples SET label=? WHERE event_id=?",value,id)

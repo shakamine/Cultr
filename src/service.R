@@ -1,12 +1,73 @@
 # Share the same membership boundary for inventory and history. Row order
 # separates events committed in the same second. Never follow a reused label.
-membership_path <- function(root) paste0("WITH RECURSIVE path(gid,cutoff,depth) AS (
-    SELECT ",root,",NULL,0
+membership_path <- function(root) paste0("WITH RECURSIVE roots(id) AS (SELECT ",root,"),
+  path(gid,cutoff,depth,root_id) AS (
+    SELECT id,NULL,0,id FROM roots
     UNION ALL
-    SELECT r.parent_id,b.rowid,p.depth+1 FROM path p
+    SELECT r.parent_id,b.rowid,p.depth+1,p.root_id FROM path p
       JOIN group_relations r ON r.child_id=p.gid AND r.relation IN ('split','identify')
       JOIN events b ON b.id=r.event_id
   )")
+
+# One bounded read for the inventory page. Keep repetitions separate by event ID.
+# Older writers cached the last Treat on the group. Their first event preserves
+# the initial text. JSON null means there was no initial text, unlike a missing key.
+# For a passage or additional seeding, the original destination input takes
+# precedence over any value the old writer copied from the source.
+inventory_conditions <- function(db,rows) {
+  if (!length(rows)) return(rows)
+  sql <- paste0(membership_path("value FROM json_each(?)"),", seeded AS (
+    SELECT p.root_id,coalesce(d.detail_json -> ('$.operation.outputs[' || c.key || '].treatment'),'null') AS initial
+    FROM path p JOIN allocations a ON a.child_id=p.gid
+    JOIN event_details d ON d.event_id=a.event_id
+    JOIN json_each(d.detail_json,'$.children') c ON c.value ->> '$.group_id'=p.gid
+  ), ranked AS (
+    SELECT p.root_id,e.id,e.kind,e.occurred_at,
+      CASE e.kind WHEN 'feed' THEN e.medium
+        ELSE json_extract(d.detail_json,'$.operation.treatment') END AS value,
+      first_value(d.detail_json -> '$.changes.previous_treatment') OVER
+        (PARTITION BY p.root_id,e.kind ORDER BY e.rowid) AS legacy_initial,
+      count(*) OVER (PARTITION BY p.root_id,e.kind) AS total,
+      row_number() OVER (PARTITION BY p.root_id,e.kind
+        ORDER BY e.sort_at DESC,e.rowid DESC) AS position
+    FROM path p JOIN ordered_events e ON e.group_id=p.gid
+    LEFT JOIN event_details d ON d.event_id=e.id AND e.kind='treat'
+    WHERE (e.kind='treat' OR (e.kind='feed' AND e.medium IS NOT NULL))
+      AND (p.cutoff IS NULL OR e.rowid<p.cutoff)
+  ) SELECT r.id AS root_id,t.id,t.kind,t.occurred_at,t.value,t.total,t.position,
+      coalesce(s.initial,t.legacy_initial) AS initial
+    FROM roots r LEFT JOIN seeded s ON s.root_id=r.id
+    LEFT JOIN ranked t ON t.root_id=r.id AND (t.position=1 OR (t.kind='treat' AND t.position=2))
+    ORDER BY r.id,t.kind,t.position")
+  ids <- vapply(rows,`[[`,"","id")
+  rows <- lapply(rows,function(r) {
+    r["initial_treatment"] <- list(r$treatment)
+    r$recent_treatments <- list()
+    r$treatment_count <- 0L
+    r
+  })
+  for (event in records(query(db,sql,json(as.list(ids))))) {
+    i <- match(event$root_id,ids)
+    if (rows[[i]]$treatment_count==0L && !is.null(event$initial)) {
+      rows[[i]]["initial_treatment"] <- list(decode(event$initial))
+      rows[[i]]["treatment"] <- rows[[i]]["initial_treatment"]
+    }
+    if (is.null(event$kind)) next
+    if (event$kind=="feed") {
+      if (identical(rows[[i]]$medium,event$value)) rows[[i]]$medium_at <- event$occurred_at
+      next
+    }
+    if (event$position==1L) {
+      # Preserve the single-value field for existing inventory clients.
+      rows[[i]]$treatment <- event$value
+      rows[[i]]$treatment_at <- event$occurred_at
+      rows[[i]]$treatment_count <- event$total
+    }
+    rows[[i]]$recent_treatments[[event$position]] <- list(
+      event_id=event$id,treatment=event$value,occurred_at=event$occurred_at)
+  }
+  rows
+}
 
 list_cultures <- function(db, a) {
   # Compare calendar days and precise durations in the same units as the UI.
@@ -14,13 +75,13 @@ list_cultures <- function(db, a) {
   sort <- a$sort %||% "last_observation_desc"
   elapsed <- startsWith(sort,"time_since_start")
   metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
-    ELSE julianday(?) - julianday(e.started_on) END" else "last.occurred_at"
+    ELSE julianday(?) - julianday(e.started_on) END" else "last.sort_at"
   direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
   sql <- paste0("SELECT g.id, g.label, e.id AS episode_id, l.name AS cell_line, l.clone,
     e.passage, e.passage_source, e.started_at, e.started_on, e.start_precision,
     v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
-    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
-              ORDER BY f.occurred_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
+    COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
+              ORDER BY f.sort_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
     g.status, g.revision, u.id AS unit_id,u.unit_label,u.identified_at, last.occurred_at AS last_observed_at, o.scope AS last_scope,
     o.sampled_quantity AS last_sampled_quantity, o.effective_pct AS last_confluence_pct,
     o.value_basis AS last_value_basis, last.group_id AS last_observation_group_id,
@@ -28,10 +89,10 @@ list_cultures <- function(db, a) {
     FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN identified_units u ON u.group_id=g.id
-    LEFT JOIN events last ON last.id=(",membership_path("g.id"),"
-      SELECT ev.id FROM path p JOIN events ev ON ev.group_id=p.gid
+    LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
+      SELECT ev.id FROM path p JOIN ordered_events ev ON ev.group_id=p.gid
       WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
-      ORDER BY ev.occurred_at DESC, ev.rowid DESC LIMIT 1)
+      ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)
     LEFT JOIN culture_groups observed ON observed.id=last.group_id
     LEFT JOIN effective_observations o ON o.event_id=last.id
     WHERE g.status=? AND instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
@@ -41,7 +102,7 @@ list_cultures <- function(db, a) {
   args <- c(list(db,sql,a$status %||% "active",a$search %||% ""),
             if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=Sys.getenv("CULTR_TZ","America/New_York"))),
             list(a$limit %||% 50L,a$offset %||% 0L))
-  list(cultures = records(do.call(query,args)))
+  list(cultures = inventory_conditions(db,records(do.call(query,args))))
 }
 
 save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
@@ -109,7 +170,8 @@ culture_history <- function(db, a) {
     FROM visible v JOIN path p ON p.depth=v.depth JOIN culture_groups g ON g.id=p.gid
     JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
-    ORDER BY e.occurred_at ",direction,", e.event_order ",direction," LIMIT ? OFFSET ?")
+    JOIN ordered_events ordered ON ordered.id=e.id
+    ORDER BY ordered.sort_at ",direction,", e.event_order ",direction," LIMIT ? OFFSET ?")
   events <- records(query(db,sql,a$group_id,a$group_id,a$limit %||% 50L,a$offset %||% 0L))
   parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
     WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
@@ -119,13 +181,14 @@ culture_history <- function(db, a) {
     e["note"] <- list(e$effective_note)
     e$effective_note <- NULL
     if (!is.null(e$detail_json)) {e$details <- decode(e$detail_json); e$detail_json <- NULL}
+    if (e$kind=="treat") e$details$changes$previous_treatment <- NULL
     e
   }))
 }
 
 plan_operation <- function(db, op) {
   kind <- op$kind
-  if (!is.null(op$occurred_at)) op$occurred_at <- utc_instant(op$occurred_at, "occurred_at")
+  if (!is.null(op$occurred_at)) op$occurred_at <- performed_date(op$occurred_at, "occurred_at")
   if (!is.null(op$started_at)) op$started_at <- utc_instant(op$started_at, "started_at")
   if (!is.null(op$started_on)) op$started_on <- calendar_date(op$started_on, "started_on")
   if (kind %in% lifecycle_kinds) return(plan_lifecycle(db, op))
@@ -154,8 +217,6 @@ plan_operation <- function(db, op) {
   } else {
     group <- require_group(db, op$group_id)
     if (group$status != "active") cultr_error("CONFLICT", "The group has ended.", "group_id")
-    if (!is.null(group$started_at) && op$occurred_at < group$started_at)
-      invalid("occurred_at", "Event precedes the known culture start.")
     revision <- group$revision
     check_time(db,group_snapshot(db,op$group_id),op$occurred_at,FALSE)
     if (kind == "observe") {
@@ -170,6 +231,7 @@ plan_operation <- function(db, op) {
     }
     changes <- list(label = group$label, quantity_before = group$quantity, quantity_after = group$quantity,
                     events_added = 1L, observations_added = as.integer(kind == "observe"))
+    if (kind=="treat") changes$treatment <- op$treatment
   }
   list(operation = op, expected_revision = revision, changes = changes)
 }
@@ -253,6 +315,10 @@ apply_operation <- function(db, op, revision, ctx, now) {
     execute(db,"INSERT INTO identified_units VALUES (?,?,?,?)",new_id(db),id,op$unit_label,now)
   if (kind=="register_group" && !is.null(op$seed_live_per_unit))
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(seed_live_per_unit=op$seed_live_per_unit)))
+  if (kind=="treat") {
+    detail <- list(operation=op,changes=list(treatment=op$treatment))
+    execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
+  }
   if (kind == "observe")
     execute(db, "INSERT INTO observations VALUES (?,?,?,?,?,?)", event, op$confluence_pct, op$scope,
             op$sampled_quantity, op$method, op$value_basis)
@@ -296,6 +362,7 @@ commit_operation <- function(db, draft_id, key, ctx) {
       change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
         if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
         if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
+      if (day_only(op$occurred_at)) save_day_order(db,change$event_id,op$occurred_at)
       result <- c(list(request_id = key), change)
       apply_plan_links(db,plan,change,ctx$plan_links)
       result$plan_choice_hash <- link_hash

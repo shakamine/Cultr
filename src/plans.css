@@ -29,6 +29,16 @@
 .plan-muted, .plan-before { color: var(--muted); }
 .plan-notes { white-space: pre-wrap; }
 .plan-status { color: var(--teal); font-size: 14px; }
+.plan-amount-summary, .plan-transfer { padding: 10px 12px; background: var(--tint); border-radius: 8px; font-size: 14px; }
+.plan-transfer { display: flex; align-items: center; gap: 8px 12px; }
+.plan-transfer-detail { flex: 1; min-width: 0; }
+.plan-transfer .shiny-input-container { margin: 0 0 4px; }
+.plan-transfer .plan-transfer-summary { font-size: 13px; overflow-wrap: anywhere; }
+.pt-amounts { flex-basis: 100%; }
+@media(max-width: 490px) {
+  .plan-transfer { flex-direction: column; align-items: start; }
+  .plan-transfer-detail { width: 100%; }
+}
 .plan-tools { padding-top: 6px; }
 .plan-actions { border-top: 1px solid var(--line); padding: 12px 18px; background: white; position: sticky; bottom: 0; }
 .plan-actions:empty { display: none; }

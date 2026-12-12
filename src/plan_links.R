@@ -6,13 +6,13 @@ plan_event_kinds <- function(kind) {
 
 plan_matching_events <- function(db,item,event_id=NULL) {
   if (item$status!="pending" || item$kind=="task" || !is.null(item$planned_id)) return(list())
-  records(query(db,"SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind FROM events e
+  records(query(db,"SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind FROM ordered_events e
     JOIN culture_groups g ON g.id=e.group_id
     WHERE e.kind IN (SELECT value FROM json_each(?)) AND (? IS NULL OR e.id=?)
       AND (? IS NULL OR e.group_id=? OR (e.kind IN ('passage','seed_more')
         AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
       AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.event_id=e.id)
-    ORDER BY e.occurred_at DESC,e.rowid DESC",
+    ORDER BY e.sort_at DESC,e.rowid DESC",
     json(as.list(plan_event_kinds(item$kind))),event_id,event_id,item$group_id,item$group_id,item$group_id))
 }
 
@@ -20,8 +20,9 @@ plan_link_candidates <- function(db,id) {
   item <- plan_item(db,id)
   zone <- Sys.getenv("CULTR_TZ","America/New_York")
   lapply(plan_matching_events(db,item),function(e) {
-    at <- as.POSIXct(e$occurred_at,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
-    list(id=e$id,label=paste(format(at,"%Y-%m-%d (%a) %H:%M",tz=zone),
+    when <- if (day_only(e$occurred_at)) format(as.Date(e$occurred_at),"%Y-%m-%d (%a)") else
+      format(as.POSIXct(e$occurred_at,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d (%a) %H:%M",tz=zone)
+    list(id=e$id,label=paste(when,
       e$label,plan_kinds[[e$kind]] %||% "Identify",substr(e$id,1,8),sep=" · "))
   })
 }
@@ -227,7 +228,7 @@ apply_plan_links <- function(db,plan,change,choices) {
       groups <- vapply(change$children[targets],`[[`,"","group_id")
       plan_change(db,id,item$revision,list(group_id=groups[[1]],needs_review=0L),"Moved to successor")
       for (g in groups[-1L]) {
-        values <- item[c("plan_id","kind","title","notes","day","time","destinations")]
+        values <- item[c("plan_id","kind","title","notes","day","time","destinations","amounts")]
         values$group_id <- g
         plan_insert(db,values,"Copied to successor",source_id=id)
       }

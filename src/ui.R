@@ -6,6 +6,7 @@ source("src/history_ui.R", local=TRUE)
 source("src/lineage_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
+source("src/plan_record_ui.R", local=TRUE)
 
 display_zone <- function() {
   zone <- Sys.getenv("CULTR_TZ", "America/New_York")
@@ -21,8 +22,12 @@ zone_offset_label <- function(zone, at = Sys.time()) {
 }
 local_time <- function(x, zone, compact = FALSE) {
   if (is.null(x)) return("Unknown")
-  format(as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-         if (compact) "%b %d, %H:%M" else "%Y-%m-%d %H:%M", tz = zone)
+  date <- nchar(x)==10L
+  shown <- format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d %H:%M",tz=zone)
+  shown[date] <- x[date]
+  if (!compact) return(shown)
+  paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
+         ifelse(date,"",paste0(", ",substr(shown,12,16))))
 }
 local_input_time <- function(zone) {
   sub("([+-][0-9]{2})([0-9]{2})$", "\\1:\\2", format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z", tz = zone))
@@ -43,9 +48,9 @@ app_page <- function(zone=display_zone()) {
       tags$style(HTML(paste(readLines("src/style.css"), collapse = "\n"))),
       tags$style(HTML(paste(readLines("src/lineage.css"), collapse = "\n"))),
       tags$style(HTML(paste(readLines("src/culture_grid.css"), collapse = "\n"))),
-      lapply(c("plans","plans_views","plans_editor","plans_dates"),function(asset)
+      lapply(c("plans","plans_views","plans_editor","plans_dates","plans_print","plans_amounts"),function(asset)
         tags$style(HTML(paste(readLines(paste0("src/",asset,".css")),collapse="\n")))),
-      lapply(c("plans_views","plans_dates","plans_editor","plans_templates","plans"),function(asset)
+      lapply(c("plans_views","plans_dates","plans_amounts","plans_editor","plans_templates","plans_print","plan_record","plans"),function(asset)
         tags$script(HTML(paste(readLines(paste0("src/",asset,".js")),collapse="\n")))),
       tags$script(HTML(paste(readLines("src/forms.js"), collapse="\n"))),
       tags$script(HTML(paste(readLines("src/lineage.js"), collapse="\n"))),
@@ -68,11 +73,12 @@ app_page <- function(zone=display_zone()) {
         }, {priority:'event'});
         const correction = e.target.closest('[data-correct-id]');
         const passage = e.target.closest('[data-passage-group]');
+        const lineage = e.target.closest('.lineage-summary')?.dataset.selectedId;
         if (passage) Shiny.setInputValue('pick_passage', {
-          id: passage.dataset.passageGroup, source: !!passage.closest('#source_records')
+          id: passage.dataset.passageGroup, source: !!passage.closest('#source_records'), lineage
         }, {priority:'event'});
         if (correction) Shiny.setInputValue('pick_correction', {
-          id: correction.dataset.correctId, source: !!correction.closest('#source_records')
+          id: correction.dataset.correctId, source: !!correction.closest('#source_records'), lineage
         }, {priority:'event'});
         const source = e.target.closest('[data-source-id]');
         if (source) Shiny.setInputValue('read_source', {
@@ -91,7 +97,7 @@ app_page <- function(zone=display_zone()) {
       tags$details(class="display-options", tags$summary("Options"),
         tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
           tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
-          tags$option(value="power","5.0 x 10^5")))))),
+          tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M")))))),
     tags$main(class = "workspace",
       div(id="culture_workspace",
       conditionalPanel("!output.lineage_active", id="inventory_page",
@@ -190,8 +196,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   pending <- reactiveVal(NULL)
   observeEvent(input$performed_day, {
     choices <- quarter_hours(input$performed_day, zone)
-    updateSelectInput(session,"performed_slot",choices=time_choices(choices),
-                      selected=time_slot(choices, isolate(input$performed_slot), zone))
+    updateSelectInput(session,"performed_slot",choices=time_choices(choices))
   })
   observeEvent(input$search, {page(0L); history_page(0L)}, ignoreInit = TRUE)
   observeEvent(input$culture_sort, {page(0L); history_page(0L)}, ignoreInit = TRUE)
@@ -261,7 +266,8 @@ mount_workspace <- function(input, output, session, db, zone) {
                 tags$small(paste(c(r$cell_line, r$clone), collapse = " / ")),
                 if (r$status=="ended") tags$small(paste("Record",substr(r$id,1,8)))),
         tags$td(r$passage %||% "Unknown"), tags$td(paste(r$quantity, "×", r$vessel), tags$small(r$quantity_unit)),
-        tags$td(paste(c(r$medium, r$treatment), collapse = " · "), tags$small(r$location)),
+        tags$td(paste(c(r$medium,initial_treatment_label(r)),collapse=" · "),
+                treatment_rows(r,zone),tags$small(r$location)),
         tags$td(elapsed_time(r, zone)), tags$td(if (is.null(r$last_observed_at)) "No observation" else
           tagList(paste0(r$last_confluence_pct, "% · ", gsub("_", " ", r$last_scope)),
                   tags$small(paste(c(local_time(r$last_observed_at, zone, TRUE),
@@ -274,17 +280,16 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (is.null(r)) return(NULL)
     events <- history()$events
     tags$section(class = "panel-box detail",`data-group-id`=r$id,
-      div(class = "detail-head", div(tags$h2(r$label), tags$p(paste(c(r$cell_line, r$clone, r$vessel), collapse = " · "))),
+      div(class = "detail-head", div(tags$h2(r$label),
+          tags$p(paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "))),
           if (r$status == "active") div(class = "actions culture-actions",
-            actionButton("observe", "Observe", class="btn-primary"), actionButton("feed", "Feed"),
-            actionButton("action_passage","Passage"),
+            culture_action("observe","Observe",class="btn-primary"), culture_action("feed","Feed"),
+            culture_action("passage"),
             tags$details(class="more-actions", tags$summary(class="btn btn-default","More actions"),
               div(class="actions",
-                if (is.null(r$unit_id)) actionButton("action_split_group","Split",
+                if (is.null(r$unit_id)) culture_action("split_group","Split",
                   title="Move vessels to new groups or track a single vessel by label."),
-                actionButton("action_treat","Treat"),
-                lapply(c("freeze","harvest_cells","harvest_supernatant","end"),
-                  function(k) actionButton(paste0("action_",k),title_for[[k]])))))),
+                lapply(c("treat","freeze","harvest_cells","harvest_supernatant","end"),culture_action))))),
       if (r$status=="active") plan_next(r$id),
       if (!is.null(r$unit_id)) p(paste("Identified as",r$unit_label,"from",local_time(r$identified_at,zone))),
       if (length(history()$parents)) div(class="search-row",tags$strong("Source history"),lapply(history()$parents,function(parent)
@@ -349,8 +354,8 @@ mount_workspace <- function(input, output, session, db, zone) {
         paste("Earlier source",parent$label,"·",substr(parent$id,1,8)))),page_controls("source",source_cursor()$page,length(h$events)>20L))
   })
 
-  mount_lineage(input,output,session,db,zone,version,visible,selected,selected_id,
-                history_page,history_order,source_cursor,open_history)
+  lineage_context <- mount_lineage(input,output,session,db,zone,version,visible,selected,selected_id,
+                                   history_page,history_order,source_cursor,open_history)
 
   # Each query stays within the service page limit. Master pickers include older entries.
   all_masters <- function() {
@@ -403,14 +408,17 @@ mount_workspace <- function(input, output, session, db, zone) {
     req(pick$kind %in% reference_edits,scalar_text(pick$id))
     tryCatch(reference_form(pick$kind,pick$id),cultr_error=function(e) info(e$message,TRUE))
   })
-  register_form <- function() {
+  operation_modal <- function(title,...,scheduled=NULL) {
+    record_modal(title,plan_record_bar(db,form(),scheduled),...)
+  }
+  register_form <- function(scheduled=NULL) {
     m <- all_masters()
     if (!length(m$cell_lines) || !length(m$vessels)) {info("Register a cell line and vessel under Reference data first."); return()}
     choices <- function(rows, label) stats::setNames(vapply(rows, `[[`, "", "id"), vapply(rows, label, ""))
     begin_form("register_group")
     unit <- m$vessels[[1]]$unit
     latest <- query(db, "SELECT label FROM culture_groups ORDER BY rowid DESC LIMIT 1")
-    record_modal("Register group", div(class="vessel-scope wide-field", field_grid(
+    operation_modal("Register group", scheduled=scheduled, div(class="vessel-scope wide-field", field_grid(
       group_label_input(base=if (nrow(latest)) latest$label),
       selectInput("cell_line_id", "Cell line", choices(m$cell_lines, function(x) paste(c(x$name, x$clone), collapse = " / "))),
       vessel_picker("vessel_id",m$vessels), vessel_quantity("quantity", unit, 5L),
@@ -421,13 +429,13 @@ mount_workspace <- function(input, output, session, db, zone) {
       extra_fields("Seeding and identification",
         count_input("seed_live_per_unit",tagList("Initial live cells per ",unit_text(unit))),
         textInput("unit_label","Physical label (single vessel)"), textInput("passage_source","Passage source")),
-      extra_fields("Culture conditions", textInput("medium","Medium"),textInput("treatment","Treatment"),textInput("location","Location")),
+      extra_fields("Culture conditions", textInput("medium","Medium"),textInput("treatment","Initial treatment"),textInput("location","Location")),
       record_notes())))
   }
   observeEvent(input$new_group,register_form())
-  event_form <- function(kind, r=req(selected())) {
+  event_form <- function(kind, r=req(selected()),scheduled=NULL) {
     begin_form(kind, r)
-    record_modal(paste(title_for[[kind]], "·", r$label),
+    operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
       performed_input(zone),
       if (kind == "observe") tagList(
         confluence_slider("confluence_pct", "Confluence (%)"),
@@ -435,21 +443,23 @@ mount_workspace <- function(input, output, session, db, zone) {
         numericInput("sampled_quantity", "Vessels observed (optional)", 1, min = 1, max = r$quantity),
         textInput("method", "Method (optional)", "Visual estimate"),
         selectInput("value_basis", "Value basis", c("Estimate" = "estimate", "Measured" = "measured")))
+      else if (kind=="treat") textInput("treatment","Treatment")
       else textInput("medium", "Medium used (optional)", r$medium %||% ""),
       record_notes())
   }
   observeEvent(input$observe, event_form("observe"))
   observeEvent(input$feed, event_form("feed"))
+  observeEvent(input$action_treat, event_form("treat"))
 
-  lifecycle_form <- function(kind,row=req(selected())) {
+  lifecycle_form <- function(kind,row=req(selected()),scheduled=NULL) {
     begin_form(kind, row)
-    record_modal(paste(title_for[[kind]], "·", row$label), lifecycle_inputs(kind, row, zone))
+    operation_modal(paste(title_for[[kind]], "·", row$label), lifecycle_inputs(kind, row, zone),scheduled=scheduled)
   }
   for (action in c("freeze","harvest_cells","harvest_supernatant","end")) local({
     kind <- action
     observeEvent(input[[paste0("action_",kind)]],lifecycle_form(kind),ignoreInit=TRUE)
   })
-  thaw_form <- function(stock=NULL) {
+  thaw_form <- function(stock=NULL,scheduled=NULL) {
     m <- all_masters()
     if (!length(m$cell_lines) || !length(m$vessels)) {
       info("Register a cell line and destination vessel under Reference data first.")
@@ -458,7 +468,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     external <- is.null(stock)
     begin_form("thaw")
     form(list(kind="thaw", stock_id=stock$id, external=external))
-    record_modal(if (external) "Thaw external vials" else paste("Thaw ·", stock_display(stock$label,stock$id)),
+    operation_modal(if (external) "Thaw external vials" else paste("Thaw ·", stock_display(stock$label,stock$id)),scheduled=scheduled,
       if (external) tagList(
         textInput("external_source","External vial label, lot or source (optional)"),
         selectInput("cell_line_id","Cell line", stats::setNames(vapply(m$cell_lines,`[[`,"","id"),
@@ -470,7 +480,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       tags$section(class="vessel-scope inset-section wide-field", tags$h3("Seeding destination"),
         field_grid(group_label_input(title="New culture label",base=stock$source_label), vessel_picker("vessel_id",m$vessels,"Seed into"),
                    vessel_quantity("quantity",m$vessels[[1]]$unit))),
-      extra_fields("Culture conditions",textInput("medium","Medium"),textInput("treatment","Treatment"),
+      extra_fields("Culture conditions",textInput("medium","Medium"),textInput("treatment","Initial treatment"),
                    textInput("location","Culture location")), record_notes())
   }
   observeEvent(input$external_thaw, thaw_form())
@@ -479,9 +489,14 @@ mount_workspace <- function(input, output, session, db, zone) {
     req(length(matches), matches[[1]]$remaining_vials > 0)
     thaw_form(matches[[1]])
   })
+  edit_context <- function(pick) {
+    if (!is.null(pick$lineage)) return(lineage_context(pick$lineage))
+    if (isTRUE(pick$source)) return(list(id=source_id(),events=source_history()$events))
+    list(id=selected()$id,events=history()$events)
+  }
   observeEvent(input$pick_passage, {
     pick <- input$pick_passage
-    id <- if (isTRUE(pick$source)) source_id() else selected()$id
+    id <- edit_context(pick)$id
     req(identical(pick$id,id))
     row <- group_snapshot(db,id)
     # A newly split or seeded group may only have a linked creation event.
@@ -497,14 +512,13 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   observeEvent(input$pick_correction, {
     pick <- input$pick_correction
-    records <- if (isTRUE(pick$source)) source_history()$events else history()$events
-    matches <- Filter(function(e) e$id == pick$id && e$kind != "correct",records)
+    current <- edit_context(pick)
+    matches <- Filter(function(e) e$id == pick$id && e$kind != "correct",current$events)
     req(length(matches))
     event <- matches[[1]]
     row <- group_snapshot(db,event$group_id)
     target <- edit_target(db,event$id,row)
-    current <- if (isTRUE(pick$source)) source_id() else selected()$id
-    if (current!=row$id) target$fields <- setdiff(target$fields,"passage")
+    if (current$id!=row$id) target$fields <- setdiff(target$fields,"passage")
     pending(NULL)
     form(list(kind="correct",group=row,event_id=event$id,target=target,version=change_version(db)))
     record_modal(paste("Edit record ·", row$label, "·", substr(row$id,1,8)),
@@ -583,7 +597,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     })
     session$sendCustomMessage("cultr-labels", checks)
   })
-  branch_form <- function(kind,row=if (kind != "seed_more") req(selected()),destinations=NULL) {
+  branch_form <- function(kind,row=if (kind != "seed_more") req(selected()),scheduled=NULL) {
+    destinations <- scheduled$destinations
     m <- all_masters()
     if (kind == "seed_more" && !length(m$suspensions)) {
       info("No earlier passage is available for additional seeding.")
@@ -611,7 +626,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       collect <- tags$section(id="collection_section",class="collection-section",
         tags$h3("Collection and count"),
         field_grid(performed_input(zone),
-          numericInput("harvested", paste("Harvested",unit_name(unit,TRUE)),1,min=1,max=row$quantity,step=1),
+          harvest_quantity_input(row),
           if (is.null(row$passage)) extra_fields("Passage options",
             wide_field(numericInput("destination_passage","Passage number for new groups (optional)",NA,min=0,max=1000000,step=1))),
           wide_field(radioButtons("count_mode","Counter reading (cells/mL)",
@@ -640,7 +655,7 @@ mount_workspace <- function(input, output, session, db, zone) {
               choices=stats::setNames(vapply(pool_options(),`[[`,"","id"),vapply(pool_options(),`[[`,"","label")),multiple=TRUE)),
             wide_field(uiOutput("pool_counts"))))
       )
-      record_modal(title, div(class="passage-sheet wide-field", `data-stage`="collection",
+      operation_modal(title, scheduled=scheduled, div(class="passage-sheet wide-field", `data-stage`="collection",
         div(class="passage-steps",role="group",`aria-label`="Passage form sections",
           tags$button(type="button",`data-passage-step`="collection",`aria-controls`="collection_section",
                       `aria-pressed`="true","Collection & count"),
@@ -649,12 +664,11 @@ mount_workspace <- function(input, output, session, db, zone) {
         div(class="passage-columns", collect,destination_editor(kind,m$vessels,unit,source_vessel,row,destinations))),
         record_notes(), wide=TRUE, steps=TRUE)
     } else {
-      record_modal(title, performed_input(zone),
+      operation_modal(title, scheduled=scheduled, performed_input(zone),
         if (kind=="seed_more") selectInput("suspension_id","Suspension from an earlier passage",stats::setNames(
           vapply(m$suspensions,`[[`,"","id"),vapply(m$suspensions,function(x)
             paste(x$source,local_time(x$collected_at,zone,TRUE),substr(x$id,1,8),sep=" · "), ""))),
         if (kind=="split_group") split_inputs(row,m$vessels,unit,source_vessel),
-        if (kind=="treat") textInput("treatment","New treatment"),
         if (kind=="seed_more")
           wide_field(destination_editor(kind,m$vessels,unit,source_vessel,row)),
         record_notes())
@@ -674,15 +688,29 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   output$pool_counts <- renderUI(field_grid(lapply(input$extra_parents,function(id) {
     match <- Filter(function(r) r$id==id,pool_options())
-    if (length(match)) numericInput(paste0("harvest_",id),paste("Harvested from",match[[1]]$label),1L,min=1,max=match[[1]]$quantity)
+    if (length(match)) harvest_quantity_input(match[[1]],pooled=TRUE)
   })))
-  observeEvent(input$add_output, {
+  add_destination <- function(label=NULL,amounts=NULL,select=TRUE) {
     f <- req(form())
     if (length(dest_ids()) >= 50L) {info("Up to 50 destinations per operation."); return()}
     i <- next_row()
     next_row(i+1L)
     dest_ids(c(dest_ids(),i))
-    appendTab("destination_tabs", destination_tab(i,f$kind,f$vessels,f$source_unit,f$source_vessel,f$group), select=TRUE)
+    appendTab("destination_tabs", destination_tab(i,f$kind,f$vessels,f$source_unit,f$source_vessel,f$group,label,amounts),select=select)
+  }
+  observeEvent(input$add_output,add_destination())
+  observeEvent(input$use_planned, {
+    f <- req(form())
+    req(is.null(pending()))
+    tryCatch({
+      item <- record_amount_item(db,input$planned_choice,f)
+      apply_record_amounts(session,input,item,dest_ids(),function(label,amounts)
+        add_destination(label,amounts,select=FALSE))
+      f$plan_item <- item$id
+      f$plan_revision <- item$revision
+      form(f)
+      info("Planned quantities copied. Review and adjust before saving.")
+    },cultr_error=function(e) info(e$message,TRUE))
   })
   observeEvent(input$remove_output, {
     ids <- dest_ids()
@@ -702,12 +730,12 @@ mount_workspace <- function(input, output, session, db, zone) {
     kind <- item$kind
     row <- plan_record_group(db,item)
     form(NULL)
-    if (kind=="register_group") register_form()
-    else if (kind=="thaw") thaw_form()
-    else if (kind %in% branch_kinds) branch_form(kind,row,item$destinations)
-    else if (kind %in% lifecycle_kinds) lifecycle_form(kind,row)
-    else event_form(kind,row)
-    if (!is.null(form())) form(c(form(),list(plan_item=item$id)))
+    if (kind=="register_group") register_form(item)
+    else if (kind=="thaw") thaw_form(scheduled=item)
+    else if (kind %in% branch_kinds) branch_form(kind,row,item)
+    else if (kind %in% lifecycle_kinds) lifecycle_form(kind,row,item)
+    else event_form(kind,row,item)
+    if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision)))
   })
 
   observeEvent(input$preview, {
@@ -774,6 +802,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       if ("occurred_at" %in% keys) op$occurred_at <- performed_value(input,zone)
       if (f$kind == "passage" && !blank(input$consumed_ul))
         op$consumed_ml <- microliters_to_ml(input$consumed_ul)
+      if (!is.null(f$plan_revision))
+        plan_validate_revision(plan_item(db,f$plan_item),f$plan_revision)
       draft <- call("preview_operation", list(operation = op))
       links <- plan_link_preview(db,draft,f$plan_item)
       pending(list(id = draft$draft_id, key = new_id(db), label = op$label, links=links))

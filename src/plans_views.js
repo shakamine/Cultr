@@ -109,6 +109,27 @@ window.cultrPlanViews = function (root, api) {
     }
     return filters;
   }
+  function printButton(scope,planId) {
+    if (!api.print) return null;
+    const label = scope==='selected' ? 'Print selected' : 'Print';
+    const open = ()=>api.print({scope,ids:[...selected],...(planId && {planId})});
+    const b = button(label,open,scope==='today'?'pv-link':'btn btn-default',
+      scope==='plan'?'Print plan':label);
+    b.setAttribute('aria-haspopup','dialog');
+    if (planId) b.dataset.planPrintId=planId;
+    b.dataset.planPrint=scope;
+    if (scope!=='selected') {
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      const path=document.createElementNS(svg.namespaceURI,'path');
+      path.setAttribute('d','M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1');
+      svg.append(path);
+      b.classList.add('pv-print');
+      b.replaceChildren(svg,span('',label));
+    }
+    return b;
+  }
   function toolbar() {
     const select = button(selecting?'Done selecting':'Select items',()=>{
       selecting = !selecting;
@@ -124,9 +145,10 @@ window.cultrPlanViews = function (root, api) {
     create.dataset.planNew = '';
     const templates=button('Templates',api.templates,'pv-link pv-templates');
     templates.dataset.planTemplates='';
+    const tools = (data.templates || api.print) && div('pv-tools',data.templates && templates,printButton('today'));
     return div('toolbar pv-heading', node('h1','','Plans'),
       switcher('Plans view',views,view,'planView',value=>{view=value;}),
-      statusFilters(),data.templates && templates,div('actions',select,create));
+      statusFilters(),tools,div('actions',select,create));
   }
 
   // A date range selects across plans and across the calendar's visible weeks.
@@ -163,6 +185,8 @@ window.cultrPlanViews = function (root, api) {
     const duplicate = button('Duplicate',()=>api.duplicate(opts.map(i=>i.id)),'btn btn-primary');
     const template = button('Save as template',()=>api.saveTemplate(opts));
     template.disabled = !opts.length;
+    const print = printButton('selected');
+    if (print) print.disabled = !opts.some(i=>i.status!=='canceled');
     const clear = button('Clear',()=>{selected.clear();paint();},'pv-link');
     const includesClosed = opts.some(i=>!isPending(i));
     edit.disabled = !opts.length || includesClosed;
@@ -171,7 +195,7 @@ window.cultrPlanViews = function (root, api) {
     count.setAttribute('role','status');
     return div('pv-bulk panel-box',
       div('pv-date-range',a,b,addRange),
-      div('actions',count,clear,edit,data.templates && template,duplicate),
+      div('actions',count,clear,edit,print,data.templates && template,duplicate),
       error,span('pv-hint',includesClosed?'Only pending items can be edited together.':
         'Select dates across plans or choose individual items in any view.'));
   }
@@ -213,7 +237,8 @@ window.cultrPlanViews = function (root, api) {
     },'pv-open');
     open.dataset.planOpen = i.id;
     if (selecting) open.setAttribute('aria-pressed',String(selected.has(i.id)));
-    open.title = [label(i),dayText(i.day),i.time,i.plan_name,i.notes].filter(Boolean).join(' · ');
+    const amounts=api.amountText(i);
+    open.title = [label(i),dayText(i.day),i.time,i.plan_name,amounts,i.notes].filter(Boolean).join(' · ');
     if (compact) {
       if (i.time || group(i)) open.append(span('pv-meta',i.time,group(i)&&span('pv-group',group(i))));
       open.append(span('pv-title',i.title));
@@ -222,6 +247,7 @@ window.cultrPlanViews = function (root, api) {
         [dayText(i.day),i.time].filter(Boolean).join(' · ') :
         (i.time || (i.day?'Any time':''));
       const content = span('pv-content',span('pv-title',i.title));
+      if (amounts) content.append(span('pv-plan-label',amounts));
       if (view!=='plan' && i.plan_name) content.append(span('pv-plan-label',i.plan_name));
       open.append(span('pv-time',timing),span('pv-group',group(i)||'Unassigned'),content);
     }
@@ -344,6 +370,7 @@ window.cultrPlanViews = function (root, api) {
       const tools = div('actions',
         button('+ Add item',()=>api.newItem({plan_id:id,day:data.today}),'pv-link'),
         pending.length>0 && button('Edit',()=>api.edit(pending.map(i=>i.id))),
+        printButton('plan',id),
         data.templates && button(entries.length===full.length?'Save as template':'Save visible as template',
           ()=>api.saveTemplate(entries)),
         button(entries.length===full.length?'Duplicate':'Duplicate visible',()=>api.duplicate(entries.map(i=>i.id))));

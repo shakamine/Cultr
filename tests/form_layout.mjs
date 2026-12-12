@@ -105,6 +105,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
+  await until(visible('#harvested-limit'),'visible harvest limit');
+  assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 5');
+  assert.equal(await evaluate('document.querySelector("#harvested").max'),'5');
   await fill('count_mode','live');
   await until(visible('#volume_ml'),'total suspension volume outside details');
   await fill('concentration','1200000');
@@ -144,8 +147,13 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
 
   // Select a date and quarter-hour using the app's displayed (lab) zone.
+  const clockValue = () => evaluate('document.getElementById("performed_clock").value');
+  const previewTime = () => evaluate(`Array.from(document.querySelectorAll('#record-review .pairs dt'))
+    .find(dt => dt.textContent === 'performed at')?.nextElementSibling.textContent`);
   await fill('performed_mode','pick');
   await until(visible('#performed_day input'), 'calendar picker');
+  await fill('performed_clock','937');
+  assert.equal(await clockValue(),'09:37');
   await tap('#performed_day input');
   await evaluate("document.querySelector('#performed_day input').focus()");
   await until(visible('.datepicker-dropdown'), 'open calendar');
@@ -153,7 +161,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('.datepicker-dropdown .day.active');
   await until(`Array.from(document.getElementById('performed_slot').options)
     .some(o=>o.value === '2026-12-10T15:15:00Z' && o.text === '10:15')`, 'local time choices');
+  assert.equal(await clockValue(),'09:37','changing the date preserves a typed minute');
   await fill('performed_slot','2026-12-10T15:15:00Z');
+  assert.equal(await clockValue(),'10:15');
   await tap('.step-next');
   await fill('dest_1_label','First wells');
   await selectVessel('dest_1_vessel_id','Example well');
@@ -183,6 +193,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First wells');
   await openPreview();
+  assert.equal(await previewTime(),'2026-12-10 10:15');
   await until(contains('.modal-body','1.2E5 / well'), 'per-well preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
@@ -192,6 +203,35 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '1.2E5');
   assert.equal(await evaluate('document.querySelector("#consumed_ul").value'), '12.5');
   assert.equal(await evaluate('document.querySelector("#performed_slot").value'), '2026-12-10T15:15:00Z');
+
+  // The browser is in Tokyo. Preview uses the configured New York date and time.
+  for (const [typed, expected] of [['937','09:37'],['1438','14:38'],['16:09','16:09']]) {
+    await tap('[data-passage-step="collection"]');
+    await fill('performed_clock',typed);
+    await tap('.step-next');
+    await openPreview();
+    assert.equal(await previewTime(),'2026-12-10 ' + expected);
+    await tap('#edit_record');
+    await until(visible('#dest_1_cells'),'return from preview');
+    assert.equal(await clockValue(),expected);
+  }
+  await tap('[data-passage-step="collection"]');
+  await fill('performed_mode','day');
+  await until(visible('#performed_day input') + ' && !' + visible('#performed_clock'),'date without a clock');
+  assert.ok(!await evaluate(visible('#performed_slot')));
+  await tap('.step-next');
+  await openPreview();
+  assert.equal(await previewTime(),'2026-12-10');
+  await tap('#edit_record');
+  await until(visible('#dest_1_cells'),'return from date-only preview');
+  await tap('[data-passage-step="collection"]');
+  assert.equal(await evaluate('document.getElementById("performed_mode").value'),'day');
+  assert.ok(!await evaluate(visible('#performed_clock')));
+  await fill('performed_mode','pick');
+  await until(visible('#performed_clock'),'restore time input');
+  assert.equal(await clockValue(),'16:09');
+  await fill('performed_slot','2026-12-10T15:15:00Z');
+  await tap('.step-next');
   await tap('#destination_tabs a[data-value="2"]');
   assert.equal(await evaluate('document.querySelector("#dest_2_label").value'), 'Draft dish');
   await fill('dest_2_label','Second dish');
@@ -234,6 +274,18 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await tap(item + ' > summary');
   }
   await checkFreezeLabel('Wells harvested for freezing');
+  await click('action_passage');
+  await until(contains('#harvested-label','Harvested wells'),'well source unit');
+  assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 2');
+  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+  await evaluate(`(() => {
+    const picker = document.querySelector('#extra_parents').selectize;
+    picker.addItem(Object.values(picker.options).find(o=>o.label==='G01').value);
+  })()`);
+  await until(visible('#pool_counts .harvest-quantity span'),'pooled source limit');
+  assert.equal(await evaluate('document.querySelector("#pool_counts .harvest-quantity span").innerText'),'Max 4');
+  assert.equal(await evaluate('document.querySelector("#pool_counts .harvest-quantity input").max'),'4');
+  await tap('.modal-footer [data-dismiss="modal"]');
 
   await tap('#action_seed_more');
   await until(contains('.modal-body','Suspension from an earlier passage'), 'remaining suspension');

@@ -29,4 +29,22 @@ stopifnot(inherits(err,"cultr_error"), err$field=="occurred_at")
 before <- utc_now()
 now <- performed_value(list(performed_mode="now"),zone)
 stopifnot(before <= now, now <= utc_now())
-cat("PASS: local quarter-hour choices, both DST transitions, date validation and default current time.\n")
+typed <- function(value,day="2026-12-10") performed_value(list(performed_mode="pick",
+  performed_day=as.Date(day),performed_clock=value,performed_slot=winter[["10:15 EST"]]),zone)
+for (value in c("9:37","09:37","937","0937"))
+  stopifnot(typed(value)=="2026-12-10T14:37:00Z")
+stopifnot(typed("00:00")=="2026-12-10T05:00:00Z",
+          typed("23:59")=="2026-12-11T04:59:00Z",
+          typed("01:39 EDT","2026-11-01")=="2026-11-01T05:39:00Z",
+          typed("01:39 EST","2026-11-01")=="2026-11-01T06:39:00Z",
+          performed_value(list(performed_mode="day",performed_day=as.Date("2026-11-01"),
+                               performed_clock="01:39"),zone)=="2026-11-01",
+          identical(local_time(c("2026-12-10","2026-12-10T05:00:00Z"),zone),
+                    c("2026-12-10","2026-12-10 00:00")),
+          local_time("2026-12-10",zone,TRUE)=="Dec 10")
+reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
+for (bad in c("","13:60","24:00","10:15:01","test")) reject(typed(bad))
+reject(typed("02:30","2026-03-08"))
+reject(typed("01:39","2026-11-01"))
+reject(performed_value(list(performed_mode="day",performed_day="2026-02-29"),zone))
+cat("PASS: date only, typed minutes, quarter hours, DST, date validation and default current time.\n")

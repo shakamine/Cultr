@@ -28,9 +28,9 @@ plan_thaw <- function(db, op) {
     stock <- rows[[1]]
     if (op$vials > stock$remaining_vials)
       cultr_error("INSUFFICIENT_QUANTITY", "Too few vials remain in this stock.", "vials")
-    latest <- query(db, "SELECT max(e.occurred_at) AS at FROM thaw_draws t JOIN events e ON e.id=t.event_id
-                         WHERE t.stock_id=?", stock$id)$at
-    if (any(op$occurred_at < c(stock$frozen_at, latest), na.rm=TRUE))
+    latest <- query(db, "SELECT max(sort_at) AS at FROM ordered_events WHERE id=? OR id IN
+                         (SELECT event_id FROM thaw_draws WHERE stock_id=?)",stock$freeze_event_id,stock$id)$at
+    if (latest_at(op$occurred_at) < latest)
       invalid("occurred_at", "Thaw precedes freezing or a recorded draw from this stock.")
     origin <- list(source_type="registered", source=stock$source_label, source_group_id=stock$source_group_id,
                    cell_line_id=stock$cell_line_id, stock_label=stock$label, passage=stock$passage,
@@ -72,7 +72,7 @@ plan_lifecycle <- function(db, op) {
     changes <- c(changes, list(sample=op$label,volume_ml=op$volume_ml,display_volume_unit=op$display_volume_unit))
   }
   warnings <- if (op$kind == "freeze" && is.null(op$label))
-    list("No frozen stock label entered. This stock will appear as Unlabeled with its freeze date and time.")
+    list("No frozen stock label entered. This stock will appear as Unlabeled with its freeze date and any recorded time.")
   list(operation = op, expected_revision = group$revision, changes = changes, warnings=warnings)
 }
 
@@ -88,7 +88,7 @@ apply_lifecycle <- function(db, plan, ctx, now) {
   if (kind == "thaw") {
     group_id <- new_id(db)
     episode <- new_id(db)
-    execute(db, "INSERT INTO episodes VALUES (?,?,?,NULL,'second',?,?)", episode, changes$cell_line_id,
+    insert_episode(db, episode, changes$cell_line_id,
             op$occurred_at, changes$passage, changes$passage_source)
     execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)", group_id, episode, op$label,
             op$vessel_id, op$quantity, op$medium, op$treatment, op$location)

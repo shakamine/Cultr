@@ -4,7 +4,7 @@
 #lineage_page h1 { overflow-wrap: anywhere; }
 #lineage_page h1:focus { outline: none; }
 #lineage_title { color: var(--teal); }
-.lineage-controls, .lineage-key, .lineage-summary > div {
+.lineage-controls, .lineage-key, .lineage-heading {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px;
 }
 .lineage-controls { padding: 12px 16px; border-bottom: 1px solid var(--line); }
@@ -82,9 +82,14 @@
 .lineage-key small { font-size: 12px; margin-left: auto; }
 .lineage-summary { padding: 15px 16px; border-top: 1px solid var(--line); background: #f8fbf8;
   font-size: 14px; color: var(--ink); overflow-wrap: anywhere; border-radius: 0 0 9px 9px; }
-.lineage-summary > div { gap: 4px 12px; color: var(--muted); margin-bottom: 7px; }
+.lineage-heading { gap: 4px 12px; color: var(--muted); margin-bottom: 7px; }
 .lineage-status { font-weight: 600; color: var(--teal); }
-.lineage-summary p { margin: 4px 0 0; }
+.lineage-number { display: inline-flex; align-items: center; gap: 10px; margin-left: auto; }
+.lineage-record { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px;
+  align-items: center; padding-block: 3px; border-top: 1px solid var(--line); }
+.lineage-record p { margin: 0; }
+.lineage-record p + p { color: var(--muted); }
+.lineage-summary .group-link { font-size: 13px; min-height: 28px; }
 
 .tree-viewport { --tree-step: 222px; max-height: clamp(360px, 58vh, 720px);
   overflow: auto; background: #f7faf8; border-radius: 0; }
@@ -131,6 +136,8 @@
   .lineage-name { padding-right: 9px; }
   .lineage-key small { margin-left: 0; }
   .lineage-summary { font-size: 13px; }
+  .lineage-info { order: 1; flex-basis: 100%; }
+  .lineage-summary .group-link { min-height: 36px; }
   .tree-viewport { --tree-step: clamp(155px, 46vw, 208px); }
   .tree-group { width: calc(var(--tree-step) - 12px); padding-inline: 8px; }
   .tree-meta { font-size: 11px; }
