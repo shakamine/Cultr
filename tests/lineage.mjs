@@ -1,0 +1,197 @@
+// Run against the existing synthetic G01 fixture via tests/browser.mjs.
+import assert from 'node:assert/strict';
+import {readFileSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+
+export async function exerciseLineage({send, session, click, fill, until, evaluate, save}) {
+  const el = s => 'document.querySelector(' + JSON.stringify(s) + ')';
+  const visible = s => '!!' + el(s) + '?.getClientRects().length';
+  const lanes = '#lineage_view [data-lineage-group]';
+  const lane = id => '#lineage_view [data-lineage-group="' + id + '"]';
+  const selected = id => visible(lane(id) + '[aria-current=true]');
+  const detailId = el('#details .detail') + '?.dataset.groupId';
+  const opener = id => '[data-lineage-id="' + id + '"]';
+  async function tap(selector) {
+    await until(visible(selector), 'visible ' + selector);
+    await evaluate(el(selector) + '.click()');
+  }
+  async function viewport(width, height) {
+    await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:width<721}, session);
+    await until('document.documentElement.clientWidth === ' + width, 'viewport resize');
+  }
+  async function checkFit(name) {
+    await until(visible('#lineage_history') + ' && !document.querySelector("#lineage_view.recalculating")',
+      'Lineage controls and chart ready');
+    if (process.env.CULTR_SCREENSHOTS) {
+      await until('!document.querySelector(".shiny-notification")', 'save notifications cleared');
+    }
+    await send('Runtime.evaluate', {
+      expression: 'new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))',
+      awaitPromise: true
+    }, session);
+    const overflow = await evaluate(`(() => {
+      const doc = document.documentElement;
+      const actions = document.querySelectorAll('#lineage_page button, #lineage_page label');
+      return doc.scrollWidth > doc.clientWidth + 1 || Array.from(actions).some(action => {
+        if (action.closest('.tree-viewport')) return false;
+        const r = action.getBoundingClientRect();
+        return r.width && (r.left < -1 || r.right > doc.clientWidth + 1);
+      });
+    })()`);
+    assert.equal(overflow, false, name + ' controls fit the viewport');
+    if (process.env.CULTR_SCREENSHOTS) {
+      const image = await send('Page.captureScreenshot', {format:'png'}, session);
+      writeFileSync(join(process.env.CULTR_SCREENSHOTS, name + '.png'), Buffer.from(image.data,'base64'));
+    }
+  }
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/culture.json', import.meta.url)));
+  async function performAfterObservation(days) {
+    const at = new Date(Date.parse(fixture.observation.occurred_at) + days * 86400000);
+    const slot = at.toISOString().replace('.000Z','Z');
+    await fill('performed_mode','pick');
+    await until(visible('#performed_day input'), 'calendar for recorded operation');
+    await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(${at.getTime()})).trigger('change')`);
+    await until('!!' + el('#performed_slot option[value="' + slot + '"]'), 'time on selected day');
+    await fill('performed_slot',slot);
+  }
+  async function checkEvents(observe, feed) {
+    const event = kind => visible('#lineage_view [data-lineage-event="' + kind + '"]');
+    await until(event('observe') + '===' + observe + ' && ' + event('feed') + '===' + feed,
+      'Lineage markers for observation=' + observe + ' and medium change=' + feed);
+    assert.equal(await evaluate(el('#lineage_observe') + '.checked'),observe);
+    assert.equal(await evaluate(el('#lineage_feed') + '.checked'),feed);
+  }
+  const groupIds = () => evaluate(`Array.from(document.querySelectorAll('${lanes}'), b => b.dataset.lineageGroup).sort()`);
+  async function checkMode(mode, id, scope, observe, feed) {
+    const tree = visible('#lineage_view .lineage-tree');
+    const timeline = visible('#lineage_view .lineage-plot');
+    await until((mode === 'tree' ? tree + ' && !' + timeline : timeline + ' && !' + tree) + ' && ' + selected(id),
+      mode + ' showing the selected group in ' + scope);
+    assert.equal(await evaluate(el('#lineage_mode input:checked') + '.value'), mode);
+    assert.equal(await evaluate(el('#lineage_scope input:checked') + '.value'), scope);
+    assert.equal(await evaluate(`document.querySelectorAll('${lanes}[aria-current=true]').length`), 1);
+    await checkEvents(observe, feed);
+  }
+  async function switchMode(mode, ...state) {
+    const before = await groupIds();
+    await tap('#lineage_mode input[value=' + mode + ']');
+    await checkMode(mode, ...state);
+    assert.deepEqual(await groupIds(), before, 'same groups after switching to ' + mode);
+  }
+  await viewport(1366,768);
+  await until(visible('#details .history-head'), 'initial history');
+  const root = await evaluate(detailId);
+  await click('feed');
+  await fill('medium','Fixture change');
+  await performAfterObservation(1);
+  await save();
+  await click('action_split_group');
+  await fill('dest_1_label','G02');
+  await click('add_output');
+  await fill('dest_2_label','G03');
+  await performAfterObservation(3);
+  await save();
+  await until(el('#details h2') + '?.textContent==="G02"', 'first split child');
+  const parent = await evaluate(detailId);
+  await click('action_passage');
+  await tap('[data-reuse-label]');
+  await performAfterObservation(5);
+  await save();
+  await until(el('#details h2') + '?.textContent==="G02" && ' + detailId + '!==' + JSON.stringify(parent)
+    + ' && ' + visible('#current_table [data-lineage-id]'), 'new G02 with a distinct ID');
+  const child = await evaluate(detailId);
+  await tap('#current_table ' + opener(child));
+  await until(visible('#lineage_page') + ' && !' + visible('#inventory_page') + ' && ' + selected(child),
+    'dedicated Lineage page from inventory');
+  await checkMode('timeline', child, 'ancestors', false, false);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('${lanes}'), b=>b.dataset.lineageGroup)`),
+    [root,parent,child]);
+  await switchMode('tree', child, 'ancestors', false, false);
+  await switchMode('timeline', child, 'ancestors', false, false);
+  await click('lineage_observe'); await checkEvents(true,false);
+  await switchMode('tree', child, 'ancestors', true, false);
+  await click('lineage_feed'); await checkEvents(true,true);
+  await click('lineage_observe'); await checkEvents(false,true);
+  await switchMode('timeline', child, 'ancestors', false, true);
+  await click('lineage_observe'); await checkEvents(true,true);
+  await checkFit('desktop-lineage');
+  await tap('#lineage_scope input[value=family]');
+  await until(`document.querySelectorAll('${lanes}').length===4 && ` + selected(child),'sibling visible in Family');
+  await switchMode('tree', child, 'family', true, true);
+  await checkFit('desktop-lineage-tree');
+  await viewport(390,844);
+  await checkFit('phone-lineage-tree');
+  await tap(lane(root));
+  await until(selected(root),'root selected in Family');
+  await switchMode('timeline', root, 'family', true, true);
+  await tap('#lineage_back');
+  await until(selected(child),'previous selection restored');
+  await checkFit('phone-lineage');
+  await tap('#lineage_scope input[value=ancestors]');
+  await until(`document.querySelectorAll('${lanes}').length===3 && ` + selected(child),'sibling hidden in Ancestors');
+  await checkEvents(true,true);
+
+  // The inventory only contains the active G02. Its identically named parent has ended.
+  await tap(lane(parent));
+  await until(selected(parent),'earlier G02 selected');
+  await switchMode('tree', parent, 'ancestors', true, true);
+  await tap('#lineage_history');
+  const sourceLink = '#source_records ' + opener(parent);
+  await until(visible(sourceLink) + ' && !' + visible('#lineage_page'),'History of the ended G02');
+  await tap(sourceLink);
+  await until(selected(parent) + ' && !' + visible('#shiny-modal'),'same parent from source History');
+  await checkMode('tree', parent, 'ancestors', true, true);
+  await tap('#lineage_back');
+  await until(selected(child),'previous group retained across History');
+  await switchMode('timeline', child, 'ancestors', true, true);
+  await tap('#lineage_close');
+  await until(visible('#inventory_page') + ' && !' + visible('#lineage_page'),'return to filtered inventory');
+  assert.equal(await evaluate(el('#search') + '.value'),'G02');
+  await tap('#details .history-head ' + opener(child));
+  await until(selected(child),'active G02 from History');
+  await checkEvents(false,false);
+  await tap('#lineage_history');
+  await until(visible('#details .history-head ' + opener(child)) + ' && !' + visible('#shiny-modal'),
+    'same active G02 back in History');
+  assert.equal(await evaluate(detailId),child);
+  await fill('inventory','ended');
+  await tap('#current_table ' + opener(parent));
+  await until(selected(parent),'Lineage from ended cultures');
+  await tap('#lineage_history');
+  await until(visible('#details .history-head ' + opener(parent)) + ' && !' + visible('#shiny-modal'),
+    'ended G02 in its own inventory');
+  assert.equal(await evaluate(detailId),parent);
+
+  // Selecting a far branch should scroll only the chart, including after
+  // switching away and back. G01 still has three of its five dishes.
+  await fill('inventory','active');
+  await fill('search','G01');
+  await until(detailId + '===' + JSON.stringify(root), 'original group');
+  await click('action_split_group');
+  await fill('dest_1_label','G04');
+  await click('add_output');
+  await fill('dest_2_label','G05');
+  await performAfterObservation(6);
+  await save();
+  await until(el('#details h2') + '?.textContent==="G04"', 'new branch');
+  const branch = await evaluate(detailId);
+  await tap('#details ' + opener(branch));
+  await checkMode('timeline', branch, 'ancestors', false, false);
+  await tap('#lineage_scope input[value=family]');
+  await until(`document.querySelectorAll('${lanes}').length===6`, 'wider family');
+  await viewport(320,640);
+  await switchMode('tree', branch, 'family', false, false);
+  const far = await evaluate(`Array.from(document.querySelectorAll('${lanes}')).sort((a,b) =>
+    b.getBoundingClientRect().left-a.getBoundingClientRect().left)[0].dataset.lineageGroup`);
+  await tap(lane(far));
+  await until(selected(far),'rightmost branch');
+  await switchMode('timeline', far, 'family', false, false);
+  await switchMode('tree', far, 'family', false, false);
+  await checkFit('small-phone-lineage-tree');
+  assert.ok(await evaluate(`(() => {
+    const viewport = document.querySelector('.tree-viewport');
+    const frame = viewport.getBoundingClientRect();
+    const node = viewport.querySelector('[aria-current=true]').getBoundingClientRect();
+    return viewport.scrollLeft > 0 && node.left >= frame.left && node.right <= frame.right;
+  })()`), 'rightmost selected group in view after switching back');
+}

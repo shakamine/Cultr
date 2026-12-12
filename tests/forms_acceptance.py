@@ -76,7 +76,7 @@ def local():
         env = {"CULTR_DB": str(Path(tmp) / "forms.sqlite"), "CULTR_TZ": "America/New_York"}
         with shiny_worker("scripts/run.R", env, port):
             exercise(base)
-        for mode in ("edits", "inventory", "collections", "split-sort"):
+        for mode in ("edits", "inventory", "collections", "split-sort", "lineage", "grid"):
             env["CULTR_DB"] = str(Path(tmp) / f"{mode}.sqlite")
             with shiny_worker("scripts/run.R", env, port):
                 seed(base)

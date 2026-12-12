@@ -1,0 +1,84 @@
+.inventory-filters { align-items: flex-end; }
+.inventory-filters .culture-search { flex: 1; }
+.inventory-filters input { min-width: 0; }
+.inventory-filters #search:placeholder-shown { padding-right: 8px; text-overflow: ellipsis; }
+#culture_view { display: inline-flex; padding: 2px; gap: 2px; vertical-align: bottom;
+  background: var(--tint); border: 1px solid var(--line); border-radius: 7px; }
+#culture_view button { display: grid; place-items: center; width: 35px; height: 28px;
+  border: 0; border-radius: 4px; color: var(--muted); background: transparent; }
+#culture_view button:hover { background: #dbe9df; color: var(--teal); }
+#culture_view button[aria-pressed=true] { color: white; background: var(--teal); }
+#culture_view button:focus-visible, .culture-card .lineage-open:focus-visible {
+  outline: 2px solid var(--teal); outline-offset: 2px;
+}
+
+#current_table:has(> .culture-grid) { max-height: clamp(300px, 52dvh, 640px); overflow: auto; }
+.culture-grid { display: grid; gap: 12px; padding: 5px 15px 15px;
+  grid-template-columns: repeat(auto-fill, minmax(max(218px, (100% - 36px) / 4), 1fr)); }
+.culture-card { cursor: pointer; display: flex; flex-direction: column; min-width: 0;
+  background: white; border-radius: 10px; border: 1px solid var(--line); padding: 14px 14px 10px;
+  box-shadow: 0 2px 4px #183d3609; color: var(--muted); font-size: 13px;
+  overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.culture-card > div { container-type: inline-size; }
+.culture-card:hover { border-color: #80ab9b; box-shadow: 0 3px 9px #173d3614; }
+.culture-card.chosen { background: #f4faf6; border-color: var(--teal);
+  box-shadow: inset 0 0 0 1px var(--teal); }
+/* Line up the latest readings even when only some were inherited. */
+@supports (grid-template-rows: subgrid) {
+  .culture-card { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
+  .culture-card .card-footer { margin-top: 0; }
+}
+.card-identity { display: flex; align-items: flex-start; gap: 10px; }
+.card-vessel { flex: none; display: grid; place-items: center; width: 38px; height: 38px;
+  border-radius: 10px; background: var(--tint); color: var(--teal); }
+.card-vessel svg { width: 25px; height: 25px; stroke-width: 1.55; }
+.chosen .card-vessel { background: var(--teal); color: white; }
+.card-name { flex: 1; min-width: 0; }
+.card-name button { display: block; max-width: 100%; padding: 0; background: none; border: 0;
+  color: var(--ink); font-size: 19px; line-height: 1.2; font-weight: 700; letter-spacing: -.025em;
+  text-align: left; overflow-wrap: anywhere; }
+.card-name button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.card-passage { color: var(--teal); font-weight: 600; font-size: 12px; padding: 2px 7px;
+  background: #e9f1ed; border-radius: 5px; }
+.card-facts { margin: 12px 0 9px; display: flex; flex-wrap: wrap; gap: 3px 8px;
+  justify-content: space-between; color: var(--ink); font-weight: 600; }
+.card-age, .card-location { display: flex; gap: 5px; color: var(--muted); font-weight: 400; }
+.card-age svg, .card-location svg { width: 15px; height: 15px; flex: none; margin-top: 2px; }
+.card-location, .card-conditions { margin: -3px 0 9px; }
+.card-footer { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; justify-content: space-between; }
+.card-observation { display: flex; gap: 7px; align-items: center; font-size: 12px; flex: 1; min-width: 0; }
+.card-observation strong { color: var(--ink); font-size: 14px; margin-right: 4px; }
+.card-observation time, .card-origin { display: block; }
+.card-ring { flex: none; width: 23px; height: 23px; border-radius: 50%;
+  background: conic-gradient(#28846c var(--observed, 0%), #dde7e0 0%);
+  mask: radial-gradient(circle closest-side, transparent 64%, black 70%); }
+.culture-card .lineage-open { background: transparent; border-color: transparent;
+  color: var(--teal); padding: 5px; margin-right: -5px; }
+.culture-card .lineage-open:hover { background: #e1eee8; }
+@container (max-width: 234px) {
+  .card-ring { width: 18px; height: 18px; }
+  .card-observation { gap: 5px; }
+  .card-identity { gap: 7px; }
+  .card-observation strong { display: block; }
+}
+@container (max-width: 178px) {
+  .card-vessel { display: none; }
+  .card-name button { font-size: 17px; }
+  .card-observation strong { display: inline; }
+  .card-observation { flex-basis: 100%; }
+  .culture-card .lineage-open { width: 100%; margin: 0; background: #edf4ef; }
+}
+@media (max-width: 720px) {
+  .inventory-filters { grid-template-columns: max(134px, 40%) minmax(0, 1fr) auto; }
+  .inventory-filters .culture-search { grid-column: 2 / -1; }
+  .inventory-filters:has(#inventory option[value=active]:checked) .culture-sort { grid-column: 1 / 3; }
+  .culture-grid { gap: 9px; padding: 2px 10px 10px;
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); }
+  .culture-card { padding: 11px; }
+}
+@media (max-width: 364px) {
+  .inventory-filters .form-control { font-size: 13px; padding-inline: 6px; }
+  .inventory-filters #search { padding-right: 32px; }
+  #culture_view button { width: 30px; }
+}

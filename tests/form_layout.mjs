@@ -58,7 +58,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
   await viewport(1366,768);
-  await until(contains('.mast-zone','America/New_York'),'configured time zone');
+  await until(contains('.mast-zone','TZ: UTC'),'configured time zone');
+  assert.equal(await evaluate('document.querySelector(".mast-zone").title'), 'America/New_York');
+  assert.match(await evaluate('document.querySelector(".mast-zone").textContent'), /^TZ: UTC-[45]$/);
   assert.ok(await evaluate('[...document.querySelectorAll(".history-time")].some(td=>td.textContent === "2026-12-03 10:00")'));
   await click('new_group');
   await fill('label','G0');

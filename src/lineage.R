@@ -1,0 +1,122 @@
+# Each transfer creates a new group. Following incoming links therefore includes
+# all contributors to a pool, even when several paths share an earlier source.
+# UNION visits each stable group ID once, including in the bidirectional view.
+lineage_groups <- function(db, group_id, family) {
+  downstream <- if (family) "UNION SELECT r.child_id FROM members m
+      JOIN group_relations r ON r.parent_id=m.id" else ""
+  query(db,paste0("WITH RECURSIVE members(id) AS (
+      SELECT ? UNION SELECT r.parent_id FROM members m
+      JOIN group_relations r ON r.child_id=m.id
+      ",downstream,"
+    )
+    SELECT g.id,g.label,g.episode_id,g.quantity,g.status,v.name AS vessel,v.unit AS quantity_unit,
+      l.name AS cell_line,l.clone,ep.passage,ep.started_at,ep.started_on,ep.start_precision,
+      b.id AS entry_event_id,b.kind AS entry_kind,b.occurred_at AS entry_at,
+      CASE b.kind
+        WHEN 'identify' THEN 1
+        WHEN 'split_group' THEN (SELECT json_extract(child.value,'$.quantity')
+          FROM event_details d,json_each(d.detail_json,'$.children') child
+          WHERE d.event_id=b.id AND json_extract(child.value,'$.group_id')=g.id)
+        ELSE COALESCE(a.quantity,b.target_quantity)
+      END AS entry_quantity,
+      CASE WHEN b.kind='register_group' THEN (
+        SELECT min(e.occurred_at) FROM events e WHERE
+          (e.group_id=g.id AND e.kind NOT IN ('correct','seed_more')) OR
+          (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
+      ) ELSE b.occurred_at END AS first_record_at,
+      z.id AS exit_event_id,z.kind AS exit_kind,z.occurred_at AS exit_at
+    FROM culture_groups g
+    JOIN group_episodes ep ON ep.group_id=g.id JOIN cell_lines l ON l.id=ep.cell_line_id
+    JOIN vessels v ON v.id=g.vessel_id
+    LEFT JOIN allocations a ON a.child_id=g.id
+    JOIN events b ON b.id=COALESCE(
+      (SELECT event_id FROM group_relations WHERE child_id=g.id LIMIT 1),
+      (SELECT id FROM events WHERE group_id=g.id AND kind IN ('register_group','thaw') LIMIT 1))
+    LEFT JOIN events z ON z.rowid=CASE WHEN g.status='ended' THEN (
+      SELECT max(e.rowid) FROM events e WHERE
+        (e.group_id=g.id AND e.kind IN ('freeze','harvest_cells','end','split_group','identify')) OR
+        (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
+    ) END
+    WHERE g.id IN (SELECT id FROM members)
+    ORDER BY b.rowid,g.rowid"),group_id)
+}
+
+# A frozen stock or suspension can be used after its source group changed
+# or ended. Store both ends of that interval instead of extending the parent
+# culture to the date of the thaw or additional seeding.
+lineage_edges <- function(db, ids) {
+  edges <- query(db,"SELECT r.parent_id,r.child_id,r.relation,r.event_id,e.kind,e.occurred_at,
+      source.id AS source_event_id,source.occurred_at AS source_at,source.rowid AS source_order,
+      t.stock_id,t.used_vials,a.suspension_id,COALESCE(s.parents>1,0) AS pooled
+    FROM group_relations r JOIN events e ON e.id=r.event_id
+    LEFT JOIN allocations a ON a.child_id=r.child_id
+    LEFT JOIN suspensions s ON s.id=a.suspension_id
+    LEFT JOIN thaw_draws t ON t.event_id=r.event_id
+    LEFT JOIN frozen_stocks f ON f.id=t.stock_id
+    JOIN events source ON source.id=COALESCE(s.event_id,f.freeze_event_id,r.event_id)
+    WHERE r.child_id IN (SELECT value FROM json_each(?))
+    ORDER BY e.rowid,r.rowid",ids)
+  edges$pooled <- as.logical(edges$pooled)
+  edges
+}
+
+lineage_events <- function(db, groups, edges, observe, feed) {
+  # Only show structural events on the chosen paths. A selected group's own
+  # freezes remain visible even if no vial has been thawed. For a source
+  # represented on multiple paths, use its latest contributing transfer.
+  ids <- unique(c(groups$entry_event_id,groups$exit_event_id,edges$source_event_id))
+  limits <- lapply(seq_len(nrow(groups)),function(i)
+    list(id=groups$id[i],cutoff=groups$cutoff[i]))
+  query(db,"WITH members AS (
+      SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.cutoff') AS cutoff FROM json_each(?)
+    )
+    SELECT e.id,e.group_id,e.kind,e.occurred_at,e.target_quantity,e.medium,
+      o.effective_pct AS confluence_pct,o.scope,o.sampled_quantity,o.method,o.value_basis,
+      COALESCE(f.id,t.stock_id) AS stock_id,
+      CASE WHEN e.kind='thaw' AND t.stock_id IS NULL
+        THEN json_extract(d.detail_json,'$.operation.external_source') END AS external_source
+    FROM members m JOIN events e ON e.group_id=m.id
+    LEFT JOIN effective_observations o ON o.event_id=e.id
+    LEFT JOIN frozen_stocks f ON f.freeze_event_id=e.id
+    LEFT JOIN thaw_draws t ON t.event_id=e.id
+    LEFT JOIN event_details d ON e.kind='thaw' AND d.event_id=e.id
+    WHERE e.id IN (SELECT value FROM json_each(?))
+      OR (m.cutoff IS NULL AND e.kind='freeze')
+      OR ((m.cutoff IS NULL OR e.rowid<m.cutoff) AND
+        ((? AND e.kind='observe') OR (? AND e.kind='feed')))
+    ORDER BY e.occurred_at,e.rowid",json(limits),json(as.list(ids[!is.na(ids)])),observe,feed)
+}
+
+lineage_data <- function(db, group_id, scope="ancestors", observe=FALSE, feed=FALSE) {
+  if (!scalar_text(scope) || !scope %in% c("ancestors","family"))
+    invalid("scope","Choose Ancestors or Family.")
+  family <- scope=="family"
+  # Keep the branch, corrections and event filters on one SQLite snapshot.
+  DBI::dbWithTransaction(db,{
+    groups <- lineage_groups(db,group_id,family)
+    if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
+    edges <- lineage_edges(db,json(as.list(groups$id)))
+    groups$cutoff <- NA_integer_
+    groups$truncated <- FALSE
+    if (!family && nrow(edges)) {
+      # Membership uses commit order to distinguish same-second events.
+      latest <- edges[order(edges$source_order,decreasing=TRUE),]
+      idx <- match(groups$id,latest$parent_id)
+      groups$cutoff <- latest$source_order[idx]
+      limited <- !is.na(idx) & (is.na(groups$exit_event_id) |
+        groups$exit_event_id!=latest$source_event_id[idx])
+      groups$truncated <- limited
+      groups$exit_at[limited] <- latest$source_at[idx[limited]]
+      groups$exit_event_id[limited] <- groups$exit_kind[limited] <- NA_character_
+    }
+    events <- lineage_events(db,groups,edges,isTRUE(observe),isTRUE(feed))
+    freeze <- events$id[events$kind=="freeze"]
+    stocks <- query(db,"SELECT s.id,s.label,s.freeze_event_id,e.group_id,e.occurred_at AS frozen_at,
+        s.initial_vials,s.remaining_vials
+      FROM frozen_stocks s JOIN events e ON e.id=s.freeze_event_id
+      WHERE s.freeze_event_id IN (SELECT value FROM json_each(?))
+      ORDER BY e.occurred_at,e.rowid",json(as.list(freeze)))
+    groups$cutoff <- edges$source_order <- NULL
+    list(groups=records(groups),edges=records(edges),events=records(events),stocks=records(stocks))
+  })
+}

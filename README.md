@@ -31,13 +31,27 @@ Group labels are checked as you type from the third character, including other d
 
 **Sort by** orders all matching active or ended cultures before pagination. The default shows the newest observation first. After a split or identification, **Last observation** includes the latest earlier reading from the source, marked **From** and the source label. Its original time determines the sort order. A new passage or thaw starts a fresh observation history. Choose oldest first or sort by the longest or shortest time since start. Unknown dates appear last. Ties use the group label and ID.
 
+In **Active cultures**, use the **List view** and **Grid view** icons next to **Sort by**. Switching views keeps your search, sort order, page and selected group. The browser remembers your last layout for this site. The first visit opens the list. Select a card to see its history, or choose **Lineage** on the card. The ring shows the latest confluence reading. **P?** means the passage number is unknown.
+
 Use **×** in **Find a culture** to clear the filter. Select confluence on the 0–100% slider in 5% steps. **Back to edit** returns from a preview to the same form, including its destination tabs and optional fields. Review the revised preview before saving.
+
+The header shows the current UTC offset of the configured lab time zone, such as `TZ: UTC-5`. Hover over it to see the zone name. Each record uses the offset in effect on its date.
 
 **Options → Cell count format** sets the display throughout the browser, including input fields, review and history. The default is `5.0E5`. Other choices are `500,000` and `5.0 x 10^5`. Inputs accept all three forms. The browser remembers the preference for this site. Stored numbers and API results keep their numeric values.
 
 **History** opens with the oldest event at the top. Select **Oldest first** to reverse the order. **Source history** opens the parent group. Follow **Earlier source** to go further back. **Back** restores the previous group, page and sort order. **Close** returns directly to the inventory.
 
 **History** summarizes each event with its performed date and minute in the time zone shown in the header, its operation and its result. Expand a row for full-width tables and entry details. **Scope / quantity** identifies the observation scope and number sampled, or the affected vessels for an operation. **Entry** shows the input channel, named performer when supplied and time of entry.
+
+## Lineage
+
+Select **Lineage** on an active or ended culture row or in a History heading. The page starts in **Timeline** with the scope set to **Ancestors**. Follow the selected group back through its recorded sources. Ancestor tracks stop at the relevant transfer. **Family** includes other branches and continuing sources.
+
+Use **View** to switch between **Timeline** and **Family tree**. Both keep the selected group, scope, event filters and Back history. The tree reads from parents at the top to their children below. A pooled group connects to each of its sources. Dashed lines mark Split and Identify. Reused names show a short record ID. Scroll within a large tree to see other branches.
+
+Select a timeline row or tree node to focus that group. **Back** returns to the previous selection. **History** opens the selected group's records, using a dialog if the group is outside the current inventory page. Choose **Lineage** there to return to the same group with the same display settings. **Cultures** returns to the inventory and keeps the search and sort order.
+
+Turn on **Observation** or **Medium change** independently to see those events on the groups where they were recorded. Both start off. The timeline groups closely spaced events. A tree node shows the percentage for one observation and a count for multiple events of the same type. Select the group to see individual records with dates in the detail area. The settings affect only Lineage.
 
 ## Passage, split and identify
 

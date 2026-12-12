@@ -18,7 +18,7 @@ Defer lineage graphs, historical curve comparison, growth estimation, culture pl
 
 ## 2. Operator workflow
 
-Show one row per active group. Expand identified units or history on demand. Display the label, searchable cell line/clone, nullable passage and its provenance, vessel type and occupied quantity, medium, treatment, location, elapsed time since seeding/thawing, status and the latest observation with unit, scope and date. Frozen inventory is a separate view. Internal IDs remain stable as display labels change. Long notes belong in details. Use English UI, code comments, logs and test output. Accept UTF-8 labels and notes.
+Show one row or grid card per active group. Default to the list and remember the layout in the browser. Switching layouts preserves search, sort order, pagination and selected group. Expand identified units or history on demand. Display the label, searchable cell line/clone, nullable passage and its provenance, vessel type and occupied quantity, medium, treatment, location, elapsed time since seeding/thawing, status and the latest observation with unit, scope and date. Frozen inventory is a separate view. Internal IDs remain stable as display labels change. Long notes belong in details. Use English UI, code comments, logs and test output. Accept UTF-8 labels and notes.
 
 For passage, choose all parents, a count or identified units. State whether several parents are collected separately or physically pooled. Enter recovery and optional counting, then enter one destination row per condition with vessel, quantity and seeding instruction. Reuse applicable values. Preview the source consumption, remaining parents, destination quantities and conditions, required live cells, suspension volume and warnings. After save, return to current groups and the recorded history.
 
@@ -108,7 +108,21 @@ Local default is 127.0.0.1. Limit server access to the trusted intranet or manag
 
 ## 9. Future extensions
 
-Generate lineage views from typed relations. Keep passage, thaw, freeze and pool edges distinct from administrative splits. A graph database is unnecessary for the current list. Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values. Use lab templates for printable protocols, with possible later DOCX output.
+### M5 lineage presentation
+
+**Decided, December 12, 2026.** Start with a horizontal Timeline, oldest to newest from left to right. The View control switches between Timeline and Family tree. Preserve the selected group ID, scope, event filters and Back history in both directions. In the tree, show each group once with its parents above it. Connect each contributing parent to a pooled destination. Display a short record ID for repeated names. Keep the selected node visible when switching to a large tree.
+
+Generate both views from typed relations. A graph database is unnecessary for the current list.
+
+- **Navigation.** Each active or ended culture row and each History heading, including source history, opens a dedicated Lineage page for that exact group ID. Select a different group in either view to make it the target of History. Preserve the selection, view settings and navigation trail on a round trip. When a group falls outside the current inventory page, open its history in a dialog and keep the inventory filters intact.
+- **Ancestors** is the initial scope. Include the selected group and every recorded path to its sources, including all contributors to a pool. Follow stable IDs even when a child reuses its parent's label. Omit transfers to other branches and later events on a source that continued after the relevant transfer.
+- **Family** expands either view to include related branches and descendants. Changing scope keeps the selected group and its event filters.
+- **Lineage events** are the only events visible by default. Show recorded origins, passage and additional seeding, pooling, freeze through frozen stock to thaw, and group endings. Distinguish Split and Identify from biological transfers. Both preserve the original episode. Respect unknown or date-only starts.
+- **Observation** (`observe`) and **Medium change** (`feed`, shown as Feed in History) are independent switches, both off initially. Allow either, both or neither. Show enabled events at their effective performed times on the original group, within the displayed branch and time interval. Keep corrected values and original observation scope. A reading before a split appears once on its source. Turning a switch off hides only that event type. These filters apply to Lineage only.
+
+### Later extensions
+
+Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values. Use lab templates for printable protocols, with possible later DOCX output.
 
 Start comparisons with historical measured curves under comparable line, conditions, start type, initial density and method. Repeated readings of one culture are dependent. For an initial reusable growth model, use effective lag plus exponential growth: D(t) = D0 × 2^(max(0,t−L)/Td), with adherent-cell density in live cells/cm², lag L and doubling time Td. Near saturation, restrict extrapolation. Preserve model type and parameter version for later logistic models. Store source record IDs, estimates versus manual inputs, conditions, metrics and validity ranges. Seeding and thawing can have separate lag parameters. Two sparse observations cannot identify both lag and doubling time. Allow transfer between vessels with warnings for density extrapolation, predicted density beyond observed support, vessel/medium/treatment transfer or inadequate area/count/calibration. Confluence growth is distinct from cell doubling time. Preserve pool/scope and measured/derived distinctions. Model updates cannot overwrite evidence.
 
@@ -116,7 +130,7 @@ Keep AI review separate from MCP operation entry. Numerical analysis belongs in 
 
 ## 10–12. Implementation sequence and acceptance
 
-The [roadmap](roadmap.md) includes the original milestones, first-session remit, scenario and A01–A26 acceptance criteria. Start with environment/repository inspection and M0 before building features. Test numerical and service behavior first. Keep production data, backups and secrets out of Git. Supply README, ADR, data dictionary, pinned dependencies, numbered migrations, synthetic fixtures, MCP configuration, local/server instructions and executed results. Each milestone report should identify delivered scope, executed checks, unverified environments, departures and next work. Record reversible assumptions and preserve the decided biological meanings.
+The [roadmap](roadmap.md) includes the original milestones, first-session remit, scenario, A01–A26 acceptance criteria and planned M5 checks. Start with environment/repository inspection and M0 before building features. Test numerical and service behavior first. Keep production data, backups and secrets out of Git. Supply README, ADR, data dictionary, pinned dependencies, numbered migrations, synthetic fixtures, MCP configuration, local/server instructions and executed results. Each milestone report should identify delivered scope, executed checks, unverified environments, departures and next work. Record reversible assumptions and preserve the decided biological meanings.
 
 ## 13. Technical references from the handoff
 
