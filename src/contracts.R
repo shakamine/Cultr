@@ -30,10 +30,17 @@ operation_schemas <- list(
     scope = string_field(values = c("representative", "group_estimate")), sampled_quantity = int_field(),
     confluence_pct = list(type = "number", minimum = 0L, maximum = 100L), method = string_field(),
     value_basis = string_field(values = c("estimate", "measured"))), note_fields),
-    c("group_id", "occurred_at", "scope", "confluence_pct", "method")),
+    c("group_id", "occurred_at", "scope", "confluence_pct")),
   feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = instant_field,
-    medium = string_field()), note_fields), c("group_id", "occurred_at", "medium"))
+    medium = string_field()), note_fields), c("group_id", "occurred_at"))
 )
+for (type in c("cell_line","vessel")) {
+  original <- operation_schemas[[paste0("register_",type)]]
+  kind <- paste0("edit_",type)
+  operation_schemas[[kind]] <- operation_schema(kind,
+    c(list(reference_id=id_field,reason=string_field(2000L)),original$properties[-1]),
+    c("reference_id",setdiff(unlist(original$required),"kind")))
+}
 positive_field <- list(type = "number", exclusiveMinimum = 0)
 nonnegative_field <- list(type = "number", minimum = 0)
 array_field <- function(items, min = 1L) list(type = "array", minItems = min, maxItems = 50L, items = items)
@@ -46,6 +53,7 @@ operation_schemas$register_group$properties$seed_live_per_unit <- nonnegative_fi
 operation_schemas$register_group$properties$unit_label <- string_field()
 operation_schemas$observe$properties$scope <- string_field(values=c("representative","group_estimate","individual"))
 operation_schemas$passage <- operation_schema("passage", c(source_fields, list(harvested = int_field(),
+  destination_passage = int_field(0L),
   additional_pooled_sources = array_field(schema_object(list(group_id=id_field, harvested=int_field()), c("group_id","harvested"))),
   volume_ml = positive_field, consumed_ml = nonnegative_field, count_mode = string_field(values=c("live","total")),
   concentration = nonnegative_field, viability_pct = list(type="number",minimum=0,maximum=100),
@@ -53,7 +61,7 @@ operation_schemas$passage <- operation_schema("passage", c(source_fields, list(h
   outputs = array_field(destination)), note_fields), c(names(source_fields),"harvested","outputs"))
 operation_schemas$seed_more <- operation_schema("seed_more", c(list(suspension_id=id_field, occurred_at=instant_field,
   outputs=array_field(destination)),note_fields),c("suspension_id","occurred_at","outputs"))
-operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(outputs=array_field(split_destination,2L)),note_fields),
+operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(outputs=array_field(split_destination)),note_fields),
   c(names(source_fields),"outputs"))
 operation_schemas$identify <- operation_schema("identify", c(source_fields,list(label=string_field()),note_fields),c(names(source_fields),"label"))
 operation_schemas$treat <- operation_schema("treat", c(source_fields,list(treatment=string_field()),note_fields),c(names(source_fields),"treatment"))
@@ -61,9 +69,11 @@ operation_schemas$treat <- operation_schema("treat", c(source_fields,list(treatm
 lifecycle_schema <- function(kind, fields, required) {
   operation_schema(kind, c(source_fields, fields, note_fields), c(names(source_fields), required))
 }
-operation_schemas$freeze <- lifecycle_schema("freeze", list(quantity = int_field(), label = string_field(),
+vial_fields <- list(cells_per_vial=positive_field, wells_per_vial=positive_field,
+                    confluence_pct=list(type="number",minimum=0,maximum=100))
+operation_schemas$freeze <- lifecycle_schema("freeze", c(list(quantity = int_field(), label = string_field(),
   vials = int_field(), storage_location = string_field(), tracking = string_field(values = c("group", "individual"))),
-  c("quantity", "label", "vials", "storage_location"))
+  vial_fields), c("quantity", "vials"))
 operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field,
   external_source = string_field(300L, "Label, lot or origin of vials held outside Cultr."),
   cell_line_id = id_field, passage = int_field(0L), occurred_at = instant_field,
@@ -73,26 +83,59 @@ operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field,
 operation_schemas$thaw$oneOf <- list(
   list(required = list("stock_id"), `not` = list(anyOf = lapply(c("external_source","cell_line_id","passage"),
     function(key) list(required=list(key))))),
-  list(required = list("external_source", "cell_line_id"), `not` = list(required=list("stock_id"))))
-for (kind in c("harvest_cells", "harvest_supernatant"))
-  operation_schemas[[kind]] <- lifecycle_schema(kind, list(quantity = int_field(), label = string_field(), volume_ml = positive_field),
-    c("quantity", "label", if (kind == "harvest_supernatant") "volume_ml"))
+  list(required = list("cell_line_id"), `not` = list(required=list("stock_id"))))
+harvest_kinds <- c("harvest_cells","harvest_supernatant")
+volume_display <- string_field(values=c("mL","uL"),description="Display unit only. Submit numeric volumes in mL.")
+for (kind in harvest_kinds) {
+  operation_schemas[[kind]] <- lifecycle_schema(kind, list(quantity=int_field(),label=string_field(),
+    volume_ml=positive_field,display_volume_unit=volume_display),
+    "quantity")
+}
 operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field(), reason = string_field(2000L),
-  disposition = string_field(values = c("ended", "disposed"))), c("quantity", "reason", "disposition"))
-operation_schemas$correct <- operation_schema("correct", list(group_id = id_field, event_id = id_field,
-  field = string_field(values = c("note", "confluence_pct")), replacement_note = string_field(2000L),
+  disposition = string_field(values = c("ended", "disposed"))), c("quantity", "disposition"))
+edit_labels <- c(note="Event note",confluence_pct="Confluence (%)",performed_by="Performed by",
+  occurred_at="Performed at",method="Observation method",value_basis="Value basis",
+  medium="Medium",location="Culture location",treatment="Treatment",instrument="Counter or method",
+  stock_label="Frozen stock label",storage_location="Freezer / box location",vial_contents="Contents per vial",
+  sample_label="Sample label",volume_ml="Collected volume",end_reason="Reason for ending",
+  disposition="Disposition",external_source="External vial source",
+  quantity="Vessel quantity", vials="Vial quantity", passage="Passage number",
+  source_quantities="Harvested quantities", destination_quantities="Destination quantities",
+  sampled_quantity="Sampled quantity")
+quantity_rows <- array_field(schema_object(list(quantity=int_field()),"quantity"))
+operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_field, event_id = id_field,
+  field = string_field(values = names(edit_labels)), replacement_note = string_field(2000L),
   replacement_pct = list(type = "number", minimum = 0, maximum = 100), reason = string_field(2000L),
-  performed_by = string_field()), c("group_id", "event_id", "field", "reason"))
+  replacement_text=string_field(2000L), replacement_at=instant_field, replacement_volume_ml=positive_field,
+  replacement_volume_unit=volume_display,
+  replacement_quantity=int_field(), replacement_passage=int_field(0L),
+  replacement_quantities=quantity_rows,
+  clear_value=list(type="boolean",description="Set true to remove an optional value instead of supplying a replacement."),
+  performed_by = string_field()),vial_fields), c("group_id", "event_id", "field"))
+
+# A cleared optional text field is equivalent to omitting it in either client.
+operation_schemas <- lapply(operation_schemas,function(schema) {
+  optional <- setdiff(names(schema$properties),unlist(schema$required))
+  text_fields <- c("reason","method","medium","label","storage_location","area_source","external_source",
+                   "performed_by","note","location","instrument","passage_source","unit_label","clone","source","treatment")
+  for (field in intersect(optional,text_fields)) schema$properties[[field]]$minLength <- 0L
+  schema
+})
 
 page_fields <- list(limit = int_field(1L, 100L), offset = int_field(0L, 100000000L))
 define_tool <- function(name, description, properties, required = character()) {
   list(name = name, description = description, inputSchema = schema_object(properties, required))
 }
+culture_sorts <- c("Last observation · newest first"="last_observation_desc",
+                   "Last observation · oldest first"="last_observation_asc",
+                   "Time since start · longest first"="time_since_start_desc",
+                   "Time since start · shortest first"="time_since_start_asc")
 catalog <- list(
-  list_cultures = define_tool("list_cultures", "List groups with their latest dated observation. Defaults to active groups.",
-    c(list(search = string_field(), status = string_field(values = c("active","ended"))), page_fields)),
-  get_culture_history = define_tool("get_culture_history", "Read dated events for one group, newest first.",
-    c(list(group_id = id_field), page_fields), "group_id"),
+  list_cultures = define_tool("list_cultures", "List active groups by default, newest observation first. Observations carry across splits and identification. Unknown values sort last.",
+    c(list(search = string_field(), status = string_field(values = c("active","ended")),
+           sort=string_field(values=unname(culture_sorts))), page_fields)),
+  get_culture_history = define_tool("get_culture_history", "Read this branch's events oldest first (order asc) or newest first (desc). Includes earlier history across splits and identification. history_group_id marks the branch and group_id owns the event.",
+    c(list(group_id = id_field,order=string_field(values=c("asc","desc"))), page_fields), "group_id"),
   get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stock (including exhausted lots), suspensions, units and supported operations.",
     page_fields),
   preview_operation = define_tool("preview_operation", "Validate a proposed operation and return a durable draft and changes.",
@@ -123,9 +166,12 @@ validate_fields <- function(value, schema) {
       if (!is.list(x) || !is.null(names(x)) || length(x) < spec$minItems || length(x) > spec$maxItems)
         invalid(key, "Invalid number of rows.")
       x <- lapply(x, validate_fields, schema = spec$items)
+    } else if (identical(spec$type,"boolean")) {
+      if (!is.logical(x) || length(x)!=1L || is.na(x)) invalid(key,"Expected true or false.")
     } else if (identical(spec$type, "string")) {
       if (!scalar_text(x)) invalid(key, "Expected text.")
       x <- trimws(enc2utf8(x))
+      if (!nzchar(x) && identical(spec$minLength,0L)) next
       if (!nzchar(x) || nchar(x) > spec$maxLength || grepl("[[:cntrl:]]", gsub("[\n\t]", "", x)))
         invalid(key, "Invalid text or length.")
       if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) invalid(key, "Unsupported value.")

@@ -1,0 +1,78 @@
+reference_edits <- c("edit_cell_line","edit_vessel")
+reference_row <- function(db,kind,id) {
+  sql <- if (kind=="edit_cell_line") "SELECT name,clone,source,note FROM cell_lines WHERE id=?" else
+    "SELECT name,unit,area_cm2,area_source FROM vessels WHERE id=?"
+  rows <- records(query(db,sql,id))
+  if (!length(rows)) invalid("reference_id","Unknown reference record.")
+  rows[[1]]
+}
+
+plan_reference <- function(db,op) {
+  old <- reference_row(db,op$kind,op$reference_id)
+  new <- lapply(names(old),function(key) op[[key]])
+  names(new) <- names(old)
+  if (json(old)==json(new)) invalid("name","No reference values changed.")
+  if (op$kind=="edit_cell_line") {
+    if (nrow(query(db,"SELECT 1 FROM cell_lines WHERE name=? AND COALESCE(clone,'')=? COLLATE NOCASE AND id!=?",
+                   op$name,op$clone %||% "",op$reference_id))) invalid("name","Cell line and clone already exist.")
+    sql <- "SELECT count(*) AS n FROM culture_groups g JOIN episodes e ON e.id=g.episode_id WHERE e.cell_line_id=?"
+  } else {
+    if (nrow(query(db,"SELECT 1 FROM vessels WHERE name=? AND id!=?",op$name,op$reference_id)))
+      invalid("name","Vessel name already exists.")
+    if (is.null(op$area_cm2) && !is.null(op$area_source)) invalid("area_source","Enter the area described by this source.")
+    sql <- "SELECT count(*) AS n FROM culture_groups WHERE vessel_id=?"
+  }
+  list(operation=op,expected_revision=change_version(db),
+       changes=list(previous=old,replacement=new,groups=query(db,sql,op$reference_id)$n))
+}
+
+apply_reference <- function(db,plan,ctx,now) {
+  op <- plan$operation
+  id <- op$reference_id
+  if (op$kind=="edit_cell_line") {
+    execute(db,"UPDATE cell_lines SET name=?,clone=?,source=?,note=? WHERE id=?",op$name,op$clone,op$source,op$note,id)
+    execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE episode_id IN (SELECT id FROM episodes WHERE cell_line_id=?)",id)
+  } else {
+    execute(db,"UPDATE vessels SET name=?,unit=?,area_cm2=?,area_source=? WHERE id=?",op$name,op$unit,op$area_cm2,op$area_source,id)
+    execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE vessel_id=?",id)
+    # History also materializes the vessel name, unit, and density.
+    for (event in query(db,"SELECT DISTINCT a.event_id FROM allocations a JOIN culture_groups g ON g.id=a.child_id
+        WHERE g.vessel_id=?",id)$event_id) {
+      d <- read_detail(db,event)
+      for (i in seq_along(d$changes$allocations)) {
+        a <- d$changes$allocations[[i]]
+        if (a$vessel_id!=id) next
+        a$vessel <- op$name
+        a$unit <- op$unit
+        density <- if (!is.null(op$area_cm2) && !is.null(a$live_per_unit)) a$live_per_unit/op$area_cm2
+        if (isTRUE(is.infinite(density))) invalid("area_cm2","Density exceeds the numeric range.")
+        a["live_per_cm2"] <- list(density)
+        d$changes$allocations[[i]] <- a
+        execute(db,"UPDATE allocations SET live_per_cm2=? WHERE child_id=?",density,d$children[[i]]$group_id)
+      }
+      write_detail(db,event,d)
+    }
+    for (event in query(db,"SELECT e.id FROM events e JOIN culture_groups g ON g.id=e.group_id
+        WHERE e.kind='thaw' AND g.vessel_id=?",id)$id) {
+      d <- read_detail(db,event)
+      d$changes$quantity_unit <- op$unit
+      write_detail(db,event,d)
+    }
+  }
+  execute(db,"INSERT INTO reference_edits(kind,reference_id,before_json,after_json,reason,recorded_at,channel,client)
+    VALUES (?,?,?,?,?,?,?,?)",op$kind,id,json(plan$changes$previous),json(plan$changes$replacement),op$reason,now,ctx$channel,ctx$client)
+  list(kind=op$kind,entity_id=id)
+}
+
+check_dependencies <- function(db,op,draft_id) {
+  # Older schemas are also exercised by the migration fixtures.
+  if (!DBI::dbExistsTable(db,"draft_dependencies")) return()
+  state <- query(db,"SELECT data_version,reference_version,(SELECT COALESCE(max(seq),0) FROM reference_edits) AS latest
+    FROM draft_dependencies WHERE draft_id=?",draft_id)
+  if (!nrow(state) || (state$reference_version!=state$latest &&
+      op$kind %in% c("register_group","passage","seed_more","thaw",reference_edits)))
+    cultr_error("CONFLICT","Reference data changed. Preview again.","draft_id")
+  if ((op$kind %in% reference_edits || (op$kind=="correct" && op$field %in% inventory_fields)) &&
+      state$data_version!=change_version(db))
+    cultr_error("CONFLICT","Data changed after preview. Review the updated impact before saving.","draft_id")
+}

@@ -3,12 +3,17 @@ lifecycle_kinds <- c("freeze", "thaw", "harvest_cells", "harvest_supernatant", "
 stock_select <- "SELECT s.*, e.group_id AS source_group_id, g.label AS source_label,
   e.occurred_at AS frozen_at, p.cell_line_id, p.passage, l.name AS cell_line,
   u.id AS source_unit_id FROM frozen_stocks s JOIN events e ON e.id=s.freeze_event_id
-  JOIN culture_groups g ON g.id=e.group_id JOIN episodes p ON p.id=g.episode_id
+  JOIN culture_groups g ON g.id=e.group_id JOIN group_episodes p ON p.group_id=g.id
   JOIN cell_lines l ON l.id=p.cell_line_id LEFT JOIN identified_units u ON u.group_id=g.id"
 
+validate_vial_contents <- function(op) {
+  if (xor(is.null(op$wells_per_vial),is.null(op$confluence_pct)))
+    invalid("wells_per_vial","Enter both well equivalents and confluence.")
+  if (!is.null(op$cells_per_vial) && !is.null(op$wells_per_vial))
+    invalid("cells_per_vial","Choose either a cell count or well equivalents with confluence.")
+}
+
 plan_thaw <- function(db, op) {
-  if (is.null(op$stock_id) == is.null(op$external_source))
-    invalid("stock_id", "Select a frozen stock or supply an external vial source.")
   if (is.null(op$stock_id)) {
     if (is.null(op$cell_line_id) || !nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id)))
       invalid("cell_line_id", "Choose a registered cell line for the external vials.")
@@ -16,7 +21,7 @@ plan_thaw <- function(db, op) {
                    passage=op$passage, passage_source=if (!is.null(op$passage)) "Reported at external thaw")
     revision <- 0L
   } else {
-    if (!is.null(op$cell_line_id) || !is.null(op$passage))
+    if (!is.null(op$external_source) || !is.null(op$cell_line_id) || !is.null(op$passage))
       invalid("stock_id", "Cell line and passage for a registered stock come from its freeze record.")
     rows <- records(query(db, paste(stock_select, "WHERE s.id=?"), op$stock_id))
     if (!length(rows)) cultr_error("NOT_FOUND", "Unknown frozen stock.", "stock_id")
@@ -41,28 +46,6 @@ plan_thaw <- function(db, op) {
   list(operation=op, expected_revision=revision, changes=changes)
 }
 
-plan_correction <- function(db, op, group) {
-  rows <- records(query(db, "SELECT e.kind, e.effective_note, o.effective_pct FROM effective_events e
-    LEFT JOIN effective_observations o ON o.event_id=e.id WHERE e.id=? AND e.group_id=?", op$event_id, group$id))
-  if (!length(rows)) invalid("event_id", "Choose a record belonging to this group.")
-  event <- rows[[1]]
-  if (event$kind == "correct") invalid("event_id", "Apply a further correction to the original event.")
-  if (op$field == "confluence_pct") {
-    if (event$kind != "observe" || is.null(op$replacement_pct) || !is.null(op$replacement_note))
-      invalid("replacement_pct", "Supply one replacement percentage for an observation.")
-    before <- event$effective_pct
-    after <- op$replacement_pct
-  } else {
-    if (is.null(op$replacement_note) || !is.null(op$replacement_pct)) invalid("replacement_note", "Supply one replacement note.")
-    before <- event$effective_note
-    after <- op$replacement_note
-  }
-  if (isTRUE(before == after)) invalid("field", "Replacement matches the current value.")
-  changes <- list(target_event_id = op$event_id, target_kind = event$kind, field = op$field,
-                  previous = before, replacement = after, reason = op$reason)
-  list(operation = op, expected_revision = group$revision, changes = changes)
-}
-
 plan_lifecycle <- function(db, op) {
   if (op$kind == "thaw") return(plan_thaw(db, op))
   group <- group_snapshot(db, op$group_id)
@@ -76,14 +59,21 @@ plan_lifecycle <- function(db, op) {
   if (op$kind == "freeze") {
     op$tracking <- op$tracking %||% "group"
     if (op$tracking == "individual" && op$vials != 1L) invalid("vials", "An individually labeled stock contains one vial.")
-    if (nrow(query(db, "SELECT 1 FROM frozen_stocks WHERE label=?", op$label))) invalid("label", "Frozen stock label already exists.")
-    changes <- c(changes, list(stock_label = op$label, vials_frozen = op$vials, storage_location = op$storage_location))
+    if (!is.null(op$label) && nrow(query(db, "SELECT 1 FROM frozen_stocks WHERE label=?", op$label)))
+      invalid("label", "Frozen stock label already exists.")
+    validate_vial_contents(op)
+    changes <- c(changes, list(stock_label = op$label, vials_frozen = op$vials, storage_location = op$storage_location),
+                 op[intersect(names(vial_fields), names(op))])
   }
-  if (op$kind %in% c("harvest_cells", "harvest_supernatant")) {
-    if (nrow(query(db, "SELECT 1 FROM harvest_samples WHERE label=?", op$label))) invalid("label", "Sample label already exists.")
-    changes <- c(changes, list(sample = op$label, volume_ml = op$volume_ml))
+  if (op$kind %in% harvest_kinds) {
+    if (!is.null(op$label) && nrow(query(db,"SELECT 1 FROM harvest_samples WHERE label=?",op$label)))
+      invalid("label","Sample label already exists.")
+    if (is.null(op$volume_ml)) op$display_volume_unit <- NULL
+    changes <- c(changes, list(sample=op$label,volume_ml=op$volume_ml,display_volume_unit=op$display_volume_unit))
   }
-  list(operation = op, expected_revision = group$revision, changes = changes)
+  warnings <- if (op$kind == "freeze" && is.null(op$label))
+    list("No frozen stock label entered. This stock will appear as Unlabeled with its freeze date and time.")
+  list(operation = op, expected_revision = group$revision, changes = changes, warnings=warnings)
 }
 
 apply_lifecycle <- function(db, plan, ctx, now) {
@@ -120,17 +110,23 @@ apply_lifecycle <- function(db, plan, ctx, now) {
 
   if (kind == "freeze") {
     stock_id <- new_id(db)
-    execute(db, "INSERT INTO frozen_stocks VALUES (?,?,?,?,?,?,?,1)", stock_id, event, op$label, op$storage_location,
-            op$vials, op$vials, as.integer(op$tracking == "individual"))
+    execute(db, "INSERT INTO frozen_stocks (id,freeze_event_id,label,storage_location,initial_vials,remaining_vials,
+            identified,revision,cells_per_vial,wells_per_vial,confluence_pct) VALUES (?,?,?,?,?,?,?,1,?,?,?)",
+            stock_id, event, op$label, op$storage_location, op$vials, op$vials, as.integer(op$tracking == "individual"),
+            op$cells_per_vial, op$wells_per_vial, op$confluence_pct)
   }
   if (kind %in% c("harvest_cells", "harvest_supernatant")) {
     sample_id <- new_id(db)
     execute(db, "INSERT INTO harvest_samples VALUES (?,?,?,?,?,?)", sample_id, event, op$label,
             if (kind == "harvest_cells") "cells" else "supernatant", op$quantity, op$volume_ml)
   }
-  if (kind == "correct")
+  if (kind == "correct") {
+    apply_correction(db, changes, group_id)
+    for (impact in changes$impact)
+      execute(db,"INSERT OR IGNORE INTO correction_groups VALUES (?,?)",event,impact$group_id)
     execute(db, "INSERT INTO event_corrections(correction_event_id,target_event_id,field,before_json,after_json,reason)
                  VALUES (?,?,?,?,?,?)", event, op$event_id, op$field, json(changes$previous), json(changes$replacement), op$reason)
+  }
   details <- list(operation = op, changes = changes, stock_id = stock_id, sample_id = sample_id, children = children)
   execute(db, "INSERT INTO event_details VALUES (?,?)", event, json(details))
   list(kind = kind, entity_id = group_id, event_id = event, stock_id = stock_id, sample_id = sample_id, children = children)

@@ -5,7 +5,7 @@ zone <- display_zone()
 db <- open_database()
 shiny::onStop(function() DBI::dbDisconnect(db))
 tickets <- browser_tickets(db)
-ui <- function(req) app_page()
+ui <- function(req) app_page(zone)
 server <- function(input, output, session) {
   if (!trusted_socket(session$request, settings)) { session$close(); return() }
   observeEvent(input$page_key, {

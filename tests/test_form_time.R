@@ -5,6 +5,9 @@ zone <- "America/New_York"
 fall <- quarter_hours("2026-11-01", zone)
 spring <- quarter_hours("2026-03-08", zone)
 winter <- quarter_hours("2026-12-10", zone)
+stopifnot(time_choices(winter)[["10:15"]]=="2026-12-10T15:15:00Z",
+          time_choices(fall)[["01:15 EST"]]=="2026-11-01T06:15:00Z",
+          local_time("2026-12-10T15:15:23Z",zone)=="2026-12-10 10:15")
 stopifnot(length(fall) == 100, !anyDuplicated(fall), length(spring) == 92,
           !any(grepl("^02:", names(spring))), length(winter) == 96,
           fall[["01:15 EDT"]] == "2026-11-01T05:15:00Z",

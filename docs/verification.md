@@ -77,7 +77,7 @@ Read-only checks covered tool discovery, inventory and reference data.
 
 The same test driver exercised the Mac loopback worker and a temporary app on the existing Linux port 3838 user-directory route. The temporary app used deployed application revision `30e9a89`, the pinned server library and a unique synthetic DB. Two Chrome tabs submitted competing previews. Two independent Codex app-server clients submitted the same freeze. After a live backup and a later marker, both environments reopened the original URL against a restored DB. The read-back included the surviving source quantity, remaining vials, thaw ancestry, full fixture histories and the original request receipt. All rehearsal clients exited and the temporary server route and files were removed.
 
-The M0 probe, the M1 through M3 local Chrome/Codex scenarios and the five R test suites also passed. The production route accepted the lab Mac and rejected invalid Host and Origin requests with HTTP 403. A24's off-network check remains open because no authorized external client was available. The [README](../README.md#m4-verification-and-remaining-limits) records results by environment, recovery scope, unresolved network checks and repeatable commands.
+The M0 probe, the M1 through M3 local Chrome/Codex scenarios and the five R test suites also passed. The production route accepted the lab Mac and rejected invalid Host and Origin requests with HTTP 403. These checks cover the revised A24. Network reachability testing belongs to network operations. The [README](../README.md#m4-verification-and-remaining-limits) records results by environment, recovery scope and repeatable commands.
 
 ## Responsive entry and external thaw • December 11, 2026
 
@@ -114,3 +114,41 @@ A full passage kept the source label and produced a distinct group ID. Codex fol
 All eight local R suites passed, including migration from schema 3, rollback during label reuse, competing full-passage drafts, durable receipt replay and rejection of known impossible doses. Local M0, registration, branching, lifecycle and operational scenarios passed. Before publishing, the server installer rehearsed migration 004 on a backup and compared the original contents of all 21 tables. The live database then reported schema 4, SQLite integrity ok and zero foreign-key violations. Production Chrome and Codex checks were read-only. Form writes used a separate synthetic database that was removed after the test.
 
 The shared-server operational drill also passed on schema 4. The losing tab retained its editable form after a concurrent commit. It submitted a fresh preview and saved the revised entry. Two independent MCP clients received one freeze receipt, and recovery at the original test URL reproduced the expected inventory, ancestry, history and receipt.
+
+## Schema 5 · Windows local verification
+
+R 4.6.2 with the 39 locked packages passed all nine R suites. The upgrade rehearsal and a read-only comparison after opening the development database matched the prior columns in all 21 pre-existing tables, with the new migration entry accounted for. SQLite integrity returned ok and the foreign-key check returned zero rows.
+
+Chrome exercised the forms, branching and edits scenarios on loopback workers with separate synthetic databases seeded by local HTTP MCP requests. The checks included the three-character label threshold, full-parent reuse, conflicts across destination tabs, preset application, optional stock details and history edits. The forms scenario exercised 1366 × 768, 390 × 844 and 320 × 568 viewports. The development worker passed the read-only inventory check. This round covered local Windows operation only.
+
+## Schema 6 · Windows local verification
+
+All ten R suites passed. The inventory tests exercised corrected vessel balances, observations, repeated thaw draws, subsequent allocations, pooled parents, split totals, passage propagation and reference updates. An injected error in the audit insert rolled back the inventory change. Retrying the same request saved a single correction.
+
+Chrome passed five scenarios on disposable loopback workers with synthetic data. The inventory scenario checked edits to reference entries, registration, passage, frozen stock and destination quantities. It also checked two unnamed lots frozen in the same displayed minute, formatted count inputs and retention of the display preference after reload. The other scenarios covered responsive forms, branch operations, record edits and competing tabs.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## Schema 7 · Windows local verification
+
+All ten R suites passed. The passage tests covered correction of a split child sharing an episode, unchanged ancestors and siblings, identification, freeze and thaw, new destinations after correction and both primary and additional pooled sources. A cleared passage stayed unknown after reopening the database. Preview and committed audit entries identified the affected branch.
+
+On synthetic databases, Chrome passed the inventory, editing, forms, branching and two-tab scenarios. The inventory scenario edited a new child through the History heading and checked the unchanged parent and sibling. Expanded history tables occupied over 85% of the panel width at 320, 390, 782 and 1366 px without horizontal overflow. The upgrade rehearsal and read-only comparison matched all original rows in 25 tables. SQLite integrity and foreign keys passed. The development worker passed the read-only inventory test.
+
+## Schema 8 · Windows local verification
+
+All ten R suites passed. Six Chrome scenarios on loopback workers with synthetic databases covered destination-specific history summaries, earlier records across splits and identification, automatic naming with saved and pending labels, collection without sample labels, volume units, edits and concurrent updates. The collection scenario verified that changing 250 μL to 0.5 mL retained both values and units in the edit history.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## Schema 9 · Windows local verification
+
+All eleven R suites passed. The new tests check ordering before pagination, missing dates, retained group identity, corrections before and after a partial split, inherited history, a reported destination passage across subsequent seeding, and blank details with an intact audit trail.
+
+Eight Chrome scenarios passed using temporary databases on loopback. The new scenario moved two of five units, confirmed the other three stayed in the source, checked all four sort orders, recorded a destination passage without changing the unknown parent, identified a single unit via Split and verified disposal after a missing-reason warning. The lifecycle scenario included a concurrent local MCP update.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## History navigation and observation inheritance · Windows
+
+All eleven R suites and eight loopback Chrome scenarios passed. The tests cover observations inherited across multiple membership changes, corrections, same-second events, sibling transfers, chronological paging, inventory sorting, a three-level source history with Back and a label reuse button inside the active destination. The local read-only check distinguished two successive groups sharing the same label. No database migration was needed.

@@ -83,6 +83,11 @@ test_m3 <- function() {
   fix(63)
   expect_code("CONFLICT", commit(old_edit))
   fix(65)
+  inherited <- api("get_culture_history",group_id=left)$events
+  inherited_obs <- Filter(function(e) e$id==observe$event_id,inherited)
+  stopifnot(length(inherited_obs)==1L,inherited_obs[[1]]$confluence_pct==65,
+    inherited_obs[[1]]$history_group_id==group,
+    length(Filter(function(e) e$kind=="correct" && e$details$changes$target_event_id==observe$event_id,inherited))==2L)
   expect_code("VALIDATION_ERROR", draft("correct", group_id = group, event_id = freeze$event_id,
     field = "confluence_pct", replacement_pct = 10, reason = "Invalid target"))
   expect_code("VALIDATION_ERROR", draft("correct", group_id = left, event_id = observe$event_id,

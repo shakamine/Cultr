@@ -1,5 +1,17 @@
 # Shared form controls. Vessel units come from the selected master record.
 counting_volume_label <- "Volume taken for counting (µL)"
+group_label_input <- function(id="label", title="Group label", base=NULL, reuse=NULL) {
+  status <- paste0(id, "_status")
+  div(class="group-label-field form-group shiny-input-container", `data-source-label`=base,
+    div(class="label-heading",
+      tags$label(class="control-label", id=paste0(id,"-label"), `for`=id, title),
+      tags$button(type="button", class="group-link auto-label", title="Increment the final number or append -1", "Auto")),
+    tags$input(type="text", class="form-control", id=id, maxlength=120, `aria-describedby`=status),
+    tags$small(id=status, class="label-status", role="status", `aria-live`="polite"),
+    if (!is.null(reuse)) conditionalPanel(sprintf("input.harvested === %d",reuse$quantity),
+      tags$button(type="button",class="group-link reuse-label",`data-reuse-label`=reuse$label,"Use source label")))
+}
+
 confluence_slider <- function(id, label, recorded=NULL) {
   prompt <- if (is.null(recorded)) "Choose a value" else paste0("Recorded ", recorded, "%")
   div(class="form-group confluence-field",
@@ -30,6 +42,33 @@ unit_name <- function(unit, plural=FALSE) {
 }
 unit_text <- function(unit, plural=FALSE) tags$span(class=if (plural) "unit-plural" else "unit-singular",
   unit_name(unit, plural))
+
+cell_count <- function(value) {
+  if (blank(value)) return("Unknown")
+  tags$span(class="cell-count",`data-count`=json(value))
+}
+count_input <- function(id,label,value=NULL) {
+  div(class="form-group shiny-input-container",
+    tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
+    tags$input(id=id,type="text",class="form-control cell-count",autocomplete="off",
+      value=if (!is.null(value)) json(value)))
+}
+
+history_scope <- function(event, group) {
+  if (event$kind == "observe")
+    return(paste(gsub("_", " ", event$scope),
+      if (!is.null(event$sampled_quantity)) paste0(" · ",event$sampled_quantity," sampled out of ",event$target_quantity)))
+  ch <- event$details$changes
+  if (event$kind == "correct") return(edit_labels[[ch$field]])
+  if (event$kind %in% c("passage","seed_more","split_group")) {
+    n <- length(event$details$children)
+    return(paste(n,ngettext(n,"destination","destinations")))
+  }
+  if (event$kind=="identify") return("1 identified vessel")
+  if (event$group_id != (event$history_group_id %||% group$id)) return("Related group")
+  n <- event$details$changes$affected_units %||% event$target_quantity
+  paste(n,unit_name(group$quantity_unit,n != 1))
+}
 
 vessel_picker <- function(id, vessels, label="Vessel", selected=NULL) {
   # Retain the actual unit alongside each option, including after a dynamic tab is added.
@@ -62,15 +101,23 @@ time_slot <- function(choices, previous, zone) {
   unname(choices[if (length(same_time)) same_time[1] else 1L])
 }
 
-performed_input <- function(zone) {
-  today <- format(Sys.time(), "%Y-%m-%d", tz=zone)
+time_choices <- function(choices) {
+  times <- substr(names(choices),1,5)
+  repeated <- duplicated(times) | duplicated(times, fromLast=TRUE)
+  names(choices)[!repeated] <- times[!repeated]
+  choices
+}
+
+performed_input <- function(zone, initial=NULL) {
+  clock <- if (is.null(initial)) Sys.time() else as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
+  today <- format(clock, "%Y-%m-%d", tz=zone)
   choices <- quarter_hours(today, zone)
   tagList(selectInput("performed_mode", "Performed at",
-    c("Now"="now","Choose date and time…"="pick"), selectize=FALSE),
+    c("Now"="now","Choose date and time…"="pick"), selected=if (is.null(initial)) "now" else "pick",selectize=FALSE),
     conditionalPanel("input.performed_mode === 'pick'", class="wide-field",
       field_grid(dateInput("performed_day","Date",value=today,format="yyyy-mm-dd",autoclose=TRUE),
-        selectInput("performed_slot",paste0("Time (",zone,")"),choices,
-                    selected=time_slot(choices,NULL,zone),selectize=FALSE))))
+        selectInput("performed_slot","Time",time_choices(choices),
+                    selected=time_slot(choices,initial,zone),selectize=FALSE))))
 }
 
 performed_value <- function(input, zone) {

@@ -1,22 +1,64 @@
+# Share the same membership boundary for inventory and history. Row order
+# separates events committed in the same second. Never follow a reused label.
+membership_path <- function(root) paste0("WITH RECURSIVE path(gid,cutoff,depth) AS (
+    SELECT ",root,",NULL,0
+    UNION ALL
+    SELECT r.parent_id,b.rowid,p.depth+1 FROM path p
+      JOIN group_relations r ON r.child_id=p.gid AND r.relation IN ('split','identify')
+      JOIN events b ON b.id=r.event_id
+  )")
+
 list_cultures <- function(db, a) {
-  sql <- "SELECT g.id, g.label, e.id AS episode_id, l.name AS cell_line, l.clone,
+  # Compare calendar days and precise durations in the same units as the UI.
+  # Order the entire result before applying the page boundary.
+  sort <- a$sort %||% "last_observation_desc"
+  elapsed <- startsWith(sort,"time_since_start")
+  metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
+    ELSE julianday(?) - julianday(e.started_on) END" else "last.occurred_at"
+  direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
+  sql <- paste0("SELECT g.id, g.label, e.id AS episode_id, l.name AS cell_line, l.clone,
     e.passage, e.passage_source, e.started_at, e.started_on, e.start_precision,
     v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
-    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed'
+    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
               ORDER BY f.occurred_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
     g.status, g.revision, u.id AS unit_id,u.unit_label,u.identified_at, last.occurred_at AS last_observed_at, o.scope AS last_scope,
     o.sampled_quantity AS last_sampled_quantity, o.effective_pct AS last_confluence_pct,
-    o.value_basis AS last_value_basis
-    FROM culture_groups g JOIN episodes e ON e.id=g.episode_id
+    o.value_basis AS last_value_basis, last.group_id AS last_observation_group_id,
+    observed.label AS last_observation_group_label
+    FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN identified_units u ON u.group_id=g.id
-    LEFT JOIN events last ON last.id=(SELECT ev.id FROM events ev WHERE ev.group_id=g.id AND ev.kind='observe'
+    LEFT JOIN events last ON last.id=(",membership_path("g.id"),"
+      SELECT ev.id FROM path p JOIN events ev ON ev.group_id=p.gid
+      WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
       ORDER BY ev.occurred_at DESC, ev.rowid DESC LIMIT 1)
+    LEFT JOIN culture_groups observed ON observed.id=last.group_id
     LEFT JOIN effective_observations o ON o.event_id=last.id
     WHERE g.status=? AND instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
       || ' ' || COALESCE(g.location,'')), lower(?)) > 0
-    ORDER BY g.label, g.id LIMIT ? OFFSET ?"
-  list(cultures = records(query(db, sql, a$status %||% "active", a$search %||% "", a$limit %||% 50L, a$offset %||% 0L)))
+    ORDER BY")
+  sql <- paste(sql,metric,direction,"NULLS LAST, g.label, g.id LIMIT ? OFFSET ?")
+  args <- c(list(db,sql,a$status %||% "active",a$search %||% ""),
+            if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=Sys.getenv("CULTR_TZ","America/New_York"))),
+            list(a$limit %||% 50L,a$offset %||% 0L))
+  list(cultures = records(do.call(query,args)))
+}
+
+save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
+  fields <- list(name=string_field(), consumed_ul=nonnegative_field,
+                 uncorrected_dilution=operation_schemas$passage$properties$uncorrected_dilution,
+                 instrument=string_field())
+  values <- list(name=name, uncorrected_dilution=dilution)
+  if (!is.null(consumed_ul) && !is.na(consumed_ul)) values$consumed_ul <- consumed_ul
+  if (!is.null(instrument) && nzchar(trimws(instrument))) values$instrument <- instrument
+  preset <- validate_fields(values, schema_object(fields,c("name","uncorrected_dilution")))
+  write_transaction(db, {
+    if (nrow(query(db,"SELECT 1 FROM counter_presets WHERE name=?",preset$name)))
+      invalid("name","Preset name already exists. Choose a different name.")
+    execute(db,"INSERT INTO counter_presets (name,consumed_ul,uncorrected_dilution,instrument) VALUES (?,?,?,?)",
+            preset$name,preset$consumed_ul,preset$uncorrected_dilution,preset$instrument)
+  })
+  preset$name
 }
 
 reference_data <- function(db, a) {
@@ -25,7 +67,7 @@ reference_data <- function(db, a) {
   list(cell_lines = records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset)),
        vessels = records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
        suspensions = records(query(db,"SELECT s.id,g.label AS source,s.collected_at,s.reference_ml,s.available_fraction,s.revision FROM suspensions s JOIN events e ON e.id=s.event_id JOIN culture_groups g ON g.id=e.group_id WHERE s.available_fraction>0 OR s.available_fraction IS NULL ORDER BY s.collected_at DESC,s.id LIMIT ? OFFSET ?",limit,offset)),
-       frozen_stocks = records(query(db, paste(stock_select, "ORDER BY s.label LIMIT ? OFFSET ?"), limit, offset)),
+       frozen_stocks = records(query(db, paste(stock_select, "ORDER BY s.label, s.id LIMIT ? OFFSET ?"), limit, offset)),
        quantity_units = as.list(c("dish", "well", "flask")), operations = as.list(names(operation_schemas)))
 }
 
@@ -37,10 +79,38 @@ require_group <- function(db, id) {
 
 culture_history <- function(db, a) {
   require_group(db, a$group_id)
-  sql <- "SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct, o.scope, o.sampled_quantity, o.method, o.value_basis
-    FROM effective_events e LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id WHERE e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND (r.parent_id=? OR r.child_id=?))
-    ORDER BY e.occurred_at DESC, e.event_order DESC LIMIT ? OFFSET ?"
-  events <- records(query(db, sql, a$group_id,a$group_id,a$group_id, a$limit %||% 50L, a$offset %||% 0L))
+  # Inherited records include an ancestor's own arrival, but skip transfers
+  # to other branches. Evaluate edits against the original event boundary.
+  direction <- if (identical(a$order,"desc")) "DESC" else "ASC"
+  sql <- paste0(membership_path("?"),", candidates(id,depth) AS (
+    SELECT e.id,p.depth FROM path p JOIN events e ON e.group_id=p.gid
+      LEFT JOIN event_corrections c ON c.correction_event_id=e.id
+      LEFT JOIN events original ON original.id=c.target_event_id
+      WHERE p.cutoff IS NULL OR (COALESCE(original.rowid,e.rowid)<p.cutoff
+        AND NOT EXISTS (SELECT 1 FROM group_relations outgoing
+          WHERE outgoing.parent_id=p.gid AND outgoing.event_id=COALESCE(original.id,e.id)))
+    UNION ALL
+    SELECT r.event_id,p.depth FROM path p JOIN group_relations r ON r.parent_id=p.gid OR r.child_id=p.gid
+      JOIN events e ON e.id=r.event_id
+      WHERE p.cutoff IS NULL OR (r.child_id=p.gid AND e.rowid<p.cutoff)
+    UNION ALL
+    SELECT cg.event_id,0 FROM correction_groups cg WHERE cg.group_id=?
+  ), visible AS (
+    SELECT id,min(depth) AS depth FROM (
+      SELECT id,depth FROM candidates
+      UNION ALL
+      SELECT c.correction_event_id,v.depth FROM candidates v JOIN event_corrections c ON c.target_event_id=v.id
+        WHERE c.field!='passage'
+    ) GROUP BY id
+  )
+  SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct,
+    o.scope, o.sampled_quantity, o.method, o.value_basis, owner.label AS owner_label,
+    p.gid AS history_group_id, g.label AS history_group_label
+    FROM visible v JOIN path p ON p.depth=v.depth JOIN culture_groups g ON g.id=p.gid
+    JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
+    LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
+    ORDER BY e.occurred_at ",direction,", e.event_order ",direction," LIMIT ? OFFSET ?")
+  events <- records(query(db,sql,a$group_id,a$group_id,a$limit %||% 50L,a$offset %||% 0L))
   parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
     WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
   list(parents=parents,events=lapply(events,function(e) {
@@ -59,6 +129,7 @@ plan_operation <- function(db, op) {
   if (!is.null(op$started_at)) op$started_at <- utc_instant(op$started_at, "started_at")
   if (!is.null(op$started_on)) op$started_on <- calendar_date(op$started_on, "started_on")
   if (kind %in% lifecycle_kinds) return(plan_lifecycle(db, op))
+  if (kind %in% reference_edits) return(plan_reference(db,op))
   if (kind %in% branch_kinds) return(plan_branch(db,op))
   revision <- 0L
   changes <- list(kind = kind)
@@ -68,10 +139,10 @@ plan_operation <- function(db, op) {
   } else if (kind == "register_vessel") {
     if (nrow(query(db, "SELECT 1 FROM vessels WHERE name=?", op$name)))
       cultr_error("CONFLICT", "Vessel name already exists.", "name")
-    if (xor(is.null(op$area_cm2), is.null(op$area_source)))
-      invalid("area_source", "Supply both culture area and its source, or omit both.")
+    if (is.null(op$area_cm2) && !is.null(op$area_source))
+      invalid("area_source", "Enter the area described by this source.")
   } else if (kind == "register_group") {
-    if (nrow(query(db, "SELECT 1 FROM culture_groups WHERE label=?", op$label)))
+    if (group_label_status(db, op$label) == "taken")
       cultr_error("CONFLICT", "Group label already exists.", "label")
     if (!nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id))) invalid("cell_line_id", "Unknown cell line.")
     if (!nrow(query(db, "SELECT 1 FROM vessels WHERE id=?", op$vessel_id))) invalid("vessel_id", "Unknown vessel.")
@@ -103,6 +174,34 @@ plan_operation <- function(db, op) {
   list(operation = op, expected_revision = revision, changes = changes)
 }
 
+# Optional context never changes a balance or creates a placeholder value.
+# Keep the warnings in the shared preview for Shiny and MCP.
+missing_detail_warnings <- function(plan) {
+  op <- plan$operation
+  kind <- op$kind
+  missing <- c(
+    if (kind=="register_group" && is.null(op$started_at) && is.null(op$started_on)) "culture start",
+    if (kind=="register_group" && is.null(op$passage)) "passage number",
+    if (kind %in% c("passage","seed_more") && is.null(plan$changes$destination_passage)) "destination passage number",
+    if (kind=="passage" && !is.null(op$count_mode) && is.null(op$concentration)) "counter reading",
+    if (kind=="end" && is.null(op$reason)) "reason for ending",
+    if (kind %in% c("correct",reference_edits) && is.null(op$reason)) "reason for edit",
+    if (kind=="observe" && is.null(op$method)) "observation method",
+    if (kind=="feed" && is.null(op$medium)) "medium used",
+    if (kind %in% c("register_vessel","edit_vessel") && !is.null(op$area_cm2) && is.null(op$area_source)) "area source",
+    if (kind=="thaw" && is.null(op$stock_id) && is.null(op$external_source)) "external vial source",
+    if (kind=="thaw" && is.null(plan$changes$passage)) "passage number",
+    if (kind=="freeze" && is.null(op$storage_location)) "storage location",
+    if (kind=="freeze" && is.null(op$cells_per_vial) && is.null(op$wells_per_vial)) "contents per vial",
+    if (kind %in% harvest_kinds && is.null(op$label)) "sample label",
+    if (kind=="harvest_supernatant" && is.null(op$volume_ml)) "collected volume",
+    if (kind=="correct" && isTRUE(op$clear_value) &&
+        op$field %in% c("end_reason","method","medium","external_source","volume_ml","sample_label",
+                         "passage","storage_location","vial_contents")) unname(edit_labels[op$field])
+  )
+  if (length(missing)) list(paste0("Saving without ",paste(missing,collapse=", "),"."))
+}
+
 preview_operation <- function(db, op) {
   write_transaction(db, {
     plan <- plan_operation(db, op)
@@ -119,7 +218,7 @@ preview_operation <- function(db, op) {
             plan$expected_revision, hash, utc_now(now), expires)
     for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])
     plan$versions <- NULL
-    plan$warnings <- plan$warnings %||% list()
+    plan$warnings <- c(plan$warnings,missing_detail_warnings(plan)) %||% list()
     c(list(draft_id = id, expires_at = expires), plan)
   })
 }
@@ -177,6 +276,7 @@ commit_operation <- function(db, draft_id, key, ctx) {
       now <- utc_now()
       if (d$expires_at <= now) cultr_error("DRAFT_UNAVAILABLE", "Draft expired. Preview again.", "draft_id")
       op <- decode(d$operation_json)
+      check_dependencies(db,op,draft_id)
       if (!is.null(op$group_id) && require_group(db, op$group_id)$revision != d$expected_revision)
         cultr_error("CONFLICT", "Group changed after preview. Preview again.", "group_id")
       if (op$kind=="passage" && nrow(query(db,"SELECT 1 FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
@@ -186,7 +286,9 @@ commit_operation <- function(db, draft_id, key, ctx) {
       if (op$kind == "thaw" && !is.null(op$stock_id) && query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision != d$expected_revision)
         cultr_error("CONFLICT", "Vial balance changed. Preview again.", "stock_id")
       plan <- plan_operation(db, op)
-      change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
+      change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
+        if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
+        if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
       result <- c(list(request_id = key), change)
       execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
               now, ctx$channel, ctx$client, "local_operator")

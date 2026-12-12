@@ -1,10 +1,10 @@
-destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL) {
+destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL,source=NULL) {
   id <- function(key) paste0("dest_",i,"_",key)
   split <- kind == "split_group"
   unit <- if (!split && is.null(source_vessel)) vessels[[1]]$unit else source_unit
   tabPanel(title=paste(if (split) "Group" else "Destination", i), value=as.character(i),
     div(class="vessel-scope destination",
-      field_grid(textInput(id("label"), "Group label"),
+      field_grid(group_label_input(id("label"),reuse=if (kind=="passage") source),
         if (!split) vessel_picker(id("vessel_id"), vessels, "Seed into", selected=source_vessel),
         if (!split) wide_field(radioButtons(id("mode"), "Seeding method", inline=TRUE, selected="ratio",
             choiceNames=list("1:r split ratio", tagList("Live cells per ",unit_text(unit))),
@@ -17,7 +17,7 @@ destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL) {
               div(class="input-group", tags$span(class="input-group-addon","1 :"),
                 tags$input(type="number",id=id("ratio"),class="form-control",min=0,step="any",value=10)))),
           conditionalPanel(sprintf("input.%s === 'live_cells'",id("mode")),
-            numericInput(id("cells"), tagList("Live cells per ",unit_text(unit)), 500000, min=0)),
+            count_input(id("cells"), tagList("Live cells per ",unit_text(unit)), 500000)),
           extra_fields("Destination conditions",
             textInput(id("unit_label"),"Physical label (single vessel)"),
             textInput(id("medium"),"Medium"), textInput(id("treatment"),"Treatment"),
@@ -26,45 +26,63 @@ destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL) {
 
 destination_editor <- function(kind, vessels, source_unit, source_vessel, source=NULL) {
   split <- kind == "split_group"
-  tabs <- lapply(seq_len(if (split) 2L else 1L), destination_tab, kind=kind,
-                 vessels=vessels, source_unit=source_unit, source_vessel=source_vessel)
   tags$section(class=paste("destination-editor", if (split) "split-editor"), id="seeding_section",
+    `data-source-label`=source$label,
     div(class="section-head", tags$h3(if (split) "New groups" else "Seeding destinations"),
       actionButton("add_output", if (split) "+ Add group" else "+ Add destination")),
-    do.call(tabsetPanel, c(tabs, list(id="destination_tabs", type="pills"))),
-    if (kind=="passage") conditionalPanel(sprintf("input.harvested === %d && input.destination_tabs === '1'",source$quantity),
-      tags$button(type="button",class="group-link reuse-label",`data-reuse-label`=source$label,"Use source label")),
+    tabsetPanel(destination_tab(1L,kind,vessels,source_unit,source_vessel,source),id="destination_tabs",type="pills"),
+    if (split) div(class="split-balance",`aria-live`="polite",textOutput("split_balance")),
     actionButton("remove_output", if (split) "Remove this group" else "Remove this destination",
                  class="remove-row"))
 }
 
-display_density <- function(x) {
-  if (is.null(x)) return("Unknown")
-  format(if (x >= 1) round(x) else signif(x,2), big.mark=",", scientific=FALSE, trim=TRUE)
+split_inputs <- function(row,vessels,unit,source_vessel) {
+  modes <- c(if (row$quantity>1L) c("New groups"="groups"),
+             stats::setNames("identify",paste("Identify one",unit)))
+  tagList(
+    selectInput("split_mode","Split into",modes,selectize=FALSE),
+    if (row$quantity>1L) conditionalPanel("input.split_mode === 'groups'",class="wide-field",
+      destination_editor("split_group",vessels,unit,source_vessel,row)),
+    conditionalPanel("input.split_mode === 'identify'",class="wide-field",
+      group_label_input(title=paste("Label on the",unit),base=row$label),
+      tags$small(class="field-hint",paste("Track this",unit,"individually by its physical label."))))
 }
 
-branch_summary <- function(kind,changes) {
+display_density <- function(x) {
+  if (is.null(x)) return("Unknown")
+  cell_count(if (x >= 1) round(x) else signif(x,2))
+}
+
+branch_summary <- function(kind,changes,history=FALSE) {
   allocations <- changes$allocations
   measurement <- changes$measurement
   tagList(
+    if (!history && kind %in% c("passage","seed_more") && !is.null(changes$destination_passage))
+      p(paste("Destination passage ·",changes$destination_passage)),
     if (length(changes$sources)) data_table(c("Parent group","Harvested","Still in culture"),lapply(changes$sources,function(s)
       tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(s$remaining)))),
     if (length(changes$successors)) data_table(c("Successor","Quantity"),lapply(changes$successors,function(s)
       tags$tr(tags$td(s$label),tags$td(s$quantity)))),
+    if (kind=="split_group") p(paste(changes$source,"·",changes$remaining,"of",changes$quantity_before,
+      if (changes$remaining) "remain in the source group" else "remain · source group ends")),
     if (!is.null(changes$unit_label)) p(paste(changes$unit_label,"· tracked individually ·",changes$remaining,"remaining in the source group.")),
     if (kind=="treat") p(paste(changes$previous_treatment %||% "Untreated","→",changes$treatment)),
     if (!is.null(measurement$input$consumed_ml))
       p(paste(ml_to_microliters(measurement$input$consumed_ml), "µL taken for counting")),
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",
       tags$summary(if (blank(measurement$counts$live_cells)) "Cell count details" else
-        paste("Cell count ·", measurement$counts$live_cells, "live cells")),
-      field_pairs(measurement$counts)),
+        tags$span("Cell count · ", cell_count(measurement$counts$live_cells), " live cells")),
+      data_table(c("Measure","Live","Total","Dead"),lapply(c("_ml",""),function(suffix) {
+        count <- function(key) cell_count(measurement$counts[[paste0(key,"_cells",suffix)]])
+        tags$tr(tags$td(if (nzchar(suffix)) "Cells/mL" else "Cells in suspension"),
+          tags$td(count("live")),tags$td(count("total")),tags$td(count("dead")))
+      }))),
     if (length(allocations))
       data_table(c("Destination","Quantity","Requested dose","Volume to seed","Live cells","Live cells/cm²"),
-        lapply(allocations,function(a) tags$tr(tags$td(a$label,tags$small(paste(c(a$medium,a$treatment,a$location),collapse=" · "))),tags$td(paste(a$quantity,a$unit,a$vessel)),
-          tags$td(if(a$mode=="ratio") paste0("1:",a$dose) else paste(a$dose,"/",a$unit)),
+        lapply(allocations,function(a) tags$tr(tags$td(a$label,tags$small(paste(c(a$medium,a$treatment,a$location),collapse=" · "))),tags$td(paste(a$quantity,"×",a$vessel)),
+          tags$td(if(a$mode=="ratio") paste0("1:",a$dose) else tagList(cell_count(a$dose),paste(" /",a$unit))),
           tags$td(if (is.null(a$ml_per_unit)) "Unknown" else paste(a$ml_per_unit,"mL /",a$unit)),
-          tags$td(if (is.null(a$live_per_unit)) "Unknown" else paste(a$live_per_unit,"/",a$unit),
+          tags$td(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
                   if (a$mode=="live_cells") tags$small("Target")),
           tags$td(display_density(a$live_per_cm2),if (a$mode=="live_cells" && !is.null(a$live_per_cm2)) tags$small("Target"))))))
 }
