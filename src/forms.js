@@ -36,8 +36,18 @@ $(function () {
     try { localStorage.setItem(key, format.value); } catch { /* Session only. */ }
   });
   window.addEventListener('storage', e => { if (e.key === key) refresh(e.newValue); });
+  const options = format.closest('details');
   document.addEventListener('click', e => {
-    if (!e.target.closest('.display-options')) format.closest('details').open = false;
+    if (!options.contains(e.target)) options.open = false;
+  });
+  options.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && options.open) {
+      options.open = false;
+      options.querySelector('summary').focus();
+    }
+  });
+  options.addEventListener('focusout', e => {
+    if (e.relatedTarget && !options.contains(e.relatedTarget)) options.open = false;
   });
   new MutationObserver(records => {
     for (const record of records) for (const node of record.addedNodes) {
@@ -59,6 +69,53 @@ $(function () {
   };
   counts.unsubscribe = el => $(el).off('.counts');
   Shiny.inputBindings.register(counts, 'cultr.cellCount', 30);
+});
+
+// Only the presentation changes. The inventory, filter, sort and page stay bound.
+$(function () {
+  const key = 'cultr.cultureView';
+  const view = new Shiny.InputBinding();
+  function choose(el, mode) {
+    for (const button of el.querySelectorAll('[data-view]')) {
+      button.setAttribute('aria-pressed', button.dataset.view === mode);
+    }
+  }
+  view.find = scope => $(scope).find('#culture_view');
+  view.initialize = el => {
+    try { if (localStorage.getItem(key) === 'grid') choose(el, 'grid'); }
+    catch { /* Keep the default list. */ }
+  };
+  view.getValue = el => el.querySelector('[aria-pressed=true]').dataset.view;
+  view.subscribe = (el, callback) => {
+    $(el).on('click.cultureView', '[data-view]', function () {
+      const mode = this.dataset.view;
+      if (mode === view.getValue(el)) return;
+      choose(el, mode);
+      try { localStorage.setItem(key, mode); } catch { /* Session only. */ }
+      callback(false);
+    });
+  };
+  view.unsubscribe = el => $(el).off('.cultureView');
+  Shiny.inputBindings.register(view, 'cultr.cultureView');
+
+  // Keep a selection further down the page in sight after changing layouts.
+  // Scroll only the inventory, and leave routine elapsed-time updates alone.
+  const inventory = document.getElementById('current_table');
+  let previous;
+  new MutationObserver(() => {
+    const grid = inventory.querySelector('.culture-grid');
+    const layout = grid ? 'grid' : 'list';
+    const selected = inventory.querySelector('.chosen');
+    if (previous && previous !== layout && selected) {
+      const panel = grid ? inventory : inventory.querySelector('.table-scroll');
+      const box = panel.getBoundingClientRect();
+      const row = selected.getBoundingClientRect();
+      if (row.top < box.top || row.bottom > box.bottom) {
+        panel.scrollTop += row.top - box.top - Math.max(0, (box.height - row.height) / 2);
+      }
+    }
+    previous = layout;
+  }).observe(inventory, {childList: true});
 });
 
 // Keep labels in each vessel picker scoped to that destination or form.

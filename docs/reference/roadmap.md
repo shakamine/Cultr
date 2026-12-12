@@ -9,10 +9,11 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M2 | Partial passage, counts, seeding by live cells or split ratio, group split, treatment and identification. | Complete the branching scenario below with conserved quantities and provenance. Exercise UI and MCP using the same service. |
 | M3 | Freeze/thaw, cell and supernatant harvest, end/dispose, corrections, backup/restore and external change notification. | Preserve origins and quantities, recover after errors and restoration, and explain restricted operations. |
 | M4 | Operational acceptance on local and Shiny Server, multiple tabs, MCP replay, HTTP request checks and upgrade procedures. | Initial acceptance suite and repeatable deployment/runbook with explicit verification boundaries. |
+| M5 | [Lineage](specification-v0.1.md#m5-lineage-presentation) with a horizontal timeline and a selectable family tree. | Verify A27–A32 locally, including selection, event filters and navigation in both views. |
 
 **Current handoff, December 11, 2026.** M0 through M3 are deployed on the shared Shiny Server. M4 local and shared-server operational drills passed for competing browser updates, MCP replay and recovery at the original URL. A24 covers the application's Host and Origin checks. Network operations owns reachability controls and their verification. Local schema 9 combines partial splits and individual identification in one form, orders cultures by observation or elapsed time and accepts a reported destination passage when the parent number is unknown. Preview warns about missing optional details. Passage corrections apply to the selected group and its descendants. History shows earlier events across splits and identification, with a summary for the selected destination and expandable details. Inventory corrections, reference edits, date-based frozen stock names and selectable cell count formats are available locally. A future Help page will explain the Scope / quantity and Entry columns. See the [M4 results and remaining limits](../../README.md#m4-verification-and-remaining-limits) and the [update and recovery instructions](../../README.md#shiny-server-deployment).
 
-After M4, add lineage presentation, planning/protocols, historical comparisons, growth prediction and external AI review in stages. Preserve evidence and provenance at each stage. The first Codex session was scoped to M0 and the first M1 workflow. Use the current milestone request for subsequent work.
+After M5, add planning/protocols, historical comparisons, growth prediction and external AI review in stages. Preserve evidence and provenance at each stage. The first Codex session was scoped to M0 and the first M1 workflow. Use the current milestone request for subsequent work.
 
 ## Branching scenario
 
@@ -48,3 +49,16 @@ Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each
 | A26 | Preserve unknown passage and date-only start without inventing zero or a precise time. |
 
 Prioritize scenario and invariant tests over a coverage percentage. Keep test databases separate from operational records.
+
+## M5 lineage acceptance
+
+Use local Shiny with synthetic data. Include a pre-split observation, a medium change, a continuing parent, a sibling and a destination that reuses a label.
+
+| ID | Acceptance criterion |
+| --- | --- |
+| A27 | Open Lineage on a descendant. The timeline starts in Ancestors with only lineage events. Exclude sibling transfers and later events on the continuing parent. |
+| A28 | Exercise all four combinations of Observation and Medium change. Each toggle affects only its own events. Keep the same lineage links, selected group and History records throughout. |
+| A29 | Switch to Family and back. Keep both filter settings and the selection. Verify that a corrected pre-split observation appears once on the original group with its original scope when enabled. |
+| A30 | Follow a reused label, Split, Identify, pooled passage with multiple sources, additional seeding and freeze/stock/thaw. Check the actual source links, episode boundaries and date precision. |
+| A31 | Switch between Timeline and Family tree in either direction. Preserve the selected group ID, scope, both event settings and Back history. Keep the selected node visible even if the tree requires scrolling. |
+| A32 | Open the dedicated Lineage page from active and ended culture rows and History. Switch to the history of a same-label parent outside the filtered list, then return to Lineage. Verify group IDs, filter settings, Back and the original inventory search. |

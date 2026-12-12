@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { exerciseForms } from './form_layout.mjs';
+import { exerciseLineage } from './lineage.mjs';
+import { exerciseGrid } from './grid.mjs';
 
 const [url, mode] = process.argv.slice(2);
 const chrome = process.env.CULTR_CHROME || (process.platform === 'darwin'
@@ -148,6 +150,8 @@ try {
     await until(text('Browser feed'), 'saved browser feed');
   }
   if (mode === 'forms') await exerciseForms({send, session, click, fill, until, evaluate, save});
+  if (mode === 'lineage') await exerciseLineage({send, session, click, fill, until, evaluate, save});
+  if (mode === 'grid') await exerciseGrid({send, session, click, fill, until, evaluate, save});
   if (mode === 'inventory') {
     assert.equal(await evaluate('document.querySelector(".history-guide")'),null);
     async function reference(kind) {
@@ -471,6 +475,8 @@ try {
     'verify': 'Shiny records after restart', 'read-only': 'live browser inventory'};
   result.inventory = 'reference, quantity, passage, duplicate frozen names and count format edits';
   result.collections = 'optional sample labels and collection volume editing in both units';
+  result.lineage = 'timeline and tree switching, branch selection, filters, History and responsive layout';
+  result.grid = 'Options, culture grid and list, selection, preferences, sorting and Lineage navigation';
   result['split-sort'] = 'partial split, identification, inventory sorting, destination number and optional disposal reason';
   console.log('PASS: ' + result[mode] + '.');
 } finally {

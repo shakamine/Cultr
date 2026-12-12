@@ -152,3 +152,21 @@ A migration rehearsal and a read-only comparison verified the upgraded database.
 ## History navigation and observation inheritance · Windows
 
 All eleven R suites and eight loopback Chrome scenarios passed. The tests cover observations inherited across multiple membership changes, corrections, same-second events, sibling transfers, chronological paging, inventory sorting, a three-level source history with Back and a label reuse button inside the active destination. The local read-only check distinguished two successive groups sharing the same label. No database migration was needed.
+
+## M5 · Lineage timeline on Windows · December 12, 2026
+
+The local Shiny timeline uses schema 9. The new R suite covers A27–A30 with a temporary in-memory database. It checks original observation scope and corrected values, exact and day-only records, unknown starts, same-second branch cutoffs, multiple contributors to a pool, additional seeding, stock links and external thaw. Rendering checks include source labels and start precision.
+
+Headless Chrome exercised the Lineage page at 1366 and 390 px. A32 used an active destination and an ended parent with the same label. The test followed stable IDs from the list and History, opened the parent outside the search results, returned with the filters and Back trail intact and checked the ended inventory. The test also switched Ancestors and Family and exercised all four combinations of Observation and Medium change. The seven existing split/sort, branch, edits, inventory, collections, two-tab and form scenarios passed on separate synthetic databases.
+
+The local development worker passed a read-only check of the inventory and a round trip through Lineage and History for every active group on the first page. The shared server was not tested.
+
+## M5 · Family tree on Windows · December 12, 2026
+
+For A31 the R tests compare the selected group, event owners and displayed group IDs in both views. Every source link has a matching tree connector, including pooled parents at different depths, shared ancestors and freeze/thaw. Headless Chrome on loopback exercised all four event settings, Ancestors and Family, switching in both directions, selection of a same-label parent, Back and a round trip through History. Layout checks covered 1366, 390 and 320 px. The narrowest screen kept the rightmost selected node in view after a round trip through Timeline. No migration or new dependency was needed.
+
+## Active culture layouts and display options · Windows · December 12, 2026
+
+The local Chrome scenario checked the grid and Options at 1366, 798, 390 and 320 px. It checked the usable width and hit targets of the format selector, Escape and focus return, layout and number format preferences across reloads, inherited observations, group selection by card, switching layouts with a selection below the fold, search, sorting and a round trip through Lineage. The layout controls stayed hidden in the ended and frozen inventories.
+
+All twelve R suites passed, including UTC offsets on both sides of the New York daylight-saving transitions and fractional offsets. The inventory, split/sort, Lineage and form scenarios also passed with disposable local databases.

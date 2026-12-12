@@ -1,0 +1,285 @@
+source("src/lineage_tree.R",local=TRUE)
+
+lineage_button <- function(group) {
+  tags$button(type="button",class="btn btn-default lineage-open",`data-lineage-id`=group$id,
+              title=paste("View lineage for",group$label),"Lineage")
+}
+
+lineage_page <- function() {
+  tagList(
+    div(class="toolbar",
+      tags$h1("Lineage",textOutput("lineage_title",inline=TRUE)),
+      div(class="actions",
+        actionButton("lineage_close","Cultures"),
+        actionButton("lineage_back","← Back",disabled="disabled"),
+        actionButton("lineage_history","History",class="btn-primary"))),
+    tags$section(class="panel-box",`aria-label`="Lineage",
+      div(class="lineage-controls",
+        radioButtons("lineage_mode","View",c(Timeline="timeline","Family tree"="tree"),inline=TRUE),
+        radioButtons("lineage_scope","Scope",c(Ancestors="ancestors",Family="family"),inline=TRUE),
+        checkboxInput("lineage_observe","Observation"),
+        checkboxInput("lineage_feed","Medium change")),
+      uiOutput("lineage_view")))
+}
+
+lineage_kind <- function(kind) switch(kind,
+  register_group="Registered",split_group="Split",identify="Identify",passage="Passage",
+  seed_more="Additional seeding",freeze="Freeze",thaw="Thaw",harvest_cells="Harvest cells",
+  end="End or dispose",observe="Observation",feed="Medium change",kind)
+
+lineage_start <- function(g,zone) {
+  switch(g$start_precision,date=g$started_on,second=local_time(g$started_at,zone),"Unknown")
+}
+
+# Group tracks begin at the transfer, even when a split inherits an older
+# episode start. A date-only start uses the day's boundary for layout only.
+lineage_scale <- function(groups,zone) {
+  seconds <- function(x) as.numeric(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"))
+  now <- as.numeric(Sys.time())
+  starts <- vapply(groups,function(g) {
+    if (g$entry_kind!="register_group") return(seconds(g$entry_at))
+    switch(g$start_precision,
+      date=as.numeric(as.POSIXct(g$started_on,format="%Y-%m-%d",tz=zone)),
+      second=seconds(g$started_at),
+      seconds(g$first_record_at %||% g$entry_at))
+  },0)
+  ends <- vapply(groups,function(g) if (is.null(g$exit_at)) now else seconds(g$exit_at),0)
+  bounds <- range(starts,ends)
+  if (diff(bounds)<240) bounds <- bounds+c(-120,120)
+  pos <- function(x) 100*(x-bounds[1])/diff(bounds)
+  ticks <- as.POSIXct(seq(bounds[1],bounds[2],length.out=5L),origin="1970-01-01",tz=zone)
+  fmt <- if (diff(bounds)>=365*86400) "%b %Y" else if (diff(bounds)>=4*86400) "%b %d" else "%H:%M"
+  list(starts=pos(starts),ends=pos(ends),at=function(x) pos(seconds(x)),
+       ticks=format(ticks,fmt,tz=zone),dates=format(ticks,"%Y-%m-%d",tz=zone))
+}
+
+lineage_event_label <- function(e,stocks,zone) {
+  value <- switch(e$kind,
+    observe=paste0(e$confluence_pct,"% · ",gsub("_"," ",e$scope),
+                   if (!is.null(e$sampled_quantity)) paste(" ·",e$sampled_quantity,"sampled")),
+    feed=e$medium %||% "Medium unknown",
+    freeze=stocks[[e$stock_id]])
+  paste(c(local_time(e$occurred_at,zone),lineage_kind(e$kind),value),collapse=" · ")
+}
+
+# Put descendants next to their source and draw later branches above earlier
+# ones. For a pool, retain the database order so every source precedes it.
+lineage_order <- function(groups,edges) {
+  parents <- vapply(edges,`[[`,"","parent_id")
+  children <- vapply(edges,`[[`,"","child_id")
+  if (!anyDuplicated(parents) || anyDuplicated(children)) return(groups)
+  ids <- vapply(groups,`[[`,"","id")
+  rank <- order(vapply(edges,`[[`,"","source_at"),children %in% parents,decreasing=TRUE)
+  branches <- split(match(children[rank],ids),parents[rank])
+  pending <- which(!ids %in% children)
+  sequence <- integer(length(ids))
+  for (i in seq_along(ids)) {
+    index <- pending[[1L]]
+    sequence[i] <- index
+    pending <- c(branches[[ids[[index]]]],pending[-1L])
+  }
+  groups[sequence]
+}
+
+lineage_view <- function(data,id,zone,mode="timeline") {
+  groups <- lineage_order(data$groups,data$edges)
+  ids <- vapply(groups,`[[`,"","id")
+  labels <- stats::setNames(vapply(groups,`[[`,"","label"),ids)
+  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+  labels[repeated] <- paste(labels[repeated],substr(ids[repeated],1,8),sep=" · ")
+  stocks <- stats::setNames(lapply(data$stocks,function(s)
+    stock_display(s$label,s$id,s$frozen_at,zone)),vapply(data$stocks,`[[`,"","id"))
+  entries <- split(data$edges,vapply(data$edges,`[[`,"","child_id"))
+  markers <- Filter(function(e) e$kind %in% c("observe","feed","freeze"),data$events)
+  by_group <- split(markers,vapply(markers,`[[`,"","group_id"))
+  entry <- function(g) {
+    links <- entries[[g$id]]
+    pooled <- length(links) && links[[1]]$pooled
+    if (g$entry_kind=="thaw" && !length(links)) return("External thaw")
+    if (pooled && g$entry_kind=="passage") return("Pooled passage")
+    lineage_kind(g$entry_kind)
+  }
+  # Keep all selection and event semantics independent of the renderer.
+  groups <- lapply(seq_along(groups),function(i) {
+    g <- groups[[i]]
+    g$entry <- entry(g)
+    if (repeated[i]) g$short_id <- substr(g$id,1,8)
+    note <- if (g$entry_kind=="register_group") paste("Start",lineage_start(g,zone)) else
+      paste(g$entry,local_time(g$entry_at,zone))
+    end <- if (g$truncated) "Transfer" else if (is.null(g$exit_at)) "Active" else "Ended"
+    g$hint <- paste(c(labels[[g$id]],note,paste(c(end,if (!is.null(g$exit_at)) local_time(g$exit_at,zone)),collapse=" ")),collapse=" · ")
+    g$markers <- lapply(by_group[[g$id]],function(e) {
+      e$description <- lineage_event_label(e,stocks,zone)
+      e
+    })
+    g
+  })
+  current <- groups[[match(id,ids)]]
+  parents <- entries[[id]]
+  info <- paste(c(current$cell_line,current$clone,current$vessel,substr(id,1,8)),collapse=" · ")
+  origin <- if (length(parents)) {
+    edge <- parents[[1]]
+    from <- unname(labels[vapply(parents,`[[`,"","parent_id")])
+    paste(c(if (edge$pooled) "Pooled from" else "From",paste(from,collapse=" + "),
+      if (!is.null(edge$stock_id)) paste("via",stocks[[edge$stock_id]]),
+      if (edge$source_at!=edge$occurred_at) paste("·",if (edge$kind=="thaw") "Frozen" else "Collected",
+                                                local_time(edge$source_at,zone))),collapse=" ")
+  } else if (current$entry_kind=="thaw") {
+    event <- Filter(function(e) e$id==current$entry_event_id,data$events)[[1]]
+    paste("External source ·",event$external_source %||% "Unknown")
+  }
+  kinds <- unique(vapply(data$edges,`[[`,"","relation"))
+  tagList(
+    if (mode=="tree") lineage_tree(groups,data$edges,id,zone) else lineage_timeline(groups,data$edges,id,zone),
+    div(class="lineage-key",
+      if (any(vapply(data$edges,function(e) e$relation=="passage" && !e$pooled,TRUE))) tags$span(class="passage","Passage"),
+      if (any(kinds %in% c("identify","split"))) tags$span(class="split","Split / Identify"),
+      if (any(vapply(data$edges,`[[`,TRUE,"pooled"))) tags$span(class="pool","Pool"),
+      if (length(stocks)) tags$span(class="thaw","Freeze / Thaw"),
+      if (mode=="timeline" && any(vapply(groups,function(g) g$truncated,TRUE))) tags$small("Ancestor tracks stop at transfer.")),
+    div(class="lineage-summary",`aria-live`="polite",`data-selected-id`=id,
+      div(tags$h2(current$label),tags$span(class="lineage-status",
+        if (current$status=="active") "Active" else "Ended"),tags$span(info)),
+      p(paste(c(current$entry,local_time(current$entry_at,zone),
+                paste(current$entry_quantity,unit_name(current$quantity_unit,current$entry_quantity!=1L),"at entry"),
+                if (!identical(current$started_at,current$entry_at))
+                  paste("Episode start",lineage_start(current,zone))),collapse=" · ")),
+      if (!is.null(origin)) p(origin),
+      lapply(current$markers,function(e) p(class=paste("lineage-event",e$kind),e$description)),
+      if (!is.null(current$exit_at)) p(paste("Ended",local_time(current$exit_at,zone),
+                                             "·",lineage_kind(current$exit_kind %||% "Ended")))))
+}
+
+lineage_timeline <- function(groups,edges,id,zone) {
+  ids <- vapply(groups,`[[`,"","id")
+  scale <- lineage_scale(groups,zone)
+  # Connector endpoints may fall on different dates (freeze to thaw or
+  # collection to an additional seeding). Their middle span is not culture time.
+  joins <- lapply(edges,function(e) {
+    parent <- match(e$parent_id,ids)
+    child <- match(e$child_id,ids)
+    start <- scale$at(e$source_at)
+    width <- scale$at(e$occurred_at)-start
+    div(class=paste("lineage-link",e$relation,if (e$pooled) "pool"),
+        style=sprintf("top:%.7f%%;height:%.7f%%;left:%.7f%%;width:%.7f%%",
+          100*(parent-.5)/length(ids),100*(child-parent)/length(ids),start,max(0,width)))
+  })
+  lanes <- lapply(seq_along(groups),function(i) {
+    g <- groups[[i]]
+    active <- is.null(g$exit_at)
+    tags$button(type="button",class=paste("lineage-lane",g$entry_kind),
+      `data-lineage-group`=g$id,`aria-current`=if (g$id==id) "true" else "false",title=g$hint,
+      tags$span(class="lineage-name",
+        tags$span(tags$strong(g$label),tags$span(class="lineage-passage",paste0("P",g$passage %||% "?"))),
+        tags$small(paste(c(g$entry,g$short_id),collapse=" · "))),
+      tags$span(class="lineage-track",
+        tags$span(class=paste("lineage-life",if (active) "ongoing" else if (g$truncated) "cutoff",
+                              if (g$entry_kind=="register_group" && g$start_precision=="unknown") "unknown"),
+          style=sprintf("left:%.7f%%;width:%.7f%%",scale$starts[i],max(0,scale$ends[i]-scale$starts[i]))),
+        lapply(g$markers,function(e) {
+          label <- e$description
+          pos <- scale$at(e$occurred_at)
+          tags$span(class=paste("lineage-point",e$kind,if (pos>75) "near-end"),
+            `data-lineage-event`=e$kind,style=sprintf("left:%.7f%%",pos),title=label,
+            tags$span(class="sr-only",label),
+            if (e$kind=="observe") tags$span(class="lineage-value",`aria-hidden`="true",paste0(e$confluence_pct,"%")))
+        })))
+  })
+  tagList(
+    div(class="lineage-axis",tags$strong("Group"),
+      div(lapply(seq_along(scale$ticks),function(i) tags$span(title=scale$dates[i],
+        scale$ticks[i],if (grepl(":",scale$ticks[i])) tags$small(scale$dates[i]))))),
+    div(class="lineage-plot",lanes,div(class="lineage-joins",`aria-hidden`="true",joins)))
+}
+
+# The inventory is paged and filtered. A timeline selection can refer to a
+# different page, a closed group with a reused label, or a source dialog.
+mount_lineage <- function(input,output,session,db,zone,version,visible,selected,selected_id,
+                          history_page,history_order,source_cursor,open_history) {
+  active <- reactiveVal(FALSE)
+  focus <- reactiveVal(NULL)
+  trail <- reactiveVal(character())
+  origin <- reactiveVal(NULL)
+  output$lineage_active <- reactive(active())
+  outputOptions(output,"lineage_active",suspendWhenHidden=FALSE)
+  in_list <- function(id) any(vapply(visible(),function(row) identical(row$id,id),TRUE))
+  choose <- function(id) {
+    if (!identical(selected()$id,id)) history_page(0L)
+    selected_id(id)
+  }
+  navigate <- function(to) {
+    session$sendCustomMessage("cultr-lineage-nav",list(to=to,id=focus(),back=length(trail())>0))
+  }
+  observeEvent(input$open_lineage,{
+    pick <- input$open_lineage
+    req(is.list(pick),scalar_text(pick$id))
+    if (isTRUE(pick$source)) {
+      req(identical(source_cursor()$id,pick$id))
+      origin(source_cursor())
+      removeModal()
+    } else {
+      req(in_list(pick$id))
+      choose(pick$id)
+      origin(NULL)
+    }
+    if (!identical(pick$id,focus())) {
+      trail(character())
+      updateRadioButtons(session,"lineage_mode",selected="timeline")
+      updateRadioButtons(session,"lineage_scope",selected="ancestors")
+      updateCheckboxInput(session,"lineage_observe",value=FALSE)
+      updateCheckboxInput(session,"lineage_feed",value=FALSE)
+    }
+    focus(pick$id)
+    active(TRUE)
+    navigate("lineage")
+  })
+  data <- reactive({
+    req(active(),focus(),input$lineage_scope %in% c("ancestors","family"))
+    version()
+    lineage_data(db,focus(),input$lineage_scope,isTRUE(input$lineage_observe),isTRUE(input$lineage_feed))
+  })
+  ids <- reactive(vapply(data()$groups,`[[`,"","id"))
+  output$lineage_title <- renderText({
+    req(active())
+    paste(" ·",data()$groups[[match(focus(),ids())]]$label)
+  })
+  output$lineage_view <- renderUI({
+    req(active())
+    lineage_view(data(),focus(),zone,input$lineage_mode %||% "timeline")
+  })
+  observeEvent(input$lineage_pick,{
+    id <- input$lineage_pick
+    req(active(),scalar_text(id),id %in% ids(),id!=focus())
+    trail(tail(c(trail(),focus()),100L))
+    focus(id)
+    navigate("row")
+  })
+  observeEvent(input$lineage_back,{
+    req(active(),length(trail())>0)
+    focus(tail(trail(),1L))
+    trail(head(trail(),-1L))
+    navigate("row")
+  })
+  observeEvent(input$lineage_history,{
+    req(active())
+    id <- focus()
+    active(FALSE)
+    if (identical(origin()$id,id)) {
+      open_history(origin(),"Group history")
+    } else if (in_list(id)) {
+      choose(id)
+      navigate("history")
+    } else {
+      open_history(list(id=id,page=0L,order=history_order(),previous=NULL),"Group history")
+    }
+  })
+  observeEvent(input$lineage_close,{
+    req(active())
+    if (in_list(focus())) choose(focus())
+    active(FALSE)
+    navigate("inventory")
+    focus(NULL)
+    origin(NULL)
+    trail(character())
+  })
+}

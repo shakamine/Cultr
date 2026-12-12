@@ -2,6 +2,14 @@ source("src/load.R")
 source("src/ui.R")
 
 zone <- "America/New_York"
+offset_at <- function(at, tz = zone) zone_offset_label(tz, as.POSIXct(at, tz = "UTC"))
+stopifnot(offset_at("2026-03-08 06:59:59") == "TZ: UTC-5",
+          offset_at("2026-03-08 07:00:00") == "TZ: UTC-4",
+          offset_at("2026-11-01 05:59:59") == "TZ: UTC-4",
+          offset_at("2026-11-01 06:00:00") == "TZ: UTC-5",
+          offset_at("2026-12-10 10:15:00", "Asia/Kathmandu") == "TZ: UTC+5:45",
+          offset_at("2026-12-10 10:15:00", "America/St_Johns") == "TZ: UTC-3:30",
+          offset_at("2026-12-10 10:15:00", "UTC") == "TZ: UTC")
 fall <- quarter_hours("2026-11-01", zone)
 spring <- quarter_hours("2026-03-08", zone)
 winter <- quarter_hours("2026-12-10", zone)

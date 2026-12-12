@@ -3,11 +3,20 @@ source("src/form_ui.R", local=TRUE)
 source("src/branch_ui.R", local=TRUE)
 source("src/lifecycle_ui.R", local=TRUE)
 source("src/history_ui.R", local=TRUE)
+source("src/lineage_ui.R", local=TRUE)
+source("src/culture_grid.R", local=TRUE)
 
 display_zone <- function() {
   zone <- Sys.getenv("CULTR_TZ", "America/New_York")
   if (!zone %in% OlsonNames()) stop("CULTR_TZ must be an IANA time zone.")
   zone
+}
+zone_offset_label <- function(zone, at = Sys.time()) {
+  offset <- format(at, "%z", tz = zone)
+  if (offset == "+0000") return("TZ: UTC")
+  minutes <- substr(offset, 4, 5)
+  paste0("TZ: UTC", substr(offset, 1, 1), as.integer(substr(offset, 2, 3)),
+         if (minutes != "00") paste0(":", minutes))
 }
 local_time <- function(x, zone, compact = FALSE) {
   if (is.null(x)) return("Unknown")
@@ -31,7 +40,10 @@ app_page <- function(zone=display_zone()) {
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       tags$style(HTML(paste(readLines("src/style.css"), collapse = "\n"))),
+      tags$style(HTML(paste(readLines("src/lineage.css"), collapse = "\n"))),
+      tags$style(HTML(paste(readLines("src/culture_grid.css"), collapse = "\n"))),
       tags$script(HTML(paste(readLines("src/forms.js"), collapse="\n"))),
+      tags$script(HTML(paste(readLines("src/lineage.js"), collapse="\n"))),
       tags$script(HTML("$(document).on('shiny:connected', async function() {
         try {
           const response = await fetch('session-ticket', {method:'POST', cache:'no-store', mode:'same-origin'});
@@ -65,17 +77,18 @@ app_page <- function(zone=display_zone()) {
         if (order) Shiny.setInputValue('order_history', {
           order: order.dataset.historyOrder, source: !!order.closest('#source_records')
         }, {priority:'event'});
-        const b = e.target.closest('[data-culture-id]');
-        if (b) Shiny.setInputValue('pick_group', b.dataset.cultureId, {priority:'event'});
+        const b = e.target.closest('button') || e.target.closest('.culture-card')?.querySelector('[data-culture-id]');
+        if (b?.dataset.cultureId) Shiny.setInputValue('pick_group', b.dataset.cultureId, {priority:'event'});
       });"))),
     tags$header(class = "mast", div(class = "mast-inner", tags$span(class = "brand", "Cultr"),
       tags$span(class = "mast-section", "Culture log"),
-      tags$span(class = "mast-zone", paste("Time zone ·", zone)),
+      tags$span(class = "mast-zone shiny-text-output", id = "zone_offset", title = zone, zone_offset_label(zone)),
       tags$details(class="display-options", tags$summary("Options"),
         tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
           tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
           tags$option(value="power","5.0 x 10^5")))))),
     tags$main(class = "workspace",
+      conditionalPanel("!output.lineage_active", id="inventory_page",
       div(class = "toolbar", div(uiOutput("inventory_title")),
           div(class = "actions",
               actionButton("masters", "Reference data"),
@@ -85,15 +98,17 @@ app_page <- function(zone=display_zone()) {
               conditionalPanel("input.inventory !== 'frozen'",
                 actionButton("new_group", "Register group", class = "btn-primary")))),
       tags$section(class = "panel-box", `aria-label` = "Active groups",
-        div(class = "search-row",
+        div(class = "search-row inventory-filters",
           selectInput("inventory", "Inventory", c("Active cultures" = "active", "Frozen stock" = "frozen", "Ended cultures" = "ended"), selectize = FALSE),
           conditionalPanel("input.inventory !== 'frozen'", class="culture-search",
             textInput("search", "Find a culture", placeholder = "Group, cell line, clone or location"),
             tags$button(type="button",id="clear-search",`aria-label`="Clear culture search",title="Clear search","×")),
           conditionalPanel("input.inventory !== 'frozen'", class="culture-sort",
-            selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE))),
+            selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
+          conditionalPanel("input.inventory === 'active'",class="culture-switch",culture_view_control())),
         uiOutput("current_table"), uiOutput("culture_pages")),
-      uiOutput("details"))
+      uiOutput("details")),
+      conditionalPanel("output.lineage_active === true", id="lineage_page", lineage_page()))
   )
 }
 
@@ -147,6 +162,10 @@ edit_record_button <- function(event, group_id) {
 
 mount_workspace <- function(input, output, session, db, zone) {
   ctx <- list(channel = "shiny", client = substr(session$request$HTTP_USER_AGENT %||% "Shiny browser", 1, 200))
+  output$zone_offset <- renderText({
+    invalidateLater(60000, session)
+    zone_offset_label(zone)
+  })
   call <- function(name, args = object()) dispatch_tool(db, name, args, ctx)
   # A local commit and the next poll observe the same revision. Publish it
   # only once so the next poll doesn't reset a newly opened history entry.
@@ -227,7 +246,9 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
-    data_table(c("Group / cell line", "Passage", "Quantity", "Conditions / location", "Time since start", "Last observation"),
+    if (inventory()=="active" && identical(input$culture_view,"grid"))
+      return(culture_grid(rows,selected()$id,zone))
+    data_table(c("Group / cell line", "Passage", "Quantity", "Conditions / location", "Time since start", "Last observation","View"),
       lapply(rows, function(r) tags$tr(class = if (r$id == selected()$id) "chosen" else "",
         tags$td(tags$button(type = "button", class = "group-link", `data-culture-id` = r$id, r$label),
                 tags$small(paste(c(r$cell_line, r$clone), collapse = " / ")),
@@ -237,7 +258,8 @@ mount_workspace <- function(input, output, session, db, zone) {
         tags$td(elapsed_time(r, zone)), tags$td(if (is.null(r$last_observed_at)) "No observation" else
           tagList(paste0(r$last_confluence_pct, "% · ", gsub("_", " ", r$last_scope)),
                   tags$small(paste(c(local_time(r$last_observed_at, zone, TRUE),
-                    if (r$last_observation_group_id!=r$id) paste("From",r$last_observation_group_label)),collapse=" · ")))))))
+                    if (r$last_observation_group_id!=r$id) paste("From",r$last_observation_group_label)),collapse=" · ")))),
+        tags$td(lineage_button(r)))))
   })
   output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()) > 20L))
   output$details <- renderUI({
@@ -268,12 +290,16 @@ mount_workspace <- function(input, output, session, db, zone) {
   # page and order together, even when successive labels are identical.
   source_cursor <- reactiveVal(NULL)
   source_id <- reactive(req(source_cursor())$id)
+  open_history <- function(cursor,title="Source group history") {
+    source_cursor(cursor)
+    showModal(modalDialog(title=title,uiOutput("source_records"),
+      footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
+  }
   observeEvent(input$read_source, {
     target <- input$read_source
     previous <- if (isTRUE(target$nested)) req(source_cursor())
-    source_cursor(list(id=target$id,page=0L,order=previous$order %||% history_order(),previous=previous))
-    if (is.null(previous)) showModal(modalDialog(title="Source group history",uiOutput("source_records"),
-      footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
+    cursor <- list(id=target$id,page=0L,order=previous$order %||% history_order(),previous=previous)
+    if (is.null(previous)) open_history(cursor) else source_cursor(cursor)
   })
   observeEvent(input$source_back, {
     previous <- req(source_cursor())$previous
@@ -314,6 +340,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       lapply(h$parents,function(parent) tags$button(type="button",class="group-link",`data-source-id`=parent$id,
         paste("Earlier source",parent$label,"·",substr(parent$id,1,8)))),page_controls("source",source_cursor()$page,length(h$events)>20L))
   })
+
+  mount_lineage(input,output,session,db,zone,version,visible,selected,selected_id,
+                history_page,history_order,source_cursor,open_history)
 
   # Each query stays within the service page limit. Master pickers include older entries.
   all_masters <- function() {
