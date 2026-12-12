@@ -1,0 +1,237 @@
+# Link a schedule item only to a compatible, unclaimed event. Group history
+# can include inherited events, so use the actual participants for matching.
+plan_event_kinds <- function(kind) {
+  if (kind %in% c("split_group","identify")) c("split_group","identify") else kind
+}
+
+plan_matching_events <- function(db,item,event_id=NULL) {
+  if (item$status!="pending" || item$kind=="task" || !is.null(item$planned_id)) return(list())
+  records(query(db,"SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind FROM events e
+    JOIN culture_groups g ON g.id=e.group_id
+    WHERE e.kind IN (SELECT value FROM json_each(?)) AND (? IS NULL OR e.id=?)
+      AND (? IS NULL OR e.group_id=? OR (e.kind IN ('passage','seed_more')
+        AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
+      AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.event_id=e.id)
+    ORDER BY e.occurred_at DESC,e.rowid DESC",
+    json(as.list(plan_event_kinds(item$kind))),event_id,event_id,item$group_id,item$group_id,item$group_id))
+}
+
+plan_link_candidates <- function(db,id) {
+  item <- plan_item(db,id)
+  zone <- Sys.getenv("CULTR_TZ","America/New_York")
+  lapply(plan_matching_events(db,item),function(e) {
+    at <- as.POSIXct(e$occurred_at,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
+    list(id=e$id,label=paste(format(at,"%Y-%m-%d (%a) %H:%M",tz=zone),
+      e$label,plan_kinds[[e$kind]] %||% "Identify",substr(e$id,1,8),sep=" · "))
+  })
+}
+
+# Called inside the caller's write transaction, including the late-link path.
+plan_link_saved <- function(db,id,revision,event_id) {
+  if (!scalar_text(event_id)) invalid("schedule","Choose a record to link.")
+  item <- plan_item(db,id)
+  plan_validate_revision(item,revision)
+  events <- plan_matching_events(db,item,event_id)
+  if (!length(events)) invalid("schedule","The record does not match this item or is already linked.")
+  plan_change(db,id,revision,list(status="completed",needs_review=0L,event_id=event_id,
+    completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record")
+}
+
+# Identify items impacted by a branch or a group ending. Only the current
+# operation's output positions are available until its children are committed.
+plan_link_scope <- function(db,draft) {
+  op <- draft$operation
+  ch <- draft$changes
+  sources <- op$group_id
+  if (op$kind=="passage") sources <- vapply(ch$sources,`[[`,"","group_id")
+  if (op$kind=="seed_more") sources <- query(db,
+    "SELECT group_id FROM suspension_sources WHERE suspension_id=?",op$suspension_id)$group_id
+  affected <- targets <- character()
+  if (op$kind %in% c("passage","seed_more","split_group","identify")) {
+    affected <- sources
+    targets <- if (op$kind=="identify") op$label else vapply(op$outputs,`[[`,"","label")
+  } else if (identical(ch$status_after,"ended")) affected <- sources
+  else if (op$kind=="correct") {
+    ended <- Filter(function(i) i$metric=="Active vessels" && i$previous>0 && i$replacement==0,ch$impact)
+    affected <- vapply(ended,`[[`,"","group_id")
+  }
+  list(sources=sources,affected=affected,targets=targets)
+}
+
+plan_link_preview <- function(db,draft,preferred=NULL) {
+  if (!DBI::dbExistsTable(db,"plan_items")) return(NULL)
+  scope <- plan_link_scope(db,draft)
+  kinds <- plan_event_kinds(draft$operation$kind)
+  rows <- plan_records(query(db,paste(plan_select,"WHERE i.status='pending' AND i.planned_id IS NULL
+      AND (i.group_id IN (SELECT value FROM json_each(?)) OR
+           (i.group_id IS NULL AND i.kind IN (SELECT value FROM json_each(?))))
+    ORDER BY i.group_id IS NULL,i.day IS NULL,i.day,i.time,i.id"),
+    json(as.list(unique(c(scope$sources,scope$affected)))),json(as.list(kinds))))
+  candidates <- Filter(function(i) i$kind %in% kinds &&
+    (is.null(i$group_id) || i$group_id %in% scope$sources),rows)
+  affected <- Filter(function(i) !is.null(i$group_id) && i$group_id %in% scope$affected,rows)
+  if (!is.null(preferred) && !preferred %in% vapply(candidates,`[[`,"","id"))
+    invalid("schedule","The planned item no longer matches this record. Check its group and operation in Plans.")
+  if (!length(candidates) && !length(affected)) return(NULL)
+  # Only pending items referencing the exact placeholder are eligible. Resolve
+  # all matching plans together, even when several candidates share a group.
+  followups <- list()
+  planned <- unique(unlist(lapply(candidates,function(i) vapply(i$destinations,`[[`,"","planned_id"))))
+  if (length(planned)) {
+    items <- plan_records(query(db,paste(plan_select,
+      "WHERE i.status='pending' AND i.planned_id IN (SELECT value FROM json_each(?))
+       ORDER BY i.day IS NULL,i.day,i.time,i.id"),json(as.list(planned))))
+    followups <- split(items,vapply(items,`[[`,"","planned_id"))
+  }
+  list(candidates=candidates,preferred=preferred,affected=affected,targets=scope$targets,followups=followups)
+}
+
+plan_link_label <- function(i) {
+  day <- if (is.null(i$day)) "Unscheduled" else format(as.Date(i$day),"%Y-%m-%d (%a)")
+  what <- i$title %||% plan_kinds[[i$kind]] %||% i$kind
+  group <- i$group_label %||% "Unassigned"
+  if (length(i$destinations))
+    group <- paste(group,"→",paste(vapply(i$destinations,`[[`,"","label"),collapse=", "))
+  paste(c(group,paste(c(day,i$time),collapse=" "),what,i$plan_name),collapse=" · ")
+}
+
+plan_assignment_key <- function(i,d) paste0("plan_assign_",i$id,"_",d$planned_id)
+
+plan_link_controls <- function(links) {
+  if (is.null(links)) return(NULL)
+  targets <- links$targets
+  candidate_ids <- vapply(links$candidates,`[[`,"","id")
+  items <- c(links$candidates,links$affected)
+  ids <- vapply(items,`[[`,"","id")
+  labels <- stats::setNames(vapply(items,plan_link_label,""),ids)[!duplicated(ids)]
+  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+  labels[repeated] <- paste(labels[repeated],substr(names(labels)[repeated],1,8),sep=" · ")
+  choices <- stats::setNames(candidate_ids,labels[candidate_ids])
+  shiny::tags$section(class="inset-section",
+    shiny::tags$h3("Plans"),
+    if (length(choices)) shiny::selectInput("plan_link","Complete scheduled item (optional)",
+      choices=c("Save without linking"="none",choices),selected=links$preferred %||% "none",selectize=FALSE,width="100%"),
+    lapply(links$candidates,function(i) {
+      controls <- lapply(i$destinations,function(d) {
+        items <- links$followups[[d$planned_id]]
+        if (!length(items)) return(NULL)
+        shiny::tagList(
+          shiny::selectInput(plan_assignment_key(i,d),paste("Follow-ups for",d$label),
+            c("Keep planned group"="none",stats::setNames(as.character(seq_along(targets)),paste("Assign to",targets))),
+            selected="none",selectize=FALSE,width="100%"),
+          shiny::tags$details(class="extra-fields",
+            shiny::tags$summary(paste("Pending items ·",length(items))),
+            lapply(items,function(item) shiny::tags$p(plan_link_label(item)))))
+      })
+      if (any(lengths(controls)>0L)) shiny::conditionalPanel(sprintf("input.plan_link === '%s'",i$id),controls)
+    }),
+    lapply(links$affected,function(i) {
+      key <- paste0("plan_route_",i$id)
+      moves <- if (length(targets)) stats::setNames(paste0("move_",seq_along(targets)),paste("Move to",targets))
+      control <- shiny::tagList(
+        shiny::selectInput(key,labels[[i$id]],c("Decide later · Needs review"="later",
+          "Keep on source"="keep",moves,if (length(targets)>1L) c("Copy to several…"="copy"),
+          "Cancel item"="cancel"),selectize=FALSE,width="100%"),
+        if (length(targets)>1L) shiny::conditionalPanel(paste0("input.",key," === 'copy'"),
+          shiny::checkboxGroupInput(paste0(key,"_targets"),"Choose two or more destinations",
+            choices=stats::setNames(as.character(seq_along(targets)),targets)),
+          shiny::tags$p(class="field-hint","Move the item to the first selected destination and create a copy for each other selection.")))
+      if (i$id %in% candidate_ids) shiny::conditionalPanel(sprintf("input.plan_link !== '%s'",i$id),control)
+      else control
+    }))
+}
+
+plan_link_inputs <- function(links,input) {
+  if (is.null(links)) return(NULL)
+  # The Shiny session may retain a value from a previous modal after removal.
+  selected <- if (length(links$candidates)) input$plan_link %||% "none" else "none"
+  if (!scalar_text(selected)) invalid("schedule","Choose one scheduled item.")
+  link <- NULL
+  if (selected!="none") {
+    pos <- match(selected,vapply(links$candidates,`[[`,"","id"))
+    if (is.na(pos)) invalid("schedule","Choose an item from this preview.")
+    candidate <- links$candidates[[pos]]
+    link <- candidate[c("id","revision")]
+    for (d in candidate$destinations) {
+      items <- links$followups[[d$planned_id]]
+      if (!length(items)) next
+      target <- input[[plan_assignment_key(candidate,d)]] %||% "none"
+      if (identical(target,"none")) next
+      if (!scalar_text(target) || !target %in% as.character(seq_along(links$targets)))
+        invalid("schedule","Choose a follow-up destination from this preview.")
+      versions <- stats::setNames(lapply(items,`[[`,"revision"),vapply(items,`[[`,"","id"))
+      link$assignments[[d$planned_id]] <- list(target=as.integer(target),versions=versions)
+    }
+  }
+  routes <- lapply(Filter(function(i) i$id!=selected,links$affected),function(i) {
+    key <- paste0("plan_route_",i$id)
+    choice <- input[[key]] %||% "later"
+    if (!scalar_text(choice)) invalid("schedule","Choose one action for each item.")
+    destinations <- character()
+    if (startsWith(choice,"move_")) {
+      destinations <- substring(choice,6L)
+      choice <- "move"
+    } else if (choice=="copy") {
+      destinations <- unique(input[[paste0(key,"_targets")]])
+      if (length(destinations)<2L) invalid("schedule","Choose at least two destinations for Copy.")
+    } else if (!choice %in% c("later","keep","cancel")) invalid("schedule","Unknown schedule action.")
+    if (length(setdiff(destinations,as.character(seq_along(links$targets)))))
+      invalid("schedule","Choose destinations from this preview.")
+    list(id=i$id,revision=i$revision,action=choice,targets=as.integer(destinations))
+  })
+  if (is.null(link) && !length(routes)) return(NULL)
+  list(link=link,routes=routes)
+}
+
+apply_plan_links <- function(db,plan,change,choices) {
+  if (!DBI::dbExistsTable(db,"plan_items")) return(invisible(NULL))
+  if (!is.null(choices$link)) {
+    linked <- choices$link
+    plan_link_saved(db,linked$id,linked$revision,change$event_id)
+    if (length(linked$assignments)) {
+      destinations <- plan_item(db,linked$id)$destinations
+      allowed <- vapply(destinations,`[[`,"","planned_id")
+      for (planned in names(linked$assignments)) {
+        choice <- linked$assignments[[planned]]
+        if (change$kind!="passage" || !planned %in% allowed ||
+            !isTRUE(choice$target %in% seq_along(change$children)))
+          invalid("schedule","Planned destinations changed. Preview the record again.")
+        plan_assign_pending(db,planned,change$children[[choice$target]]$group_id,choice$versions)
+      }
+    }
+  }
+  # Recompute after writing the event, inside the same transaction. This
+  # also handles a record entered without Shiny and newly added pending items.
+  scope <- plan_link_scope(db,plan)
+  if (!length(scope$affected)) return(invisible(NULL))
+  ids <- query(db,"SELECT id FROM plan_items WHERE status='pending' AND
+    group_id IN (SELECT value FROM json_each(?))",json(as.list(scope$affected)))$id
+  routes <- choices$routes
+  routed <- vapply(routes,`[[`,"","id")
+  if (!all(routed %in% ids)) invalid("schedule","Pending items changed. Preview the record again.")
+  for (id in ids) {
+    item <- plan_item(db,id)
+    route <- if (id %in% routed) routes[[match(id,routed)]]
+    if (!is.null(route)) plan_validate_revision(item,route$revision)
+    action <- route$action %||% "later"
+    if (action=="later") {
+      if (!item$needs_review) plan_change(db,id,item$revision,list(needs_review=1L),"Needs review")
+    } else if (action=="keep") {
+      plan_change(db,id,item$revision,list(needs_review=0L),"Kept on source")
+    } else if (action=="cancel") {
+      plan_change(db,id,item$revision,list(needs_review=0L,status="canceled"),"Canceled")
+    } else if (action %in% c("move","copy")) {
+      targets <- route$targets
+      if (!length(targets) || !all(targets %in% seq_along(change$children)))
+        invalid("schedule","Choose destinations from this record.")
+      groups <- vapply(change$children[targets],`[[`,"","group_id")
+      plan_change(db,id,item$revision,list(group_id=groups[[1]],needs_review=0L),"Moved to successor")
+      for (g in groups[-1L]) {
+        values <- item[c("plan_id","kind","title","notes","day","time","destinations")]
+        values$group_id <- g
+        plan_insert(db,values,"Copied to successor",source_id=id)
+      }
+    } else invalid("schedule","Unknown schedule action.")
+  }
+  invisible(NULL)
+}

@@ -125,6 +125,10 @@ try {
     await until('!!document.querySelector("#external_thaw")?.getClientRects().length', 'external vial action');
     await fill('inventory', 'ended');
     await until('document.querySelector("#inventory_title")?.textContent === "Ended cultures"', 'the ended inventory');
+    await click('tab_plans');
+    await until('document.querySelector("#plans_view [data-plan-view]")?.getClientRects().length', 'the Plans workspace');
+    await click('tab_cultures');
+    await until('document.querySelector("#inventory_title")?.getClientRects().length && document.querySelector("#inventory_title").textContent === "Ended cultures"', 'return to the same inventory');
   } else {
     await until(text('G01') + ' && ' + text('60%'), 'the five-dish culture and its observation');
     assert.ok(await evaluate(text('representative') + ' && ' + text('5 ×')));
@@ -152,6 +156,22 @@ try {
   if (mode === 'forms') await exerciseForms({send, session, click, fill, until, evaluate, save});
   if (mode === 'lineage') await exerciseLineage({send, session, click, fill, until, evaluate, save});
   if (mode === 'grid') await exerciseGrid({send, session, click, fill, until, evaluate, save});
+  if (mode === 'plans') {
+    const {exercisePlans} = await import('./plans.mjs');
+    await exercisePlans({send, session, click, fill, until, evaluate, save});
+  }
+  if (mode === 'plan-links') {
+    const {exercisePlanLinks} = await import('./plan_links.mjs');
+    await exercisePlanLinks({send, session, click, fill, until, evaluate, save});
+  }
+  if (mode === 'plan-shift') {
+    const {exercisePlanShift} = await import('./plan_shift.mjs');
+    await exercisePlanShift({send, session, click, fill, until, evaluate});
+  }
+  if (mode === 'plan-templates') {
+    const {exercisePlanTemplates} = await import('./plan_templates.mjs');
+    await exercisePlanTemplates({send, session, click, fill, until, evaluate});
+  }
   if (mode === 'inventory') {
     assert.equal(await evaluate('document.querySelector(".history-guide")'),null);
     async function reference(kind) {
@@ -477,6 +497,10 @@ try {
   result.collections = 'optional sample labels and collection volume editing in both units';
   result.lineage = 'timeline and tree switching, branch selection, filters, History and responsive layout';
   result.grid = 'Options, culture grid and list, selection, preferences, sorting and Lineage navigation';
+  result.plans = 'Plans workspace, scheduling, editing, duplication and view preferences';
+  result['plan-links'] = 'scheduled records, manual links and group transitions';
+  result['plan-shift'] = 'preview and postpone remaining items in a plan';
+  result['plan-templates'] = 'save and apply templates with shared group roles';
   result['split-sort'] = 'partial split, identification, inventory sorting, destination number and optional disposal reason';
   console.log('PASS: ' + result[mode] + '.');
 } finally {

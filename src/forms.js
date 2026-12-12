@@ -36,18 +36,23 @@ $(function () {
     try { localStorage.setItem(key, format.value); } catch { /* Session only. */ }
   });
   window.addEventListener('storage', e => { if (e.key === key) refresh(e.newValue); });
-  const options = format.closest('details');
+  // More actions is replaced whenever Shiny renders a different group.
+  const menus = '.display-options[open], .more-actions[open]';
   document.addEventListener('click', e => {
-    if (!options.contains(e.target)) options.open = false;
-  });
-  options.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && options.open) {
-      options.open = false;
-      options.querySelector('summary').focus();
+    for (const menu of document.querySelectorAll(menus)) {
+      if (!menu.contains(e.target)) menu.open = false;
     }
+  }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const menu = e.target.closest?.(menus);
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
   });
-  options.addEventListener('focusout', e => {
-    if (e.relatedTarget && !options.contains(e.relatedTarget)) options.open = false;
+  document.addEventListener('focusout', e => {
+    const menu = e.target.closest?.(menus);
+    if (menu && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
   });
   new MutationObserver(records => {
     for (const record of records) for (const node of record.addedNodes) {

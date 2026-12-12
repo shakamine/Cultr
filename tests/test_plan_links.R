@@ -1,0 +1,188 @@
+source("src/load.R")
+
+test_plan_links <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  ctx <- list(channel="shiny",client="Plan link test")
+  draft <- function(kind,...) dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
+  commit <- function(d,links=NULL,key=new_id(db)) dispatch_tool(db,"commit_operation",
+    object(draft_id=d$draft_id,request_id=key),c(ctx,list(plan_links=links)))
+  save <- function(...) commit(draft(...))
+  reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
+  line <- save("register_cell_line",name="Example")$entity_id
+  vessel <- save("register_vessel",name="Example",unit="dish")$entity_id
+  group <- function(label) save("register_group",label=label,quantity=5L,cell_line_id=line,vessel_id=vessel)$entity_id
+  source <- group("G01")
+  other <- group("G02")
+  at <- "2026-01-08T15:00:00Z"
+  plan <- new_plan(db,"Follow-up")
+  add <- function(kind="task",target=source) plan_insert(db,list(plan_id=plan,kind=kind,
+    title=if(kind=="task") "Check records",day="2026-01-05",group_id=target))
+  item <- function(id) plan_item(db,id)
+  nrecords <- function() query(db,"SELECT count(*) n FROM events")$n
+  activity <- function() query(db,"SELECT count(*) n FROM plan_history")$n
+  link <- function(id,event) plan_write(db,list(op="link",id=id,revision=item(id)$revision,event_id=event))
+
+  # A34-A36. Display a suggestion, explicitly decline, then confirm a link
+  # from Preview or attach an existing event after the fact.
+  one <- add("feed")
+  two <- add("feed")
+  unmatched <- add("feed",other)
+  task <- add()
+  d <- draft("feed",group_id=source,occurred_at=at)
+  offers <- plan_link_preview(db,d,one)
+  controls <- as.character(plan_link_controls(offers))
+  stopifnot(setequal(vapply(offers$candidates,`[[`,"","id"),c(one,two)),
+            grepl("Complete scheduled item",controls),grepl(paste("·",substr(one,1,8)),controls),
+            grepl(paste("·",substr(two,1,8)),controls),
+            item(one)$status=="pending")
+  reject(plan_link_preview(db,d,unmatched))
+  reject(plan_link_inputs(offers,list(plan_link=task)))
+  first <- commit(d,plan_link_inputs(offers,list(plan_link="none")))
+  stopifnot(item(one)$status=="pending",item(two)$status=="pending")
+  d <- draft("feed",group_id=source,occurred_at=at)
+  choice <- plan_link_inputs(plan_link_preview(db,d),list(plan_link=one))
+  key <- new_id(db)
+  confirmed <- commit(d,choice,key)
+  stopifnot(item(one)$event_id==confirmed$event_id,item(one)$status=="completed",
+            item(two)$status=="pending",item(unmatched)$status=="pending")
+  count <- nrecords()
+  stopifnot(commit(d,choice,key)$event_id==confirmed$event_id)
+  reject(commit(d,NULL,key))
+  matches <- plan_link_candidates(db,two)
+  stopifnot(length(matches)==1L,matches[[1]]$id==first$event_id,!length(plan_link_candidates(db,task)))
+  reject(link(two,confirmed$event_id))
+  reject(link(unmatched,first$event_id))
+  reject(link(task,first$event_id))
+  link(two,first$event_id)
+  stopifnot(nrecords()==count,item(two)$day=="2026-01-05",item(two)$performed_at==at)
+
+  # A50, A52. Branch changes, matching, audit and request receipt are atomic.
+  pending <- add("split_group")
+  move <- add()
+  copy <- add("feed")
+  cancel <- add()
+  later <- add()
+  split <- function() draft("split_group",group_id=source,occurred_at=at,
+    outputs=list(list(label="G03",quantity=1L),list(label="G04",quantity=1L)))
+  choices <- list(plan_link=pending)
+  choices[[paste0("plan_route_",task)]] <- "keep"
+  choices[[paste0("plan_route_",move)]] <- "move_2"
+  choices[[paste0("plan_route_",copy)]] <- "copy"
+  choices[[paste0("plan_route_",cancel)]] <- "cancel"
+  d <- split()
+  opts <- plan_link_preview(db,d,pending)
+  reject(plan_link_inputs(opts,choices))
+  choices[[paste0("plan_route_",copy,"_targets")]] <- c("1","2")
+  stopifnot(length(opts$affected)==6L,grepl("Move to G04",as.character(plan_link_controls(opts))))
+  pick <- plan_link_inputs(opts,choices)
+  stopifnot(length(pick$routes)==5L,item(move)$group_id==source,item(later)$needs_review==0L)
+  plan_change(db,cancel,1L,list(notes="Revised in another tab"),"Edited")
+  before <- activity()
+  reject(commit(d,pick))
+  stopifnot(activity()==before,nrecords()==count,item(pending)$status=="pending",
+            item(move)$group_id==source,require_group(db,source)$quantity==5L)
+  d <- split()
+  result <- commit(d,plan_link_inputs(plan_link_preview(db,d,pending),choices))
+  g3 <- result$children[[1]]$group_id
+  g4 <- result$children[[2]]$group_id
+  additional <- query(db,"SELECT item_id FROM plan_history WHERE source_id=?",copy)$item_id
+  stopifnot(length(additional)==1L,item(additional)$group_id==g4,item(copy)$group_id==g3,
+            item(move)$group_id==g4,item(task)$group_id==source,item(task)$needs_review==0L,
+            item(cancel)$status=="canceled",item(later)$needs_review==1L,
+            item(pending)$event_id==result$event_id,item(pending)$needs_review==0L,
+            item(unmatched)$needs_review==0L,item(two)$event_id==first$event_id)
+
+  # A51. Ending a group without successors never requires a routing decision.
+  d <- draft("end",group_id=g4,occurred_at=at,quantity=1L,disposition="ended")
+  closing <- plan_link_preview(db,d)
+  stopifnot(!length(closing$targets),length(closing$affected)==2L)
+  commit(d,plan_link_inputs(closing,list(plan_link=one)))
+  stopifnot(item(move)$group_id==g4,item(move)$needs_review==1L,item(additional)$needs_review==1L)
+
+  # A52. A non-interactive commit must not transfer items by display label.
+  d <- draft("passage",group_id=other,harvested=5L,occurred_at=at,
+    outputs=list(list(label="G02",quantity=1L,vessel_id=vessel,mode="ratio",dose=10)))
+  out <- dispatch_tool(db,"commit_operation",object(draft_id=d$draft_id,request_id=new_id(db)),
+    list(channel="mcp",client="Plan link test"))
+  stopifnot(out$children[[1]]$group_id!=other,item(unmatched)$group_id==other,
+            item(unmatched)$needs_review==1L,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+
+  # A new group has no actual ID until commit. Only a confirmed, unassigned
+  # item can acquire that ID. A planned group with the same name stays separate.
+  future <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="register_group",planned_label="G05"),list(kind="register_group"))))$ids
+  d <- draft("register_group",label="G05",quantity=2L,vessel_id=vessel,cell_line_id=line)
+  available <- plan_link_preview(db,d,future[[2]])
+  stopifnot(length(available$candidates)==1L,available$preferred==future[[2]])
+  registration <- commit(d,plan_link_inputs(available,list(plan_link=future[[2]])))
+  stopifnot(item(future[[2]])$group_id==registration$entity_id,
+            item(future[[1]])$status=="pending",!is.null(item(future[[1]])$planned_id),
+            !length(plan_link_candidates(db,future[[1]])))
+
+  # Identify shares Split's UI. Inherited history entries remain on the
+  # original group and do not qualify as late matches on its successor.
+  g5 <- registration$entity_id
+  save("feed",group_id=g5,occurred_at=at)
+  split_plan <- add("split_group",g5)
+  d <- draft("identify",group_id=g5,label="G06",occurred_at=at)
+  prepared <- plan_link_preview(db,d,split_plan)
+  identified <- commit(d,plan_link_inputs(prepared,list(plan_link=split_plan)))
+  next_feed <- add("feed",identified$children[[1]]$group_id)
+  stopifnot(item(split_plan)$event_id==identified$event_id,!length(plan_link_candidates(db,next_feed)),
+            nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+
+  # Planned destination labels express intent. Only an explicit mapping on
+  # the linked passage moves pending items, even if another label matches.
+  origin <- group("Origin")
+  primary <- list(planned_label="Proposed",planned_key="draft:1")
+  second <- list(planned_label="Unchanged",planned_key="draft:2")
+  ids <- unlist(plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="passage",group_id=origin,destinations=list(primary,second)),
+    c(list(kind="task",title="Review",day="2026-01-09"),primary),
+    c(list(kind="feed"),second),c(list(kind="task",title="Done"),primary))))$ids)
+  plan_write(db,list(op="task",id=ids[4],revision=item(ids[4])$revision,checked=TRUE))
+  proposed <- item(ids[2])$planned_id
+  unchanged <- item(ids[3])$planned_id
+  d <- draft("passage",group_id=origin,harvested=1L,occurred_at=at,outputs=list(
+    list(label="Unchanged",quantity=1L,vessel_id=vessel,mode="ratio",dose=10),
+    list(label="Renamed",quantity=1L,vessel_id=vessel,mode="ratio",dose=10)))
+  preview <- function() plan_link_preview(db,d,ids[1])
+  opts <- preview()
+  html <- as.character(plan_link_controls(opts))
+  stopifnot(grepl("Origin → Proposed, Unchanged",html,fixed=TRUE),grepl("Assign to Renamed",html),
+    grepl("Review",html),!grepl("Done",html),length(opts$followups[[proposed]])==1L)
+  input <- list(plan_link=ids[1])
+  stopifnot(is.null(plan_link_inputs(opts,input)$link$assignments))
+  control <- paste0("plan_assign_",ids[1],"_",proposed)
+  input[[control]] <- "3"
+  reject(plan_link_inputs(opts,input))
+  input[[control]] <- "2"
+  pick <- plan_link_inputs(opts,input)
+  input$plan_link <- "none"
+  stopifnot(is.null(plan_link_inputs(opts,input)$link),pick$link$assignments[[proposed]]$target==2L)
+  input$plan_link <- ids[1]
+  wrong <- pick
+  names(wrong$link$assignments) <- item(future[[1]])$planned_id
+  count <- nrecords()
+  reject(commit(d,wrong))
+  plan_change(db,ids[2],item(ids[2])$revision,list(notes="Other tab"),"Edited")
+  reject(commit(d,pick))
+  pick <- plan_link_inputs(preview(),input)
+  extra <- plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_id=proposed))))$ids[[1]]
+  before <- activity()
+  reject(commit(d,pick))
+  stopifnot(nrecords()==count,activity()==before,item(ids[1])$status=="pending",
+    item(ids[2])$planned_id==proposed,require_group(db,origin)$quantity==5L)
+  pick <- plan_link_inputs(preview(),input)
+  key <- new_id(db)
+  result <- commit(d,pick,key)
+  target <- result$children[[2]]$group_id
+  stopifnot(item(ids[1])$event_id==result$event_id,item(ids[1])$group_id==origin,
+    item(ids[2])$group_id==target,item(extra)$group_id==target,item(ids[2])$status=="pending",
+    item(ids[3])$planned_id==unchanged,is.null(item(ids[3])$group_id),item(ids[4])$planned_id==proposed,
+    plan_log(db,ids[2])[[1]]$before$planned_id==proposed,plan_log(db,ids[2])[[1]]$after$group_id==target,
+    commit(d,pick,key)$event_id==result$event_id,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+}
+test_plan_links()
+cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

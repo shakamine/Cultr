@@ -1,0 +1,182 @@
+source("src/load.R")
+
+test_plans <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  zone <- "America/New_York"
+  call <- function(name,...) dispatch_tool(db,name,object(...),list(channel="shiny",client="Plans test"))
+  record <- function(kind,...) {
+    draft <- call("preview_operation",operation=list(kind=kind,...))
+    call("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
+  }
+  write <- function(...) plan_write(db,list(...),zone)
+  create <- function(...,name=NULL) unlist(write(op="save",mode="new",rows=list(...),name=name)$ids)
+  item <- function(id) plan_item(db,id)
+  log <- function(id) plan_log(db,id)
+  row <- function(id,...) {
+    fields <- item(id)[c("id","revision","plan_id",plan_fields)]
+    changes <- list(...)
+    fields[names(changes)] <- changes
+    fields
+  }
+  act <- function(id,op,...,revision=item(id)$revision) write(op=op,id=id,revision=revision,...)
+  reject <- function(expr) {
+    before <- plan_version(db)
+    stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"),
+              identical(before,plan_version(db)))
+  }
+  overdue <- function(id,utc) {
+    snapshot <- plan_snapshot(db,zone,as.POSIXct(utc,tz="UTC"))
+    Filter(function(i) i$id==id,snapshot$items)[[1]]$overdue
+  }
+  plans <- function(ids) vapply(ids,function(id) item(id)$plan_id,"",USE.NAMES=FALSE)
+  versions <- function(ids) setNames(lapply(ids,function(id) item(id)$revision),ids)
+  task <- function(title,...) list(kind="task",title=title,...)
+
+  # A33, A53. Creating plans and planned groups does not register actual cultures.
+  single <- create(list(kind="observe"))
+  shared <- create(task("Review",planned_label="Future",day="2026-12-12",time="14:30"),
+    list(kind="feed",planned_label="Future",day="2026-12-12"),
+    task("Check",planned_label="Future"),name="Draft")
+  planned <- item(shared[1])$planned_id
+  stopifnot(is.null(item(single)$plan_name),is.null(item(single)$group_id),
+    !is.null(planned),all(vapply(shared,function(id) item(id)$planned_id==planned,TRUE)),
+    length(unique(plans(shared)))==1L,nrow(query(db,"SELECT * FROM culture_groups"))==0L,
+    nrow(query(db,"SELECT * FROM events"))==0L)
+  reject(create(task("  ")))
+  reject(create(list(kind="observe",time="10:00")))
+  reject(create(task("Bad date",day="2026-02-29")))
+  reject(create(task("Bad time",day="2026-12-12",time="25:00")))
+  reject(create(task("Missing local time",day="2026-03-08",time="02:15")))
+  reject(create(task("First",planned_key="draft:1",planned_label="Repeated"),
+                task("Second",planned_key="draft:2",planned_label=" repeated ")))
+  reject(create(task("Taken",planned_label="FUTURE")))
+  same <- create(task("First",planned_key="draft:1",planned_label="Repeated"),
+                 task("Third",planned_key="draft:1",planned_label="Repeated"))
+  stopifnot(item(same[1])$planned_id==item(same[2])$planned_id)
+
+  # A54. Same labels never link implicitly. Check both membership and revision
+  # drift after preview, including a stale sibling and an item no longer pending.
+  line <- record("register_cell_line",name="Test")$entity_id
+  vessel <- record("register_vessel",name="Synthetic",unit="dish")$entity_id
+  group <- record("register_group",label="Future",cell_line_id=line,vessel_id=vessel,quantity=2L)$entity_id
+  history <- culture_history(db,list(group_id=group))
+  inventory <- group_snapshot(db,group)
+  version <- change_version(db)
+  stopifnot(is.null(item(shared[1])$group_id),item(shared[1])$planned_id==planned)
+  old <- versions(shared)
+  act(shared[3],"task",checked=TRUE)
+  reject(act(shared[1],"assign",group_id=group,versions=old))
+  stale <- versions(shared[1:2])
+  act(shared[2],"move",day="2026-12-13")
+  reject(act(shared[1],"assign",group_id=group,versions=stale))
+  stopifnot(is.null(item(shared[1])$group_id),is.null(item(shared[2])$group_id))
+  assigned <- act(shared[1],"assign",group_id=group,versions=versions(shared[1:2]))
+  stopifnot(assigned$count==2L,item(shared[1])$group_id==group,item(shared[2])$group_id==group,
+    is.null(item(shared[2])$planned_id),item(shared[2])$status=="pending",
+    item(shared[3])$planned_id==planned,log(shared[1])[[1]]$before$planned_id==planned,
+    log(shared[1])[[1]]$after$group_id==group,is.null(item(single)$group_id))
+  act(single,"assign",group_id=group)
+  stopifnot(item(single)$group_id==group)
+
+  # A planned passage can name several destinations, then reference one of
+  # them from a later item. Edits and copies retain the intended group IDs.
+  actual <- record("register_group",label="X1",cell_line_id=line,vessel_id=vessel,quantity=1L)$entity_id
+  version <- change_version(db)
+  reject(create(task("Taken",planned_label="x1")))
+  nextA <- list(planned_key="draft:1",planned_label="New A")
+  nextB <- list(planned_key="draft:2",planned_label="New B")
+  passage <- list(kind="passage",group_id=actual,destinations=list(nextB,nextA))
+  reject(create(list(kind="feed",destinations=list(nextA))))
+  reject(create(list(kind="passage",destinations=list(nextA,nextA))))
+  reject(create(c(list(kind="passage",destinations=list(nextB)),nextB)))
+  reject(create(list(kind="passage",destinations=list(list(group_id=actual)))))
+  check <- create(passage,c(task("Review later"),nextA))
+  dest <- item(check[1])$destinations
+  stopifnot(identical(vapply(dest,`[[`,"","label"),c("New B","New A")),
+            dest[[2]]$planned_id==item(check[2])$planned_id,
+            identical(dest,log(check[1])[[1]]$after$destinations))
+  reject(create(task("Taken",planned_label="New b")))
+  copy <- write(op="save",mode="duplicate",rows=list(row(check[1])))$ids[[1]]
+  stopifnot(identical(item(copy)$destinations,dest))
+  write(op="save",mode="edit",rows=list(row(copy,destinations=rev(dest))))
+  stopifnot(identical(item(copy)$destinations,rev(dest)),identical(item(check[1])$destinations,dest))
+  write(op="save",mode="edit",rows=list(row(copy,kind="feed",destinations=list())))
+  stopifnot(!length(item(copy)$destinations),identical(log(copy)[[1]]$before$destinations,rev(dest)))
+
+  # A37–A40, A46, A48–A49. Local time, date-only and undated rows have distinct
+  # deadlines. Undo is a new revision and must never overwrite a later change.
+  timed <- shared[1]
+  day <- shared[2]
+  stopifnot(!overdue(timed,"2026-12-12 19:30:00"),overdue(timed,"2026-12-12 19:31:00"),
+    !overdue(day,"2026-12-14 04:59:59"),overdue(day,"2026-12-14 05:00:00"),
+    !overdue(single,"2026-12-31 00:00:00"))
+  move <- act(timed,"move",day="2026-12-18")
+  stopifnot(item(timed)$time=="14:30",!overdue(timed,"2026-12-13 12:00:00"))
+  act(timed,"undo",revision=move$revision)
+  changes <- log(timed)
+  stopifnot(item(timed)$day=="2026-12-12",item(timed)$time=="14:30",
+    changes[[1]]$before$day=="2026-12-18",changes[[2]]$before$day=="2026-12-12")
+  reject(act(timed,"undo"))
+  act(timed,"task",checked=TRUE)
+  stopifnot(item(timed)$status=="completed",!is.null(item(timed)$completed_at),
+    is.null(item(timed)$event_id),!overdue(timed,"2026-12-13 12:00:00"))
+  reject(act(timed,"move",day="2026-12-18"))
+  reject(act(single,"task",checked=TRUE))
+  act(timed,"task",checked=FALSE)
+  stopifnot(is.null(item(timed)$completed_at),item(timed)$status=="pending")
+  move <- act(day,"move",day="2026-12-15")
+  stopifnot(is.null(item(day)$time))
+  act(day,"cancel",reason="Postponed")
+  stopifnot(item(day)$status=="canceled",!overdue(day,"2026-12-16 12:00:00"))
+  act(day,"restore")
+  reject(act(day,"undo",revision=move$revision))
+  stopifnot(log(day)[[2]]$reason=="Postponed",is.null(log(day)[[1]]$reason),
+    overdue(day,"2026-12-16 12:00:00"))
+
+  # A47. A plan rename also revises unselected siblings. Bulk edits fail
+  # atomically if a row is stale or a later row fails validation.
+  prior <- row(day)
+  write(op="save",mode="edit",rows=list(row(timed,title="Read notes")),name="Revised")
+  stopifnot(item(timed)$title=="Read notes",item(day)$plan_name=="Revised",
+    item(day)$revision>prior$revision,log(day)[[1]]$before$plan_name=="Draft",
+    log(day)[[1]]$after$plan_name=="Revised")
+  reject(write(op="save",mode="edit",rows=list(row(timed,title="Discard"),prior)))
+  reject(write(op="save",mode="edit",rows=list(row(timed,title="Discard"),row(day,day="invalid"))))
+  stopifnot(item(timed)$title=="Read notes")
+  write(op="save",mode="edit",rows=list(row(timed,notes="Check"),row(day,day=NULL)))
+  stopifnot(item(timed)$notes=="Check",is.null(item(day)$day),log(day)[[1]]$before$day=="2026-12-15")
+  appended <- write(op="save",mode="edit",rows=list(row(day),task("Extra")))$ids[[2]]
+  stopifnot(item(appended)$plan_id==item(day)$plan_id)
+
+  # A41–A43. Preserve identities across same-name plans and two individual
+  # unnamed items. Copies of completed work start pending with distinct IDs.
+  other <- create(task("Separate"),name="Revised")
+  alone <- create(task("Unassigned"))
+  act(alone,"task",checked=TRUE)
+  selected <- c(timed,day,other,single,alone)
+  original <- lapply(selected,item)
+  rows <- lapply(selected,row)
+  rows[[1]]$day <- "2026-12-22"
+  copies <- unlist(write(op="save",mode="duplicate",rows=rows,combine=FALSE)$ids)
+  stopifnot(length(copies)==5L,length(unique(plans(copies)))==4L,
+    !any(plans(copies) %in% plans(selected)),identical(plans(copies)[1],plans(copies)[2]),
+    item(copies[1])$day=="2026-12-22",is.null(item(copies[2])$day),
+    item(copies[5])$status=="pending",is.null(item(copies[5])$completed_at),
+    log(copies[5])[[1]]$source_id==alone)
+  merged <- unlist(write(op="save",mode="duplicate",rows=rows,combine=TRUE,name=NULL)$ids)
+  stopifnot(length(merged)==5L,length(unique(plans(merged)))==1L,is.null(item(merged[1])$plan_name),
+    identical(original,lapply(selected,item)),identical(version,change_version(db)),
+    identical(inventory,group_snapshot(db,group)),identical(history,culture_history(db,list(group_id=group))))
+
+  # A50–A51. Recording a branch without routing leaves pending items reviewable.
+  record("split_group",group_id=group,occurred_at="2026-12-11T10:00:00Z",
+         outputs=list(list(label="Successor",quantity=1L)))
+  stopifnot(item(timed)$needs_review==1L,item(day)$needs_review==1L,item(timed)$group_id==group)
+  act(timed,"keep")
+  stopifnot(item(timed)$needs_review==0L,item(day)$needs_review==1L,
+            nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+  cat("PASS: plans, group assignment, bulk edits, duplication, overdue, audit, undo and review.\n")
+}
+
+test_plans()

@@ -21,6 +21,21 @@ The latest observation and medium use performed time, with insertion order as a 
 
 A group of five unidentified dishes has one group row, one episode and quantity five. A group estimate over five dishes also has one observation row. The event stores the size of the group at entry. The observation stores how many vessels were sampled when known. Internal IDs do not imply that a physical vessel has been identified.
 
+## Planning in schemas 10 through 12
+
+| Table | Meaning |
+| --- | --- |
+| `plans` | Stable ID, optional name and creation instant. An unnamed single item has its own plan. |
+| `planned_groups` | Shared placeholder IDs with labels. They never create an inventory group or a lineage edge. |
+| `plan_items` | Operation kind or task, optional notes, date and local wall time, plan ID and at most one actual or planned group ID. The date and time describe a schedule in the configured lab zone. Actual completion instants are UTC. Each completed operation references a unique event. A task has no event. |
+| `plan_history` | Ordered item revisions with before and after snapshots, action, UTC instant, optional reason and optional copy source. The latest sequence drives the schedule refresh across Shiny sessions. |
+| `plan_destinations` | Schema 11 adds ordered references from a scheduled passage to its proposed groups. Each placeholder appears at most once per passage. The original intent is preserved if the final labels change. |
+| `plan_templates` | Schema 12 stores a name, JSON snapshot, creation and optional archive timestamps and a template change counter. Active names are unique. Rows store item kind, task title, notes, days from the first date, local time, group role and ordered destination roles. An absent offset means unscheduled. A role used as a destination maps to a planned group. |
+
+Postponement updates only the day and revision of each affected item in one transaction. Each change adds a `plan_history` entry with the number of days and optional reason. Template application creates a fresh plan with new item IDs and records the template name in the initial history entries. Free text is retained verbatim in the template, including any names the author typed.
+
+Pending, completed and canceled are persisted states. Needs review flags a deferred group decision. Overdue is derived from the lab clock. Only a successful transaction publishes a group transfer or a new record link. The existing operation receipt stores a hash of any schedule choices so a replay cannot change them.
+
 ## Operation integrity
 
 Writers use SQLite foreign keys, WAL, a five-second busy timeout and an immediate transaction. Preview persists the validated operation, expected revision and proposed changes. Commit validates again, writes the record and receipt and updates the change counter atomically. A repeated request for the same payload and revision returns its receipt. A reused key with a different payload or revision, a second key for a committed draft or a stale target returns `CONFLICT`. An expired or missing draft returns `DRAFT_UNAVAILABLE`. Input errors carry `VALIDATION_ERROR` and a field name.

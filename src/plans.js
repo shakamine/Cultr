@@ -1,0 +1,350 @@
+// Shiny owns the data. Modal actions retain the revision the user opened.
+$(function () {
+  const el = id => document.getElementById(id);
+  const panel = el('plans_view'), cultures = el('culture_workspace');
+  const dialog = el('plan_dialog'), body = el('plan_content'), alert = el('plan_error');
+  const notice = el('plan_notice');
+  let data, waiting, noticeTimer, refreshEditor;
+  const get = id => data.items.find(i=>i.id===id);
+  const dateLabel = day => day ? new Date(day+'T12:00:00Z').toLocaleDateString('en-US',
+    {timeZone:'UTC',weekday:'short',year:'numeric',month:'short',day:'numeric'}) : 'Unscheduled';
+  const when = i => [dateLabel(i.day),i.time].filter(Boolean).join(' ');
+  const destinations = i => i.destinations?.length ? ' → '+i.destinations.map(d=>d.label).join(', ') : '';
+  const group = i => (i.planned_id ? 'Planned · ' : '') + (i.group_label || 'Unassigned') + destinations(i);
+  const text = (tag,value,cls='') => {
+    const n = document.createElement(tag);
+    n.className=cls;
+    n.textContent=value;
+    return n;
+  };
+  function timestamp(utc) {
+    const date = new Date(utc);
+    return date.toLocaleString('en-US',{timeZone:data.zone,weekday:'short',month:'short',day:'numeric',
+      year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  }
+  function button(label, action, cls='btn btn-default') {
+    const b = text('button',label,cls);
+    b.type='button';
+    b.addEventListener('click',action);
+    return b;
+  }
+  const primary = (label,action) => button(label,action,'btn btn-primary');
+  function toast(message,action) {
+    clearTimeout(noticeTimer);
+    notice.replaceChildren(message);
+    if (action) notice.append(action);
+    notice.hidden=false;
+    noticeTimer=setTimeout(()=>{notice.hidden=true;},action?12000:4500);
+  }
+  function error(message) {
+    if (!dialog.open) return toast(message);
+    alert.textContent=message;
+    alert.hidden=false;
+    dialog.scrollTop=0;
+  }
+  function request(payload,done) {
+    if (waiting) return;
+    waiting=done;
+    dialog.setAttribute('aria-busy','true');
+    Shiny.setInputValue('plan_request', JSON.stringify(payload), {priority:'event'});
+  }
+  Shiny.addCustomMessageHandler('cultr-plan-result', raw=>{
+    const response=JSON.parse(raw), done=waiting;
+    waiting=null;
+    dialog.removeAttribute('aria-busy');
+    if (response.ok) done?.(response.result);
+    else {
+      if (data) views.render(data);
+      error(response.error);
+    }
+  });
+  function close() {
+    refreshEditor=null;
+    dialog.close();
+    body.replaceChildren();
+  }
+  dialog.addEventListener('cancel',e=>{
+    e.preventDefault();
+    if (!waiting) close();
+  });
+  // Browsers retarget backdrop events to the dialog. Require both ends
+  // outside its bounds so dragging text or using a scrollbar won't close it.
+  let dismissible=false, backdropDown=false;
+  function onBackdrop(e) {
+    if (e.target!==dialog) return false;
+    const box=dialog.getBoundingClientRect();
+    return e.clientX<box.left || e.clientX>=box.right || e.clientY<box.top || e.clientY>=box.bottom;
+  }
+  dialog.addEventListener('pointerdown',e=>{
+    backdropDown=dismissible && !waiting && e.isPrimary && e.button===0 && onBackdrop(e);
+  });
+  dialog.addEventListener('pointercancel',()=>{ backdropDown=false; });
+  dialog.addEventListener('click',e=>{
+    const dismiss=backdropDown && !waiting && onBackdrop(e);
+    backdropDown=false;
+    if (dismiss) close();
+  });
+  function prepare(editor=false) {
+    dismissible=backdropDown=false;
+    notice.hidden=true;
+    refreshEditor=null;
+    body.replaceChildren();
+    alert.hidden=true;
+    dialog.classList.toggle('plan-wide',editor);
+    dialog.scrollTop=0;
+  }
+  function show() {
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  function openEditor(options) {
+    prepare(true);
+    refreshEditor=window.cultrPlanEditor(body,data,options,{
+      close,
+      save:payload=>request({op:'save',...payload},result=>{
+        close();
+        toast(result.ids.length===1?'Item saved.':result.ids.length+' items saved.',
+          panel.hidden ? button('View plans',()=>switchPage(true)) : null);
+      })
+    });
+    show();
+  }
+  function switchPage(plans) {
+    notice.hidden=true;
+    panel.hidden=!plans;
+    cultures.hidden=plans;
+    el(plans?'tab_cultures':'tab_plans').removeAttribute('aria-current');
+    el(plans?'tab_plans':'tab_cultures').setAttribute('aria-current','page');
+    if (!plans) $(cultures).trigger('shown');
+    window.scrollTo(0,0);
+  }
+  el('tab_plans').addEventListener('click',()=>switchPage(true));
+  el('tab_cultures').addEventListener('click',()=>{
+    switchPage(false);
+    if (el('lineage_page').getClientRects().length) el('lineage_close').click();
+  });
+  const ref = i=>({id:i.id,revision:i.revision});
+  function saveAction(i,op,values={},message='Schedule updated.') {
+    request({op,...ref(i),...values},()=>{
+      close();
+      toast(message);
+    });
+  }
+  function move(id,day) {
+    request({op:'move',...ref(get(id)),day},result=>{
+      toast('Moved to '+dateLabel(day),button('Undo',()=>{
+        request({op:'undo',...result},()=>toast('Move undone.'));
+      }));
+    });
+  }
+  function complete(id,checked) {
+    saveAction(get(id),'task',{checked},checked?'Task completed.':'Task reopened.');
+  }
+  function summary(i) {
+    const box=text('div','','plan-summary');
+    box.append(text('strong',i.title),text('span',group(i)+' · '+when(i)));
+    return box;
+  }
+  function section(title,{back,allowBackdrop=false}={}) {
+    prepare();
+    dismissible=allowBackdrop;
+    const head=text('div','','plan-head');
+    head.append(text('h2',title),button('Close',close,'group-link'));
+    body.append(head);
+    const content=text('div','','plan-body');
+    const footer=text('div','','plan-actions');
+    if (back) footer.append(button('Back',back));
+    body.append(content,footer);
+    return {content,footer};
+  }
+  const backTo = i=>()=>open(get(i.id));
+  function choose(label,options) {
+    const field=text('label',label,'plan-field');
+    const input=text('select','','form-control');
+    input.add(new Option('Choose…',''));
+    for (const o of options) input.add(new Option(o.label,o.id));
+    field.append(input);
+    return {field,input};
+  }
+  function reason() {
+    const field=text('label','Reason (optional)','plan-field');
+    const input=text('input','','form-control');
+    input.maxLength=2000;
+    field.append(input);
+    return {field,input};
+  }
+  const revisions=items=>Object.fromEntries(items.map(x=>[x.id,x.revision]));
+  function postpone(i,days=1,reasonText='') {
+    const {content,footer}=section('Postpone from here',{back:backTo(i)});
+    const field=text('label','Days to postpone','plan-field');
+    const input=Object.assign(text('input','','form-control'),{
+      id:'shift_days',type:'number',required:true,min:1,step:1,value:days
+    });
+    const note=reason();
+    note.input.id='shift_reason';
+    note.input.value=reasonText;
+    field.append(input);
+    const scope=i.time ? 'Includes items at this time and later, keeping their local times.' :
+      'Includes the entire selected day and all later dates.';
+    content.append(summary(i),text('strong',i.plan_name || 'Unnamed plan'),
+      text('div','Only pending, dated items in this plan. '+scope,'plan-muted'),field,note.field);
+    footer.append(primary('Preview',()=>{
+      if (!input.reportValidity()) return;
+      const payload={...ref(i),days:input.valueAsNumber,reason:note.input.value.trim()};
+      request({op:'shift_preview',...payload},p=>{
+        const review=section('Preview shift',{
+          back:()=>postpone(get(i.id),p.days,payload.reason)
+        });
+        const n=p.entries.length;
+        review.content.append(text('strong',p.plan_name || 'Unnamed plan'),
+          text('div',n+(n===1?' item':' items')+' · +'+p.days+(p.days===1?' day':' days'),'plan-status'));
+        if (payload.reason) review.content.append(text('div',payload.reason,'plan-muted'));
+        for (const entry of p.entries) {
+          const row=text('div','','plan-shift-row');
+          row.append(text('strong',entry.title+' · '+group(entry)),
+            text('span',when(entry),'plan-before'),text('span','→','shift-arrow'),
+            text('span',when({...entry,day:entry.new_day}),'plan-after'));
+          review.content.append(row);
+        }
+        review.footer.append(primary('Confirm shift',()=>{
+          request({op:'shift',...payload,versions:revisions(p.entries)},result=>{
+            close();
+            toast(result.count+(result.count===1?' item postponed.':' items postponed.'));
+          });
+        }));
+        show();
+      });
+    }));
+    input.focus();
+  }
+  function cancel(i) {
+    const {content,footer}=section('Cancel item',{back:backTo(i)});
+    const note=reason();
+    content.append(summary(i),note.field);
+    footer.append(primary('Cancel item',()=>saveAction(i,'cancel',{reason:note.input.value},'Item canceled.')));
+  }
+  function assign(i) {
+    const {content,footer}=section(i.planned_id?'Link planned group':'Assign group',{back:backTo(i)});
+    const items=i.planned_id ? data.items.filter(x=>x.status==='pending' && x.planned_id===i.planned_id) : [i];
+    const versions=revisions(items);
+    const groups=data.groups.filter(g=>g.status==='active').map(g=>({id:g.id,label:g.label+' · '+g.id.slice(0,8)}));
+    const target=choose('Active group',groups);
+    content.append(text('h3','Affected items · '+items.length),...items.map(summary));
+    if (!groups.length) return content.append('No active groups. Register a group in Cultures first.');
+    content.append(target.field);
+    footer.append(primary('Preview',()=>{
+      if (!target.input.value) return error('Choose an active group.');
+      const group_id=target.input.value;
+      const review=section('Preview · Assign group',{back:()=>assign(i)});
+      review.content.append(text('h3','New group · '+target.input.selectedOptions[0].text),
+        ...items.map(summary));
+      review.footer.append(primary('Confirm assignment',()=>saveAction(i,'assign',{group_id,versions})));
+    }));
+  }
+  function link(i) {
+    request({op:'candidates',id:i.id},result=>{
+      if (!dialog.open) return;
+      const {content,footer}=section('Link existing record',{back:backTo(i)});
+      content.append(summary(i));
+      if (!result.events.length) return content.append('No matching unlinked records.');
+      const event=choose('Performed record',result.events);
+      content.append(event.field);
+      footer.append(primary('Confirm link',()=>{
+        if (!event.input.value) return error('Choose a record.');
+        saveAction(i,'link',{event_id:event.input.value},'Record linked.');
+      }));
+    });
+  }
+  function changes(i) {
+    request({op:'log',id:i.id},result=>{
+      if (!dialog.open) return;
+      const {content}=section('Schedule history',{back:backTo(i),allowBackdrop:true});
+      const describe=x=>[when(x),x.plan_name,group(x),x.title || data.kinds[x.kind],x.notes,x.status,
+        x.needs_review?'Needs review':'',x.event_id?'Record '+x.event_id.slice(0,8):''].filter(Boolean).join(' · ');
+      for (const e of result.entries) {
+        const entry=text('div','','plan-log');
+        entry.append(text('strong',e.action),text('small',timestamp(e.at)));
+        if (e.before) entry.append(text('div',describe(e.before),'plan-before'));
+        entry.append(text('div',describe(e.after)));
+        if (e.reason) entry.append(text('em',e.reason));
+        content.append(entry);
+      }
+    });
+  }
+  function open(i) {
+    if (!i) return;
+    const {content,footer}=section(i.title,{allowBackdrop:true});
+    const status = i.status==='pending' && i.overdue ? 'Overdue' : i.status;
+    content.append(text('div',group(i)+' · '+when(i),'plan-focus'));
+    if (i.plan_name) content.append(text('div',i.plan_name,'plan-muted'));
+    if (i.notes) content.append(text('div',i.notes,'plan-notes'));
+    const line=text('div',status[0].toUpperCase()+status.slice(1),'plan-status');
+    if (i.performed_at) line.append(' · Performed '+timestamp(i.performed_at));
+    else if (i.completed_at) line.append(' · '+timestamp(i.completed_at));
+    content.append(line);
+    if (i.status==='pending') {
+      if (i.needs_review) content.append(text('div','Needs review · Check the assigned group.','record-warning'),
+        button('Keep on source',()=>saveAction(i,'keep')));
+      const creation=['register_group','thaw'].includes(i.kind);
+      const unassigned=!i.group_id && !i.planned_id;
+      const normalTarget=i.group_status==='active';
+      const canRecord=!i.planned_id && (creation?unassigned:(normalTarget || i.kind==='seed_more'));
+      if (i.kind!=='task' && !canRecord) {
+        const hint = i.planned_id ? 'Link this planned group to an active group when it is available.' :
+          creation ? 'Link a saved record, or clear the group in Edit to register a new group.' :
+          'Assign an active group to record this operation.';
+        content.append(text('div',hint,'plan-muted'));
+      }
+      const actions=text('div','','plan-tools');
+      if (i.kind==='task') actions.append(primary('Complete task',()=>complete(i.id,true)));
+      else if (canRecord) actions.append(primary('Record now',()=>request({op:'record',...ref(i)},close)));
+      if (i.kind!=='task' && !i.planned_id) actions.append(button('Link existing record',()=>link(i)));
+      if (i.planned_id || !creation) actions.append(button(i.planned_id?'Link planned group':
+        unassigned?'Assign group':'Change group',()=>assign(i)));
+      content.append(actions);
+      footer.append(button('Edit',()=>openEditor({mode:'edit',ids:[i.id]})));
+      if (i.day && data.can_postpone) footer.append(button('Postpone from here',()=>postpone(i)));
+      footer.append(button('Cancel item',()=>cancel(i)));
+    } else if (i.status==='canceled') {
+      footer.append(primary('Restore',()=>saveAction(i,'restore')));
+    } else if (i.kind==='task') footer.append(button('Reopen task',()=>complete(i.id,false)));
+    footer.append(button('Duplicate',()=>openEditor({mode:'duplicate',ids:[i.id]})),
+      button('Schedule history',()=>changes(i),'group-link'));
+    show();
+  }
+  const templates=window.cultrTemplates?.({section,show,close,request,toast,error,openEditor,button,primary,
+    text,summary,revisions,dateLabel,choose,snapshot:()=>data});
+  const views=window.cultrPlanViews(panel,{
+    templates:()=>templates.library(),
+    saveTemplate:items=>templates.save(items),
+    newItem:options=>openEditor({mode:'new',...options}),
+    edit:ids=>openEditor({mode:'edit',ids}),
+    duplicate:ids=>openEditor({mode:'duplicate',ids}),
+    open:id=>open(get(id)),move,complete
+  });
+  function refreshNext() {
+    const strip=el('details').querySelector('[data-plan-group]');
+    if (!strip || !data) return;
+    const items=data.items.filter(i=>i.group_id===strip.dataset.planGroup && i.status==='pending' && i.day);
+    const next=items.find(i=>!i.overdue) || items.at(-1);
+    const slot=strip.querySelector('.plan-upcoming');
+    slot.replaceChildren();
+    if (next) slot.append(text('strong',next.overdue?'Overdue':'Next'),
+      button(when(next)+' · '+next.title+destinations(next),()=>open(next),'group-link'));
+    else slot.append('No upcoming items');
+  }
+  el('details').addEventListener('click',e=>{
+    const b=e.target.closest('[data-schedule]');
+    if (b && data) openEditor({mode:'new',group_id:b.dataset.schedule});
+  });
+  new MutationObserver(refreshNext).observe(el('details'),{childList:true});
+  Shiny.addCustomMessageHandler('cultr-plans',raw=>{
+    data=JSON.parse(raw);
+    refreshEditor?.(data);
+    const count=data.items.filter(i=>i.day===data.today && i.status==='pending').length;
+    el('plans_count').textContent=count+' today';
+    el('plans_count').hidden=!count;
+    views.render(data);
+    refreshNext();
+  });
+});

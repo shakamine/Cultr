@@ -120,9 +120,71 @@ Generate both views from typed relations. A graph database is unnecessary for th
 - **Lineage events** are the only events visible by default. Show recorded origins, passage and additional seeding, pooling, freeze through frozen stock to thaw, and group endings. Distinguish Split and Identify from biological transfers. Both preserve the original episode. Respect unknown or date-only starts.
 - **Observation** (`observe`) and **Medium change** (`feed`, shown as Feed in History) are independent switches, both off initially. Allow either, both or neither. Show enabled events at their effective performed times on the original group, within the displayed branch and time interval. Keep corrected values and original observation scope. A reading before a split appears once on its source. Turning a switch off hides only that event type. These filters apply to Lineage only.
 
-### Later extensions
+### M6 planning
+
+**Decided, December 12, 2026.** The existing dashboard remains the default **Cultures** tab. A secondary **Plans** tab holds the full schedule. Keep the current list and grid free of schedule details. Show only the next scheduled item for the selected group in its details, separate from History.
+
+**Plans views.** On the first visit to Plans, open **Calendar** with two weeks visible. Remember the last Plans view and the most recent Calendar span in this browser for this site. Restoring these preferences leaves Cultures as the initial workspace. All three views share the same scheduled items.
+
+- **Calendar** shows two or four weeks with weekday headings. A previous one-week preference falls back to two weeks. Drag an item to another day to reschedule it, or edit its date with the date picker. A day change preserves the local time if supplied and leaves date-only items without a time. Record the change in the item's schedule history.
+- **Agenda** lists items in date order for day-to-day review.
+- **By plan** groups items by plan for progress review, editing and duplication.
+
+**Visibility and dismissal.** Show pending items in every view. Start each page load with Completed checked and Canceled unchecked. Share the checkbox settings across views. Remove hidden items from selections and exclude them from range selection and duplication. Calculate progress from all active and completed items. An outside click closes an item detail, its schedule history or the More actions menu. Keep drafts and confirmation steps open on an outside click.
+
+**Item choices.** The short list contains Task, Observation, Medium change, Passage and Freeze. Show all offers the full set of operation kinds. Preserve the selected kind in the short list when editing or copying an item.
+
+A plan can span multiple groups and dates. Its name is optional. **Schedule** in group details starts with that group selected. Allow a single item to be saved directly without first creating or naming a plan. **Add another** adds items to the same plan. A one-item plan can grow later.
+
+**Postpone from here.** A pending dated item can start a shift by a positive whole number of calendar days. Include that item and pending items with later dates in the same plan ID across groups. Include the whole starting day for a date-only item. For a timed item, include only timed items at or after its time on that day. Preserve local times and reject a shift to a nonexistent local time. Preview the old and new weekdays, dates and times before confirmation. Recheck all affected IDs and revisions inside a single transaction. A conflict requires a fresh preview. Keep the optional reason in each item's schedule history.
+
+**Reusable templates.** Save visible items in one plan or an explicit selection as one named template. Keep group relationships as roles shared across rows, including proposed destinations. Retain item kinds, task text, notes, times and calendar-day offsets from the earliest date. Leave undated items unscheduled. Exclude record links and completion states. On reuse choose a start date and assign each role once. Destination roles accept planned groups. Other roles also accept active groups. Open an editable draft before creating a new independent schedule. Archiving hides the template and frees its name without changing any schedules.
+
+**Draft items and multiple dates.** In New schedule, Duplicate item inserts a copy below the current row. Preserve the group references, proposed destinations, text, dates and time. Allow independent changes before saving. A single row can select several distinct dates across months. Show the resulting item count and create one independently editable item per date, with the same optional time and plan ID. A row with no date produces one unscheduled item.
 
 Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values. Use lab templates for printable protocols, with possible later DOCX output.
+
+**Scheduled operations and free-text tasks.** A scheduled operation is completed through a confirmed link to an actual record. A free-text task can be created with or without a group. Checking its completion box in Plans records the completion time in Plans only. Even when linked to a group, a task creates no History entry and is excluded from record matching.
+
+**Group selection in Plans.** An item can refer to an existing group, remain unassigned or reference a **Planned group** for a future group. Multiple items can share the same planned group by ID. Mark these groups clearly in Plans. They exist only in Plans and have no effect on inventory, culture History or Lineage.
+
+Check new labels against actual groups, saved planned groups and new labels in this draft, ignoring case and outer whitespace. Give feedback from three characters onwards and validate short labels on leaving the field and on save. Reuse an existing choice explicitly to share a label. Recheck uniqueness inside the save transaction.
+
+**Planned passage destinations.** A passage may specify one or more future groups independently of its source. Each is selectable for subsequent items. When there is a single destination, Add another uses it by default. Record now proposes the destination labels in order. Allow changes in the record form. In Preview, offer an explicit choice for each intended destination with pending items. Keep the placeholder by default or assign the previewed items to a chosen actual destination. Preserve the intended labels in schedule history. Validate the full set of IDs and revisions before applying the assignment in the same transaction as the linked record.
+
+Once the actual group is registered, the user can link an unassigned item individually or link the pending items for a planned group together. Preview the affected items and the target group before saving. Use the selected IDs for the link, even when labels match. Keep the previous and new associations in schedule history. Assigning a group leaves the items pending until their usual completion criteria are met.
+
+**Linking scheduled operations to actual records.** Support three entry points.
+
+- From a scheduled item, open the usual record form and show the proposed link in Preview.
+- From Cultures, offer matching scheduled items in Preview. The user can select a candidate or save the record without a link.
+- For an existing record, allow the user to confirm a link later, including when the performed date differs from the planned date. Reuse the saved record and preserve both dates.
+
+A suggested match alone never completes an item. Apply the link and mark the item complete only after the user confirms the link and the save succeeds. Canceling Preview or saving without a link leaves the scheduled item unchanged.
+
+**Pending items when groups change.** When a group branches or ends, show its pending operations and linked tasks in Preview. Exclude any operation the user has chosen to complete with the current record. Identify groups by stable ID, including when a successor reuses a label.
+
+For each affected item, offer **Keep on source**, **Move** to one successor, **Copy** to several selected successors, **Cancel item** or **Decide later**. Offer destination choices only when the corresponding successors exist in the proposed change. The user can save the record without choosing a destination. Items left undecided keep their original association and appear in Plans with **Needs review** until resolved. A review flag leaves the item pending.
+
+Apply the choices only when the record saves successfully. Record changes in schedule history. Dismissing Preview or a failed save leaves schedules unchanged. Prior completed and canceled items retain their original associations.
+
+**Dates and times.** Both operations and tasks default to today in the configured lab time zone. The date can be cleared and time is optional. Preserve a date without a time as a calendar date. Group pending items without a date under **Unscheduled** in Plans. Exclude them from today's count and the next item in Cultures. Recalculate both when a date is assigned, changed or cleared. Keep the previous and new schedule in the item's change history, including postponements and moves to or from Unscheduled.
+
+**Editing and cancellation.** Save a Calendar drag immediately and offer **Undo** to restore the previous schedule. Disable dragging completed items. Save individual content edits from the edit form. For bulk edits, show the proposed changes in Preview and save only after confirmation. Canceling an item preserves it for restoration. Automatically record changes in the item's schedule history, including undo, cancellation and restoration. A reason is optional. Restoring an item or undoing a move keeps the original change visible in that history.
+
+**Overdue.** Keep an overdue item pending and show **Overdue** when its scheduled time has passed. A date-only item remains due throughout that day in the lab time zone and becomes overdue the next day. Undated, completed and canceled items never show this label. Reevaluate the label after rescheduling or restoring an item.
+
+**Weekdays.** Show weekday headings in the date picker and display the weekday alongside each chosen date while composing or rescheduling a plan. Update it immediately when the date changes, including for each row of a multi-day plan. Include the weekday in Plans, the next item in Cultures and schedule change history. Derive it from the scheduled calendar date in the lab time zone, even when the browser uses another zone. Keep weekends selectable.
+
+**Manual planning.** The first release excludes recurring schedules. Users typically plan one or two weeks at a time, creating items from scratch or copying previous items and adjusting them individually. A plan can still be a single item or span other dates. Advancing to another week never creates items automatically.
+
+**Duplicate.** Support copying a single item, an entire plan or selected items from a user-defined date range across multiple plans. Include standalone items from unnamed plans in the range results. Use a date picker for the destination date. Omit fixed one-week and two-week shortcuts.
+
+**Grouping copied items.** When the selection spans multiple plans, offer two choices in Preview. Default to **Keep original grouping**. Create a separate new plan for each source plan using only its selected items. Group by source plan ID so that identical or missing names never merge distinct plans. Unnamed standalone items remain separate. **Combine into one plan** puts all selected items into one new plan with an optional name. Both choices leave the original plans unchanged.
+
+**Copy dates.** Use the chosen date for the earliest dated item in the selection. Shift the other dated items by the same number of calendar days, preserving their relative spacing and any local times. Keep undated items unscheduled. Show original and proposed dates with weekdays in an editable preview. Allow individual changes to dates, groups and content, and let users omit items. Saved copies start pending with new IDs and no completion times or links to actual records. Edits to a copy leave its source unchanged.
+
+### Later extensions
 
 Start comparisons with historical measured curves under comparable line, conditions, start type, initial density and method. Repeated readings of one culture are dependent. For an initial reusable growth model, use effective lag plus exponential growth: D(t) = D0 × 2^(max(0,t−L)/Td), with adherent-cell density in live cells/cm², lag L and doubling time Td. Near saturation, restrict extrapolation. Preserve model type and parameter version for later logistic models. Store source record IDs, estimates versus manual inputs, conditions, metrics and validity ranges. Seeding and thawing can have separate lag parameters. Two sparse observations cannot identify both lag and doubling time. Allow transfer between vessels with warnings for density extrapolation, predicted density beyond observed support, vessel/medium/treatment transfer or inadequate area/count/calibration. Confluence growth is distinct from cell doubling time. Preserve pool/scope and measured/derived distinctions. Model updates cannot overwrite evidence.
 
