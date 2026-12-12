@@ -1,0 +1,26 @@
+.pe-amounts { grid-column: 1 / -1; min-width: 0; }
+.pe-amounts summary {
+  display: flex; align-items: center; list-style: none; padding: 3px 0;
+  color: var(--teal); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.pe-amounts summary::-webkit-details-marker { display: none; }
+.pe-amounts summary::before {
+  content: ''; width: 7px; height: 7px; margin: 0 9px 0 2px;
+  border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg);
+}
+.pe-amounts[open] summary::before { transform: rotate(45deg); margin-bottom: 3px; }
+.pe-amounts summary .pe-hint { margin-left: 8px; font-size: 12px; }
+.pe-amount-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; padding-top: 7px; }
+.pe-amount-fields {
+  display: grid; gap: 8px 12px; align-items: end;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr));
+}
+.pe-amount-fields:empty { display: none; }
+.pe-amount-fields:has(> :only-child) { max-width: 210px; }
+.pe-amount-output { border-top: 1px solid var(--line); padding: 8px 0; }
+.pe-amount-output > strong { display: block; font-size: 13px; color: var(--teal); margin-bottom: 5px; }
+.pe-amount-output:last-child { padding-bottom: 0; }
+@container (max-width: 520px) {
+  .pe-amount-fields:has(> :only-child) { max-width: none; }
+  .pe-amounts summary { padding-block: 6px; }
+}

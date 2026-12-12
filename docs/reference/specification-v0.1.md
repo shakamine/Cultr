@@ -4,6 +4,10 @@ English implementation reference for the December 11, 2026 handoff, version 0.1.
 
 ## 0. Purpose and decisions
 
+**Repository language.** Write all repository deliverables in English, including documentation, code and comments, UI text, logs, tests, fixtures and test output. Accept UTF-8 labels and notes entered by users.
+
+**Performed date and time.** Offer Now, Date only and Date and time on operation forms. Accept typed local minutes and 15-minute presets. Preserve date precision in previews, records, corrections, linked plans, inventory and both Lineage views. Keep the exact audit timestamp independent of the performed date. A date-only start uses calendar days for elapsed time.
+
 **Passage recording clarification, December 11, 2026.** Record each distribution, including an entered live-cell target when the count is unknown. Missing measurements produce a warning for an unverified target and leave unsupported quantities unknown. Tube volume is optional. The operator-facing forms omit liquid balances. A fully harvested parent can pass its display label to one successor with a separate ID and episode. The current storage and calculation rules are documented in the [data dictionary](../data_dictionary.md).
 
 Begin at the current-cultures list. Select a culture and record daily work with few inputs. History and provenance follow from those operations. The first release runs in a single lab, for one operator, on a trusted intranet. Shiny Server is the main deployment, with local launch supported. Unify routine startup, shutdown and upgrades. One-time setup and auxiliary processes are acceptable.
@@ -18,9 +22,9 @@ Defer lineage graphs, historical curve comparison, growth estimation, culture pl
 
 ## 2. Operator workflow
 
-Show one row or grid card per active group. Default to the list and remember the layout in the browser. Switching layouts preserves search, sort order, pagination and selected group. Expand identified units or history on demand. Display the label, searchable cell line/clone, nullable passage and its provenance, vessel type and occupied quantity, medium, treatment, location, elapsed time since seeding/thawing, status and the latest observation with unit, scope and date. Frozen inventory is a separate view. Internal IDs remain stable as display labels change. Long notes belong in details. Use English UI, code comments, logs and test output. Accept UTF-8 labels and notes.
+Show one row or grid card per active group. Default to the list and remember the layout in the browser. Highlight the search field while a filter is active. Switching layouts preserves search, sort order, pagination and selected group. Expand identified units or history on demand. Display the label, searchable cell line/clone, nullable passage and its provenance, vessel type and occupied quantity, medium, treatment, location, elapsed time since seeding/thawing, status and the latest observation with unit, scope and date. Frozen inventory is a separate view. Internal IDs remain stable as display labels change. Long notes belong in details.
 
-For passage, choose all parents, a count or identified units. State whether several parents are collected separately or physically pooled. Enter recovery and optional counting, then enter one destination row per condition with vessel, quantity and seeding instruction. Reuse applicable values. Preview the source consumption, remaining parents, destination quantities and conditions, required live cells, suspension volume and warnings. After save, return to current groups and the recorded history.
+For passage, choose all parents, a count or identified units. Show the available quantity beside each parent's harvested quantity field. State whether several parents are collected separately or physically pooled. Enter recovery and optional counting, then enter one destination row per condition with vessel, quantity and seeding instruction. Reuse applicable values. Preview the source consumption, remaining parents, destination quantities and conditions, required live cells, suspension volume and warnings. After save, return to current groups and the recorded history.
 
 Order cultures by last observation (newest first by default) or elapsed time in either direction. Use the latest eligible pre-split or pre-identification observation for both display and sorting. Start history with the oldest record, keep events on the selected branch and allow a one-step return when browsing ancestors. Warn at preview when important optional context is missing. Preserve validation of identity, inventory, chronology and operation-specific constraints.
 
@@ -36,7 +40,7 @@ An episode spans a biological start (seeding or thawing) through passage or term
 | Thaw | Start a new episode linked to the source vial or vial group. |
 | Administrative split | Redistribute quantity within the same episode. Preserve passage and start time. Keep any unassigned vessels in the original group. End the group when all vessels move to successors. Include individual identification in the Split form. |
 | Identification | Track real labels from their identification time. Split identified members into a new group when appropriate. |
-| Feed, observe, treat | Record an event or condition change within the episode. Represent reseeding separately when treatment includes it. |
+| Feed, observe, treat | Record each action as a separate event within the episode. Each Treat shows the entered name, with its time and any note. Keep repeated entries and allow individual corrections. Split and Identify share the earlier history. A new episode accepts its own initial treatment. |
 | Cell collection | End only consumed units. The unused remainder can continue. |
 | Supernatant collection | Record sample provenance and volume. The cultured vessels continue. |
 
@@ -115,6 +119,7 @@ Local default is 127.0.0.1. Limit server access to the trusted intranet or manag
 Generate both views from typed relations. A graph database is unnecessary for the current list.
 
 - **Navigation.** Each active or ended culture row and each History heading, including source history, opens a dedicated Lineage page for that exact group ID. Select a different group in either view to make it the target of History. Preserve the selection, view settings and navigation trail on a round trip. When a group falls outside the current inventory page, open its history in a dialog and keep the inventory filters intact.
+- **Corrections.** Both views offer the History editor beside each visible record in the selected group's details. Linked edits target the original event. The passage number editor targets the selected group. Preserve the selection, view, scope, event filters and Back history after saving.
 - **Ancestors** is the initial scope. Include the selected group and every recorded path to its sources, including all contributors to a pool. Follow stable IDs even when a child reuses its parent's label. Omit transfers to other branches and later events on a source that continued after the relevant transfer.
 - **Family** expands either view to include related branches and descendants. Changing scope keeps the selected group and its event filters.
 - **Lineage events** are the only events visible by default. Show recorded origins, passage and additional seeding, pooling, freeze through frozen stock to thaw, and group endings. Distinguish Split and Identify from biological transfers. Both preserve the original episode. Respect unknown or date-only starts.
@@ -134,6 +139,10 @@ Generate both views from typed relations. A graph database is unnecessary for th
 
 **Item choices.** The short list contains Task, Observation, Medium change, Passage and Freeze. Show all offers the full set of operation kinds. Preserve the selected kind in the short list when editing or copying an item.
 
+**Planned quantities.** Show the current quantity beside the vessel name in the selected culture heading. Keep schedule quantities optional and use the corresponding record units. Allow entries per destination for Passage, one destination for Additional seeding and the first new group for Split. Preserve entered quantities in copies, templates, schedule history and printouts. Leave unknown quantities empty.
+
+**As planned.** Offer the scheduled item from Record now or a choice of matching pending items in Cultures. Copy supplied fields into the editable draft on request. Preserve unrelated entries. Recheck the item revision and retain the normal Preview and save steps. A different actual quantity requires no explanation. Keep the plan and actual record separately and use only committed records for inventory.
+
 A plan can span multiple groups and dates. Its name is optional. **Schedule** in group details starts with that group selected. Allow a single item to be saved directly without first creating or naming a plan. **Add another** adds items to the same plan. A one-item plan can grow later.
 
 **Postpone from here.** A pending dated item can start a shift by a positive whole number of calendar days. Include that item and pending items with later dates in the same plan ID across groups. Include the whole starting day for a date-only item. For a timed item, include only timed items at or after its time on that day. Preserve local times and reject a shift to a nonexistent local time. Preview the old and new weekdays, dates and times before confirmation. Recheck all affected IDs and revisions inside a single transaction. A conflict requires a fresh preview. Keep the optional reason in each item's schedule history.
@@ -142,7 +151,11 @@ A plan can span multiple groups and dates. Its name is optional. **Schedule** in
 
 **Draft items and multiple dates.** In New schedule, Duplicate item inserts a copy below the current row. Preserve the group references, proposed destinations, text, dates and time. Allow independent changes before saving. A single row can select several distinct dates across months. Show the resulting item count and create one independently editable item per date, with the same optional time and plan ID. A row with no date produces one unscheduled item.
 
-Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values. Use lab templates for printable protocols, with possible later DOCX output.
+Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values.
+
+**Print scope (M6-5b).** Open a checklist preview from **Print** in the Plans header, **Print** in **By plan** or **Select items → Print selected**. The header defaults to today in the lab time zone. Support an inclusive date range across plans, one plan by ID or an explicit selection across views. Only the selection can include undated items. Put them last under **Unscheduled**. Start with Notes on, Plan name and Completed off. Always exclude canceled items.
+
+**Checklist layout.** Use a compact monochrome list with weekday and date headings. Skip empty days and let consecutive days share a page. Sort each day by time, then list items without a time. Show a checkbox, the scheduled time if supplied, group, proposed passage destinations and operation or task title. Keep each item together on one page. Include the print timestamp and page number in the footer. Preview Letter by default, support A4 and use portrait orientation for both. Use the browser's print dialog for paper or PDF. Previewing and printing create no events or database writes. Custom lab forms and DOCX output remain outside this release.
 
 **Scheduled operations and free-text tasks.** A scheduled operation is completed through a confirmed link to an actual record. A free-text task can be created with or without a group. Checking its completion box in Plans records the completion time in Plans only. Even when linked to a group, a task creates no History entry and is excluded from record matching.
 

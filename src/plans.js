@@ -4,8 +4,9 @@ $(function () {
   const panel = el('plans_view'), cultures = el('culture_workspace');
   const dialog = el('plan_dialog'), body = el('plan_content'), alert = el('plan_error');
   const notice = el('plan_notice');
-  let data, waiting, noticeTimer, refreshEditor;
+  let data, waiting, noticeTimer, refreshEditor, printPreview;
   const get = id => data.items.find(i=>i.id===id);
+  const amountText=i=>i?.amounts?window.cultrAmountText(i,data):'';
   const dateLabel = day => day ? new Date(day+'T12:00:00Z').toLocaleDateString('en-US',
     {timeZone:'UTC',weekday:'short',year:'numeric',month:'short',day:'numeric'}) : 'Unscheduled';
   const when = i => [dateLabel(i.day),i.time].filter(Boolean).join(' ');
@@ -18,6 +19,7 @@ $(function () {
     return n;
   };
   function timestamp(utc) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(utc)) return dateLabel(utc);
     const date = new Date(utc);
     return date.toLocaleString('en-US',{timeZone:data.zone,weekday:'short',month:'short',day:'numeric',
       year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -60,6 +62,8 @@ $(function () {
   });
   function close() {
     refreshEditor=null;
+    printPreview?.dispose();
+    printPreview=null;
     dialog.close();
     body.replaceChildren();
   }
@@ -143,6 +147,7 @@ $(function () {
   function summary(i) {
     const box=text('div','','plan-summary');
     box.append(text('strong',i.title),text('span',group(i)+' · '+when(i)));
+    if (i.amounts) box.append(text('span',amountText(i)));
     return box;
   }
   function section(title,{back,allowBackdrop=false}={}) {
@@ -259,7 +264,7 @@ $(function () {
     request({op:'log',id:i.id},result=>{
       if (!dialog.open) return;
       const {content}=section('Schedule history',{back:backTo(i),allowBackdrop:true});
-      const describe=x=>[when(x),x.plan_name,group(x),x.title || data.kinds[x.kind],x.notes,x.status,
+      const describe=x=>[when(x),x.plan_name,group(x),x.title || data.kinds[x.kind],amountText(x),x.notes,x.status,
         x.needs_review?'Needs review':'',x.event_id?'Record '+x.event_id.slice(0,8):''].filter(Boolean).join(' · ');
       for (const e of result.entries) {
         const entry=text('div','','plan-log');
@@ -277,6 +282,7 @@ $(function () {
     const status = i.status==='pending' && i.overdue ? 'Overdue' : i.status;
     content.append(text('div',group(i)+' · '+when(i),'plan-focus'));
     if (i.plan_name) content.append(text('div',i.plan_name,'plan-muted'));
+    if (i.amounts) content.append(text('div',amountText(i),'plan-amount-summary'));
     if (i.notes) content.append(text('div',i.notes,'plan-notes'));
     const line=text('div',status[0].toUpperCase()+status.slice(1),'plan-status');
     if (i.performed_at) line.append(' · Performed '+timestamp(i.performed_at));
@@ -315,6 +321,11 @@ $(function () {
   const templates=window.cultrTemplates?.({section,show,close,request,toast,error,openEditor,button,primary,
     text,summary,revisions,dateLabel,choose,snapshot:()=>data});
   const views=window.cultrPlanViews(panel,{
+    amountText,
+    print:window.cultrPlanPrint && (options=>{
+      prepare(true);
+      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group});
+    }),
     templates:()=>templates.library(),
     saveTemplate:items=>templates.save(items),
     newItem:options=>openEditor({mode:'new',...options}),
@@ -330,7 +341,7 @@ $(function () {
     const slot=strip.querySelector('.plan-upcoming');
     slot.replaceChildren();
     if (next) slot.append(text('strong',next.overdue?'Overdue':'Next'),
-      button(when(next)+' · '+next.title+destinations(next),()=>open(next),'group-link'));
+      button([when(next),next.title+destinations(next),amountText(next)].filter(Boolean).join(' · '),()=>open(next),'group-link'));
     else slot.append('No upcoming items');
   }
   el('details').addEventListener('click',e=>{
@@ -338,9 +349,25 @@ $(function () {
     if (b && data) openEditor({mode:'new',group_id:b.dataset.schedule});
   });
   new MutationObserver(refreshNext).observe(el('details'),{childList:true});
+  function transferSummary() {
+    const select=el('planned_choice');
+    if (!select || !data) return;
+    const [id,revision]=select.value.split(':');
+    const item=get(id);
+    const current=item && item.revision===Number(revision) && item.status==='pending';
+    el('use_planned').disabled=!current;
+    select.closest('.plan-transfer').querySelector('.plan-transfer-summary').textContent=
+      current?amountText(item):'Schedule changed. Reopen the record.';
+  }
+  $(document).on('shiny:bound change','#planned_choice',transferSummary);
+  document.addEventListener('cultr-count-format',()=>{
+    if (data?.vessels) { views.render(data); refreshNext(); transferSummary(); }
+  });
   Shiny.addCustomMessageHandler('cultr-plans',raw=>{
     data=JSON.parse(raw);
+    transferSummary();
     refreshEditor?.(data);
+    printPreview?.update(data);
     const count=data.items.filter(i=>i.day===data.today && i.status==='pending').length;
     el('plans_count').textContent=count+' today';
     el('plans_count').hidden=!count;

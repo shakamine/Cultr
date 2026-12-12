@@ -1,10 +1,10 @@
-branch_kinds <- c("passage", "seed_more", "split_group", "identify", "treat")
+branch_kinds <- c("passage", "seed_more", "split_group", "identify")
 
 group_snapshot <- function(db, id) {
   rows <- records(query(db, "SELECT g.*, e.cell_line_id, e.passage,e.started_at,e.started_on,e.start_precision,
     u.id AS unit_id,u.unit_label,u.identified_at,
-    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
-      ORDER BY f.occurred_at DESC,f.rowid DESC LIMIT 1),g.medium) AS current_medium
+    COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
+      ORDER BY f.sort_at DESC,f.rowid DESC LIMIT 1),g.medium) AS current_medium
     FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     LEFT JOIN identified_units u ON u.group_id=g.id WHERE g.id=?", id))
   if (!length(rows)) cultr_error("NOT_FOUND","Unknown source group.","group_id")
@@ -12,17 +12,17 @@ group_snapshot <- function(db, id) {
 }
 
 check_time <- function(db, g, at, structural = TRUE) {
-  birth <- query(db,"SELECT max(e.occurred_at) AS t FROM group_relations r
-    JOIN events e ON e.id=r.event_id WHERE r.child_id=?",g$id)$t
-  bounds <- c(g$started_at, g$identified_at, birth)
-  bounds <- c(bounds,query(db,"SELECT max(e.occurred_at) AS t FROM events e JOIN group_relations r ON r.event_id=e.id
+  birth <- query(db,"SELECT max(e.sort_at) AS t FROM group_relations r
+    JOIN ordered_events e ON e.id=r.event_id WHERE r.child_id=?",g$id)$t
+  bounds <- c(g$started_at, earliest_at(g$started_on), earliest_at(g$identified_at), birth)
+  bounds <- c(bounds,query(db,"SELECT max(e.sort_at) AS t FROM ordered_events e JOIN group_relations r ON r.event_id=e.id
     WHERE r.parent_id=? AND e.kind IN ('passage','identify','split_group')",g$id)$t)
-  bounds <- c(bounds, query(db, "SELECT max(occurred_at) AS t FROM events
+  bounds <- c(bounds, query(db, "SELECT max(sort_at) AS t FROM ordered_events
     WHERE group_id=? AND kind IN ('freeze','harvest_cells','end')", g$id)$t)
-  if (structural) bounds <- c(bounds, query(db,"SELECT max(e.occurred_at) AS t FROM events e
+  if (structural) bounds <- c(bounds, query(db,"SELECT max(e.sort_at) AS t FROM ordered_events e
     WHERE e.kind NOT IN ('register_group','correct') AND (e.group_id=? OR EXISTS
       (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=? AND r.relation!='thaw'))",g$id,g$id)$t)
-  if (any(at < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
+  if (any(latest_at(at) < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
 }
 
 # Increment the suffix as decimal digits so leading zeroes and long IDs survive.
@@ -80,7 +80,7 @@ measurement <- function(op) {
     if (length(setdiff(names(raw),c("volume_ml","consumed_ml")))) invalid("count_mode","Select Live or Total for the counter reading.")
     return(list(input=raw, formula_version=2L, counts=NULL))
   }
-  if (!is.null(op$counted_at) && op$counted_at>op$occurred_at) invalid("counted_at","Counting must precede or coincide with seeding.")
+  if (!is.null(op$counted_at) && op$counted_at>latest_at(op$occurred_at)) invalid("counted_at","Counting must precede or coincide with seeding.")
   counts <- if (!is.null(op$concentration)) tryCatch(cell_counts(op$count_mode,op$concentration,op$volume_ml,op$viability_pct,
                                  op$uncorrected_dilution %||% 1), error=function(e) invalid("concentration", conditionMessage(e)))
   list(input=raw, concentration_unit="cells/mL", volume_unit="mL", measured_at=op$counted_at %||% op$occurred_at,
@@ -101,7 +101,7 @@ plan_allocations <- function(db, rows, parents, volume, live, available, templat
     amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel[[1]]$area_cm2,concentration),
                        error=function(e) invalid("dose",conditionMessage(e)))
     c(list(unit_label=d$unit_label, medium=d$medium %||% template$current_medium,
-           treatment=d$treatment %||% template$treatment, location=d$location %||% template$location,
+           treatment=d$treatment, location=d$location %||% template$location,
            label=d$label,vessel_id=d$vessel_id,vessel=vessel[[1]]$name,quantity=d$quantity,
            unit=vessel[[1]]$unit,mode=d$mode,dose=d$dose), amounts)
   })
@@ -137,8 +137,8 @@ plan_branch <- function(db,op) {
     stocks <- records(query(db,"SELECT * FROM suspensions WHERE id=?",op$suspension_id))
     if (!length(stocks)) cultr_error("NOT_FOUND","Unknown suspension.","suspension_id")
     stock <- stocks[[1]]
-    latest <- query(db,"SELECT max(e.occurred_at) AS t FROM allocations a JOIN events e ON e.id=a.event_id WHERE a.suspension_id=?",stock$id)$t
-    if (any(op$occurred_at < c(latest,stock$collected_at),na.rm=TRUE)) invalid("occurred_at","Seeding precedes collection or an existing allocation.")
+    latest <- query(db,"SELECT max(e.sort_at) AS t FROM allocations a JOIN ordered_events e ON e.id=a.event_id WHERE a.suspension_id=?",stock$id)$t
+    if (any(latest_at(op$occurred_at) < c(latest,earliest_at(stock$collected_at)),na.rm=TRUE)) invalid("occurred_at","Seeding precedes collection or an existing allocation.")
     check_labels(db,op$outputs)
     measured <- decode(stock$measurement_json)
     available <- stock$available_fraction
@@ -205,7 +205,7 @@ plan_branch <- function(db,op) {
     check_labels(db,list(op))
     if (nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",op$label))) invalid("label","Unit label already exists.")
     changes <- c(changes,list(unit_label=op$label,remaining=g$quantity-1L,identified_at=op$occurred_at))
-  } else changes <- c(changes,list(previous_treatment=g$treatment,treatment=op$treatment))
+  }
   list(operation=op,expected_revision=g$revision,changes=changes,versions=versions,warnings=warnings)
 }
 
@@ -226,14 +226,17 @@ apply_branch <- function(db,plan,ctx,now) {
     sources <- records(query(db,"SELECT group_id,harvested,unit_id FROM suspension_sources WHERE suspension_id=?",stock_id))
   } else {
     template <- group_snapshot(db,op$group_id)
+    # Old groups can still contain a cached Treat. Carry only initial metadata
+    # into a membership split. A new episode takes its own destination input.
+    if (!is.null(template$treatment)) {
+      template$treatment <- if (kind!="passage") inventory_conditions(db,list(template))[[1]]$initial_treatment
+    }
     sources <- changes$sources %||% list(list(group_id=template$id))
   }
   source_id <- template$id
   execute(db,"INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",event,source_id,kind,op$occurred_at,now,
           "local_operator",ctx$channel,ctx$client,op$performed_by,if(kind=="seed_more") 0L else template$quantity,plan$expected_revision,op$note,NULL)
-  if (kind=="treat") {
-    execute(db,"UPDATE culture_groups SET treatment=?, revision=revision+1 WHERE id=?",op$treatment,source_id)
-  } else if (kind=="passage") {
+  if (kind=="passage") {
     template$destination_passage <- op$destination_passage
     stock_id <- new_id(db)
     execute(db,"INSERT INTO suspensions VALUES (?,?,?,?,?,?,?,1,?,?)",stock_id,event,op$occurred_at,changes$parents,
@@ -256,13 +259,13 @@ apply_branch <- function(db,plan,ctx,now) {
     if (seeding) {
       episode <- new_id(db)
       passage <- passage_for_destination(template)
-      execute(db,"INSERT INTO episodes VALUES (?,?,?,NULL,'second',?,?)",episode,template$cell_line_id,
+      insert_episode(db,episode,template$cell_line_id,
               op$occurred_at,passage,if (!is.null(template$passage)) "Parent passage + 1" else
                 if (!is.null(passage)) "Reported at passage")
     }
     execute(db,"INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)",child,episode,d$label,
             d$vessel_id %||% template$vessel_id,d$quantity,d$medium %||% template$current_medium,
-            d$treatment %||% template$treatment,d$location %||% template$location)
+            if (seeding) d$treatment else template$treatment,d$location %||% template$location)
     for (s in sources) execute(db,"INSERT INTO group_relations VALUES (?,?,?,?)",event,s$group_id,child,
                                if(seeding) "passage" else if(kind=="identify") "identify" else "split")
     if (seeding) {

@@ -4,7 +4,7 @@ plan_kinds <- list(task="Task", observe="Observation", feed="Medium change",
   treat="Treat", freeze="Freeze", thaw="Thaw", harvest_cells="Harvest cells",
   harvest_supernatant="Collect supernatant", end="End or dispose", register_group="Register group")
 
-plan_fields <- c("kind","title","notes","day","time","group_id","planned_id","destinations")
+plan_fields <- c("kind","title","notes","day","time","group_id","planned_id","destinations","amounts")
 plan_select <- "SELECT i.*, p.name AS plan_name, coalesce(g.label,f.label) AS group_label,
   g.status AS group_status,e.occurred_at AS performed_at,
   CASE WHEN i.kind='passage' THEN (
@@ -19,6 +19,8 @@ plan_select <- "SELECT i.*, p.name AS plan_name, coalesce(g.label,f.label) AS gr
 plan_records <- function(df) lapply(records(df),function(i) {
   if (!is.null(i$destination_json)) i$destinations <- decode(i$destination_json)
   i$destination_json <- NULL
+  i["amounts"] <- list(if (!is.null(i$amounts_json)) decode(i$amounts_json))
+  i$amounts_json <- NULL
   i
 })
 
@@ -72,9 +74,9 @@ plan_set_destinations <- function(db,id,destinations) {
 plan_insert <- function(db,values,action="Created",reason=NULL,source_id=NULL) {
   id <- new_id(db)
   execute(db,"INSERT INTO plan_items
-    (id,plan_id,kind,title,notes,day,time,group_id,planned_id) VALUES (?,?,?,?,?,?,?,?,?)",
+    (id,plan_id,kind,title,notes,day,time,group_id,planned_id,amounts_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
     id,values$plan_id,values$kind,values$title,values$notes,values$day,values$time,
-    values$group_id,values$planned_id)
+    values$group_id,values$planned_id,if (!is.null(values$amounts)) json(values$amounts))
   if (length(values$destinations)) plan_set_destinations(db,id,values$destinations)
   plan_audit(db,id,action,NULL,reason,source_id)
 }
@@ -88,6 +90,10 @@ plan_change <- function(db,id,revision,changes,action,reason=NULL) {
   }
   columns <- names(changes)
   stopifnot(is_object(changes),all(columns %in% c(plan_fields,"needs_review","event_id","status","completed_at")))
+  if ("amounts" %in% columns) {
+    columns[columns=="amounts"] <- "amounts_json"
+    if (!is.null(changes$amounts)) changes$amounts <- json(changes$amounts)
+  }
   assignments <- c(if (length(columns)) paste0(columns,"=?"),"revision=revision+1")
   sql <- paste0("UPDATE plan_items SET ",paste(assignments,collapse=",")," WHERE id=? AND revision=?")
   n <- do.call(execute,c(list(db,sql),unname(changes),list(id,revision)))
@@ -107,7 +113,9 @@ plan_snapshot <- function(db,zone,at=Sys.time()) {
         (i$day<today || (i$day==today && !is.null(i$time) && i$time<clock))
       i
     }),
-    groups=records(query(db,"SELECT id,label,status FROM culture_groups ORDER BY status,label COLLATE NOCASE")),
+    vessels=records(query(db,"SELECT id,name,unit FROM vessels ORDER BY name COLLATE NOCASE")),
+    groups=records(query(db,"SELECT g.id,g.label,g.status,g.vessel_id,v.unit
+      FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id ORDER BY g.status,g.label COLLATE NOCASE")),
     planned=records(query(db,paste(plan_placeholders,"ORDER BY p.label COLLATE NOCASE"))))
 }
 
@@ -174,7 +182,8 @@ plan_row <- function(db,row,zone,created,previous=NULL) {
   if (anyDuplicated(c(planned,vapply(destinations,`[[`,"","planned_id"))))
     invalid("Destination","Choose distinct source and destination groups.")
   c(list(kind=row$kind,title=title,notes=plan_text(row$notes,"Notes",2000),
-         group_id=group,planned_id=planned,destinations=destinations),plan_schedule(row$day,row$time,zone))
+         group_id=group,planned_id=planned,destinations=destinations,
+         amounts=plan_amounts(db,row$kind,row$amounts,length(destinations))),plan_schedule(row$day,row$time,zone))
 }
 
 new_plan <- function(db,name) {

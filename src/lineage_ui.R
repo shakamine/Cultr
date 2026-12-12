@@ -37,13 +37,13 @@ lineage_scale <- function(groups,zone) {
   seconds <- function(x) as.numeric(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"))
   now <- as.numeric(Sys.time())
   starts <- vapply(groups,function(g) {
-    if (g$entry_kind!="register_group") return(seconds(g$entry_at))
+    if (g$entry_kind!="register_group") return(seconds(g$entry_position))
     switch(g$start_precision,
       date=as.numeric(as.POSIXct(g$started_on,format="%Y-%m-%d",tz=zone)),
       second=seconds(g$started_at),
       seconds(g$first_record_at %||% g$entry_at))
   },0)
-  ends <- vapply(groups,function(g) if (is.null(g$exit_at)) now else seconds(g$exit_at),0)
+  ends <- vapply(groups,function(g) if (is.null(g$exit_at)) now else seconds(g$exit_position),0)
   bounds <- range(starts,ends)
   if (diff(bounds)<240) bounds <- bounds+c(-120,120)
   pos <- function(x) 100*(x-bounds[1])/diff(bounds)
@@ -69,7 +69,7 @@ lineage_order <- function(groups,edges) {
   children <- vapply(edges,`[[`,"","child_id")
   if (!anyDuplicated(parents) || anyDuplicated(children)) return(groups)
   ids <- vapply(groups,`[[`,"","id")
-  rank <- order(vapply(edges,`[[`,"","source_at"),children %in% parents,decreasing=TRUE)
+  rank <- order(vapply(edges,`[[`,"","source_position"),children %in% parents,decreasing=TRUE)
   branches <- split(match(children[rank],ids),parents[rank])
   pending <- which(!ids %in% children)
   sequence <- integer(length(ids))
@@ -81,6 +81,18 @@ lineage_order <- function(groups,edges) {
   groups[sequence]
 }
 
+lineage_marker <- function(e) e$kind %in% c("observe","feed","freeze")
+
+# Restrict edits to records shown in the focused group's detail area. The
+# arrival and final transfer can belong to a different group.
+lineage_detail_records <- function(data,id) {
+  group <- data$groups[[match(id,vapply(data$groups,`[[`,"","id"))]]
+  transfers <- c(group$entry_event_id,group$exit_event_id)
+  events <- Filter(function(e) e$id %in% transfers ||
+    (e$group_id==id && lineage_marker(e)),data$events)
+  stats::setNames(events,vapply(events,`[[`,"","id"))
+}
+
 lineage_view <- function(data,id,zone,mode="timeline") {
   groups <- lineage_order(data$groups,data$edges)
   ids <- vapply(groups,`[[`,"","id")
@@ -90,7 +102,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
   stocks <- stats::setNames(lapply(data$stocks,function(s)
     stock_display(s$label,s$id,s$frozen_at,zone)),vapply(data$stocks,`[[`,"","id"))
   entries <- split(data$edges,vapply(data$edges,`[[`,"","child_id"))
-  markers <- Filter(function(e) e$kind %in% c("observe","feed","freeze"),data$events)
+  markers <- Filter(lineage_marker,data$events)
   by_group <- split(markers,vapply(markers,`[[`,"","group_id"))
   entry <- function(g) {
     links <- entries[[g$id]]
@@ -115,6 +127,10 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     g
   })
   current <- groups[[match(id,ids)]]
+  records <- lineage_detail_records(data,id)
+  record <- function(event,...) {
+    div(class="lineage-record",`data-lineage-kind`=event$kind,div(...),edit_record_button(event,id))
+  }
   parents <- entries[[id]]
   info <- paste(c(current$cell_line,current$clone,current$vessel,substr(id,1,8)),collapse=" · ")
   origin <- if (length(parents)) {
@@ -125,7 +141,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
       if (edge$source_at!=edge$occurred_at) paste("·",if (edge$kind=="thaw") "Frozen" else "Collected",
                                                 local_time(edge$source_at,zone))),collapse=" ")
   } else if (current$entry_kind=="thaw") {
-    event <- Filter(function(e) e$id==current$entry_event_id,data$events)[[1]]
+    event <- records[[current$entry_event_id]]
     paste("External source ·",event$external_source %||% "Unknown")
   }
   kinds <- unique(vapply(data$edges,`[[`,"","relation"))
@@ -138,16 +154,21 @@ lineage_view <- function(data,id,zone,mode="timeline") {
       if (length(stocks)) tags$span(class="thaw","Freeze / Thaw"),
       if (mode=="timeline" && any(vapply(groups,function(g) g$truncated,TRUE))) tags$small("Ancestor tracks stop at transfer.")),
     div(class="lineage-summary",`aria-live`="polite",`data-selected-id`=id,
-      div(tags$h2(current$label),tags$span(class="lineage-status",
-        if (current$status=="active") "Active" else "Ended"),tags$span(info)),
-      p(paste(c(current$entry,local_time(current$entry_at,zone),
-                paste(current$entry_quantity,unit_name(current$quantity_unit,current$entry_quantity!=1L),"at entry"),
-                if (!identical(current$started_at,current$entry_at))
-                  paste("Episode start",lineage_start(current,zone))),collapse=" · ")),
-      if (!is.null(origin)) p(origin),
-      lapply(current$markers,function(e) p(class=paste("lineage-event",e$kind),e$description)),
-      if (!is.null(current$exit_at)) p(paste("Ended",local_time(current$exit_at,zone),
-                                             "·",lineage_kind(current$exit_kind %||% "Ended")))))
+      div(class="lineage-heading",tags$h2(current$label),tags$span(class="lineage-status",
+        if (current$status=="active") "Active" else "Ended"),tags$span(class="lineage-info",info),
+        tags$span(class="lineage-number",short_passage(current),
+          tags$button(type="button",class="group-link",`data-passage-group`=id,"Edit passage"))),
+      record(records[[current$entry_event_id]],
+        p(paste(c(current$entry,local_time(current$entry_at,zone),
+                  paste(current$entry_quantity,unit_name(current$quantity_unit,current$entry_quantity!=1L),"at entry"),
+                  if (!identical(current$started_at %||% current$started_on,current$entry_at))
+                    paste("Episode start",lineage_start(current,zone))),collapse=" · ")),
+        if (!is.null(origin)) p(origin)),
+      lapply(current$markers,function(e) record(e,p(class=paste("lineage-event",e$kind),
+        e$description,if (identical(e$id,current$exit_event_id)) " · Ended"))),
+      if (!is.null(current$exit_event_id) && current$exit_kind!="freeze")
+        record(records[[current$exit_event_id]],p(paste("Ended",local_time(current$exit_at,zone),
+                                                        "·",lineage_kind(current$exit_kind))))))
 }
 
 lineage_timeline <- function(groups,edges,id,zone) {
@@ -158,8 +179,8 @@ lineage_timeline <- function(groups,edges,id,zone) {
   joins <- lapply(edges,function(e) {
     parent <- match(e$parent_id,ids)
     child <- match(e$child_id,ids)
-    start <- scale$at(e$source_at)
-    width <- scale$at(e$occurred_at)-start
+    start <- scale$at(e$source_position)
+    width <- scale$at(e$sort_at)-start
     div(class=paste("lineage-link",e$relation,if (e$pooled) "pool"),
         style=sprintf("top:%.7f%%;height:%.7f%%;left:%.7f%%;width:%.7f%%",
           100*(parent-.5)/length(ids),100*(child-parent)/length(ids),start,max(0,width)))
@@ -178,7 +199,7 @@ lineage_timeline <- function(groups,edges,id,zone) {
           style=sprintf("left:%.7f%%;width:%.7f%%",scale$starts[i],max(0,scale$ends[i]-scale$starts[i]))),
         lapply(g$markers,function(e) {
           label <- e$description
-          pos <- scale$at(e$occurred_at)
+          pos <- scale$at(e$sort_at)
           tags$span(class=paste("lineage-point",e$kind,if (pos>75) "near-end"),
             `data-lineage-event`=e$kind,style=sprintf("left:%.7f%%",pos),title=label,
             tags$span(class="sr-only",label),
@@ -282,4 +303,8 @@ mount_lineage <- function(input,output,session,db,zone,version,visible,selected,
     origin(NULL)
     trail(character())
   })
+  function(id) {
+    req(active(),identical(id,focus()))
+    list(id=id,events=lineage_detail_records(data(),id))
+  }
 }

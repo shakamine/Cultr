@@ -194,3 +194,41 @@ Six Chrome scenarios passed with disposable local databases. A58 checked both de
 All sixteen R suites and thirteen loopback Chrome scenarios passed. A61 and A62 covered shared roles, confirmed group assignments, new and existing groups, relative dates, free text, an undated single task, draft editing, duplicate names, stale selections and archiving. A63 covered both start rules, separate plans with identical names, preview cancellation, revised day counts, schedule history and preserved local times. The transaction tests rejected a changed selection, a newly added item and a nonexistent daylight-saving time. A simulated failure on the second write rolled back the entire shift and its history. Layout checks included 320 px.
 
 A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## M6-5b · Schedule checklists · Windows · December 12, 2026
+
+The `plan-print` scenario used a temporary database and local Chrome. A64 covered a browser date different from the lab date, inclusive ranges, duplicate plan names, selection across views and undated items. A65 checked the default options, completed and canceled items, literal text in titles and notes, destinations, empty results, selection and unchanged schedule state. The preview fit at 320 and 1366 px.
+
+For A66, Chrome printed 17 items with long notes to four portrait pages on each paper size. The preview and PDF page counts agreed. The test checked page dimensions, date headings, row order, footer numbering and the return to the preview. Rendered PDF pages showed intact entries and the print time. No physical printer was used.
+
+All sixteen R suites and the five existing Chrome scenarios for Plans, links, templates, postponement and the culture grid passed. The local development worker passed a read-only inventory and Plans check. SQLite integrity and foreign keys passed with no schema change. Verification stayed on loopback.
+
+## Planned quantities and culture headings · Windows · December 12, 2026
+
+Seventeen R suites and fifteen Chrome scenarios passed locally. A67 checked a planned quantity, an edit and a different actual quantity saved without a reason. The selected group's heading reflected the saved record. The planned values remained in schedule history.
+
+A68 covered entering quantities from either workspace, selecting among pending items, matching reordered labels, adding a missing destination and preserving fields left unspecified. Checks included both vial content formats, a zero percentage, μL, count formatting and printing with notes hidden. The editor fit at 320 and 1366 px. The R tests checked validation, template rows, copies, routing, stale revisions and migration from schema 12.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## Culture card timestamps and actions · Windows · December 12, 2026
+
+All seventeen R suites and five local Chrome scenarios passed. The grid test checked known and unknown passage numbers, action labels and icons, separate Feed and Treat timestamps and inheritance across a split. The lineage test checked the identification boundary and corrected records. Chrome checked the action menu and cards at 320, 390, 798 and 1366 px. The branch, planned quantities, split and sorting, and form scenarios also passed. The local app showed the same treatment time on the card as in History, with year and seconds omitted on the card. No database migration was needed.
+
+## Treatment entries and action icons · Windows · December 12, 2026
+
+All eighteen R suites and six local Chrome scenarios passed. The tests covered repeated treatments at the same time, backdated entries, individual edits and their audit records, membership boundaries and linking a single scheduled item. The legacy cases covered empty and populated initial conditions, automatic copies and matching names explicitly entered at a destination. The grid and list showed the latest two dated treatments. History retained the full sequence.
+
+Chrome checked the action icons, the treatment preview and the history heading. All test writes used temporary databases. The local Shiny app showed an existing treatment once in the source history and omitted the automatic copy from the successor card. No migration or rewrite of existing records was needed.
+
+## Performed dates and Lineage edits · Windows · December 12, 2026
+
+All nineteen R suites passed. The date tests covered typed minutes, quarter-hour choices, both daylight-saving transitions, exact midnight, date-only records, same-day ordering and reopening the database. A time correction moved a day-only transfer within the same day. A later exact record in the destination limited further changes. The preview left the original ordering intact.
+
+Eleven Chrome scenarios passed on loopback using temporary databases. Checks included a date-only treatment corrected to a typed time and back, Passage preview in a browser using a different zone, active filter highlighting, source quantity limits, linked schedule items, inventory edits, collections, group transfers and Lineage edits. Timeline and Family tree retained focus and filters while editing. Layout checks included 320, 390 and 1366 px.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## Compact cell counts · Windows · December 12, 2026
+
+Four local Chrome scenarios passed. The tests checked the thresholds at 1,000 and 1,000,000, exact conversion of 1,000,001, lowercase input, malformed suffixes, corrections, format persistence after reload and the printed checklist. The schedule editor accepted K and M for cell counts and rejected a count suffix on a split ratio. The local app retained the selected format when the fourth option appeared. No database migration was needed.

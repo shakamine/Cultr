@@ -125,6 +125,8 @@ window.cultrTemplates = function ({section,show,close,request,toast,error,openEd
         const destinations=row.destinations.length?' → '+row.destinations.map(group).join(', '):'';
         line.append(text('strong',row.title || data.kinds[row.kind]),text('span',group(row.role)+destinations),
           text('span',[dateLabel(day),row.time].filter(Boolean).join(' '),'plan-muted'));
+        if (row.amounts) line.append(text('span',window.cultrAmountText({...row,
+          destinations:row.destinations.map(key=>({label:group(key)}))},data),'pt-amounts'));
         preview.append(line);
       }
       return days;

@@ -4,6 +4,10 @@
   font-variant-numeric: tabular-nums;
 }
 .pv-heading { gap: 8px 20px; justify-content: flex-start; }
+.pv-tools, .pv-print { display: inline-flex; align-items: center; gap: 6px; }
+.pv-print { justify-content: center; min-height: 34px; }
+.pv-print svg { width: 18px; height: 18px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .pv-filters { display: flex; align-items: center; gap: 14px; margin-left: auto; }
 .pv-filters label {
   display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin: 0;
@@ -138,31 +142,35 @@
 .pv-error:empty { display: none; }
 .pv-error { flex-basis: 100%; color: var(--pv-warm); }
 
-@container (max-width: 925px) {
+@container (max-width: 1010px) {
   .pv-heading { column-gap: 12px; }
   .pv-heading .pv-option { padding-inline: 9px; }
   .pv-filters { gap: 10px; }
+}
+@container (max-width: 925px) {
   .pv-day { padding-inline: 4px; }
   .pv-day-head { gap: 2px; padding-inline: 3px; }
   .pv-slots .pv-open { padding: 5px 4px; font-size: 12px; }
   .pv-list .pv-open { grid-template-columns: minmax(110px,1fr) minmax(90px,1fr) minmax(0,2fr); }
   .pv-list .pv-flags { grid-column: 3; }
 }
-@container (min-width: 811px) and (max-width: 880px) {
+@container (min-width: 871px) and (max-width: 950px) {
   .pv-heading { column-gap: 10px; }
   .pv-heading .btn { padding-inline: 9px; }
   .pv-heading .pv-option { padding-inline: 8px; }
+  .pv-heading .pv-print span { display: none; }
 }
-@container (max-width: 810px) {
+@container (max-width: 870px) {
   .pv-heading .actions { margin-left: auto; }
   .pv-filters { order: 4; gap: 14px; margin-left: 0; margin-right: auto; }
-  .pv-templates { order: 5; }
-  .pv-heading:has(.pv-templates) { row-gap: 4px; }
+  .pv-tools { order: 5; }
+  .pv-heading:has(.pv-tools) { row-gap: 4px; }
 }
-@container (min-width: 691px) and (max-width: 810px) {
+@container (min-width: 691px) and (max-width: 870px) {
   .pv-heading { display: grid; grid-template-columns: auto 1fr auto; }
+  .pv-heading .pv-toggle { justify-self: start; }
   .pv-filters { grid-column: 1 / 3; }
-  .pv-templates { justify-self: end; }
+  .pv-tools { justify-self: end; }
 }
 @container (min-width: 691px) and (max-width: 925px) {
   .pv-slots .pv-task { position: relative; }
@@ -196,7 +204,17 @@
   .pv-date-range button { grid-column: 1 / -1; }
   .pv-date-range input { padding-inline: 4px; }
 }
+@container (max-width: 480px) {
+  .pv-list-head .actions { gap: 5px; }
+  .pv-list-head .btn, .pv-list-head .pv-link { padding-inline: 6px; }
+  .pv-list-head .pv-print span { display: none; }
+}
 @container (max-width: 360px) {
+  .pv-tools { gap: 0; }
+  .pv-tools .pv-print span { display: none; }
+  .pv-tools .pv-templates { padding-inline: 5px; }
+  .pv-filters { gap: 8px; }
+  .pv-filters label { gap: 4px; }
   .pv-heading .btn { font-size: 13px; padding-inline: 7px; }
   .pv-navigation .pv-option { padding-inline: 6px; }
   .pv-bulk .actions .btn { font-size: 13px; padding-inline: 8px; }

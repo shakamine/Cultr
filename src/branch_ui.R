@@ -1,26 +1,41 @@
-destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL,source=NULL,label=NULL) {
+harvest_quantity_input <- function(row,pooled=FALSE) {
+  id <- if (pooled) paste0("harvest_",row$id) else "harvested"
+  limit <- paste0(id,"-limit")
+  label <- paste("Harvested",unit_name(row$quantity_unit %||% "vessel",TRUE))
+  if (pooled) label <- paste(label,"from",row$label)
+  div(class="form-group shiny-input-container",
+    tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
+    div(class="harvest-quantity",
+      tags$input(type="number",class="form-control",id=id,value=1,min=1,max=row$quantity,
+        step=1,`aria-describedby`=limit),
+      tags$span(id=limit,paste("Max",row$quantity))))
+}
+
+destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL,source=NULL,label=NULL,amounts=NULL) {
   id <- function(key) paste0("dest_",i,"_",key)
   split <- kind == "split_group"
   unit <- if (!split && is.null(source_vessel)) vessels[[1]]$unit else source_unit
   tabPanel(title=paste(if (split) "Group" else "Destination", i), value=as.character(i),
     div(class="vessel-scope destination",
       field_grid(group_label_input(id("label"),reuse=if (kind=="passage") source,value=label),
-        if (!split) vessel_picker(id("vessel_id"), vessels, "Seed into", selected=source_vessel),
-        if (!split) wide_field(radioButtons(id("mode"), "Seeding method", inline=TRUE, selected="ratio",
+        if (!split) vessel_picker(id("vessel_id"), vessels, "Seed into", selected=amounts$vessel_id %||% source_vessel),
+        if (!split) wide_field(radioButtons(id("mode"), "Seeding method", inline=TRUE, selected=amounts$mode %||% "ratio",
             choiceNames=list("1:r split ratio", tagList("Live cells per ",unit_text(unit))),
             choiceValues=c("ratio","live_cells"))),
-        vessel_quantity(id("quantity"), unit),
+        vessel_quantity(id("quantity"), unit,amounts$quantity %||% 1L),
         if (!split) tagList(
           conditionalPanel(sprintf("input.%s === 'ratio'",id("mode")),
             div(class="form-group shiny-input-container",
               tags$label(class="control-label", `for`=id("ratio"), "Split ratio",tags$span(class="sr-only"," denominator")),
               div(class="input-group", tags$span(class="input-group-addon","1 :"),
-                tags$input(type="number",id=id("ratio"),class="form-control",min=0,step="any",value=10)))),
+                tags$input(type="number",id=id("ratio"),class="form-control",min=0,step="any",
+                  value=if (identical(amounts$mode,"ratio")) amounts$dose else 10)))),
           conditionalPanel(sprintf("input.%s === 'live_cells'",id("mode")),
-            count_input(id("cells"), tagList("Live cells per ",unit_text(unit)), 500000)),
+            count_input(id("cells"), tagList("Live cells per ",unit_text(unit)),
+              if (identical(amounts$mode,"live_cells")) amounts$dose else 500000)),
           extra_fields("Destination conditions",
             textInput(id("unit_label"),"Physical label (single vessel)"),
-            textInput(id("medium"),"Medium"), textInput(id("treatment"),"Treatment"),
+            textInput(id("medium"),"Medium"), textInput(id("treatment"),"Initial treatment"),
             textInput(id("location"),"Location"))))))
 }
 
@@ -69,7 +84,6 @@ branch_summary <- function(kind,changes,history=FALSE) {
     if (kind=="split_group") p(paste(changes$source,"·",changes$remaining,"of",changes$quantity_before,
       if (changes$remaining) "remain in the source group" else "remain · source group ends")),
     if (!is.null(changes$unit_label)) p(paste(changes$unit_label,"· tracked individually ·",changes$remaining,"remaining in the source group.")),
-    if (kind=="treat") p(paste(changes$previous_treatment %||% "Untreated","→",changes$treatment)),
     if (!is.null(measurement$input$consumed_ml))
       p(paste(ml_to_microliters(measurement$input$consumed_ml), "µL taken for counting")),
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",

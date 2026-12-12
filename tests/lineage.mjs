@@ -11,6 +11,7 @@ export async function exerciseLineage({send, session, click, fill, until, evalua
   const selected = id => visible(lane(id) + '[aria-current=true]');
   const detailId = el('#details .detail') + '?.dataset.groupId';
   const opener = id => '[data-lineage-id="' + id + '"]';
+  const edit = kind => '.lineage-summary [data-lineage-kind="' + kind + '"] [data-correct-id]';
   async function tap(selector) {
     await until(visible(selector), 'visible ' + selector);
     await evaluate(el(selector) + '.click()');
@@ -119,11 +120,29 @@ export async function exerciseLineage({send, session, click, fill, until, evalua
   await until(`document.querySelectorAll('${lanes}').length===4 && ` + selected(child),'sibling visible in Family');
   await switchMode('tree', child, 'family', true, true);
   await checkFit('desktop-lineage-tree');
+  // The two G02 records have different owners. Editing a linked transfer
+  // must not expose the passage number of the identically named parent.
+  assert.equal(await evaluate(el(edit('passage')) + '.textContent'), 'Edit linked record');
+  await tap(edit('passage'));
+  await until(el('#shiny-modal .modal-title') + '?.textContent.includes(' +
+    JSON.stringify(parent.slice(0,8)) + ')', 'linked transfer owner');
+  assert.equal(await evaluate('!!' + el('#field option[value=passage]')),false);
+  await fill('field','note');
+  await fill('replacement_note','Checked in Lineage');
+  await save();
+  await checkMode('tree', child, 'family', true, true);
   await viewport(390,844);
   await checkFit('phone-lineage-tree');
   await tap(lane(root));
   await until(selected(root),'root selected in Family');
   await switchMode('timeline', root, 'family', true, true);
+  await tap(edit('feed'));
+  await fill('field','medium');
+  await fill('edit_medium','Revised fixture');
+  await save();
+  await until(el('.lineage-summary .feed') + '?.textContent.includes("Revised fixture")',
+    'edited medium visible in the focused group');
+  await checkMode('timeline', root, 'family', true, true);
   await tap('#lineage_back');
   await until(selected(child),'previous selection restored');
   await checkFit('phone-lineage');
@@ -135,9 +154,18 @@ export async function exerciseLineage({send, session, click, fill, until, evalua
   await tap(lane(parent));
   await until(selected(parent),'earlier G02 selected');
   await switchMode('tree', parent, 'ancestors', true, true);
+  await tap('.lineage-summary [data-passage-group]');
+  await until(el('#shiny-modal .modal-title') + '?.textContent.includes(' +
+    JSON.stringify(parent.slice(0,8)) + ')', 'passage correction for the focused ended group');
+  await fill('edit_passage','7');
+  await save();
+  await until(el('.lineage-number') + '?.textContent.includes("P7")','edited passage in the summary');
+  await checkMode('tree', parent, 'ancestors', true, true);
   await tap('#lineage_history');
   const sourceLink = '#source_records ' + opener(parent);
   await until(visible(sourceLink) + ' && !' + visible('#lineage_page'),'History of the ended G02');
+  await until(el('#source_records') + '?.textContent.includes("Checked in Lineage") && ' +
+    el('#source_records .history-edit') + ' !== null', 'correction audit accessible through History');
   await tap(sourceLink);
   await until(selected(parent) + ' && !' + visible('#shiny-modal'),'same parent from source History');
   await checkMode('tree', parent, 'ancestors', true, true);

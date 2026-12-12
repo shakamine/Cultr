@@ -172,6 +172,14 @@ try {
     const {exercisePlanTemplates} = await import('./plan_templates.mjs');
     await exercisePlanTemplates({send, session, click, fill, until, evaluate});
   }
+  if (mode === 'plan-print') {
+    const {exercisePlanPrint} = await import('./plan_print.mjs');
+    await exercisePlanPrint({send, session, click, fill, until, evaluate});
+  }
+  if (mode === 'plan-amounts') {
+    const {exercisePlanAmounts} = await import('./plan_amounts.mjs');
+    await exercisePlanAmounts({send, session, click, fill, until, evaluate});
+  }
   if (mode === 'inventory') {
     assert.equal(await evaluate('document.querySelector(".history-guide")'),null);
     async function reference(kind) {
@@ -208,6 +216,28 @@ try {
     await until(text('sampled out of 7') + ' && ' + text('Entry'), 'updated observation details');
     await correct('Group registered','passage','3');
     await until(text('Passage number · (empty) → 3'), 'passage edit history');
+    await fill('cell_format','compact');
+    await click('action_freeze');
+    await fill('vial_mode','cells');
+    const countField='document.getElementById("cells_per_vial").value';
+    for (const [input,short,grouped] of [
+      ['999','999','999'],['1000','1K','1,000'],['5k','5K','5,000'],
+      ['999999','999.999K','999,999'],['1M','1M','1,000,000'],
+      ['1.000001 m','1.000001M','1,000,001'],['2.5E6','2.5M','2,500,000']
+    ]) {
+      await fill('cells_per_vial',input);
+      assert.equal(await evaluate(countField),short);
+      await fill('cell_format','grouped');
+      assert.equal(await evaluate(countField),grouped);
+      await fill('cell_format','compact');
+      assert.equal(await evaluate(countField),short);
+    }
+    for (const bad of ['1MK','5K2','1e3K','1,20M']) {
+      await fill('cells_per_vial',bad);
+      assert.equal(await evaluate(countField),bad);
+    }
+    await evaluate('document.querySelector(".modal-footer [data-dismiss=modal]").click()');
+    await fill('cell_format','scientific');
     for (const n of [1,2]) {
       await click('action_freeze');
       await fill('vial_mode','cells');
@@ -309,11 +339,16 @@ try {
     await save();
     await edit('Lot A','vial_contents');
     await fill('vial_mode','cells');
-    await fill('cells_per_vial','4500');
+    await fill('cells_per_vial','4.5K');
     await save();
     await until(text('1.5 well equivalents per vial at 70% confluence → 4.5E3 cells per vial'), 'stock contents audit');
     await fill('cell_format','power');
     await until(text('4.5 x 10^3 cells per vial'), 'power display');
+    await fill('cell_format','compact');
+    await until(text('4.5K cells per vial'), 'compact display in history');
+    await send('Page.reload', {}, session);
+    await until('document.getElementById("cell_format")?.value === "compact" && '+text('4.5K cells per vial'),
+      'compact display preference after reload');
     await fill('cell_format','grouped');
     await fill('inventory','frozen');
     await until(text('Lot A') + ' && ' + text('4,500 cells per vial'), 'revised lot in frozen inventory');
@@ -501,6 +536,8 @@ try {
   result['plan-links'] = 'scheduled records, manual links and group transitions';
   result['plan-shift'] = 'preview and postpone remaining items in a plan';
   result['plan-templates'] = 'save and apply templates with shared group roles';
+  result['plan-print'] = 'schedule print scopes, filters and multipage Letter and A4 checklists';
+  result['plan-amounts'] = 'selected quantity, optional schedule amounts, record drafts and independent actuals';
   result['split-sort'] = 'partial split, identification, inventory sorting, destination number and optional disposal reason';
   console.log('PASS: ' + result[mode] + '.');
 } finally {

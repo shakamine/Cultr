@@ -15,7 +15,9 @@ Rscript --vanilla scripts/run.R
 
 Open [Cultr locally](http://127.0.0.1:4317/). The first command restores and checks the project library. Run it again after a dependency update. The second starts Shiny and MCP together. Stop the foreground app with Ctrl+C.
 
-Use **Reference data** to register a cell line and vessel. Select **Edit** beside an existing entry to revise its fields, review linked group counts and optionally record the reason. Open the entry again to see **Edit history**. Choose **Register group**, enter its label and quantity, and preview and save. Select the label in **Current cultures** to observe, feed or inspect history. For a representative reading of one dish in a five-dish group, leave the sampled quantity at one. **Performed at** defaults to the time of preview. The **Choose date and time…** option opens a calendar and 15-minute time choices in the configured lab time zone. Repeated times on a daylight-saving transition show their zone abbreviation.
+Use **Reference data** to register a cell line and vessel. Select **Edit** beside an existing entry to revise its fields, review linked group counts and optionally record the reason. Open the entry again to see **Edit history**. Choose **Register group**, enter its label and quantity, and preview and save. Select the label in **Current cultures** to observe, feed or inspect history. For a representative reading of one dish in a five-dish group, leave the sampled quantity at one.
+
+**Performed at** defaults to **Now**, the time of preview. Choose **Date only** when you know the day but have no time to record. With **Date and time**, type a local time such as `9:37` or `0937`, or use the arrow to choose a 15-minute interval. The lab time zone applies even if the browser uses a different zone. During a repeated hour, include the displayed zone abbreviation or select the desired occurrence. The entry timestamp is recorded separately.
 
 | Setting | Default and purpose |
 | --- | --- |
@@ -23,7 +25,7 @@ Use **Reference data** to register a cell line and vessel. Select **Edit** besid
 | `CULTR_LIBRARY` | Isolated library below `.local/library` in the checkout. Set an absolute alternate path for both setup and launch when needed. |
 | `CULTR_PORT` | Local loopback port 4317. |
 | `CULTR_ORIGINS` | Exact comma-separated browser origins. Defaults to http://127.0.0.1 and http://localhost with the configured port. These origins also define the Host allowlist. |
-| `CULTR_TZ` | America/New_York. An IANA time zone controls display. Storage uses UTC or a separate date-only field. |
+| `CULTR_TZ` | America/New_York. The IANA time zone controls display and calendar-day boundaries. Storage preserves exact UTC instants and calendar dates. |
 
 SQLite, its journal files, backups and local configuration stay outside version control. Keep the database off shared or synchronized drives.
 
@@ -33,19 +35,23 @@ Group labels are checked as you type from the third character, including other d
 
 In **Active cultures**, use the **List view** and **Grid view** icons next to **Sort by**. Switching views keeps your search, sort order, page and selected group. The browser remembers your last layout for this site. The first visit opens the list. Select a card to see its history, or choose **Lineage** on the card. The ring shows the latest confluence reading. **P?** means the passage number is unknown.
 
-Use **×** in **Find a culture** to clear the filter. Select confluence on the 0–100% slider in 5% steps. **Back to edit** returns from a preview to the same form, including its destination tabs and optional fields. Review the revised preview before saving.
+Use **More actions → Treat** to add one treatment to History. Each entry has a date, optional time and optional note. Repeating the same name creates a separate entry. To fix a mistake in a previous entry, use **Edit record** on that entry.
+
+The list and grid show the two most recent treatments with local dates and times. A count points to older entries in History. The capsule marks treatment entries and the droplet on the card marks the medium. **Initial treatment** describes the starting conditions and stays separate from dated entries. Split and Identify retain earlier entries. Passage and Additional seeding start a new episode with only the initial treatment explicitly entered for that destination.
+
+**Find a culture** stays highlighted while a filter is active. Use **×** to clear it. In **Passage**, the **Max** beside each harvested quantity shows the available count for that source. Select confluence on the 0–100% slider in 5% steps. **Back to edit** returns from a preview to the same form, including its destination tabs and optional fields. Review the revised preview before saving.
 
 The header shows the current UTC offset of the configured lab time zone, such as `TZ: UTC-5`. Hover over it to see the zone name. Each record uses the offset in effect on its date.
 
-**Options → Cell count format** sets the display throughout the browser, including input fields, review and history. The default is `5.0E5`. Other choices are `500,000` and `5.0 x 10^5`. Inputs accept all three forms. The browser remembers the preference for this site. Stored numbers and API results keep their numeric values.
+**Options → Cell count format** sets the display in forms, previews, history, schedules and printed checklists. The default is `5.0E5`. Other choices are `500,000`, `5.0 x 10^5` and `500K / 1M`. The compact format uses K for thousands and M for millions. Counts below 1,000 appear as plain numbers. You can type `5K`, `1M` or `1.25M` in any cell count field, regardless of the selected format. Lowercase k and m also work. The browser remembers the preference for this site. Stored numbers and API results keep their numeric values.
 
 **History** opens with the oldest event at the top. Select **Oldest first** to reverse the order. **Source history** opens the parent group. Follow **Earlier source** to go further back. **Back** restores the previous group, page and sort order. **Close** returns directly to the inventory.
 
-**History** summarizes each event with its performed date and minute in the time zone shown in the header, its operation and its result. Expand a row for full-width tables and entry details. **Scope / quantity** identifies the observation scope and number sampled, or the affected vessels for an operation. **Entry** shows the input channel, named performer when supplied and time of entry.
+**History** shows the performed date, the time when supplied, the operation and its result. Expand a row for full-width tables and entry details. **Scope / quantity** identifies the observation scope and number sampled, or the affected vessels for an operation. **Entry** shows the input channel, named performer when supplied and time of entry.
 
 ## Plans
 
-Open **Plans** in the header for the full schedule. **Cultures** remains the start page. Its selected group shows the next dated item and a **+ Schedule** shortcut. The number beside Plans counts pending items dated today in the configured lab time zone.
+Open **Plans** in the header for the full schedule. **Cultures** remains the start page. The selected group's heading shows its passage number, current quantity and vessel name. Its details show the next dated item and a **+ Schedule** shortcut. The number beside Plans counts pending items dated today in the configured lab time zone.
 
 - Select a day in **Calendar** or use **+ Schedule**. Choose an operation or a free-text **Task**. The date defaults to today. Clear it to put the item under **Unscheduled**. Time and plan name are optional. **Add another** keeps multiple items in one plan.
 - **Item** starts with Task, Observation, Medium change, Passage and Freeze. Use **Show all 13** for the other operations. A selected operation stays available when you shorten the list again.
@@ -60,10 +66,20 @@ Open **Plans** in the header for the full schedule. **Cultures** remains the sta
 - A **planned group** is a placeholder shared by items in Plans. After registering the actual group, choose **Link planned group** on an item to preview and assign the pending items together. An unassigned item can also be linked individually. Matching names alone never assign a group.
 - New planned labels are checked against Cultures, saved plans and the current draft. To share a group across items, select it under **New in this plan** or **Planned groups**.
 - For **Passage**, use **After passage → + Add destination** to name one or more planned groups. With one destination, **Add another** selects it for the next item. **Record now** fills the proposed labels into the editable record form. In Preview, select the scheduled passage and choose where each planned group's pending items should go. **Keep planned group** defers the decision.
+- Expand **Planned quantities** to enter any known amounts. Passage supports separate counts and a ratio or cell count for each destination. Freeze supports a vial count and optional contents per vial. Copies, templates and printed checklists include planned quantities.
+- Open **Record now** or start the matching operation in Cultures. Select the schedule item if several match. **As planned** copies the entered quantities into the editable form. Review or change the values before Preview. No reason is required for a difference. Saving the record keeps the original quantities in Plans and uses the actual values for inventory.
 - Complete a task with its checkbox. For an operation, choose **Record now** on an eligible item or start in Cultures. Confirm the optional match in Preview when saving. **Link existing record** pairs an item with an unclaimed matching record later. One record completes one scheduled operation.
 - When a group branches or ends, Preview lets you keep, move, copy, cancel or defer its remaining scheduled items. **Decide later** leaves them in Plans marked **Needs review**. Open an item to review its group, restore a cancellation or inspect **Schedule history**.
 
-Scheduling is available in Shiny. Schemas 10 through 12 store plans, proposed destinations and templates separately from actual records. Scheduling alone leaves inventory and Lineage unchanged. Back up an existing database before its first launch with this version.
+Scheduling is available in Shiny. Schemas 10 through 13 store plans, proposed destinations, templates and planned quantities separately from actual records. Scheduling alone leaves inventory and Lineage unchanged. Back up an existing database before its first launch with this version.
+
+### Print a checklist
+
+Choose **Print** in the Plans header to preview today's pending items in the lab time zone. You can switch to a date range including both endpoints or choose a single plan. In **By plan**, choose **Print** beside a plan to start there. For a custom list, use **Select items → Print selected** across plans and views. Only explicitly selected undated items appear under **Unscheduled** at the end.
+
+**Notes** starts on. Enable **Plan name** or **Completed** as needed. Canceled items never print. Each day starts with its date and weekday. Items with a scheduled time come first, followed by those without a time. The checklist includes groups, proposed passage destinations and a checkbox for each item.
+
+Choose Letter (default) or A4 in portrait orientation, then use the browser's print dialog to print or **Save as PDF**. Printing leaves the schedule, history and actual records unchanged.
 
 ## Lineage
 
@@ -72,6 +88,8 @@ Select **Lineage** on an active or ended culture row or in a History heading. Th
 Use **View** to switch between **Timeline** and **Family tree**. Both keep the selected group, scope, event filters and Back history. The tree reads from parents at the top to their children below. A pooled group connects to each of its sources. Dashed lines mark Split and Identify. Reused names show a short record ID. Scroll within a large tree to see other branches.
 
 Select a timeline row or tree node to focus that group. **Back** returns to the previous selection. **History** opens the selected group's records, using a dialog if the group is outside the current inventory page. Choose **Lineage** there to return to the same group with the same display settings. **Cultures** returns to the inventory and keeps the search and sort order.
+
+In the details below the chart, use **Edit passage** for the selected group's passage number. Choose **Edit record** beside an event to correct it. **Edit linked record** opens the original transfer on the group that recorded it. Preview and save the change to refresh the chart and keep your selection. History shows the audit trail.
 
 Turn on **Observation** or **Medium change** independently to see those events on the groups where they were recorded. Both start off. The timeline groups closely spaced events. A tree node shows the percentage for one observation and a count for multiple events of the same type. Select the group to see individual records with dates in the detail area. The settings affect only Lineage.
 
@@ -97,7 +115,7 @@ A destination's passage summary shows its source, number of vessels and live cel
 - For vials kept outside Cultr, choose **Inventory → Frozen stock → Thaw external vials**. Enter the cell line and number thawed. Add the vial label, lot or source if known. Enter passage if known, then the destination vessel and quantity. This creates a culture with an external-source thaw event. The managed vial ledger is unchanged.
 - **Harvest cells** consumes the selected source vessels. **Collect supernatant** keeps them active. Both accept optional sample labels and volumes in mL (default) or μL. **End or dispose** records the disposition and affected count. The reason is optional. When the last vessel is used, find the group under **Ended cultures**.
 - Preview flags missing details such as a reason, observation method, feed medium or collection volume. You can save with those warnings. Conflicting labels, invalid quantities and incompatible lineage still block saving.
-- Select **Edit record** in history, including under **Ended cultures**. **Edit linked record** opens the original group's event from a related group. Choose a field, enter the revised value and an optional reason, then preview and save. Each change keeps the previous value, replacement, reason, channel and entry time. Every original event supports notes and performer edits. Other choices depend on the record, including observation method and percentage, feed medium, treatment, counter name, stock contents and location, sample details and end reason. Observation and feed times can move within the original group membership interval. Observation scope and the links between groups stay fixed.
+- Select **Edit record** in history, including under **Ended cultures**. **Edit linked record** opens the original group's event from a related group. Choose a field, enter the revised value and an optional reason, then preview and save. Each change keeps the previous value, replacement, reason, channel and entry time. Every original event supports notes and performer edits. Other choices depend on the record, including observation method and percentage, feed medium, treatment, counter name, stock contents and location, sample details and end reason. Observation, feed and treatment times can move within the original group membership interval. Observation scope and the links between groups stay fixed.
 - Edit the initial or affected vessel quantity, passage inputs and destinations, sampled quantity or frozen and thawed vial counts on the relevant original record. Review the recalculated balances. A correction that leaves a subsequent draw, observation or allocation unsupported is rejected. Correcting a partial split updates the balance left in the original group. A partial split must still leave at least one vessel. When editing a full split, redistribute the entire quantity.
 - Use **Edit passage** in the History heading to correct the selected group and its descendants. This works even when the only record shown belongs to a parent. Ancestors, siblings and other sources in a pool keep their numbers. The preview lists affected groups and flags a downstream pool with other sources. A passage adds one generation. A split, individual identification or thaw preserves the generation. A pooled source requires a known number.
 
