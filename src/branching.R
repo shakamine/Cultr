@@ -3,9 +3,9 @@ branch_kinds <- c("passage", "seed_more", "split_group", "identify", "treat")
 group_snapshot <- function(db, id) {
   rows <- records(query(db, "SELECT g.*, e.cell_line_id, e.passage,e.started_at,e.started_on,e.start_precision,
     u.id AS unit_id,u.unit_label,u.identified_at,
-    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed'
+    COALESCE((SELECT f.medium FROM events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
       ORDER BY f.occurred_at DESC,f.rowid DESC LIMIT 1),g.medium) AS current_medium
-    FROM culture_groups g JOIN episodes e ON e.id=g.episode_id
+    FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     LEFT JOIN identified_units u ON u.group_id=g.id WHERE g.id=?", id))
   if (!length(rows)) cultr_error("NOT_FOUND","Unknown source group.","group_id")
   rows[[1]]
@@ -25,14 +25,50 @@ check_time <- function(db, g, at, structural = TRUE) {
   if (any(at < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
 }
 
+# Increment the suffix as decimal digits so leading zeroes and long IDs survive.
+next_group_label <- function(db,base,others=character(),identify=FALSE) {
+  if (!scalar_text(base) || nchar(base)>120L) invalid("label","Use at most 120 characters.")
+  prefix <- sub("[0-9]+$","",base)
+  suffix <- substring(base,nchar(prefix)+1L)
+  if (!nzchar(suffix)) {
+    prefix <- paste0(base,"-")
+    suffix <- "0"
+  }
+  # Reserve even an exhausted or reusable parent. Explicit reuse is still
+  # available via the separate Use source label action.
+  used <- query(db,"SELECT label FROM culture_groups WHERE substr(label,1,length(?))=? COLLATE NOCASE",
+                prefix,prefix)$label
+  if (identify) used <- c(used,query(db,"SELECT unit_label FROM identified_units
+    WHERE substr(unit_label,1,length(?))=? COLLATE NOCASE",prefix,prefix)$unit_label)
+  reserved <- new.env(hash=TRUE,parent=emptyenv())
+  for (name in tolower(c(used,others))) if (nzchar(name)) reserved[[name]] <- TRUE
+  digits <- utf8ToInt(suffix)-48L
+  repeat {
+    pos <- length(digits)
+    while (pos>0L && digits[pos]==9L) {
+      digits[pos] <- 0L
+      pos <- pos-1L
+    }
+    if (pos) digits[pos] <- digits[pos]+1L else digits <- c(1L,digits)
+    candidate <- paste0(prefix,intToUtf8(digits+48L))
+    if (nchar(candidate)>120L) invalid("label","Shorten the base name to leave room for a number.")
+    if (is.null(reserved[[tolower(candidate)]])) return(candidate)
+  }
+}
+
+group_label_status <- function(db, label, replaced_parents=character()) {
+  matches <- query(db, "SELECT id, status FROM culture_groups WHERE label=?", label)
+  if (!nrow(matches)) return("available")
+  active <- matches$id[matches$status == "active"]
+  if (length(active) == 1L && active %in% replaced_parents) return("reusable")
+  "taken"
+}
+
 check_labels <- function(db, rows, replaced_parents=character()) {
   labels <- vapply(rows, `[[`, "", "label")
   if (anyDuplicated(tolower(labels))) invalid("label","Destination labels must be distinct.")
   for (label in labels) {
-    matches <- query(db, "SELECT id, status FROM culture_groups WHERE label=?", label)
-    if (!nrow(matches)) next
-    active <- matches$id[matches$status == "active"]
-    if (length(active) != 1L || !active %in% replaced_parents)
+    if (group_label_status(db, label, replaced_parents) == "taken")
       cultr_error("CONFLICT","That label is already used. A passage can reuse the label of a fully harvested parent.","label")
   }
 }
@@ -85,6 +121,15 @@ allocation_warnings <- function(allocations) {
   warnings
 }
 
+# A number entered at passage describes the new groups, including any
+# later destinations from the same suspension. The source remains unknown.
+passage_for_destination <- function(template) {
+  number <- template$destination_passage
+  if (!is.null(template$passage)) number <- template$passage+1L
+  if (!is.null(number) && number>1000000L) invalid("destination_passage","The resulting passage would exceed 1,000,000.")
+  number
+}
+
 plan_branch <- function(db,op) {
   kind <- op$kind
   if (!is.null(op$counted_at)) op$counted_at <- utc_instant(op$counted_at,"counted_at")
@@ -104,8 +149,10 @@ plan_branch <- function(db,op) {
       sampled <- if (is.null(stock$reference_ml)) 0 else (measured$input$consumed_ml %||% 0)/stock$reference_ml
       available <- max(0, 1 - sampled - used)
     }
+    template <- decode(stock$template_json)
     changes <- plan_allocations(db,op$outputs,stock$parents,stock$reference_ml,stock$reference_live,available,
-                                decode(stock$template_json),measured,exact)
+                                template,measured,exact)
+    changes$destination_passage <- passage_for_destination(template)
     return(list(operation=op,expected_revision=stock$revision,changes=changes,warnings=allocation_warnings(changes$allocations)))
   }
   g <- group_snapshot(db,op$group_id)
@@ -115,6 +162,9 @@ plan_branch <- function(db,op) {
   versions <- list()
   warnings <- list()
   if (kind=="passage") {
+    if (!is.null(g$passage) && !is.null(op$destination_passage))
+      invalid("destination_passage","The parent passage is known. The destination uses the parent passage plus one.")
+    g$destination_passage <- op$destination_passage
     sources <- c(list(list(group_id=g$id,harvested=op$harvested)),op$additional_pooled_sources)
     if (anyDuplicated(vapply(sources,`[[`,"","group_id"))) invalid("group_id","Choose distinct source groups.")
     for (i in seq_along(sources)) {
@@ -140,14 +190,16 @@ plan_branch <- function(db,op) {
     parents <- sum(vapply(sources,`[[`,0,"harvested"))
     exhausted <- Filter(function(s) s$remaining == 0L, sources)
     check_labels(db,op$outputs,vapply(exhausted,`[[`,"","group_id"))
-    changes <- c(list(sources=sources,parents=parents,measurement=measured),
+    changes <- c(list(sources=sources,parents=parents,measurement=measured,destination_passage=passage_for_destination(g)),
                  plan_allocations(db,op$outputs,parents,op$volume_ml,live,available,g,measured,exact))
     warnings <- allocation_warnings(changes$allocations)
   } else if (kind=="split_group") {
     check_labels(db,op$outputs)
-    if (sum(vapply(op$outputs,`[[`,0,"quantity"))!=g$quantity)
-      invalid("outputs","Split quantities must sum to the entire active group.")
-    changes <- c(changes,list(remaining=0L, successors=op$outputs,episode_id=g$episode_id))
+    remaining <- g$quantity-sum(vapply(op$outputs,`[[`,0,"quantity"))
+    if (remaining<0) invalid("outputs","The split exceeds the available quantity.")
+    if (!remaining && length(op$outputs)==1L)
+      invalid("outputs","Leave some in the source or divide the group between at least two destinations.")
+    changes <- c(changes,list(remaining=remaining, successors=op$outputs,episode_id=g$episode_id))
   } else if (kind=="identify") {
     if (!is.null(g$unit_id)) invalid("group_id","This vessel is already identified.")
     check_labels(db,list(op))
@@ -182,6 +234,7 @@ apply_branch <- function(db,plan,ctx,now) {
   if (kind=="treat") {
     execute(db,"UPDATE culture_groups SET treatment=?, revision=revision+1 WHERE id=?",op$treatment,source_id)
   } else if (kind=="passage") {
+    template$destination_passage <- op$destination_passage
     stock_id <- new_id(db)
     execute(db,"INSERT INTO suspensions VALUES (?,?,?,?,?,?,?,1,?,?)",stock_id,event,op$occurred_at,changes$parents,
             op$volume_ml,changes$measurement$counts$live_cells,changes$available_fraction,json(changes$measurement),json(template))
@@ -191,7 +244,7 @@ apply_branch <- function(db,plan,ctx,now) {
     }
   } else if (kind=="seed_more") {
     execute(db,"UPDATE suspensions SET available_fraction=?, revision=revision+1 WHERE id=?",changes$available_fraction,stock_id)
-  } else consume_parent(db,source_id,if(kind=="identify") 1L else template$quantity)
+  } else consume_parent(db,source_id,template$quantity-changes$remaining)
 
   outputs <- if(kind=="identify") list(list(label=op$label,quantity=1L)) else op$outputs
   children <- list()
@@ -202,9 +255,10 @@ apply_branch <- function(db,plan,ctx,now) {
     seeding <- kind %in% c("passage","seed_more")
     if (seeding) {
       episode <- new_id(db)
-      passage <- if (!is.null(template$passage)) template$passage+1L
+      passage <- passage_for_destination(template)
       execute(db,"INSERT INTO episodes VALUES (?,?,?,NULL,'second',?,?)",episode,template$cell_line_id,
-              op$occurred_at,passage,if (!is.null(passage)) "Parent passage + 1")
+              op$occurred_at,passage,if (!is.null(template$passage)) "Parent passage + 1" else
+                if (!is.null(passage)) "Reported at passage")
     }
     execute(db,"INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)",child,episode,d$label,
             d$vessel_id %||% template$vessel_id,d$quantity,d$medium %||% template$current_medium,

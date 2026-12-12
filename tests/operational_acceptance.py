@@ -2,10 +2,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
-import ipaddress
 from pathlib import Path
 import re
-import socket
 import subprocess
 import tempfile
 
@@ -80,7 +78,7 @@ def verify_restored(base, draft, state):
     print("PASS: same URL recovered inventory, provenance, history and receipt at the backup point.", flush=True)
 
 
-def local(lan_address):
+def local():
     port = free_port()
     base = f"http://127.0.0.1:{port}/"
     with tempfile.TemporaryDirectory() as tmp:
@@ -89,19 +87,6 @@ def local(lan_address):
         restored = root / "restored.sqlite"
         with shiny_worker("scripts/run.R", {"CULTR_DB": str(db)}, port):
             check_boundary(base)
-            if lan_address:
-                address = ipaddress.IPv4Address(lan_address)
-                if address.is_loopback or address.is_unspecified:
-                    raise ValueError("Supply this computer's non-loopback IPv4 address.")
-                with socket.socket() as own_address:
-                    own_address.bind((str(address), 0))
-                try:
-                    sock = socket.create_connection((str(address), port), timeout=3)
-                except ConnectionRefusedError:
-                    print("PASS: local worker refused a connection on this computer's LAN address.")
-                else:
-                    sock.close()
-                    raise AssertionError("Local worker accepted a LAN connection.")
             result = exercise(base)
             subprocess.run(["python3","scripts/copy-db.py","backup",db,root/"snapshot.sqlite"], check=True)
             mark_after_backup(base)
@@ -142,11 +127,9 @@ def shared(host):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--shared-server", metavar="SSH_ALIAS")
-    mode.add_argument("--local-lan-address", metavar="IP")
+    parser.add_argument("--shared-server", metavar="SSH_ALIAS")
     args = parser.parse_args()
     if args.shared_server:
         shared(args.shared_server)
     else:
-        local(args.local_lan_address)
+        local()

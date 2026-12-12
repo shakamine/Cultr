@@ -37,15 +37,38 @@ stopifnot(identical(json(r), json(commit(d,"passage-1"))), row("G01")$quantity =
           row("Child wells")$quantity == 3, row("Child wells")$passage == 4, row("Child wells")$episode_id != ep)
 split <- save("split_group", group_id = g, occurred_at = at, outputs = list(list(label="G02",quantity=2L),list(label="G03",quantity=2L)))
 stopifnot(row("G02")$episode_id == ep, row("G03")$started_at == "2026-12-01T15:00:00Z",
-          row("G03")$quantity == 2, row("G02")$passage == 3, is.null(row("G02")$last_observed_at))
+          row("G03")$quantity == 2, row("G02")$passage == 3, row("G02")$last_observed_at==at,
+          row("G02")$last_observation_group_id==g,is.null(row("Child wells")$last_observed_at))
 save("treat", group_id=row("G02")$id, occurred_at=at, treatment="Plasmid A")
 save("treat", group_id=row("G03")$id, occurred_at=at, treatment="Plasmid B")
 stopifnot(row("G02")$treatment=="Plasmid A", row("G03")$treatment=="Plasmid B")
 stopifnot(query(db,"SELECT count(*) AS n FROM identified_units")$n == 0)
 save("identify", group_id=row("G02")$id, occurred_at=at, label="Tracked dish")
-stopifnot(row("Tracked dish")$quantity == 1, row("G02")$quantity == 1, row("Tracked dish")$episode_id == ep)
+stopifnot(row("Tracked dish")$quantity == 1, row("G02")$quantity == 1, row("Tracked dish")$episode_id == ep,
+          row("Tracked dish")$last_observation_group_id==g,row("Tracked dish")$last_confluence_pct==60)
 save("observe", group_id=row("Tracked dish")$id, occurred_at=at, scope="individual", method="Visual", confluence_pct=65)
-stopifnot(query(db,"SELECT count(*) AS n FROM observations")$n == 2)
+stopifnot(query(db,"SELECT count(*) AS n FROM observations")$n == 2,
+          row("Tracked dish")$last_confluence_pct==65,row("Tracked dish")$last_scope=="individual",
+          row("G02")$last_confluence_pct==60)
+later_feed <- save("feed",group_id=row("G02")$id,occurred_at=at,medium="After separation")
+history <- function(group,...) api("get_culture_history",group_id=row(group)$id,...)$events
+tracked <- history("Tracked dish")
+ids <- function(events) vapply(events,function(event) event$id,"")
+stopifnot(!anyDuplicated(ids(tracked)), !later_feed$event_id %in% ids(tracked),
+  identical(ids(tracked),rev(ids(history("Tracked dish",order="desc")))),
+  !is.unsorted(vapply(tracked,function(e) e$occurred_at,"")),
+  !r$event_id %in% ids(tracked),
+  identical(ids(tracked),c(ids(history("Tracked dish",limit=2L)),ids(history("Tracked dish",offset=2L)))),
+  sum(vapply(tracked,function(e) e$kind=="observe",logical(1)))==2L,
+  sum(vapply(tracked,function(e) e$kind=="identify",logical(1)))==1L,
+  sum(vapply(tracked,function(e) e$kind=="split_group",logical(1)))==1L,
+  any(vapply(tracked,function(e) e$kind=="observe" && e$history_group_id==g,logical(1))),
+  identical(Filter(function(e) e$kind=="treat",tracked)[[1]]$details$changes$treatment,"Plasmid A"),
+  length(Filter(function(e) e$kind=="treat",tracked))==1L,
+  length(history("Child wells"))==1L)
+stopifnot(next_group_label(db,"g00",c("G04","g05"))=="g06",
+          next_group_label(db,"X0099")=="X0100", next_group_label(db,"H9",c("H10"))=="H11",
+          next_group_label(db,"Sample",c("sample-1"))=="Sample-2")
 more <- modifyList(dest,list(label="Later well",quantity=1L,mode="live_cells",dose=6e5))
 extra <- preview("seed_more", suspension_id=r$suspension_id, occurred_at=at, outputs=list(more))
 stopifnot(extra$changes$allocations[[1]]$ml_per_unit == 0.5)

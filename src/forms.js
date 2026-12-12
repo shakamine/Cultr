@@ -1,3 +1,66 @@
+// A display preference only. Shiny and the ledger receive ordinary numbers.
+$(function () {
+  const key = 'cultr.cellFormat';
+  const format = document.getElementById('cell_format');
+  function formatCount(n) {
+    if (format.value === 'grouped') {
+      return n.toLocaleString('en-US', {maximumSignificantDigits: 17, useGrouping: true});
+    }
+    const [digits, power] = n.toExponential().split('e');
+    return (digits.includes('.') ? digits : digits + '.0') +
+      (format.value === 'power' ? ' x 10^' : 'E') + Number(power);
+  }
+  function parseCount(el) {
+    const text = el.value.trim();
+    if (!text) return null;
+    const normalized = text.replace(/\s*[x×]\s*10\s*\^\s*/i, 'e');
+    if (!/^[+-]?(?:(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) return text;
+    const n = Number(normalized.replaceAll(',', ''));
+    return Number.isFinite(n) ? n : text;
+  }
+  function display(el) {
+    if (el.matches('input.cell-count')) {
+      const n = parseCount(el);
+      if (typeof n === 'number') el.value = formatCount(n);
+    } else {
+      el.textContent = formatCount(Number(el.dataset.count));
+    }
+  }
+  function refresh(value) {
+    format.value = ['power', 'grouped'].includes(value) ? value : 'scientific';
+    document.querySelectorAll('.cell-count').forEach(display);
+  }
+  try { refresh(localStorage.getItem(key)); } catch { refresh(); }
+  format.addEventListener('change', () => {
+    refresh(format.value);
+    try { localStorage.setItem(key, format.value); } catch { /* Session only. */ }
+  });
+  window.addEventListener('storage', e => { if (e.key === key) refresh(e.newValue); });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.display-options')) format.closest('details').open = false;
+  });
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType !== Node.ELEMENT_NODE) continue;
+      if (node.matches('span.cell-count')) display(node);
+      node.querySelectorAll('span.cell-count').forEach(display);
+    }
+  }).observe(document.body, {childList:true, subtree:true});
+  const counts = new Shiny.InputBinding();
+  counts.find = scope => $(scope).find('input.cell-count');
+  counts.initialize = display;
+  counts.getValue = parseCount;
+  counts.subscribe = (el, callback) => {
+    display(el);
+    $(el).on('input.counts change.counts', e => {
+      if (e.type === 'change') display(el);
+      callback(false);
+    }).on('blur.counts', () => display(el));
+  };
+  counts.unsubscribe = el => $(el).off('.counts');
+  Shiny.inputBindings.register(counts, 'cultr.cellCount', 30);
+});
+
 // Keep labels in each vessel picker scoped to that destination or form.
 function displayVesselUnit(select) {
   const scope = select.closest('.vessel-scope');
@@ -42,7 +105,28 @@ $(document).on('click', '#clear-search', function () {
   $('#search').val('').trigger('input').focus();
 });
 $(document).on('click', '[data-reuse-label]', function () {
-  $('#dest_1_label').val(this.dataset.reuseLabel).trigger('input').focus();
+  $(this).closest('.group-label-field').find('input').val(this.dataset.reuseLabel).trigger('input').focus();
+});
+
+$(document).on('click', '.auto-label', function () {
+  const field = this.closest('.group-label-field');
+  const input = field.querySelector('input');
+  const editor = field.closest('.destination-editor');
+  const labels = [...(editor?.querySelectorAll('.group-label-field input') || [])];
+  const previous = labels.slice(0, labels.indexOf(input)).reverse().find(el => el.value.trim());
+  const base = input.value.trim() || previous?.value.trim() || field.dataset.sourceLabel ||
+    editor?.dataset.sourceLabel || 'Group';
+  input.dataset.autoKey = String(++autoSequence);
+  Shiny.setInputValue('auto_label', {
+    id:input.id, base, token:input.dataset.autoKey,
+    others:labels.filter(el=>el!==input).map(el=>el.value.trim())
+  }, {priority:'event'});
+});
+let autoSequence = 0;
+$(document).on('input', '.group-label-field input', function () {
+  delete this.dataset.autoKey;
+  document.getElementById(this.id + '_status').textContent = '';
+  this.removeAttribute('aria-invalid');
 });
 
 // A fresh observation needs an explicit choice, even if the operator selects the midpoint.
@@ -65,5 +149,20 @@ $(function () {
   slider.unsubscribe = el => $(el).off('.cultr');
   Shiny.inputBindings.register(slider, 'cultr.confluence');
   Shiny.addCustomMessageHandler('cultr-focus', id => document.getElementById(id)?.focus());
+  Shiny.addCustomMessageHandler('cultr-auto-label', result => {
+    const input = document.getElementById(result.id);
+    if (!input || input.dataset.autoKey !== result.token) return;
+    $(input).val(result.label).trigger('input').focus();
+    document.getElementById(input.id + '_status').textContent = 'Label available.';
+  });
+  Shiny.addCustomMessageHandler('cultr-labels', checks => {
+    for (const check of checks) {
+      const input = document.getElementById(check.id);
+      const status = document.getElementById(check.id + '_status');
+      if (!status || input.value.trim() !== check.label) continue;
+      status.textContent = check.message;
+      input.setAttribute('aria-invalid', String(check.conflict));
+    }
+  });
 });
 $(document).on('shiny:bound', '#edit_record', () => document.getElementById('review-title')?.focus());

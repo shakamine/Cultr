@@ -69,6 +69,12 @@ open_database <- function(path = database_path(), migrations = "migrations") {
   execute(db, "PRAGMA foreign_keys = ON")
   query(db, "PRAGMA journal_mode = WAL")
   migrate(db, migrations)
+  # Upgrade fixtures also write records through this service before migrating.
+  if (!DBI::dbExistsTable(db,"group_passages"))
+    execute(db,"CREATE TEMP VIEW group_episodes AS SELECT g.id AS group_id,e.id,e.cell_line_id,
+      e.started_at,e.started_on,e.start_precision,CAST(e.passage AS INTEGER) AS passage,
+      CAST(e.passage_source AS TEXT) AS passage_source
+      FROM culture_groups g JOIN episodes e ON e.id=g.episode_id")
   ready <- TRUE
   db
 }

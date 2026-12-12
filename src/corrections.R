@@ -1,0 +1,190 @@
+# Each edit targets one original event. Keep dependent quantities, identity and lineage intact.
+editable_fields <- function(kind, operation) {
+  c(if (kind=="observe") "confluence_pct", "note", "performed_by",
+    if (kind %in% c("register_group","freeze","thaw","harvest_cells","harvest_supernatant","end")) "quantity",
+    if (kind %in% c("freeze","thaw")) "vials",
+    if (kind=="passage") "source_quantities",
+    if (kind %in% c("passage","seed_more","split_group")) "destination_quantities",
+    "passage",
+    switch(kind,
+      register_group=c("medium","location"),
+      observe=c("method","value_basis","occurred_at"),
+      feed=c("medium","occurred_at"),
+      treat="treatment",
+      passage=if (!is.null(operation$count_mode)) "instrument",
+      freeze=c("stock_label","storage_location","vial_contents"),
+      thaw=c("location","medium",if (is.null(operation$stock_id)) "external_source"),
+      harvest_cells=, harvest_supernatant=c("sample_label","volume_ml"),
+      end=c("end_reason","disposition")))
+}
+
+replacement_key <- function(field) {
+  switch(field, note="replacement_note", confluence_pct="replacement_pct",
+    occurred_at="replacement_at", volume_ml="replacement_volume_ml",
+    quantity=,vials=,sampled_quantity="replacement_quantity", passage="replacement_passage",
+    source_quantities=,destination_quantities="replacement_quantities",
+    vial_contents=names(vial_fields), "replacement_text")
+}
+
+edit_target <- function(db, id, group, child_passage=FALSE) {
+  rows <- records(query(db, "SELECT e.id,e.kind,e.occurred_at,e.event_order,e.effective_note AS note,
+    e.performed_by,e.medium,e.target_quantity,o.effective_pct AS confluence_pct,o.method,o.value_basis,
+    o.sampled_quantity,o.scope,d.detail_json
+    FROM effective_events e LEFT JOIN effective_observations o ON o.event_id=e.id
+    LEFT JOIN event_details d ON d.event_id=e.id WHERE e.id=? AND
+      (e.group_id=? OR (? AND EXISTS (SELECT 1 FROM group_relations r
+        WHERE r.event_id=e.id AND r.child_id=?)))",id,group$id,child_passage,group$id))
+  if (!length(rows)) invalid("event_id","Choose a record belonging to this group.")
+  event <- rows[[1]]
+  if (event$kind=="correct") invalid("event_id","Apply a further correction to the original event.")
+  detail <- if (!is.null(event$detail_json)) decode(event$detail_json)
+  op <- detail$operation
+  event$fields <- editable_fields(event$kind, op)
+  if (event$kind=="observe" && event$scope!="individual") event$fields <- c(event$fields,"sampled_quantity")
+  event$passage <- group$passage
+  event$quantity <- if (event$kind=="register_group") event$target_quantity else op$quantity
+  event$vials <- op$vials
+  event$source_quantities <- lapply(detail$changes$sources,function(s) list(quantity=s$harvested))
+  event$destination_quantities <- lapply(op$outputs,function(d) list(quantity=d$quantity))
+  event$source_labels <- lapply(detail$changes$sources,function(s) s$label)
+  event$destination_labels <- lapply(op$outputs,function(d) d$label)
+  event$location <- group$location
+  if (event$kind %in% c("register_group","thaw")) event$medium <- group$medium
+  event$stock_label <- op$label
+  event$sample_label <- op$label
+  event$display_volume_unit <- op$display_volume_unit %||% "mL"
+  event$end_reason <- op$reason
+  event$vial_contents <- op[intersect(names(vial_fields),names(op))]
+  if (!length(event$vial_contents)) event$vial_contents <- NULL
+  for (key in c("volume_ml","treatment","instrument","disposition","external_source")) event[[key]] <- op[[key]]
+  event
+}
+
+check_edit_time <- function(db, group, event, at) {
+  # An observation or feed may move within the same membership interval.
+  bounds <- query(db, "SELECT e.occurred_at,e.rowid AS position FROM events e
+    WHERE e.kind IN ('split_group','passage','identify','thaw','freeze','harvest_cells','end')
+    AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id
+      AND (r.child_id=? OR (r.parent_id=? AND r.relation!='thaw'))))",group$id,group$id,group$id)
+  lower <- c(group$started_at, group$identified_at, bounds$occurred_at[bounds$position < event$event_order])
+  upper <- bounds$occurred_at[bounds$position > event$event_order]
+  if (any(at < lower) || any(at > upper))
+    invalid("replacement_at","Keep the event within the original group's start and quantity changes.")
+}
+
+plan_correction <- function(db, op, group) {
+  field <- op$field
+  target <- edit_target(db,op$event_id,group,child_passage=field=="passage")
+  if (!field %in% target$fields) invalid("field","This field cannot be changed on this record.")
+  keys <- replacement_key(field)
+  supplied <- setdiff(names(op),c("kind","group_id","event_id","field","reason","performed_by","clear_value"))
+  clear <- isTRUE(op$clear_value)
+  if (field=="volume_ml" && !clear) supplied <- setdiff(supplied,"replacement_volume_unit")
+  if (length(setdiff(supplied,keys)) || clear == (length(supplied)>0))
+    invalid("field","Supply the replacement for the selected field only.")
+  before <- target[[field]]
+  if (clear) {
+    optional <- c("note","performed_by","location","stock_label","storage_location","vial_contents","instrument","passage","sample_label",
+                  "medium","method","end_reason","volume_ml","external_source")
+    if (!field %in% optional) invalid("field","This field requires a value.")
+    after <- NULL
+  } else if (field=="vial_contents") {
+    validate_vial_contents(op)
+    after <- op[supplied]
+  } else {
+    after <- op[[keys]]
+    if (keys=="replacement_text") {
+      source_key <- switch(field,stock_label=,sample_label="label",end_reason="reason",field)
+      spec <- operation_schemas[[target$kind]]$properties[[source_key]]
+      validate_fields(list(replacement_text=after),schema_object(list(replacement_text=spec)))
+    }
+  }
+  if (field=="occurred_at") {
+    after <- utc_instant(after,"replacement_at")
+    check_edit_time(db,group,target,after)
+    op$replacement_at <- after
+  }
+  if (field=="stock_label" && nrow(query(db,"SELECT 1 FROM frozen_stocks WHERE label=? AND freeze_event_id!=?",after,target$id)))
+    invalid("replacement_text","Frozen stock label already exists.")
+  if (field=="sample_label" && !clear && nrow(query(db,"SELECT 1 FROM harvest_samples WHERE label=? AND event_id!=?",after,target$id)))
+    invalid("replacement_text","Sample label already exists.")
+  if (field=="volume_ml" && !clear) op$replacement_volume_unit <- op$replacement_volume_unit %||% target$display_volume_unit
+  if (json(before)==json(after) && !(field=="volume_ml" && !clear && op$replacement_volume_unit!=target$display_volume_unit))
+    invalid("field","Replacement matches the current value.")
+  changes <- list(target_event_id=target$id, target_kind=target$kind, target_at=target$occurred_at,
+                  field=field, previous=before, replacement=after, reason=op$reason)
+  if (field=="volume_ml") {
+    changes$previous_unit <- target$display_volume_unit
+    changes$replacement_unit <- op$replacement_volume_unit
+  }
+  if (field %in% inventory_fields) {
+    changes$impact <- preview_inventory(db,changes,group$id)
+    if (field=="source_quantities") changes$labels <- target$source_labels
+    if (field=="destination_quantities") changes$labels <- target$destination_labels
+  }
+  warnings <- if (field=="stock_label" && clear) list("This stock will appear as Unlabeled with its freeze date and time.")
+  if (field=="passage") {
+    changes$anchor <- group$label
+    if (has_external_pool_source(db,changes$impact))
+      warnings <- list("A downstream pool also has sources outside this branch. Its destinations follow the corrected branch. Other sources keep their recorded passage.")
+  }
+  list(operation=op,expected_revision=group$revision,changes=changes,warnings=warnings)
+}
+
+# Update the current values and their read models in the same transaction as the audit entry.
+# Saved request payloads and all earlier correction entries remain immutable.
+apply_correction <- function(db, changes, group_id) {
+  id <- changes$target_event_id
+  field <- changes$field
+  kind <- changes$target_kind
+  value <- changes$replacement
+  if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
+  if (field %in% c("note","confluence_pct")) return() # Supplied by the effective_* views.
+  if (field=="occurred_at") execute(db,"UPDATE events SET occurred_at=? WHERE id=?",value,id)
+  if (field=="performed_by") execute(db,"UPDATE events SET performed_by=? WHERE id=?",value,id)
+  if (field=="method") execute(db,"UPDATE observations SET method=? WHERE event_id=?",value,id)
+  if (field=="value_basis") execute(db,"UPDATE observations SET value_basis=? WHERE event_id=?",value,id)
+  if (field=="location") execute(db,"UPDATE culture_groups SET location=? WHERE id=?",value,group_id)
+  if (field=="medium") {
+    execute(db,"UPDATE events SET medium=? WHERE id=?",value,id)
+    if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)
+  }
+  if (field=="treatment") {
+    latest <- query(db,"SELECT id FROM events WHERE group_id=? AND kind='treat' ORDER BY occurred_at DESC,rowid DESC LIMIT 1",group_id)
+    if (latest$id==id) execute(db,"UPDATE culture_groups SET treatment=? WHERE id=?",value,group_id)
+  }
+  if (field=="volume_ml") execute(db,"UPDATE harvest_samples SET volume_ml=? WHERE event_id=?",value,id)
+  if (field=="sample_label") execute(db,"UPDATE harvest_samples SET label=? WHERE event_id=?",value,id)
+  if (field=="stock_label") execute(db,"UPDATE frozen_stocks SET label=?,revision=revision+1 WHERE freeze_event_id=?",value,id)
+  if (field=="storage_location") execute(db,"UPDATE frozen_stocks SET storage_location=?,revision=revision+1 WHERE freeze_event_id=?",value,id)
+  if (field=="vial_contents")
+    execute(db,"UPDATE frozen_stocks SET cells_per_vial=?,wells_per_vial=?,confluence_pct=?,revision=revision+1
+      WHERE freeze_event_id=?",value$cells_per_vial,value$wells_per_vial,value$confluence_pct,id)
+
+  row <- query(db,"SELECT detail_json FROM event_details WHERE event_id=?",id)
+  if (!nrow(row) || kind=="register_group") return()
+  detail <- decode(row$detail_json)
+  if (field=="vial_contents") {
+    for (key in names(vial_fields)) {
+      detail$operation[[key]] <- value[[key]]
+      detail$changes[[key]] <- value[[key]]
+    }
+  } else {
+    key <- switch(field,stock_label=,sample_label="label",end_reason="reason",field)
+    detail$operation[[key]] <- value
+    if (field=="volume_ml") {
+      detail$operation$display_volume_unit <- changes$replacement_unit
+      detail$changes$display_volume_unit <- changes$replacement_unit
+    }
+    if (field %in% c("sample_label","external_source","volume_ml","stock_label","storage_location","treatment")) {
+      changed <- switch(field,sample_label="sample",external_source="source",field)
+      detail$changes[[changed]] <- value
+    }
+    if (field=="instrument") {
+      detail$changes$measurement$input$instrument <- value
+      execute(db,"UPDATE suspensions SET measurement_json=?,revision=revision+1 WHERE event_id=?",
+              json(detail$changes$measurement),id)
+    }
+  }
+  execute(db,"UPDATE event_details SET detail_json=? WHERE event_id=?",json(detail),id)
+}

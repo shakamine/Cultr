@@ -8,9 +8,9 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M1 | Line/vessel masters, accession, current list, observation, feed, history and first migration. | Register five unidentified dishes, observe once, restart and recover the same scope and quantity. |
 | M2 | Partial passage, counts, seeding by live cells or split ratio, group split, treatment and identification. | Complete the branching scenario below with conserved quantities and provenance. Exercise UI and MCP using the same service. |
 | M3 | Freeze/thaw, cell and supernatant harvest, end/dispose, corrections, backup/restore and external change notification. | Preserve origins and quantities, recover after errors and restoration, and explain restricted operations. |
-| M4 | Operational acceptance on local and Shiny Server, multiple tabs, MCP replay, network limits and upgrade procedures. | Initial acceptance suite and repeatable deployment/runbook with explicit verification boundaries. |
+| M4 | Operational acceptance on local and Shiny Server, multiple tabs, MCP replay, HTTP request checks and upgrade procedures. | Initial acceptance suite and repeatable deployment/runbook with explicit verification boundaries. |
 
-**Current handoff, December 11, 2026.** M0 through M3 are deployed on the shared Shiny Server. M4 local and shared-server operational drills passed for competing browser updates, MCP replay and recovery at the original URL. A24 remains partially verified pending a test from an authorized network position outside the trust boundary. Schema 4 supports optional count data and label reuse across full passages. See the [M4 results and remaining limits](../../README.md#m4-verification-and-remaining-limits) and the [update and recovery instructions](../../README.md#shiny-server-deployment).
+**Current handoff, December 11, 2026.** M0 through M3 are deployed on the shared Shiny Server. M4 local and shared-server operational drills passed for competing browser updates, MCP replay and recovery at the original URL. A24 covers the application's Host and Origin checks. Network operations owns reachability controls and their verification. Local schema 9 combines partial splits and individual identification in one form, orders cultures by observation or elapsed time and accepts a reported destination passage when the parent number is unknown. Preview warns about missing optional details. Passage corrections apply to the selected group and its descendants. History shows earlier events across splits and identification, with a summary for the selected destination and expandable details. Inventory corrections, reference edits, date-based frozen stock names and selectable cell count formats are available locally. A future Help page will explain the Scope / quantity and Entry columns. See the [M4 results and remaining limits](../../README.md#m4-verification-and-remaining-limits) and the [update and recovery instructions](../../README.md#shiny-server-deployment).
 
 After M4, add lineage presentation, planning/protocols, historical comparisons, growth prediction and external AI review in stages. Preserve evidence and provenance at each stage. The first Codex session was scoped to M0 and the first M1 workflow. Use the current milestone request for subsequent work.
 
@@ -21,7 +21,7 @@ Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each
 | ID | Acceptance criterion |
 | --- | --- |
 | A01 | One of five passaged leaves four and an unspecified parent dish. |
-| A02 | Splitting four into two plus two preserves quantity, passage and seeding time. |
+| A02 | Splitting four into two plus two or moving two while keeping two in the source preserves quantity, passage and seeding time. |
 | A03 | Mid-episode identification starts individual history at identification. Earlier readings remain group-scoped. |
 | A04 | Three occupied wells on a six-well plate count as three culture units. |
 | A05 | One representative reading for five dishes stays one independent observation. |
@@ -40,10 +40,10 @@ Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each
 | A18 | MCP commits refresh Shiny and the receipt remains retrievable. |
 | A19 | Supernatant collection continues the culture; full cell recovery ends only the affected units. |
 | A20 | Partial thaw preserves vial balance and links the new culture. |
-| A21 | Correcting an observation retains its original and reason, including after a split. |
+| A21 | Correcting an observation retains its original and any supplied reason, including after a split. |
 | A22 | Protect a passage with descendants against simple deletion. |
 | A23 | Restore to a different DB and compare quantities, provenance, history and schema version. |
-| A24 | Reject invalid Origin and network access outside the configured boundary. |
+| A24 | Reject requests with an invalid Host or Origin. |
 | A25 | Connect without a browser and reconnect after idle worker shutdown. Report untested environments. |
 | A26 | Preserve unknown passage and date-only start without inventing zero or a precise time. |
 

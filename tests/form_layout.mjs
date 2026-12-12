@@ -58,14 +58,33 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
   await viewport(1366,768);
+  await until(contains('.mast-zone','America/New_York'),'configured time zone');
+  assert.ok(await evaluate('[...document.querySelectorAll(".history-time")].some(td=>td.textContent === "2026-12-03 10:00")'));
+  await click('new_group');
+  await fill('label','G0');
+  await delay(400);
+  assert.equal(await evaluate('document.getElementById("label_status").textContent'),'');
+  await fill('label','g01');
+  await until(contains('#label_status','already in use'),'existing group label');
+  await tap('.auto-label');
+  await until(contains('#label_status','available'),'incremented label');
+  assert.equal(await evaluate('document.getElementById("label").value'),'g02');
+  await fill('label','Sample');
+  await tap('.auto-label');
+  await until('document.getElementById("label").value === "Sample-1"', 'suffix for a text label');
+  await fill('label','g00');
+  await tap('.auto-label');
+  await until('document.getElementById("label").value === "g02"', 'skip reserved G01');
+  await tap('.modal-footer [data-dismiss="modal"]');
   await fill('search','No matching fixture');
   await until(contains('#current_table','No cultures match'), 'filtered inventory');
   await tap('#clear-search');
   await until(contains('#current_table','G01'), 'cleared inventory');
   assert.equal(await evaluate('document.activeElement.id'), 'search');
-  await until('document.querySelector("#action_identify")?.title.includes("Track one dish")', 'individual tracking action');
-  await click('action_identify');
-  await until(contains('.modal-body', 'Earlier observations stay with the source group.'), 'tracking explanation');
+  assert.equal(await evaluate('!!document.querySelector("#action_identify")'),false);
+  await click('action_split_group');
+  await fill('split_mode','identify');
+  await until(contains('.modal-body', 'Track this dish individually'), 'tracking explanation');
   await until(contains('#label-label','Label on the dish'), 'physical dish label');
   await fill('label','Dish A');
   await openPreview();
@@ -85,6 +104,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
   await fill('count_mode','live');
+  await until(visible('#volume_ml'),'total suspension volume outside details');
   await fill('concentration','1200000');
   await fill('viability_pct','80');
   assert.equal(await evaluate('document.querySelectorAll("input[name=count_mode]").length'),3);
@@ -102,12 +122,24 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await checkFit('small-phone-collection', '.step-next');
   await viewport(390,844);
 
-  await tap('#collection_section .extra-fields > summary');
+  await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
+  await until(visible('#consumed_ul'),'expanded counting inputs');
   await fill('volume_ml','5');
   await until(contains('#consumed_ul-label','Volume taken for counting (µL)'), 'counting volume unit');
   await fill('consumed_ul','12.5');
   assert.ok(await evaluate('document.querySelector("#consumed_ul").validity.valid'));
-  await tap('#collection_section .extra-fields > summary');
+  await fill('instrument','Example counter');
+  await fill('uncorrected_dilution','2');
+  await fill('preset_name','Example preset');
+  await click('save_preset');
+  await until('document.getElementById("counter_preset").value === "Example preset"','saved preset');
+  await fill('instrument','');
+  await fill('consumed_ul','3');
+  await fill('uncorrected_dilution','1');
+  await click('apply_preset');
+  await until('document.getElementById("instrument").value === "Example counter" && document.getElementById("consumed_ul").value === "12.5" && document.getElementById("uncorrected_dilution").value === "2"','three preset values');
+  await fill('uncorrected_dilution','1');
+  await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
 
   // Select a date and quarter-hour using the app's displayed (lab) zone.
   await fill('performed_mode','pick');
@@ -118,7 +150,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,10))).trigger('change')`);
   await tap('.datepicker-dropdown .day.active');
   await until(`Array.from(document.getElementById('performed_slot').options)
-    .some(o=>o.value === '2026-12-10T15:15:00Z' && o.text === '10:15 EST')`, 'local time choices');
+    .some(o=>o.value === '2026-12-10T15:15:00Z' && o.text === '10:15')`, 'local time choices');
   await fill('performed_slot','2026-12-10T15:15:00Z');
   await tap('.step-next');
   await fill('dest_1_label','First wells');
@@ -129,14 +161,14 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
   await fill('dest_1_mode','live_cells');
   await until(visible('#dest_1_cells'), 'cell-count default');
-  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '500000');
+  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '5.0E5');
   await fill('dest_1_cells','120000');
   await fill('dest_1_mode','ratio');
   await until(visible('#dest_1_ratio'), 'ratio default');
   assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
   await fill('dest_1_mode','live_cells');
   await until(visible('#dest_1_cells'), 'retained edited cell count');
-  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '120000');
+  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '1.2E5');
   await tap('#add_output');
   await until(visible('#dest_2_ratio'), 'selected second destination');
   await fill('dest_2_label','Draft dish');
@@ -149,13 +181,13 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First wells');
   await openPreview();
-  await until(contains('.modal-body','120000 / well'), 'per-well preview');
+  await until(contains('.modal-body','1.2E5 / well'), 'per-well preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
   await checkFit('phone-preview','#commit',false);
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'editing first destination again');
-  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '120000');
+  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '1.2E5');
   assert.equal(await evaluate('document.querySelector("#consumed_ul").value'), '12.5');
   assert.equal(await evaluate('document.querySelector("#performed_slot").value'), '2026-12-10T15:15:00Z');
   await tap('#destination_tabs a[data-value="2"]');
@@ -167,6 +199,38 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until('!document.getElementById("shiny-modal")', 'saved passage');
   await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
   await until(contains('.detail h2','First wells'), 'well group selected');
+  const headline = await evaluate('document.querySelector(".history-headline").innerText');
+  assert.ok(headline.includes('From G01 · 2 wells') && headline.includes('1.2E5 live cells/well')
+    && !headline.includes('Second dish'),headline);
+  for (const [width, height] of [[1366,768], [782,768], [320,568], [390,844]]) {
+    await viewport(width,height);
+    const item = '.detail .history-event';
+    const summarySize = await evaluate(`(() => {
+      const event=document.querySelector('.detail .history-event');
+      return {width:innerWidth,open:event.open,height:event.offsetHeight,headline:event.querySelector('.history-headline').offsetHeight,
+        text:event.querySelector('.history-text').offsetHeight};
+    })()`);
+    assert.ok(!summarySize.open && summarySize.height<=118,JSON.stringify(summarySize));
+    await tap(item + ' > summary');
+    await until(visible(item+'[open] .history-body table'),'full-width details');
+    await tap(item + ' .extra-fields > summary');
+    await until(visible(item+' .extra-fields table'),'count details by measure');
+    const fit = await evaluate(`(() => {
+      const row=document.querySelector('.detail .history-item');
+      const summary=row.querySelector('.history-event > summary');
+      const edit=row.querySelector('button').getBoundingClientRect();
+      const time=row.querySelector('time').getBoundingClientRect();
+      const details=row.querySelector('.history-body');
+      return {width:row.clientWidth,summary:summary.clientHeight,body:details.clientWidth,
+        table:Math.min(...Array.from(details.querySelectorAll('table'),table=>table.offsetWidth)),
+        overflow:row.scrollWidth>row.clientWidth+1 ||
+          details.scrollWidth>details.clientWidth+1 || edit.left<time.right};
+    })()`);
+    console.log('history',JSON.stringify(fit));
+    assert.ok(!fit.overflow && fit.table > fit.width*0.85 && fit.body===fit.width);
+    await tap(item + ' .extra-fields > summary');
+    await tap(item + ' > summary');
+  }
   await checkFreezeLabel('Wells harvested for freezing');
 
   await tap('#action_seed_more');
@@ -209,13 +273,15 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await fill('dest_1_mode','live_cells');
   await openPreview();
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
-  await until(contains('#record-review','9,091'), 'rounded density');
+  await until(contains('#record-review','9.091E3'), 'rounded density');
   await tap('#commit');
   await until('document.querySelector(".detail")?.dataset.groupId !== ' + JSON.stringify(sourceId)
-    + ' && ' + contains('.detail','9,091'),'same-label child history');
+    + ' && ' + contains('.detail','9.091E3'),'same-label child history');
 
   await click('action_passage');
   await fill('count_mode','total');
+  await until(visible('#volume_ml'),'Total reading shows optional suspension volume');
+  await until(contains('#counter_preset','Example preset'),'preset available after reopening the form');
   await fill('concentration','1000000');
   await fill('viability_pct','80');
   await tap('.step-next');

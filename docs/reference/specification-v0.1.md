@@ -22,7 +22,9 @@ Show one row per active group. Expand identified units or history on demand. Dis
 
 For passage, choose all parents, a count or identified units. State whether several parents are collected separately or physically pooled. Enter recovery and optional counting, then enter one destination row per condition with vessel, quantity and seeding instruction. Reuse applicable values. Preview the source consumption, remaining parents, destination quantities and conditions, required live cells, suspension volume and warnings. After save, return to current groups and the recorded history.
 
-Allow accession with unknown ancestry, passage or start. Keep registration time separate from seeding time. Preserve day-only precision for historical dates. Corrections must retain the original value, replacement, reason and recording time. Protect descendants from destructive edits. If a correction's downstream impact cannot be handled, restrict that operation explicitly.
+Order cultures by last observation (newest first by default) or elapsed time in either direction. Use the latest eligible pre-split or pre-identification observation for both display and sorting. Start history with the oldest record, keep events on the selected branch and allow a one-step return when browsing ancestors. Warn at preview when important optional context is missing. Preserve validation of identity, inventory, chronology and operation-specific constraints.
+
+Allow accession with unknown ancestry, passage or start. With an unknown parent passage, allow the operator to supply the destination number during passage. Keep registration time separate from seeding time. Preserve day-only precision for historical dates. Corrections must retain the original value, replacement, any supplied reason and recording time. Protect descendants from destructive edits. If a correction's downstream impact cannot be handled, restrict that operation explicitly.
 
 ## 3. Episodes, groups, provenance and scope
 
@@ -32,7 +34,7 @@ An episode spans a biological start (seeding or thawing) through passage or term
 | --- | --- |
 | Passage/reseed | Create new destination episodes. Link the actual source groups and quantities used. Unused parents continue. |
 | Thaw | Start a new episode linked to the source vial or vial group. |
-| Administrative split | Redistribute quantity within the same episode. Preserve passage and start time. Prefer closing the original group and making successor groups. |
+| Administrative split | Redistribute quantity within the same episode. Preserve passage and start time. Keep any unassigned vessels in the original group. End the group when all vessels move to successors. Include individual identification in the Split form. |
 | Identification | Track real labels from their identification time. Split identified members into a new group when appropriate. |
 | Feed, observe, treat | Record an event or condition change within the episode. Represent reseeding separately when treatment includes it. |
 | Cell collection | End only consumed units. The unused remainder can continue. |
@@ -99,6 +101,8 @@ Offer bounded current list/search, group history, reference data, operation prev
 Preview and commit help prevent mistakes. They do not authenticate a person or prove human approval. Document client confirmation settings for consequential writes. Later, a stronger deployment may require approval in Shiny.
 
 ## 8. Trust boundary
+
+Network operations owns network isolation and verification of reachability across LAN, VPN and external boundaries. Application acceptance covers the listener configuration and request validation below.
 
 Local default is 127.0.0.1. Limit server access to the trusted intranet or management devices. Every device/process that can reach the endpoint may read and write. Validate Host and Origin, bound body sizes and page sizes, disable unnecessary CORS and validate inputs on both channels. MCP recommends authentication; this initial deployment deliberately relies on restricted reachability. Expanding access requires authentication first. Record fixed actor local_operator, input channel, reporting client and optional named experimenter separately. Future authenticated identities should enter via call context. Avoid names in primary keys or derived file paths. Publish only allowlisted operations. Exclude arbitrary SQL, R, shell and file access.
 

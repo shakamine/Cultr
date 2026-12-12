@@ -35,7 +35,7 @@ def run():
                 assert details["changes"]["measurement"]["counts"]["live_cells"] == 6000000
                 now = passage["occurred_at"]
                 src = rows["G03"]
-                last = c.call("get_culture_history", group_id=src["id"])["events"][0]["occurred_at"]
+                last = c.call("get_culture_history", group_id=src["id"], order="desc")["events"][0]["occurred_at"]
                 commit(c,preview(c,"treat",dict(group_id=src["id"],occurred_at=last,treatment="Plasmid B")),"treat-b")
                 outputs = [dict(label="Extra well", vessel_id=details["operation"]["outputs"][0]["vessel_id"],
                                 quantity=1,mode="live_cells",dose=600000)]
@@ -48,7 +48,8 @@ def run():
                 rows = {r["label"]:r for r in c.call("list_cultures")["cultures"]}
                 assert rows["Extra well"]["quantity"]==1 and rows["G03"]["treatment"]=="Plasmid B"
                 assert rows["G02"]["episode_id"]==rows["G03"]["episode_id"]!=rows["Child wells"]["episode_id"]
-                assert rows["G02"]["last_observed_at"] is None
+                assert rows["G02"]["last_observation_group_id"] == g
+                assert rows["G02"]["last_confluence_pct"] == 60
         print("PASS: M2 Shiny and Codex writes, receipt replay and durable lineage after restart.")
 
 
