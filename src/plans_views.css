@@ -1,0 +1,204 @@
+#plans_view {
+  --pv-warm: #8b421c;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.pv-heading { gap: 8px 20px; justify-content: flex-start; }
+.pv-filters { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+.pv-filters label {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin: 0;
+  font-size: 13px; font-weight: 500; color: var(--muted); cursor: pointer;
+}
+.pv-filters label:has(:checked) { color: var(--ink); }
+#plans_view .pv-filters input { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; margin: 0; }
+.pv-toggle, .pv-pager, .pv-navigation, .pv-list-head, .pv-date-range, .pv-bulk {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+}
+.pv-toggle {
+  display: inline-flex; padding: 3px; gap: 2px;
+  background: #e7efe9; border: 1px solid var(--line); border-radius: 8px;
+}
+.pv-option, .pv-link {
+  border: 0; border-radius: 5px; background: none; padding: 6px 13px;
+  font-size: 14px; font-weight: 600; color: var(--teal);
+}
+.pv-option:hover, .pv-link:hover { background: #dae8de; }
+.pv-option[aria-pressed=true] { background: var(--teal); color: white; }
+.pv-link { padding-inline: 8px; }
+.pv-link:disabled { opacity: .5; }
+.pv-section { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
+.pv-navigation { gap: 10px 15px; }
+.pv-navigation h2 { font-size: 19px; }
+.pv-navigation .pv-toggle { margin-left: auto; }
+.pv-navigation .pv-option { font-size: 13px; }
+.pv-pager { gap: 4px; }
+.pv-pager .btn { line-height: 20px; }
+.pv-pager .btn[aria-label] { font-size: 21px; min-width: 34px; font-weight: 400; }
+.pv-empty { padding: 18px 12px; text-align: center; font-size: 14px; color: var(--muted); }
+.pv-calendar + .pv-empty { padding-block: 0; }
+.pv-outside > summary { color: var(--pv-warm); font-size: 14px; font-weight: 600; cursor: pointer; }
+.pv-outside[open] > summary { margin-bottom: 8px; }
+
+/* Keep every day reachable, including days without scheduled items. */
+.pv-calendar {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 1px;
+  overflow: hidden; background: var(--line);
+}
+.pv-day { padding: 6px; min-height: clamp(145px,23vh,270px); background: white; }
+@container (min-width: 691px) {
+  .pv-calendar[data-weeks="4"] .pv-day { min-height: clamp(100px,calc(25vh - 54px),180px); }
+}
+.pv-weekend { background: #f8faf8; }
+.pv-day-head {
+  display: flex; gap: 7px; align-items: center; border: 0; border-radius: 6px;
+  padding: 3px 5px; width: 100%; color: var(--ink); background: none;
+  font-size: 14px; font-weight: 650;
+}
+.pv-weekday { color: var(--muted); font-size: 13px; font-weight: 500; }
+.pv-num { display: grid; place-items: center; height: 25px; min-width: 25px; border-radius: 50%; }
+.pv-plus { font-weight: 400; color: var(--muted); font-size: 19px; margin-left: auto; }
+.pv-day-head:hover { background: var(--tint); }
+.pv-day[aria-current=date] { box-shadow: inset 0 3px 0 var(--teal); background: #f4faf6; }
+.pv-day[aria-current=date] .pv-weekday { color: var(--teal); font-weight: 700; }
+.pv-day[aria-current=date] .pv-num { color: white; background: var(--teal); }
+.pv-day.pv-target { background: #d1ebdc; box-shadow: inset 0 0 0 2px var(--teal); }
+.pv-slots { display: grid; gap: 5px; margin-top: 5px; grid-template-columns: minmax(0,1fr); }
+
+.pv-item { display: flex; align-items: center; font-size: 14px; overflow-wrap: anywhere; }
+.pv-open {
+  min-width: 0; flex: 1; text-align: left; border: 0; padding: 9px 12px;
+  color: var(--ink); background: transparent;
+}
+.pv-title, .pv-group { font-weight: 600; }
+.pv-group { min-width: 0; color: var(--teal); overflow-wrap: anywhere; }
+.pv-check { display: grid; place-items: center; min-width: 34px; margin: 0; align-self: stretch; cursor: pointer; }
+#plans_view .pv-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--teal); cursor: pointer; }
+#plans_view .pv-item:has(.pv-open[aria-pressed]) { position: relative; }
+#plans_view .pv-open[aria-pressed] { padding-left: 36px; }
+.pv-open[aria-pressed]::before {
+  display: grid; place-items: center; margin-left: 10px; height: 16px; width: 16px;
+  border: 1px solid #78928c; border-radius: 4px; background: white; font-size: 12px;
+  line-height: 1; font-weight: 700; position:absolute; top: 50%; left: 0; transform: translateY(-50%); content: "";
+}
+.pv-selected .pv-open::before { background: var(--teal); color: white; border-color: var(--teal); content: "✓"; }
+.pv-flags { display: flex; flex-wrap: wrap; gap: 3px; font-size: 12px; }
+.pv-flags > span { padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+.pv-late { color: #9a341d; background: #ffe6dd; }
+.pv-review { color: #72480e; background: #fff0cc; }
+.pv-closed { color: var(--muted); background: #e9eeeb; }
+.pv-canceled .pv-title { text-decoration: line-through; }
+.pv-completed .pv-title, .pv-canceled .pv-title { color: var(--muted); font-weight: 400; }
+.pv-item.pv-selected { box-shadow: inset 0 0 0 2px var(--teal); }
+.pv-item.pv-dragging { opacity: .5; }
+#plans_view button:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+
+.pv-slots .pv-item {
+  background: #e4f1e9; border-left: 3px solid #479179; border-radius: 5px;
+  align-items: flex-start; font-size: 13px;
+}
+.pv-slots .pv-task { background: #e7f0f7; border-color: #6a94b3; }
+.pv-slots :is(.pv-completed,.pv-canceled) { background: #f1f4f2; border-color: #a0afa6; }
+.pv-slots .pv-open { padding: 6px 7px; min-height: 32px; }
+.pv-slots .pv-check { min-width: 26px; padding-top: 8px; align-items: start; }
+.pv-slots .pv-check + .pv-open { padding-left: 0; }
+#plans_view .pv-slots .pv-open[aria-pressed] { padding-left: 26px; }
+.pv-slots .pv-open[aria-pressed]::before { margin-left: 5px; }
+.pv-slots .pv-flags { margin-top: 3px; }
+.pv-slots .pv-flags span { padding: 1px 4px; }
+.pv-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; color: var(--muted); font-size: 12px; }
+.pv-slots .pv-item:hover { filter: brightness(.97); }
+.pv-slots .pv-item[draggable=true] .pv-open { cursor: grab; }
+
+.pv-list-head { margin: 0 0 7px; justify-content: space-between; }
+.pv-list-head h3 { margin: 0; overflow-wrap: anywhere; }
+.pv-list-head .btn { font-size: 13px; padding: 5px 10px; }
+.pv-progress { display: inline-block; padding-left: 10px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.pv-list { overflow: hidden; }
+.pv-list .pv-item { padding-left: 8px; }
+.pv-list .pv-item + .pv-item { border-top: 1px solid var(--line); }
+.pv-list .pv-item:hover, .pv-list .pv-selected { background: var(--tint); }
+.pv-list .pv-open {
+  display: grid; align-items: center; min-height: 44px; gap: 3px 14px;
+  grid-template-columns: minmax(100px,20%) minmax(90px,20%) minmax(0,1fr) auto;
+}
+.pv-list .pv-item .pv-open:only-child { padding-left: 46px; }
+.pv-time, .pv-plan-label { color: var(--muted); font-size: 13px; }
+.pv-plan-label { display: block; margin-top: 2px; }
+
+.pv-bulk {
+  padding: 10px 12px; gap: 7px 14px; margin-bottom: 14px; align-items: flex-end;
+  font-size: 13px; color: var(--muted);
+}
+.pv-bulk .actions { margin-left: auto; }
+.pv-date-range { align-items: flex-end; }
+.pv-date-range label { margin: 0; font-weight: 600; min-width: 0; }
+.pv-date-range input { margin-top: 3px; }
+.pv-count { color: var(--ink); font-weight: 600; }
+.pv-hint { flex-basis: 100%; }
+.pv-error:empty { display: none; }
+.pv-error { flex-basis: 100%; color: var(--pv-warm); }
+
+@container (max-width: 925px) {
+  .pv-heading { column-gap: 12px; }
+  .pv-heading .pv-option { padding-inline: 9px; }
+  .pv-filters { gap: 10px; }
+  .pv-day { padding-inline: 4px; }
+  .pv-day-head { gap: 2px; padding-inline: 3px; }
+  .pv-slots .pv-open { padding: 5px 4px; font-size: 12px; }
+  .pv-list .pv-open { grid-template-columns: minmax(110px,1fr) minmax(90px,1fr) minmax(0,2fr); }
+  .pv-list .pv-flags { grid-column: 3; }
+}
+@container (min-width: 811px) and (max-width: 880px) {
+  .pv-heading { column-gap: 10px; }
+  .pv-heading .btn { padding-inline: 9px; }
+  .pv-heading .pv-option { padding-inline: 8px; }
+}
+@container (max-width: 810px) {
+  .pv-heading .actions { margin-left: auto; }
+  .pv-filters { order: 4; gap: 14px; margin-left: 0; margin-right: auto; }
+  .pv-templates { order: 5; }
+  .pv-heading:has(.pv-templates) { row-gap: 4px; }
+}
+@container (min-width: 691px) and (max-width: 810px) {
+  .pv-heading { display: grid; grid-template-columns: auto 1fr auto; }
+  .pv-filters { grid-column: 1 / 3; }
+  .pv-templates { justify-self: end; }
+}
+@container (min-width: 691px) and (max-width: 925px) {
+  .pv-slots .pv-task { position: relative; }
+  .pv-slots .pv-check { position: absolute; top: 0; left: 0; padding-top: 5px; min-height: 24px; }
+  .pv-slots .pv-check + .pv-open { padding-left: 5px; }
+  .pv-slots .pv-check + .pv-open > :first-child { padding-left: 22px; min-height: 20px; }
+  .pv-slots .pv-check + .pv-open > .pv-title:first-child { display: block; }
+  .pv-slots .pv-flags span { font-size: 11px; }
+}
+@container (max-width: 690px) {
+  .pv-heading { gap: 8px; }
+  .pv-heading .pv-toggle { order: 3; width: 100%; }
+  .pv-heading .pv-option { flex: 1; padding-inline: 5px; }
+  .pv-navigation { gap: 6px; }
+  .pv-navigation h2 { order: -1; width: 100%; font-size: 17px; }
+  .pv-navigation .pv-option, .pv-heading .btn { padding-inline: 9px; }
+  .pv-calendar { grid-template-columns: 1fr; }
+  .pv-day { display: grid; grid-template-columns: 94px minmax(0,1fr); align-items: start; gap: 8px; padding: 5px 8px; min-height: 0; }
+  .pv-day:nth-child(7n + 8) { border-top: 3px solid var(--line); }
+  .pv-day[aria-current=date] { box-shadow: inset 3px 0 0 var(--teal); }
+  .pv-day-head { min-height: 35px; gap: 6px; }
+  .pv-slots { margin: 0; align-items: start; }
+  .pv-slots .pv-open { font-size: 13px; padding: 7px 8px; }
+  .pv-slots .pv-check { min-width: 34px; }
+  .pv-list .pv-item { padding-left: 0; }
+  .pv-list .pv-open { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 3px 10px; padding: 8px; }
+  .pv-list .pv-item .pv-open:only-child { padding-left: 12px; }
+  .pv-list .pv-flags, .pv-list .pv-content { grid-column: 1 / -1; }
+  .pv-bulk .actions { margin-left: 0; }
+  .pv-date-range { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pv-date-range button { grid-column: 1 / -1; }
+  .pv-date-range input { padding-inline: 4px; }
+}
+@container (max-width: 360px) {
+  .pv-heading .btn { font-size: 13px; padding-inline: 7px; }
+  .pv-navigation .pv-option { padding-inline: 6px; }
+  .pv-bulk .actions .btn { font-size: 13px; padding-inline: 8px; }
+  .pv-day { grid-template-columns: 86px minmax(0,1fr); gap: 5px; }
+}

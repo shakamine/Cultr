@@ -69,6 +69,18 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
 
   await until(pressed('list') + ' && ' + visible('#current_table tbody tr') + ' && ' + detail,'default list');
   const g01 = await evaluate(detail);
+  await tap('.more-actions > summary');
+  await until(visible('#action_split_group'),'expanded More actions');
+  await tap('.more-actions > .actions');
+  assert.equal(await evaluate(el('.more-actions')+'.open'),true);
+  await tap('#inventory_title');
+  assert.equal(await evaluate(el('.more-actions')+'.open'),false);
+  await tap('.more-actions > summary');
+  await evaluate(el('#action_split_group')+'.focus()');
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},session);
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},session);
+  assert.equal(await evaluate(el('.more-actions')+'.open'),false);
+  assert.equal(await evaluate('document.activeElement === '+el('.more-actions > summary')),true);
   await click('action_split_group');
   await fill('dest_1_label','G02');
   await click('add_output');

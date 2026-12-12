@@ -170,3 +170,27 @@ For A31 the R tests compare the selected group, event owners and displayed group
 The local Chrome scenario checked the grid and Options at 1366, 798, 390 and 320 px. It checked the usable width and hit targets of the format selector, Escape and focus return, layout and number format preferences across reloads, inherited observations, group selection by card, switching layouts with a selection below the fold, search, sorting and a round trip through Lineage. The layout controls stayed hidden in the ended and frozen inventories.
 
 All twelve R suites passed, including UTC offsets on both sides of the New York daylight-saving transitions and fractional offsets. The inventory, split/sort, Lineage and form scenarios also passed with disposable local databases.
+
+## M6-1 through M6-4 · Plans on Windows · December 12, 2026
+
+All fourteen R suites passed. The two planning suites cover optional dates and times, overdue status, group assignment, bulk edits, duplication, schedule history and Undo. They also check that stale revisions and failed record saves leave the schedule intact, that replay avoids duplicate changes and that deferred items remain available for review.
+
+Eleven Chrome scenarios passed on loopback with temporary databases. The Plans scenario exercised a single unnamed item from Cultures, shared planned groups, undated tasks, moving and undoing, copying a date range, editing, cancellation, restoration and view preferences across reloads. Layout checks covered 1366, 798, 390 and 320 px. The record-linking scenario covered starting in either workspace, attaching an existing record and routing pending items after a split.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.
+
+## Planning dates and passage destinations · Windows · December 12, 2026
+
+All fourteen R suites and eleven loopback Chrome scenarios passed. Calendar opened with 14 days and retained the 28-day view across a reload. The editor tests duplicated a two-date task, removed one date from the copy and saved three items. Completing one of the original dates left the other pending. The scenarios checked name conflicts with Cultures, saved plans and draft rows, along with explicit reuse of one placeholder. Layout checks included 320, 798 and 1366 px.
+
+A synthetic passage opened with two proposed labels. Preview kept the follow-up on its planned group by default. The test assigned it to the second destination after editing its label. Separate transaction tests verified rollback for stale follow-ups and retained the original destination labels in schedule history. The schema 11 migration rehearsal and read-only check after upgrading the local database matched the prior contents of all 30 tables. SQLite integrity and foreign key checks passed.
+
+## Plans visibility, menus and item choices · Windows · December 12, 2026
+
+Six Chrome scenarios passed with disposable local databases. A58 checked both default states, filtering across Calendar, Agenda and By plan, selection changes, visible-only duplication and progress. A59 checked pointer clicks inside and outside a schedule item, dragging from inside to outside, dismissing schedule history and keeping an editor open. The grid scenario checked More actions and keyboard focus after Escape. A60 checked that all 13 item kinds remain available and that a selection outside the five shortcuts survives duplication and editing. Existing record links, forms, branching and collection scenarios passed. No database change was needed.
+
+## M6-5a · Templates and postponement · Windows · December 12, 2026
+
+All sixteen R suites and thirteen loopback Chrome scenarios passed. A61 and A62 covered shared roles, confirmed group assignments, new and existing groups, relative dates, free text, an undated single task, draft editing, duplicate names, stale selections and archiving. A63 covered both start rules, separate plans with identical names, preview cancellation, revised day counts, schedule history and preserved local times. The transaction tests rejected a changed selection, a newly added item and a nonexistent daylight-saving time. A simulated failure on the second write rolled back the entire shift and its history. Layout checks included 320 px.
+
+A migration rehearsal and a read-only comparison verified the upgraded database.

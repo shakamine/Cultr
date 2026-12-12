@@ -261,6 +261,10 @@ apply_operation <- function(db, op, revision, ctx, now) {
 
 commit_operation <- function(db, draft_id, key, ctx) {
   write_transaction(db, {
+    # Preview choices made after drafting are also part of the committed
+    # request. A retried key must never silently accept different choices.
+    link_hash <- if (!is.null(ctx$plan_links))
+      digest::digest(json(ctx$plan_links),algo="sha256",serialize=FALSE)
     drafts <- records(query(db, "SELECT * FROM operation_drafts WHERE id=?", draft_id))
     if (!length(drafts)) cultr_error("DRAFT_UNAVAILABLE", "Draft is unknown or expired. Preview again.", "draft_id")
     d <- drafts[[1]]
@@ -269,7 +273,10 @@ commit_operation <- function(db, draft_id, key, ctx) {
     if (length(previous)) {
       if (previous[[1]]$payload_hash != d$payload_hash)
         cultr_error("CONFLICT", "Request ID was used for a different operation or revision.", "request_id")
-      decode(previous[[1]]$result_json)
+      receipt <- decode(previous[[1]]$result_json)
+      if (!identical(receipt$plan_choice_hash,link_hash))
+        cultr_error("CONFLICT","Request ID was used with different schedule choices.","request_id")
+      receipt
     } else {
       if (nrow(query(db, "SELECT 1 FROM operation_results WHERE draft_id=?", draft_id)))
         cultr_error("CONFLICT", "Draft was committed with a different request ID.", "draft_id")
@@ -290,6 +297,8 @@ commit_operation <- function(db, draft_id, key, ctx) {
         if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
         if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
       result <- c(list(request_id = key), change)
+      apply_plan_links(db,plan,change,ctx$plan_links)
+      result$plan_choice_hash <- link_hash
       execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
               now, ctx$channel, ctx$client, "local_operator")
       execute(db, "UPDATE change_state SET version=version+1 WHERE singleton=1")

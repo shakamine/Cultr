@@ -1,12 +1,12 @@
 # Shared form controls. Vessel units come from the selected master record.
 counting_volume_label <- "Volume taken for counting (µL)"
-group_label_input <- function(id="label", title="Group label", base=NULL, reuse=NULL) {
+group_label_input <- function(id="label", title="Group label", base=NULL, reuse=NULL,value=NULL) {
   status <- paste0(id, "_status")
   div(class="group-label-field form-group shiny-input-container", `data-source-label`=base,
     div(class="label-heading",
       tags$label(class="control-label", id=paste0(id,"-label"), `for`=id, title),
       tags$button(type="button", class="group-link auto-label", title="Increment the final number or append -1", "Auto")),
-    tags$input(type="text", class="form-control", id=id, maxlength=120, `aria-describedby`=status),
+    tags$input(type="text", class="form-control", id=id, value=value, maxlength=120, `aria-describedby`=status),
     tags$small(id=status, class="label-status", role="status", `aria-live`="polite"),
     if (!is.null(reuse)) conditionalPanel(sprintf("input.harvested === %d",reuse$quantity),
       tags$button(type="button",class="group-link reuse-label",`data-reuse-label`=reuse$label,"Use source label")))

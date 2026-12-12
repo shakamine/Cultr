@@ -1,10 +1,10 @@
-destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL,source=NULL) {
+destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL,source=NULL,label=NULL) {
   id <- function(key) paste0("dest_",i,"_",key)
   split <- kind == "split_group"
   unit <- if (!split && is.null(source_vessel)) vessels[[1]]$unit else source_unit
   tabPanel(title=paste(if (split) "Group" else "Destination", i), value=as.character(i),
     div(class="vessel-scope destination",
-      field_grid(group_label_input(id("label"),reuse=if (kind=="passage") source),
+      field_grid(group_label_input(id("label"),reuse=if (kind=="passage") source,value=label),
         if (!split) vessel_picker(id("vessel_id"), vessels, "Seed into", selected=source_vessel),
         if (!split) wide_field(radioButtons(id("mode"), "Seeding method", inline=TRUE, selected="ratio",
             choiceNames=list("1:r split ratio", tagList("Live cells per ",unit_text(unit))),
@@ -24,13 +24,16 @@ destination_tab <- function(i, kind, vessels, source_unit, source_vessel=NULL,so
             textInput(id("location"),"Location"))))))
 }
 
-destination_editor <- function(kind, vessels, source_unit, source_vessel, source=NULL) {
+destination_editor <- function(kind, vessels, source_unit, source_vessel, source=NULL,destinations=NULL) {
   split <- kind == "split_group"
+  tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
+    destination_tab(i,kind,vessels,source_unit,source_vessel,source,
+                    if (length(destinations)) destinations[[i]]$label))
   tags$section(class=paste("destination-editor", if (split) "split-editor"), id="seeding_section",
     `data-source-label`=source$label,
     div(class="section-head", tags$h3(if (split) "New groups" else "Seeding destinations"),
       actionButton("add_output", if (split) "+ Add group" else "+ Add destination")),
-    tabsetPanel(destination_tab(1L,kind,vessels,source_unit,source_vessel,source),id="destination_tabs",type="pills"),
+    do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills"))),
     if (split) div(class="split-balance",`aria-live`="polite",textOutput("split_balance")),
     actionButton("remove_output", if (split) "Remove this group" else "Remove this destination",
                  class="remove-row"))

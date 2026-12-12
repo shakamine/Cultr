@@ -1,0 +1,386 @@
+// Calendar, agenda and plan groups all project the same server snapshot.
+// Only layout choices persist locally. In particular, there is no cached ledger.
+window.cultrPlanViews = function (root, api) {
+  const views = {calendar:'Calendar', agenda:'Agenda', plan:'By plan'};
+  let view = 'calendar', weeks = 2;
+  try {
+    const saved = localStorage.getItem('cultr.planView');
+    if (Object.hasOwn(views, saved)) view = saved;
+    // Legacy one-week preferences fall back to the two-week default.
+    if (localStorage.getItem('cultr.planWeeks') === '4') weeks = 4;
+  } catch { /* Browser storage is optional. */ }
+  function remember() {
+    try {
+      localStorage.setItem('cultr.planView', view);
+      localStorage.setItem('cultr.planWeeks', String(weeks));
+    } catch { /* Session only. */ }
+  }
+
+  // These are civil dates in the lab zone. Use UTC arithmetic to avoid
+  // shifting columns when the browser crosses a daylight saving boundary.
+  const date = day => new Date(day + 'T00:00:00Z');
+  function add(day, days) {
+    const value = date(day);
+    value.setUTCDate(value.getUTCDate() + days);
+    return value.toISOString().slice(0,10);
+  }
+  const monday = day => add(day, -((date(day).getUTCDay() + 6) % 7));
+  const weekday = new Intl.DateTimeFormat('en-US',{weekday:'short', timeZone:'UTC'});
+  const stamp = new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+  const range = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+  const dayText = day => day ? stamp.format(date(day)) : 'Unscheduled';
+  const compare = (a,b) => Number(!a.day)-Number(!b.day) ||
+    (a.day || '').localeCompare(b.day || '') || (a.time || '').localeCompare(b.time || '') ||
+    a.title.localeCompare(b.title);
+  function buckets(items, by) {
+    const result = new Map();
+    for (const item of items) {
+      const key = item[by] ?? null;
+      if (!result.has(key)) result.set(key,[]);
+      result.get(key).push(item);
+    }
+    return result;
+  }
+
+  let data, allItems, items, start, dragged, selecting = false, from, to;
+  const showStatus = {completed:true, canceled:false};
+  const selected = new Set();
+  const isPending = i => i.status === 'pending';
+  const end = () => add(start, weeks*7 - 1);
+  function group(i) {
+    const source = i.planned_id ? 'Planned · ' + i.group_label : i.group_label;
+    if (!i.destinations?.length) return source;
+    return (source || 'Unassigned') + ' → ' + i.destinations.map(d=>d.label).join(', ');
+  }
+  const label = i => [group(i),i.title].filter(Boolean).join(' · ');
+  function node(tag,cls,...children) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    el.append(...children.flat().filter(c => c != null && c !== false));
+    return el;
+  }
+  const div = (cls,...children) => node('div',cls,...children);
+  const span = (cls,...children) => node('span',cls,...children);
+  function button(text, action, cls='btn btn-default', name) {
+    const b = node('button',cls,text);
+    b.type = 'button';
+    b.addEventListener('click',action);
+    if (name) {
+      b.setAttribute('aria-label',name);
+      b.title = name;
+    }
+    return b;
+  }
+  function switcher(name,options,current,key,change) {
+    const holder = div('pv-toggle');
+    holder.setAttribute('role','group');
+    holder.setAttribute('aria-label',name);
+    for (const [value,text] of Object.entries(options)) {
+      const b = button(text,()=>{ change(value); remember(); paint(); },'pv-option');
+      b.dataset[key] = value;
+      b.setAttribute('aria-pressed',String(value===String(current)));
+      holder.append(b);
+    }
+    return holder;
+  }
+
+  // A hidden item must not be copied or edited via a range or a stale selection.
+  function filterItems() {
+    items = allItems.filter(i=>isPending(i) || showStatus[i.status]);
+    const ids = new Set(items.map(i=>i.id));
+    for (const id of selected) if (!ids.has(id)) selected.delete(id);
+    if (!items.length) selecting = false;
+  }
+  function statusFilters() {
+    const filters = div('pv-filters');
+    filters.setAttribute('role','group');
+    filters.setAttribute('aria-label','Show items by status');
+    for (const [status,title] of Object.entries({completed:'Completed',canceled:'Canceled'})) {
+      const check = node('input');
+      check.type = 'checkbox';
+      check.dataset.planStatus = status;
+      check.checked = showStatus[status];
+      check.addEventListener('change',()=>{
+        showStatus[status] = check.checked;
+        filterItems();
+        paint();
+      });
+      filters.append(node('label','',check,title));
+    }
+    return filters;
+  }
+  function toolbar() {
+    const select = button(selecting?'Done selecting':'Select items',()=>{
+      selecting = !selecting;
+      selected.clear();
+      from = start;
+      to = end();
+      paint();
+    });
+    select.dataset.planSelect = '';
+    select.setAttribute('aria-pressed',String(selecting));
+    select.disabled = !items.length;
+    const create = button('+ Schedule',()=>api.newItem({day:data.today}),'btn btn-primary','Schedule');
+    create.dataset.planNew = '';
+    const templates=button('Templates',api.templates,'pv-link pv-templates');
+    templates.dataset.planTemplates='';
+    return div('toolbar pv-heading', node('h1','','Plans'),
+      switcher('Plans view',views,view,'planView',value=>{view=value;}),
+      statusFilters(),data.templates && templates,div('actions',select,create));
+  }
+
+  // A date range selects across plans and across the calendar's visible weeks.
+  // Users can refine the selection item by item before opening the editor.
+  function selectionBar() {
+    function field(text,key,value,change) {
+      const input = node('input','form-control');
+      input.type = 'date';
+      input.required = true;
+      input.value = value;
+      input.dataset.planRange = key;
+      input.addEventListener('input',()=>{ change(input.value); });
+      return node('label','',text,input);
+    }
+    const a = field('From','from',from,v=>{from=v;});
+    const b = field('Through','to',to,v=>{to=v;});
+    const error = span('pv-error');
+    error.setAttribute('role','alert');
+    const addRange = button('Select range',()=>{
+      if (!from || !to || from>to) {
+        error.textContent = 'Choose a valid date range.';
+        return;
+      }
+      const match = items.filter(i=>i.day && i.day>=from && i.day<=to);
+      if (!match.length) {
+        error.textContent = 'No items on these dates.';
+        return;
+      }
+      match.forEach(i=>selected.add(i.id));
+      paint();
+    });
+    const opts = items.filter(i=>selected.has(i.id));
+    const edit = button('Edit selected',()=>api.edit(opts.map(i=>i.id)));
+    const duplicate = button('Duplicate',()=>api.duplicate(opts.map(i=>i.id)),'btn btn-primary');
+    const template = button('Save as template',()=>api.saveTemplate(opts));
+    template.disabled = !opts.length;
+    const clear = button('Clear',()=>{selected.clear();paint();},'pv-link');
+    const includesClosed = opts.some(i=>!isPending(i));
+    edit.disabled = !opts.length || includesClosed;
+    duplicate.disabled = clear.disabled = !opts.length;
+    const count = span('pv-count',opts.length+' selected');
+    count.setAttribute('role','status');
+    return div('pv-bulk panel-box',
+      div('pv-date-range',a,b,addRange),
+      div('actions',count,clear,edit,data.templates && template,duplicate),
+      error,span('pv-hint',includesClosed?'Only pending items can be edited together.':
+        'Select dates across plans or choose individual items in any view.'));
+  }
+
+  function flags(i) {
+    const labels = [];
+    if (i.needs_review && isPending(i)) labels.push(span('pv-review','Needs review'));
+    if (i.overdue && isPending(i)) labels.push(span('pv-late','Overdue'));
+    if (i.status==='canceled') labels.push(span('pv-closed','Canceled'));
+    if (i.status==='completed') labels.push(span('pv-closed','Completed'));
+    return labels.length ? span('pv-flags',labels) : null;
+  }
+
+  function taskBox(i) {
+    const check = node('input');
+    check.type = 'checkbox';
+    check.dataset.planTask = i.id;
+    check.checked = i.status === 'completed';
+    check.setAttribute('aria-label',(check.checked?'Reopen ':'Complete ')+label(i));
+    check.addEventListener('change',()=>{
+      const value = check.checked;
+      check.checked = !value; // Wait for a successful save to update the check.
+      api.complete(i.id,value);
+    });
+    return node('label','pv-check',check);
+  }
+  function item(i, compact=false) {
+    const task = i.kind === 'task';
+    const status = isPending(i);
+    const entry = div('pv-item pv-'+i.status + (task?' pv-task':''));
+    entry.dataset.planItem = i.id;
+    if (selecting) entry.classList.toggle('pv-selected',selected.has(i.id));
+    else if (task && i.status!=='canceled') entry.append(taskBox(i));
+    const open = button([],()=>{
+      if (!selecting) return api.open(i.id);
+      if (selected.has(i.id)) selected.delete(i.id);
+      else selected.add(i.id);
+      paint();
+    },'pv-open');
+    open.dataset.planOpen = i.id;
+    if (selecting) open.setAttribute('aria-pressed',String(selected.has(i.id)));
+    open.title = [label(i),dayText(i.day),i.time,i.plan_name,i.notes].filter(Boolean).join(' · ');
+    if (compact) {
+      if (i.time || group(i)) open.append(span('pv-meta',i.time,group(i)&&span('pv-group',group(i))));
+      open.append(span('pv-title',i.title));
+    } else {
+      const timing = view==='plan' || (view==='calendar' && i.day) ?
+        [dayText(i.day),i.time].filter(Boolean).join(' · ') :
+        (i.time || (i.day?'Any time':''));
+      const content = span('pv-content',span('pv-title',i.title));
+      if (view!=='plan' && i.plan_name) content.append(span('pv-plan-label',i.plan_name));
+      open.append(span('pv-time',timing),span('pv-group',group(i)||'Unassigned'),content);
+    }
+    const tags = flags(i);
+    if (tags) open.append(tags);
+    entry.append(open);
+    if (view==='calendar' && status && !selecting) {
+      entry.draggable = true;
+      entry.addEventListener('dragstart',e=>{
+        if (e.target.closest('.pv-check')) { e.preventDefault(); return; }
+        dragged = i;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', i.id);
+        entry.classList.add('pv-dragging');
+      });
+      entry.addEventListener('dragend',()=>{
+        entry.classList.remove('pv-dragging');
+        finishDrop();
+      });
+    }
+    return entry;
+  }
+
+  function finishDrop() {
+    dragged = null;
+    root.querySelectorAll('.pv-target').forEach(n=>n.classList.remove('pv-target'));
+  }
+  function dropZone(el, day) {
+    el.addEventListener('dragover',e=>{
+      if (!dragged || day===dragged.day) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      el.classList.add('pv-target');
+    });
+    el.addEventListener('dragleave',e=>{
+      if (!el.contains(e.relatedTarget)) el.classList.remove('pv-target');
+    });
+    el.addEventListener('drop',e=>{
+      e.preventDefault();
+      const source = dragged;
+      finishDrop();
+      if (source && day!==source.day) api.move(source.id, day);
+    });
+    return el;
+  }
+
+  function calendar() {
+    const days = buckets(items,'day');
+    const shift = n=>{start=add(start,n);paint();};
+    const calendar = div('pv-calendar panel-box');
+    calendar.dataset.weeks = weeks;
+    const title = node('h2','',range.formatRange(date(start),date(end())));
+    title.setAttribute('aria-live','polite');
+    const move = div('pv-pager',
+      button('‹',()=>shift(-7),'btn btn-default','Previous week'),
+      button('Today',()=>{start=monday(data.today);paint();}),
+      button('›',()=>shift(7),'btn btn-default','Next week'));
+    Array.from(move.children).forEach((b,n)=>{ b.dataset.planNav = n; });
+    const navigation = div('pv-navigation',move,title,
+      switcher('Calendar span',{2:'2 weeks',4:'4 weeks'},weeks,'planWeeks',w=>{weeks=Number(w);}));
+    const result = div('pv-section',navigation);
+    for (let j=0;j<7*weeks;j++) {
+      const day = add(start,j);
+      const entries = days.get(day) || [];
+      const box = node('section','pv-day'+(j%7>4?' pv-weekend':''));
+      box.dataset.planDay = day;
+      box.setAttribute('aria-label',dayText(day));
+      if (day===data.today) box.setAttribute('aria-current','date');
+      const header = button([
+        span('pv-weekday',weekday.format(date(day))),span('pv-num',Number(day.slice(8))),span('pv-plus','+')
+      ],()=>api.newItem({day}),'pv-day-head','Schedule on '+dayText(day));
+      box.append(header,div('pv-slots',entries.map(i=>item(i,true))));
+      calendar.append(dropZone(box,day));
+    }
+    result.append(calendar);
+    if (!items.length) result.append(emptyMessage());
+    const last = end();
+    const other = items.filter(i=>i.day && (i.day<start || i.day>last) &&
+      isPending(i) && (i.needs_review || i.overdue));
+    if (other.length) {
+      const outside = node('details','pv-outside',
+        node('summary','', 'Overdue or needs review outside these dates ('+other.length+')'),
+        div('pv-list panel-box',other.map(i=>item(i))));
+      outside.open = !!root.querySelector('.pv-outside[open]');
+      result.append(outside);
+    }
+    if (days.has(null)) result.append(itemList('Unscheduled',days.get(null)));
+    return result;
+  }
+
+  function itemList(title,entries,buttons) {
+    const header = div('pv-list-head',node('h3','',title),buttons);
+    return node('section','pv-block',header,div('pv-list panel-box',entries.map(i=>item(i))));
+  }
+  function agenda() {
+    return div('pv-section',Array.from(buckets(items,'day'),([day,entries])=>{
+      const title = (day===data.today?'Today · ':'')+dayText(day);
+      const plus = button('+ Schedule',()=>api.newItem({day}),'pv-link','Schedule on '+dayText(day));
+      return itemList(title,entries,plus);
+    }));
+  }
+  function byPlan() {
+    const plans = buckets(items,'plan_id');
+    const totals = buckets(allItems,'plan_id');
+    const names = new Map();
+    for (const [first] of plans.values()) {
+      if (first.plan_name) names.set(first.plan_name,(names.get(first.plan_name)||0)+1);
+    }
+    return div('pv-section',Array.from(plans,([id,entries])=>{
+      // Hiding completed rows must not make a plan appear less complete.
+      const full = totals.get(id);
+      const active = full.filter(i=>i.status!=='canceled');
+      const pending = entries.filter(isPending);
+      const done = active.length-pending.length;
+      const progress = active.length ? done+' of '+active.length+' completed' : 'Canceled';
+      const first = entries[0];
+      const title = first.plan_name ?
+        first.plan_name+(names.get(first.plan_name)>1?' · '+id.slice(0,6):'') :
+        (full.length===1 ? label(first) : [dayText(full[0].day),full.length+' items'].join(' · '));
+      const tools = div('actions',
+        button('+ Add item',()=>api.newItem({plan_id:id,day:data.today}),'pv-link'),
+        pending.length>0 && button('Edit',()=>api.edit(pending.map(i=>i.id))),
+        data.templates && button(entries.length===full.length?'Save as template':'Save visible as template',
+          ()=>api.saveTemplate(entries)),
+        button(entries.length===full.length?'Duplicate':'Duplicate visible',()=>api.duplicate(entries.map(i=>i.id))));
+      return itemList([title,span('pv-progress',progress)],entries,tools);
+    }));
+  }
+
+  function emptyMessage() {
+    return div(view==='calendar'?'pv-empty':'pv-empty panel-box',
+      allItems.length ? 'All items are hidden. Change the status filters to see them.' :
+      view==='calendar' ? 'Choose a day to add your first item, or use Schedule to start a plan.' :
+      'No plans yet. Choose Schedule to add an item.');
+  }
+  function paint() {
+    if (!data) return;
+    const focused = document.activeElement;
+    const key = root.contains(focused) ? Object.keys(focused.dataset).find(k=>k.startsWith('plan')) : null;
+    const page = view==='calendar' ? calendar() : !items.length ? emptyMessage() :
+      view==='agenda' ? agenda() : byPlan();
+    const fragment = document.createDocumentFragment();
+    fragment.append(toolbar());
+    if (selecting) fragment.append(selectionBar());
+    fragment.append(page);
+    root.replaceChildren(fragment);
+    if (key) {
+      const match = Array.from(root.querySelectorAll('button,input')).find(b=>b.dataset[key]===focused.dataset[key]);
+      if (match) match.focus({preventScroll:true});
+    }
+  }
+  return {
+    render(snapshot) {
+      if (!start || (data && data.today!==snapshot.today && start===monday(data.today))) start=monday(snapshot.today);
+      data = snapshot;
+      allItems = data.items.slice().sort(compare);
+      filterItems();
+      finishDrop();
+      paint();
+    }
+  };
+};
