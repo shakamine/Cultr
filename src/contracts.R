@@ -45,7 +45,7 @@ for (type in c("cell_line","vessel")) {
 }
 positive_field <- list(type = "number", exclusiveMinimum = 0)
 nonnegative_field <- list(type = "number", minimum = 0)
-array_field <- function(items, min = 1L) list(type = "array", minItems = min, maxItems = 50L, items = items)
+array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItems = min, maxItems = max, items = items)
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
   mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, unit_label=string_field(), medium = string_field(),
   treatment = string_field(), location = string_field()), c("label","vessel_id","quantity","mode","dose"))
@@ -126,6 +126,8 @@ operation_schemas <- lapply(operation_schemas,function(schema) {
   schema
 })
 
+export_defaults <- function() list(notes=TRUE, treatment=TRUE, corrections=FALSE,
+                                   operator=FALSE, storage=FALSE, plans=FALSE)
 page_fields <- list(limit = int_field(1L, 100L), offset = int_field(0L, 100000000L))
 define_tool <- function(name, description, properties, required = character()) {
   list(name = name, description = description, inputSchema = schema_object(properties, required))
@@ -135,13 +137,34 @@ culture_sorts <- c("Last observation · newest first"="last_observation_desc",
                    "Time since start · longest first"="time_since_start_desc",
                    "Time since start · shortest first"="time_since_start_asc")
 catalog <- list(
-  list_cultures = define_tool("list_cultures", "List active groups by default, newest observation first. Observations and treatments carry across splits and identification. recent_treatments shows the latest two events. Use get_culture_history for all entries. Unknown values sort last.",
-    c(list(search = string_field(), status = string_field(values = c("active","ended")),
+  list_cultures = define_tool("list_cultures", paste(
+    "List active groups by default, newest observation first. All filters apply together before paging.",
+    "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
+    "Unknown values sort last and are excluded only by a range on that field.",
+    "Observations and treatments carry across splits and identification. recent_treatments shows the latest two events.",
+    "Use get_culture_history for all entries."),
+    c(list(search = string_field(description = "Substring of the label, cell line, clone or location."),
+           status = string_field(values = c("active","ended","all")),
+           cell_line = string_field(), clone = string_field(),
+           passage_min = int_field(0L), passage_max = int_field(0L),
+           started_from = date_field, started_to = date_field,
            sort=string_field(values=unname(culture_sorts))), page_fields)),
   get_culture_history = define_tool("get_culture_history", "Read this branch's events oldest first (order asc) or newest first (desc). Includes earlier history across splits and identification. history_group_id marks the branch and group_id owns the event.",
     c(list(group_id = id_field,order=string_field(values=c("asc","desc"))), page_fields), "group_id"),
   get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stock (including exhausted lots), suspensions, units and supported operations.",
     page_fields),
+  get_review_snapshot = define_tool("get_review_snapshot", paste(
+    "Read a Cultr export for IDs from list_cultures. Default scope is current. Use previous with passages or ancestors for earlier history.",
+    "Set summary_only for groups, dates and event totals. Otherwise read 25 records by default.",
+    "For subsequent calls repeat the selection and snapshot_id, using next_offset as offset.",
+    "On CONFLICT discard earlier pages and restart without offset or snapshot_id."),
+    c(list(group_ids=array_field(id_field,max=100L),
+           scope=string_field(values=c("current","previous","ancestors")),
+           passages=int_field(1L,.Machine$integer.max),
+           fields=schema_object(lapply(export_defaults(),function(flag) list(type="boolean",default=flag))),
+           summary_only=list(type="boolean",default=FALSE),
+           snapshot_id=string_field(64L,"Required after page one. Can also pin the first page to a summary.",
+                                    pattern="^[a-f0-9]{64}$")),page_fields),"group_ids"),
   preview_operation = define_tool("preview_operation", "Validate a proposed operation and return a durable draft and changes.",
     list(operation = list(oneOf = unname(operation_schemas))), "operation"),
   commit_operation = define_tool("commit_operation", "Commit one preview. Reuse the request ID after an uncertain response.",
@@ -167,6 +190,15 @@ checked_text <- function(x, field, max_length) {
   x
 }
 
+validate_string <- function(x, key, spec) {
+  x <- checked_text(x, key, spec$maxLength)
+  if (!nzchar(x) && identical(spec$minLength,0L)) return(NULL)
+  if (!nzchar(x)) invalid(key, "Enter a value.")
+  if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) invalid(key, "Unsupported value.")
+  if (!is.null(spec$pattern) && !grepl(spec$pattern, x)) invalid(key, "Invalid identifier.")
+  x
+}
+
 validate_fields <- function(value, schema) {
   if (!is_object(value)) invalid("arguments", "Expected a JSON object with unique keys.")
   extra <- setdiff(names(value), names(schema$properties))
@@ -185,15 +217,16 @@ validate_fields <- function(value, schema) {
     } else if (identical(spec$type, "array")) {
       if (!is.list(x) || !is.null(names(x)) || length(x) < spec$minItems || length(x) > spec$maxItems)
         invalid(key, "Invalid number of rows.")
-      x <- lapply(x, validate_fields, schema = spec$items)
+      if (identical(spec$items$type,"string")) {
+        x <- lapply(x, validate_string, key=key, spec=spec$items)
+      } else x <- lapply(x, validate_fields, schema = spec$items)
+    } else if (identical(spec$type,"object")) {
+      x <- validate_fields(x, spec)
     } else if (identical(spec$type,"boolean")) {
       if (!is.logical(x) || length(x)!=1L || is.na(x)) invalid(key,"Expected true or false.")
     } else if (identical(spec$type, "string")) {
-      x <- checked_text(x, key, spec$maxLength)
-      if (!nzchar(x) && identical(spec$minLength,0L)) next
-      if (!nzchar(x)) invalid(key, "Enter a value.")
-      if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) invalid(key, "Unsupported value.")
-      if (!is.null(spec$pattern) && !grepl(spec$pattern, x)) invalid(key, "Invalid identifier.")
+      x <- validate_string(x, key, spec)
+      if (is.null(x)) next
     } else {
       if (!is.numeric(x) || length(x) != 1L || !is.finite(x)) invalid(key, "Expected a finite number.")
       if (x < (spec$minimum %||% -Inf) || x > (spec$maximum %||% Inf) ||

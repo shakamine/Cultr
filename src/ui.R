@@ -5,15 +5,11 @@ source("src/lifecycle_ui.R", local=TRUE)
 source("src/history_ui.R", local=TRUE)
 source("src/lineage_ui.R", local=TRUE)
 source("src/compare_ui.R", local=TRUE)
+source("src/export_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
 source("src/plan_record_ui.R", local=TRUE)
 
-display_zone <- function() {
-  zone <- Sys.getenv("CULTR_TZ", "America/New_York")
-  if (!zone %in% OlsonNames()) stop("CULTR_TZ must be an IANA time zone.")
-  zone
-}
 zone_offset_label <- function(zone, at = Sys.time()) {
   offset <- format(at, "%z", tz = zone)
   if (offset == "+0000") return("TZ: UTC")
@@ -45,9 +41,9 @@ elapsed_time <- function(row, zone) {
 }
 
 app_page <- function(zone=display_zone()) {
-  styles <- c("style","lineage","culture_grid","compare","compare_chart","plans","plans_views",
+  styles <- c("style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts")
-  scripts <- c("compare_match","compare_chart","compare","plans_views","plans_dates","plans_amounts",
+  scripts <- c("compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_templates","plans_print","plan_record","plans","forms","lineage")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
@@ -122,7 +118,7 @@ app_page <- function(zone=display_zone()) {
       uiOutput("details")),
       conditionalPanel("output.group_view === 'lineage'", id="lineage_page", lineage_page()),
       conditionalPanel("output.group_view === 'compare'", id="compare_page", compare_page())),
-      plans_page())
+      plans_page(), export_dialog())
   )
 }
 
@@ -236,6 +232,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
 }
 
 mount_workspace <- function(input, output, session, db, zone) {
+  mount_export(input,output,session,db,zone)
   ctx <- list(channel = "shiny", client = substr(session$request$HTTP_USER_AGENT %||% "Shiny browser", 1, 200))
   output$zone_offset <- renderText({
     invalidateLater(60000, session)

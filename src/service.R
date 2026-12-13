@@ -69,9 +69,37 @@ inventory_conditions <- function(db,rows) {
   rows
 }
 
+inventory_filters <- function(a) {
+  for (field in intersect(c("started_from","started_to"),names(a))) calendar_date(a[[field]],field)
+  if (isTRUE(a$started_from > a$started_to)) invalid("started_to","started_to must be on or after started_from.")
+  if (isTRUE(a$passage_min > a$passage_max)) invalid("passage_max","passage_max must be at least passage_min.")
+
+  clauses <- character()
+  params <- list()
+  add <- function(clause,...) {
+    clauses <<- c(clauses,clause)
+    params <<- c(params,list(...))
+  }
+  if (!identical(a$status,"all")) add("g.status=?",a$status %||% "active")
+  if (!is.null(a$search)) add("instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
+    || ' ' || COALESCE(g.location,'')), lower(?)) > 0",a$search)
+  # Both master columns use COLLATE NOCASE. group_episodes includes passage corrections.
+  if (!is.null(a$cell_line)) add("l.name=?",a$cell_line)
+  if (!is.null(a$clone)) add("l.clone=?",a$clone)
+  if (!is.null(a$passage_min)) add("e.passage>=?",a$passage_min)
+  if (!is.null(a$passage_max)) add("e.passage<=?",a$passage_max)
+  # Date-only starts stay on their recorded day. Precise starts are stored in UTC.
+  if (!is.null(a$started_from))
+    add("(e.started_on>=? OR e.started_at>=?)",a$started_from,day_bounds(a$started_from)[1])
+  if (!is.null(a$started_to))
+    add("(e.started_on<=? OR e.started_at<=?)",a$started_to,day_bounds(a$started_to)[2])
+  list(sql=if (length(clauses)) paste("WHERE",paste(clauses,collapse=" AND ")) else "",params=params)
+}
+
 list_cultures <- function(db, a) {
   # Compare calendar days and precise durations in the same units as the UI.
   # Order the entire result before applying the page boundary.
+  filters <- inventory_filters(a)
   sort <- a$sort %||% "last_observation_desc"
   elapsed <- startsWith(sort,"time_since_start")
   metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
@@ -94,12 +122,9 @@ list_cultures <- function(db, a) {
       WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
       ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)
     LEFT JOIN culture_groups observed ON observed.id=last.group_id
-    LEFT JOIN effective_observations o ON o.event_id=last.id
-    WHERE g.status=? AND instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
-      || ' ' || COALESCE(g.location,'')), lower(?)) > 0
-    ORDER BY")
-  sql <- paste(sql,metric,direction,"NULLS LAST, g.label, g.id LIMIT ? OFFSET ?")
-  args <- c(list(db,sql,a$status %||% "active",a$search %||% ""),
+    LEFT JOIN effective_observations o ON o.event_id=last.id")
+  sql <- paste(sql,filters$sql,"ORDER BY",metric,direction,"NULLS LAST, g.label, g.id LIMIT ? OFFSET ?")
+  args <- c(list(db,sql),filters$params,
             if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=Sys.getenv("CULTR_TZ","America/New_York"))),
             list(a$limit %||% 50L,a$offset %||% 0L))
   list(cultures = inventory_conditions(db,records(do.call(query,args))))
@@ -383,6 +408,7 @@ dispatch_tool <- function(db, name, args, context) {
     list_cultures = list_cultures(db, a),
     get_culture_history = culture_history(db, a),
     get_reference_data = reference_data(db, a),
+    get_review_snapshot = review_snapshot(db, a),
     preview_operation = preview_operation(db, a$operation),
     commit_operation = commit_operation(db, a$draft_id, a$request_id, context),
     get_operation_result = {

@@ -9,6 +9,7 @@ compare_page <- function() {
     div(class="toolbar",
       div(class="cm-heading",tags$h1("Compare"),tags$strong(id="cm-name"),tags$span(id="cm-identity")),
       div(class="actions",
+        export_button(),
         actionButton("compare_close","Cultures"),
         actionButton("compare_lineage","Lineage"),
         actionButton("compare_history","History",class="btn-primary"))),

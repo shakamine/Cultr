@@ -1,3 +1,9 @@
+display_zone <- function() {
+  zone <- Sys.getenv("CULTR_TZ", "America/New_York")
+  if (!zone %in% OlsonNames()) stop("CULTR_TZ must be an IANA time zone.")
+  zone
+}
+
 # Timed entries keep the existing UTC storage format. Audit clocks and
 # previously saved timestamps retain their seconds.
 utc_minute <- function(x) sub(":[0-9]{2}Z$", ":00Z", x)
