@@ -1,5 +1,6 @@
-# A performed value has either day or second precision. Only the latter
-# describes an instant. The audit clock always records the exact time.
+# Timed entries keep the existing UTC storage format. Audit clocks and
+# previously saved timestamps retain their seconds.
+utc_minute <- function(x) sub(":[0-9]{2}Z$", ":00Z", x)
 day_only <- function(x) !is.null(x) && nchar(x)==10L
 performed_date <- function(x,field) {
   if (day_only(x)) calendar_date(x,field) else utc_instant(x,field)
@@ -19,8 +20,8 @@ day_bounds <- function(day,zone=Sys.getenv("CULTR_TZ","America/New_York")) {
   if (!length(instants)) invalid("occurred_at","This date does not exist in the configured time zone.")
   utc_now(c(instants[1],instants[length(instants)]+59))
 }
-earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else x
-latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else x
+earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else utc_minute(x)
+latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else utc_minute(x)
 
 insert_episode <- function(db,id,line,at,passage,source) {
   date <- day_only(at)
@@ -56,7 +57,7 @@ day_order_key <- function(db,id,bounds) {
     )
     SELECT max(at) AS prior FROM times WHERE at BETWEEN ? AND ?",
     id,id,id,id,bounds[1],bounds[2])$prior
-  max(bounds[1],prior,na.rm=TRUE)
+  utc_minute(max(bounds[1],prior,na.rm=TRUE))
 }
 
 save_day_order <- function(db,id,day) {

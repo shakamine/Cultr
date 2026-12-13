@@ -94,7 +94,7 @@ apply_lifecycle <- function(db, plan, ctx, now) {
     children <- list(list(group_id = group_id, label = op$label, quantity = op$quantity))
   }
   quantity_before <- require_group(db, group_id)$quantity
-  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, group_id, kind, op$occurred_at %||% now,
+  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, group_id, kind, op$occurred_at %||% utc_minute(now),
           now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity_before,
           if (kind == "thaw") 0L else plan$expected_revision, op$note, NULL)
   if (kind == "thaw") {

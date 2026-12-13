@@ -112,7 +112,7 @@ performed_clock <- function(day, zone, initial) {
   } else {
     # Keep the original minute and disambiguate a repeated local hour.
     minutes <- local_clock_choices(day,zone)
-    text <- names(minutes)[match(sub(":[0-9]{2}Z$",":00Z",initial),minutes)]
+    text <- names(minutes)[match(utc_minute(initial),minutes)]
   }
   div(class="form-group shiny-input-container",
     tags$label(class="control-label",`for`="performed_clock","Time"),
@@ -126,20 +126,21 @@ performed_clock <- function(day, zone, initial) {
 }
 
 performed_input <- function(zone, initial=NULL) {
-  mode <- if (is.null(initial)) "now" else if (nchar(initial)==10L) "day" else "pick"
+  if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
+  mode <- if (day_only(initial)) "day" else "pick"
   day <- if (mode=="day") initial else {
-    clock <- if (mode=="now") Sys.time() else as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
+    clock <- as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
     format(clock,"%Y-%m-%d",tz=zone)
   }
   tagList(selectInput("performed_mode", "Performed at",
-    c("Now"="now","Date only"="day","Date and time"="pick"),selected=mode,selectize=FALSE),
+    c("Date only"="day","Date and time"="pick","Now"="now"),selected=mode,selectize=FALSE),
     conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
       field_grid(dateInput("performed_day","Date",value=day,format="yyyy-mm-dd",autoclose=TRUE),
         conditionalPanel("input.performed_mode === 'pick'",performed_clock(day,zone,if (mode=="pick") initial)))))
 }
 
 performed_value <- function(input, zone) {
-  if (identical(input$performed_mode, "now")) return(utc_now())
+  if (identical(input$performed_mode, "now")) return(utc_minute(utc_now()))
   if (blank(input$performed_day)) invalid("occurred_at","Choose a date.")
   day <- calendar_date(as.character(input$performed_day),"occurred_at")
   if (identical(input$performed_mode,"day")) return(day)
@@ -149,7 +150,7 @@ performed_value <- function(input, zone) {
       return(input$performed_slot)
     invalid("occurred_at","Choose a time on the selected date.")
   }
-  clock <- trimws(input$performed_clock)
+  clock <- normalize_text(input$performed_clock)
   clock <- sub("^([0-9]{1,2})([0-9]{2})$","\\1:\\2",clock)
   clock <- sub("^([0-9]):","0\\1:",clock)
   choices <- local_clock_choices(day,zone)

@@ -33,12 +33,8 @@ plan_version <- function(db) query(db,"SELECT coalesce(max(seq),0) AS n FROM pla
 
 plan_text <- function(x,field,max=120L) {
   if (is.null(x)) return(NULL)
-  if (!scalar_text(x)) invalid(field,"Expected text.")
-  x <- trimws(x)
-  if (!nzchar(x)) return(NULL)
-  if (nchar(x)>max || grepl("[[:cntrl:]]",gsub("[\n\t]","",x)))
-    invalid(field,paste("Use at most",max,"characters."))
-  x
+  x <- checked_text(x,field,max)
+  if (nzchar(x)) x
 }
 plan_id_value <- function(x) {
   if (!scalar_text(x) || !grepl(id_field$pattern,x)) invalid("schedule","Choose a valid item or group.")
@@ -223,8 +219,8 @@ plan_save <- function(db,a,zone,reason) {
   rename <- edit && length(sources)==1L && "name" %in% names(a) &&
     !identical(name,Filter(Negate(is.null),previous)[[1]]$plan_name)
   created <- new.env(parent=emptyenv())
-  created$reserved <- tolower(trimws(c(query(db,"SELECT label FROM culture_groups")$label,
-                                      query(db,plan_placeholders)$label)))
+  created$reserved <- label_keys(c(query(db,"SELECT label FROM culture_groups")$label,
+                                   query(db,plan_placeholders)$label))
   copies <- list()
   fresh <- NULL
   ids <- character()

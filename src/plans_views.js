@@ -218,7 +218,7 @@ window.cultrPlanViews = function (root, api) {
     check.addEventListener('change',()=>{
       const value = check.checked;
       check.checked = !value; // Wait for a successful save to update the check.
-      api.complete(i.id,value);
+      api.complete(i,value);
     });
     return node('label','pv-check',check);
   }

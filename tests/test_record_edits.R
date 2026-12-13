@@ -35,7 +35,7 @@ test_record_edits <- function() {
   previous <- save(draft("harvest_supernatant",group_id=id,occurred_at=start,quantity=1L,label="Existing",volume_ml=1))
   DBI::dbDisconnect(db)
   db <- open_database(file)
-  stopifnot(query(db,"SELECT max(version) AS version FROM schema_migrations")$version==15,
+  stopifnot(query(db,"SELECT max(version) AS version FROM schema_migrations")$version==16,
             query(db,"SELECT effective_pct FROM effective_observations")$effective_pct==65,
             query(db,"SELECT label FROM frozen_stocks WHERE id=?",stock_id)$label=="Original",
             query(db,"SELECT label FROM harvest_samples WHERE id=?",previous$sample_id)$label=="Existing",
@@ -74,6 +74,15 @@ test_record_edits <- function() {
   thaw <- function() draft("thaw",stock_id=lot$stock_id,occurred_at=at,label="Child",vials=1L,quantity=1L,vessel_id=dish)
   old_thaw <- thaw()
   reject(edit(lot,"stock_label",replacement_text="Original"))
+  save(edit(lot,"storage_location",replacement_text="Box A"))
+  reject(edit(lot,"storage_location",replacement_text="Box A"))
+  save(edit(lot,"storage_location",replacement_text="Box B"))
+  save(edit(lot,"storage_location",clear_value=TRUE))
+  stopifnot(is.na(query(db,"SELECT storage_location FROM frozen_stocks WHERE id=?",lot$stock_id)$storage_location))
+  audit <- query(db,"SELECT before_json,after_json FROM event_corrections
+    WHERE field='storage_location' AND target_event_id=? ORDER BY seq",lot$event_id)
+  stopifnot(identical(audit$before_json,c("null",json("Box A"),json("Box B"))),
+            identical(audit$after_json,c(json("Box A"),json("Box B"),"null")))
   save(edit(lot,"storage_location",replacement_text="Box B"))
   save(edit(lot,"stock_label",replacement_text="Temporary"))
   cleared <- edit(lot,"stock_label",clear_value=TRUE)
@@ -122,6 +131,6 @@ test_record_edits <- function() {
             record(lot)$details$changes$confluence_pct==55,record(sample)$details$changes$volume_ml==2,
             record(sample)$details$changes$sample=="Sample A",record(end)$details$operation$reason=="Complete",
             record(end)$details$operation$disposition=="disposed",!nrow(query(db,"PRAGMA foreign_key_check")))
-  cat("PASS: schema 15 upgrade, presets, unnamed lots, audited edits, stale drafts and reopen.\n")
+  cat("PASS: schema 16 upgrade, presets, unnamed lots, audited edits, stale drafts and reopen.\n")
 }
 test_record_edits()

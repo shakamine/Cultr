@@ -101,6 +101,40 @@ test_event_dates <- function() {
   stopifnot(saved$occurred_at==day,saved$details$operation$occurred_at==day,
             nchar(saved$recorded_at)==20L, is.null(saved$sort_at),
             nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+  # A minute entered with or without legacy seconds has the same meaning.
+  timed <- group("Minutes",started_at="2026-12-10T10:14-05:00")
+  event <- save("feed",group_id=timed,occurred_at="2026-12-10T10:15:23-05:00",medium="Old")
+  at <- function() query(db,"SELECT occurred_at FROM events WHERE id=?",event$event_id)$occurred_at
+  stopifnot(entry(timed)$started_at=="2026-12-10T15:14:00Z",at()=="2026-12-10T15:15:00Z")
+  # Simulate an existing timestamp and resubmit the displayed minute.
+  old_time <- "2026-12-10T15:15:23Z"
+  execute(db,"UPDATE events SET occurred_at=? WHERE id=?",old_time,event$event_id)
+  change <- function(at) draft("correct",group_id=timed,event_id=event$event_id,
+                               field="occurred_at",replacement_at=at)
+  reject(change("2026-12-10T15:15Z"))
+  stopifnot(at()==old_time)
+  # An old preview with seconds must be previewed again before it can be saved.
+  pending <- draft("feed",group_id=timed,occurred_at="2026-12-10T15:15Z")
+  pending$operation$occurred_at <- old_time
+  execute(db,"UPDATE operation_drafts SET operation_json=? WHERE id=?",json(pending$operation),pending$draft_id)
+  err <- tryCatch(commit(pending),cultr_error=identity)
+  stopifnot(identical(err$code,"DRAFT_UNAVAILABLE"))
+  # Legacy seconds don't put a later entry in the same minute before its start.
+  execute(db,"UPDATE episodes SET started_at=? WHERE id=(SELECT episode_id FROM culture_groups WHERE id=?)",
+          old_time,timed)
+  reject(draft("feed",group_id=timed,occurred_at="2026-12-10T15:14:59Z"))
+  newer <- save("feed",group_id=timed,occurred_at="2026-12-10T15:15:49Z",medium="New")
+  stopifnot(entry(timed)$medium=="New",at()==old_time,entry(timed)$started_at==old_time,
+            match(event$event_id,ids(timed))<match(newer$event_id,ids(timed)))
+  # The two charts must not plot a new entry before a start in the same minute.
+  scale <- lineage_scale(lineage_data(db,timed)$groups,zone)
+  chart <- compare_data(db,timed,zone)
+  start <- Filter(function(g) g$id==timed,chart$groups)[[1]]$started_at
+  points <- Filter(function(e) e$group_id==timed,chart$events)
+  stopifnot(scale$starts==scale$at(start),length(points)==2L,
+            all(vapply(points,function(e) e$occurred_at==start && e$sort_at==start,TRUE)))
+  commit(change("2026-12-10T15:16:47Z"))
+  stopifnot(at()=="2026-12-10T15:16:00Z",entry(timed)$medium=="Old")
   cat("PASS: calendar dates across records, ordering, revisions, inventory, lineage and restart.\n")
 }
 test_event_dates()

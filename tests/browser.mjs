@@ -158,7 +158,7 @@ try {
   if (mode === 'grid') await exerciseGrid({send, session, click, fill, until, evaluate, save});
   if (mode === 'plans') {
     const {exercisePlans} = await import('./plans.mjs');
-    await exercisePlans({send, session, click, fill, until, evaluate, save});
+    await exercisePlans({send, session, click, fill, until, evaluate, openTab, useTab:tab=>{session=tab;}});
   }
   if (mode === 'plan-links') {
     const {exercisePlanLinks} = await import('./plan_links.mjs');
