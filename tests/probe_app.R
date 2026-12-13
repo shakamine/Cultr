@@ -1,4 +1,6 @@
 # Test-only M0 fixture. It requires its own disposable database.
+source("scripts/library.R")
+use_cultr_library()
 source("src/transport.R")
 path <- Sys.getenv("CULTR_PROBE_DB")
 stopifnot(nzchar(path))

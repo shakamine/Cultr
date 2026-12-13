@@ -1,6 +1,7 @@
 """Check responsive Shiny forms and their committed records through the Codex client."""
 import argparse
 from math import isclose
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -81,7 +82,7 @@ def local():
             env["CULTR_DB"] = str(Path(tmp) / f"{mode}.sqlite")
             with shiny_worker("scripts/run.R", env, port):
                 seed(base)
-                subprocess.run(["node", "tests/browser.mjs", base, mode], check=True)
+                subprocess.run(["node", "tests/browser.mjs", base, mode], check=True, env={**os.environ, **env})
 
 
 if __name__ == "__main__":

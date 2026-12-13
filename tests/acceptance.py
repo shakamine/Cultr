@@ -1,5 +1,6 @@
 """Exercise the actual Codex client and Shiny browser with a dedicated test DB."""
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -133,7 +134,7 @@ def run():
         with shiny_worker("scripts/run.R", env, port):
             verify(base, full=True)
             subprocess.run(["node", "tests/browser.mjs", base, "verify"], check=True)
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db:
             assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
             assert db.execute("SELECT COUNT(*) FROM observations").fetchone() == (2,)
             assert db.execute("SELECT COUNT(*) FROM episodes").fetchone() == (2,)
