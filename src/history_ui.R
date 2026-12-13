@@ -72,7 +72,7 @@ history_list <- function(events,group,zone,source=FALSE,order="asc") {
   oldest <- order=="asc"
   tagList(div(class="history-head",
     tags$h3(if (source) group$label else "History"),
-    group_views(group),
+    group_views(group),export_button(group),
     tags$button(type="button",class="group-link",`data-history-order`=if (oldest) "desc" else "asc",
       title=if (oldest) "Show newest first" else "Show oldest first",
       if (oldest) "↑ Oldest first" else "↓ Newest first"),

@@ -246,3 +246,19 @@ All 20 R test files passed. The comparison tests cover clone boundaries, reused 
 Both Node tests passed. The matching checks cover inclusive tolerances, priorities, missing values and incompatible quantities. The chart checks cover shared observations, successive splits, legend emphasis, event visibility and the chooser for overlapping records.
 
 Local Shiny checks covered list and grid entry, History and Lineage navigation, responsive layout, filtering, expansion, clearing selections and preference persistence. On a disposable database copy, two selected groups had six and five observations with three in common. The chart showed eight distinct points. Editing a shared reading updated the chart and left an audit entry in History. The local development database was unchanged by this edit. No private LAN deployment was exercised.
+
+## M9-1 record export · Windows · December 13, 2026
+
+All 27 R test files and both Node tests passed. The new R checks used in-memory SQLite databases and exercised extraction with writes disabled. They covered shared histories beyond the History page limit, passage depth on multiple paths, transfer cutoffs, unrelated branches, corrected quantities, field exclusions, directly linked completed items, lab-local dates and Markdown escaping. An earlier snapshot produced identical files after subsequent edits.
+
+All 15 local Shiny browser scenarios in `tests/forms_acceptance.py` passed. The export scenario covered History, nested source History and Compare with a filtered selection. It checked the 320 px layout, field preferences after reload, invalid passage limits, preview counts, both downloads and unchanged source history.
+
+On a separate copy of the local demo, selecting all 11 groups, all ancestors and all optional fields produced 50 distinct records and five lineage links. The preview total matched the JSON record count and every record ID appeared in Markdown. The export uses the existing schema. No private LAN deployment, AI provider or new MCP review endpoint was involved.
+
+## M9-2 MCP review · Windows · December 13, 2026
+
+All 29 R test files, both Node tests and all 15 local Shiny browser scenarios passed. The search tests covered active and ended groups, reused labels, corrected passage numbers, missing values, inclusive bounds and a 23-hour lab day. The review tests checked field exclusions and late plan links, including changes that leave the operation counter unchanged.
+
+The local Codex client discovered seven tools on one endpoint. In `tests/review_acceptance.py` a second SQLite connection observed no commits from summary or page requests. A change to an unrelated group allowed paging to continue. A correction that preserved the number of records returned `CONFLICT` on the next request. A fresh read returned the corrected value. The existing `tests/acceptance.py` checks also passed across a worker restart.
+
+On a separate copy of the local demo, all 11 groups, five lineage links and 50 records matched a Shiny JSON download with all fields and ancestors selected. Eight MCP pages with a limit of seven reproduced the same records in the same order. The guide, selection, format version and time zone also matched. No private LAN deployment was exercised.

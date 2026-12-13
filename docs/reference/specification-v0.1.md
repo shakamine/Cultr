@@ -18,7 +18,7 @@ Prioritize the active list, observation, feed, passage, groups, counter input an
 
 M0–M4 together form the initial release. Maintain minimal masters for lines/clones, vessels, media, treatments and locations. Allow accession of an ongoing culture. Daily records ultimately include observation, feed, passage, group split, treatment, cell or supernatant collection, termination and disposal. Freeze/thaw records connect source cultures to vials or vial groups, counts, storage locations and destinations. A detailed freezer map is optional. Support transaction safety, duplicate protection, correction history, backups and restoration. The UI must reflect external writes.
 
-Defer lineage graphs, historical curve comparison, growth estimation, culture plans, protocol output and AI review. Keep future multi-user support possible. Initial scope excludes login, OAuth, user administration, roles, multiple labs, cloud synchronization, offline merge, image analysis, custom model editors, chat and arbitrary SQL/R execution. Add tables and screens as their workflows become usable.
+Defer lineage graphs, historical curve comparison, culture plans, protocol output and AI review. Keep future multi-user support possible. Initial scope excludes login, OAuth, user administration, roles, multiple labs, cloud synchronization, offline merge, image analysis, custom model editors, chat and arbitrary SQL/R execution. Add tables and screens as their workflows become usable.
 
 ## 2. Operator workflow
 
@@ -215,11 +215,75 @@ Use color for groups and a thicker stroke for the reference. Connect observation
 
 **Selection and preferences.** Update the chart immediately without a group limit. Hover over a legend entry to emphasize its curve and dim the others. Click to pin or release emphasis. Provide individual removal and **Clear all**, always retaining the reference group. Store priorities, tolerances, axis, event visibility and sort order in browser local storage with **Reset to defaults**. Keep selected groups and temporary filters within the session.
 
-### Later extensions
+### M8 In-app growth prediction
 
-Start comparisons with historical measured curves under comparable line, conditions, start type, initial density and method. Repeated readings of one culture are dependent. For an initial reusable growth model, use effective lag plus exponential growth: D(t) = D0 × 2^(max(0,t−L)/Td), with adherent-cell density in live cells/cm², lag L and doubling time Td. Near saturation, restrict extrapolation. Preserve model type and parameter version for later logistic models. Store source record IDs, estimates versus manual inputs, conditions, metrics and validity ranges. Seeding and thawing can have separate lag parameters. Two sparse observations cannot identify both lag and doubling time. Allow transfer between vessels with warnings for density extrapolation, predicted density beyond observed support, vessel/medium/treatment transfer or inadequate area/count/calibration. Confluence growth is distinct from cell doubling time. Preserve pool/scope and measured/derived distinctions. Model updates cannot overwrite evidence.
+**Decided December 13, 2026.** Skip M8. Occasional analysis can be performed externally using M9 data. Cultr will continue to record and compare observations without maintaining an in-app prediction model.
 
-Keep AI review separate from MCP operation entry. Numerical analysis belongs in R. Export a bounded snapshot with evidence IDs, scope, conditions, derivatives and analysis version. Save interpretations, alternatives and limitations separately. A future Codex CLI review needs working server-user CLI, credentials and network access. Noninteractive structured output is a candidate. Prefer supplying an extract and running off the UI thread, possibly with ExtendedTask and an actual asynchronous worker. The first release needs no general CLI job queue. For local OpenAI-compatible models configure endpoint, model, timeout and output capabilities. A local client may still send to an external model. Verify that review processes cannot write the production DB.
+### M9 On-demand AI review
+
+**Decided December 13, 2026.** Use one shared data extraction path for file export and MCP review. Preserve the selected scope, source record IDs, conditions, units and the distinction between measured, estimated and derived values. Keep AI interpretations and limitations separate from the source records.
+
+1. **File export first (B).** Let the user inspect the scope and download a bounded snapshot for manual use with an AI tool of their choice. Exporting the file does not contact an AI provider or require model credentials.
+2. **MCP review second.** Add a read-only snapshot tool to the existing read/write MCP endpoint. Verify that retrieving a snapshot leaves the database unchanged and that the existing operation tools remain available.
+
+**Export selection.** Offer **Export** in both History and Compare. History starts with the group whose history is open. Compare starts with the reference group and all selected comparison groups, including selections hidden by a search or filter. Both actions open the same export settings dialog so the user can review and adjust the group selection before downloading.
+
+**History scope.** Default to **Current episode**, matching History. Offer **Previous N passages** with a positive whole-number input and **All ancestors**, matching Lineage. Previous N passages includes the current episode and follows up to N recorded passage events back along each source path. Count events even when the passage number is unknown. Split and Identify preserve earlier history without counting toward N.
+
+Exclude unrelated branches and source events after the relevant transfer. Include each shared record once by ID and retain its links to every applicable group. When following ancestors, use the original collection as the cutoff for additional seeding and the freeze as the cutoff for a managed thaw. Crossing a thaw does not count as a passage. Retain the entry quantity for an inherited source and omit its current balance and status unless it is selected directly.
+
+**Export preview.** Before download, show the group count, distinct record count, date range, list of included groups and record counts by event type. Use the same snapshot for the preview and download. Count shared records only once in the event breakdown. Keep the full file contents out of the preview.
+
+**Export fields.** Always include group and cell line identifiers and labels, clone, passage number, vessel type and quantity, event type, performed date and recorded time when available, observation values, methods and scope, recorded quantities and units, conditions, lineage links and source record IDs. Preserve the distinction between measured, estimated and derived values. Export the latest corrected values even when correction history is off.
+
+Offer a separate checkbox for each optional field in the shared export dialog. Remember these choices in browser local storage for subsequent exports from either view.
+
+| Optional field | Default |
+| --- | --- |
+| Notes | On |
+| Treatment details | On |
+| Correction history | Off |
+| Performed by | Off |
+| Storage location | Off |
+| Linked plans | Off |
+
+**Linked plans.** When enabled, include only completed plan items whose `event_id` directly references an exported record. Exclude pending and canceled items, tasks without a linked record and unrelated items in the same plan. Keep planned quantities separate from recorded quantities.
+
+**Field exclusions.** Apply each field selection throughout the snapshot, including linked plans and correction history. When a field is off, omit every correction to that field in full, even if **Correction history** is on. For example, turning off **Notes** excludes note edits, including their timestamps, reasons and old and new values. Keep corrections to other enabled fields when requested. Calculate the preview counts and date range after applying these exclusions.
+
+**Export format.** Default to JSON and offer Markdown as a human-readable alternative. Generate both formats from the same snapshot so the selected records, values and relationships agree.
+
+Each file must be understandable on its own. Include the format version, export date and time, time zone, a description of the data structure, field definitions and units. Explain how to follow group relationships and how the file represents measured, estimated, derived and missing values.
+
+#### M9-2 MCP review
+
+**Single endpoint.** Keep the existing `/mcp` endpoint available for both reads and writes whenever the app is running. Clients can still use `preview_operation` and `commit_operation` during a review. Preserve the existing preview and commit workflow without adding a write toggle or timer.
+
+**Group selection.** Clients can search for groups with `list_cultures` and call `get_review_snapshot` with one or more group IDs without opening a browser. Reuse the M9-1 history scopes, record IDs, units and field projection. The snapshot tool only reads data and never creates an operation draft.
+
+**Search filters.** Keep active groups as the default. Accept `active`, `ended` and `all` so a single search can cover both statuses. Retain the existing free-text search and add independent filters for cell line, clone, passage number range and culture start date range. Combine supplied filters before sorting and pagination. Preserve distinct group IDs when labels repeat.
+
+Use inclusive lower and upper bounds and allow either bound on its own. A group with an unknown passage number or start date remains eligible unless the corresponding range is supplied. Use the current corrected passage number. Compare culture start timestamps by their calendar date in the lab time zone and use date-only starts as recorded.
+
+**Optional fields.** Clients can request any combination of the six M9-1 optional fields, including performed by and storage location. Use the file export defaults for omitted choices, with notes and treatment details on and the other four fields off. Apply the same exclusions to corrections and linked plans. Browser export preferences are independent of MCP requests. No additional confirmation or per-field access settings are required.
+
+**Summary and pages.** Let the client request a summary alone or retrieve records in bounded pages through `get_review_snapshot`. The summary uses the M9-1 preview and includes the group count and list, distinct record count, lab-local date range and counts by event type. Compute totals over the entire selection after applying field exclusions. Omit record bodies from the summary. Clients may request the first page directly.
+
+**Page consistency.** Return a `snapshot_id` for the filtered selection in both the summary and the first page. The client may use the summary ID on the first page and must supply the ID on every continuation. Include each shared record once in stable order. On each call, compare the selected data and options with the supplied ID, excluding the export timestamp. On a mismatch, return `CONFLICT` without a page. The client discards previous pages and starts again. Updates outside the selection and changes confined to excluded fields allow the client to continue. This requires no server-side snapshot cache.
+
+#### Future integration
+
+**Future consideration (C).** Revisit direct AI invocation and display of results in Cultr separately. Possible integrations include the Codex CLI and local OpenAI-compatible endpoints. Before adopting one, assess credentials, where data is sent, background execution and result storage. No direct integration is scheduled.
+
+### M10 Backup and restore
+
+**Planned after M9-2.** Provide backup management through the Shiny UI only. Keep backup settings, backup lists, backup files, creation and restoration outside MCP. MCP requests must neither trigger a backup nor update the time of the last user visit.
+
+- Let the user set an interval in days or weeks and a maximum number of backup generations. On an interactive visit, check the elapsed time since the previous user visit and create a backup if the configured interval has elapsed.
+- Let the user create a manual backup on demand.
+- Let the user select an existing backup and explicitly confirm a rollback of the application database to that point.
+
+Use consistent SQLite backups that include committed changes. Verify a backup before rotating older generations or restoring it. A failed restore must leave the current database usable. Decide how manual backups count toward retention when planning M10.
 
 ## 10–12. Implementation sequence and acceptance
 

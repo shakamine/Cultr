@@ -37,6 +37,9 @@ $(function () {
   }
   const sessions = new Map();
   let session, ref, groups, events, zone, pinned, panel;
+  document.getElementById('compare_export').addEventListener('click',()=>{
+    if (ref) window.cultrExport([ref.id,...session.selected.keys()]);
+  });
   const el = (tag, cls, text) => {
     const n = document.createElement(tag);
     if (cls) n.className = cls;

@@ -1,0 +1,169 @@
+source("src/load.R")
+
+test_export_fields <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  call <- function(name,...) dispatch_tool(db,name,object(...),list(channel="shiny",client="PrivateClient"))
+  save <- function(kind,...) {
+    draft <- call("preview_operation",operation=list(kind=kind,...))
+    call("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
+  }
+  line <- save("register_cell_line",name="Example",clone="Test")$entity_id
+  vessel <- save("register_vessel",name="Fixture",unit="dish",area_cm2=10)$entity_id
+  date <- "2026-06-01"
+  registration <- save("register_group",label="A",quantity=8L,cell_line_id=line,vessel_id=vessel,
+    started_on=date,medium="Entry",treatment="DrugInitial",location="ShelfA",seed_live_per_unit=0)
+  root <- registration$entity_id
+  event <- function(kind,...) save(kind,group_id=root,occurred_at=date,...)
+  edit <- function(record,field,reason="Checked",...) save("correct",group_id=root,
+    event_id=record$event_id,field=field,reason=reason,performed_by="PersonEditor",...)
+  obs <- event("observe",scope="representative",sampled_quantity=2L,method="Visual",
+    confluence_pct=11,note="MemoOld",performed_by="PersonFirst")
+  feed <- event("feed",medium="FeedOld",note="MemoClear")
+  treat <- event("treat",treatment="DrugOld",note="MemoTreat")
+  lot <- event("freeze",quantity=1L,vials=2L,label="OldLot",storage_location="ShelfOld",cells_per_vial=33)
+  thaw <- save("thaw",stock_id=lot$stock_id,label="B",vessel_id=vessel,
+    quantity=2L,vials=1L,occurred_at=date,location="ShelfB",treatment="DrugB",medium="ThawMedium")
+  sample <- event("harvest_supernatant",quantity=3L,volume_ml=0.1,display_volume_unit="uL")
+  edit(registration,"location","ShelfReason",replacement_text="ShelfNew")
+  note <- edit(obs,"note","MemoReason",replacement_note="MemoNew")
+  perf <- edit(obs,"performed_by","PersonReason",replacement_text="PersonNew")
+  cleared <- edit(feed,"note",clear_value=TRUE)
+  edit(feed,"medium",replacement_text="FeedNew")
+  edit(obs,"value_basis",replacement_text="measured")
+  pct <- edit(obs,"confluence_pct",replacement_pct=0)
+  edit(obs,"method",replacement_text="Reader")
+  drug <- edit(treat,"treatment","DrugReason",replacement_text="DrugNew")
+  loc <- edit(lot,"storage_location","ShelfReason",replacement_text="ShelfStock")
+  edit(lot,"stock_label",replacement_text="NewLot")
+  edit(lot,"vial_contents",wells_per_vial=0.5,confluence_pct=25)
+  edit(sample,"volume_ml",replacement_volume_ml=0.025,replacement_volume_unit="uL")
+
+  # Use several statuses in the same plan, including an unrelated completed item.
+  plan <- new_plan(db,"FixturePlan")
+  pending <- function(kind,...) plan_write(db,list(op="save",mode="new",
+    rows=list(list(plan_id=plan,kind=kind,...))))$ids[[1]]
+  linked <- function(record,...) {
+    id <- pending(record$kind,...)
+    plan_write(db,list(op="link",id=id,revision=1L,event_id=record$event_id))
+    id
+  }
+  observe_plan <- linked(obs,notes="MemoPlan",amounts=list(sampled_quantity=4L))
+  linked(sample,amounts=list(quantity=1L,volume=70,volume_unit="uL"))
+  linked(treat,notes="DrugPlanMemo")
+  pending("feed",notes="HiddenPending")
+  canceled <- pending("freeze",notes="HiddenCanceled")
+  task <- pending("task",title="HiddenTask")
+  plan_write(db,list(op="cancel",id=canceled,revision=1L))
+  plan_write(db,list(op="task",id=task,revision=1L,checked=TRUE))
+  outside <- save("register_group",label="Other",quantity=1L,cell_line_id=line,vessel_id=vessel)
+  unrelated <- linked(outside,notes="HiddenOther")
+
+  ids <- function(rows) vapply(rows,`[[`,"","id")
+  find <- function(rows,record) rows[[match(record$event_id,ids(rows))]]
+  flags <- export_defaults()
+  all_on <- lapply(flags,function(x) TRUE)
+  snapshot <- function(options=flags,selected=c(root,thaw$entity_id))
+    export_snapshot(db,selected,fields=options)$records
+  rows <- snapshot()
+  actual <- find(rows,obs)
+  frozen <- find(rows,lot)
+  stopifnot(identical(actual$occurred_at,date),actual$scope=="representative",
+    actual$method=="Reader",actual$confluence_pct==0,actual$value_basis=="measured",
+    actual$sampled_quantity==2L,actual$target_quantity==8L,actual$quantity_unit=="dish",
+    actual$note=="MemoNew",is.null(actual$performed_by),is.null(actual$linked_plan),
+    find(rows,registration)$seed_live_per_unit==0,find(rows,registration)$live_basis=="recorded",
+    find(rows,registration)$treatment=="DrugInitial",find(rows,registration)$medium=="Entry",
+    find(rows,feed)$medium=="FeedNew",is.null(find(rows,feed)$note),find(rows,treat)$treatment=="DrugNew",
+    frozen$stock_label=="NewLot",frozen$vials==2L,frozen$quantity==1L,frozen$quantity_after==7L,
+    frozen$wells_per_vial==0.5,frozen$confluence_pct==25,is.null(frozen$cells_per_vial),
+    find(rows,thaw)$stock_label=="NewLot",find(rows,thaw)$medium=="ThawMedium",
+    find(rows,sample)$volume_ml==0.025,find(rows,sample)$display_volume_unit=="uL",
+    !grepl("OldLot|MemoOld|MemoClear|DrugOld|FeedOld|Shelf|Person|FixturePlan|PrivateClient|original_",json(rows)))
+  full <- snapshot(all_on)
+  item <- find(full,obs)$linked_plan
+  stopifnot(item$id==observe_plan,item$event_id==obs$event_id,item$amounts$sampled_quantity==4L,
+    item$status=="completed",item$notes=="MemoPlan",find(full,sample)$linked_plan$amounts$volume==70,
+    find(full,lot)$storage_location=="ShelfStock",find(full,registration)$location=="ShelfNew",
+    find(full,thaw)$location=="ShelfB",find(full,obs)$performed_by=="PersonNew",
+    find(full,pct)$previous==11,find(full,pct)$replacement==0,find(full,pct)$target_event_id==obs$event_id,
+    find(full,pct)$performed_by=="PersonEditor",find(full,pct)$reason=="Checked",
+    "replacement" %in% names(find(full,cleared)),is.null(find(full,cleared)$replacement),
+    !grepl("Hidden|PrivateClient|operation|original_|revision|local_operator|detail_json",json(full)),
+    !grepl(unrelated,json(full),fixed=TRUE))
+
+  # Each disabled field also removes the corrective record itself, its reason
+  # and its timestamps. Retain other edits and independent plan quantities.
+  for (key in names(flags)) {
+    opts <- all_on
+    opts[[key]] <- FALSE
+    rows <- snapshot(opts)
+    pattern <- switch(key,notes="Memo|note",treatment="Drug|treatment",
+      operator="Person|performed_by",storage="Shelf|location",plans="FixturePlan|linked_plan",
+      corrections="Checked|replacement|correct|MemoOld|DrugOld|FeedOld|OldLot|PersonFirst|ShelfOld")
+    stopifnot(!grepl(pattern,json(rows)),
+      (pct$event_id %in% ids(rows))==opts$corrections,
+      (note$event_id %in% ids(rows))==(opts$corrections && opts$notes),
+      (perf$event_id %in% ids(rows))==(opts$corrections && opts$operator),
+      (drug$event_id %in% ids(rows))==(opts$corrections && opts$treatment),
+      (loc$event_id %in% ids(rows))==(opts$corrections && opts$storage),
+      (!opts$plans || observe_plan==find(rows,obs)$linked_plan$id),
+      treat$event_id %in% ids(rows),find(rows,obs)$confluence_pct==0)
+  }
+
+  # A later writer's cache must never replace the true initial condition.
+  d <- read_detail(db,treat$event_id)
+  d$changes$previous_treatment <- "DrugInitial"
+  write_detail(db,treat$event_id,d)
+  execute(db,"UPDATE culture_groups SET treatment='StaleCache' WHERE id=?",root)
+  stopifnot(find(snapshot(),registration)$treatment=="DrugInitial")
+
+  # Non-selected sibling data must not leak through arrays or edits. Position
+  # two remains paired with its own recorded amounts even if position one is hidden.
+  destination <- function(label,mode,dose,...) list(label=label,vessel_id=vessel,
+    quantity=1L,mode=mode,dose=dose,...)
+  transfer <- event("passage",harvested=2L,count_mode="live",volume_ml=2,concentration=100,
+    outputs=list(destination("HiddenSibling","live_cells",1,medium="HiddenMedium",
+      treatment="HiddenDrug",location="HiddenShelf"),
+      destination("Visible","ratio",5,medium="MediumB",treatment="DrugC",location="ShelfC")))
+  branch <- transfer$children[[2]]$group_id
+  qty <- function(a,b) list(list(quantity=a),list(quantity=b))
+  hidden <- edit(transfer,"destination_quantities","HiddenEdit",replacement_quantities=qty(2L,1L))
+  shown <- edit(transfer,"destination_quantities",replacement_quantities=qty(3L,2L))
+  edit(transfer,"instrument",replacement_text="Counter")
+  linked(transfer,destinations=list(list(planned_label="Plan A"),list(planned_label="Plan B")),
+    amounts=list(harvested=5L,outputs=list(NULL,
+    list(quantity=6L,vessel_id=vessel,mode="ratio",dose=4))))
+  rows <- snapshot(all_on,c(root,branch))
+  passage <- find(rows,transfer)
+  allocation <- passage$destinations[[1]]
+  intended <- passage$linked_plan$amounts
+  stopifnot(!grepl("Hidden",json(rows)),!grepl(transfer$children[[1]]$group_id,json(rows),fixed=TRUE),
+    !hidden$event_id %in% ids(rows),length(find(rows,shown)$previous)==1L,
+    find(rows,shown)$previous[[1]]$group_id==branch,find(rows,shown)$replacement[[1]]$quantity==2L,
+    length(passage$destinations)==1L,allocation$group_id==branch,allocation$medium=="MediumB",
+    allocation$treatment=="DrugC",allocation$location=="ShelfC",allocation$live_basis=="from_count",
+    allocation$live_per_unit==20,allocation$live_per_cm2==2,allocation$quantity==2L,
+    passage$measurement$counts$live_cells==200,passage$measurement$instrument=="Counter",
+    passage$measurement$concentration_unit=="cells/mL",passage$harvested==2L,
+    passage$linked_plan$destinations[[2]]$label=="Plan B",intended$harvested==5L,
+    is.null(intended$outputs[[1]]),intended$outputs[[2]]$quantity==6L,
+    intended$outputs[[2]]$quantity_unit=="dish")
+  opts <- all_on
+  opts$storage <- opts$treatment <- FALSE
+  stopifnot(!grepl("Shelf|Drug|Hidden|location|treatment",json(snapshot(opts,branch))))
+  later <- save("seed_more",occurred_at=date,suspension_id=transfer$suspension_id,
+    outputs=list(destination("Later","live_cells",10)))
+  added <- find(snapshot(flags,later$children[[1]]$group_id),later)
+  stopifnot(added$target_quantity==0L,added$destinations[[1]]$live_basis=="target",
+    added$destinations[[1]]$live_per_unit==10,added$suspension_id==passage$suspension_id)
+  changed <- edit(transfer,"source_quantities",replacement_quantities=list(list(quantity=4L)))
+  execute(db,"PRAGMA query_only=ON")
+  boundary <- snapshot(all_on,branch)
+  adjusted <- find(boundary,transfer)
+  before <- find(boundary,changed)
+  stopifnot(!length(adjusted$sources),adjusted$harvested==4,adjusted$destinations[[1]]$live_per_unit==10,
+    !length(before$previous),before$previous_harvested==2,before$replacement_harvested==4)
+  cat("PASS: export field choices, latest values, correction visibility, linked plans and scoped transfers.\n")
+}
+test_export_fields()

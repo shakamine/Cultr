@@ -105,6 +105,20 @@ The chart starts in **Elapsed days**. **Calendar** also shows groups with an unk
 
 Hover over a group in the legend to highlight it. Click to hold or release the highlight. Use **×** to remove one group or **Clear all** to keep just the reference. **Expand chart** keeps the axis and event controls available. The browser saves the axis, Treat and Feed visibility, sorting, weights and tolerances. **Reset to defaults** restores those preferences. Reloading clears selected overlays and temporary filters.
 
+## Export records
+
+Choose **Export** in History or Compare. History starts with the group currently open, including a source group opened from another history. Compare starts with the reference and every selected group, including groups hidden by filters. Use **Add groups** to search active and ended groups. Removing a group in this dialog leaves Compare unchanged.
+
+- **Current episode** includes earlier records inherited through Split and Identify. It stops at registration, thaw or the passage that started the episode.
+- **Previous N passages** follows up to the specified number of recorded passages on each source path. Enter a positive whole number. Unknown passage numbers work. Split, Identify and thaw do not use up a passage.
+- **All ancestors** follows all source paths, including contributors to a shared suspension and the origin of managed frozen stock.
+
+The export stops each inherited history at the relevant transfer. A later seeding or thaw uses the original collection or freeze as the source cutoff. A source selected directly also contributes its own subsequent history. Shared records appear once, with the applicable selected group IDs in `applies_to`.
+
+Notes and treatment details start on. Correction history, performed by, storage location and linked plans start off. The browser remembers these six choices. Records contain corrected values even when edits are hidden. A disabled field also excludes its corrections. Linked plans include only completed items linked directly to included records, with planned amounts separate from actual amounts.
+
+Choose **JSON** (default) or **Markdown**, then **Preview**. Check the included groups, distinct record count, lab-local dates and event totals. **Download** uses that snapshot. To refresh it, choose **Back** and preview again. Both formats include a field guide, identifiers, units and time zone. Cultr does not send the file to an AI service. Review labels and free text for private information before sharing.
+
 ## Passage, split and identify
 
 1. Select the source and choose **Passage**. When the parent passage number is unknown, expand **Passage options** to enter the number for the new groups. The parent stays unchanged. Leaving it empty preserves the unknown value. A known parent number increments automatically. The optional total suspension volume is visible with the counter reading. With **Live** or **Total**, open **Counting details** to save a named preset for the volume taken for counting (µL), dilution multiplier and counter or method. Select a saved preset and press **Apply** to fill the three editable inputs. Use **Pool additional groups** only for a physical pool.
@@ -147,7 +161,33 @@ Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `pr
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
 ```
 
-Preview and commit provide confirmation of intent. A trusted client can perform both. Every device or local process that can reach the trusted endpoint can read and write. Run this single-user deployment on the trusted lab intranet. The app validates Host and supplied Origin, limits request sizes and result pages, and publishes only the six documented tools.
+Preview and commit provide confirmation of intent. A trusted client can perform both. Every device or local process that can reach the trusted endpoint can read and write. Run this single-user deployment on the trusted lab intranet. The app validates Host and supplied Origin, limits request sizes and result pages, and publishes only the seven documented tools.
+
+### Review records through MCP
+
+Use `list_cultures` to find group IDs. The default is `active`. Use `status="all"` to include ended groups. Combine the existing substring search with exact `cell_line` and `clone` filters, `passage_min` and `passage_max`, and `started_from` and `started_to` in the lab time zone. Either bound can stand alone. The bounds are inclusive and use the current corrected passage. A range excludes groups missing that value. For example, these arguments search both active and ended groups.
+
+```json
+{"status":"all","cell_line":"Example","passage_min":3,"passage_max":8,"started_from":"2026-01-01"}
+```
+
+Pass up to 100 returned IDs to `get_review_snapshot` in `group_ids`. The default scope is `current`. Choose `previous` with a positive whole number of `passages`, or `ancestors` for all source paths. The scopes and data match [file export](#export-records). Substitute actual group IDs in the example below.
+
+```json
+{
+  "group_ids": ["0123456789abcdef0123456789abcdef"],
+  "scope": "previous",
+  "passages": 2,
+  "fields": {"notes": false, "plans": true},
+  "summary_only": true
+}
+```
+
+The summary lists groups, distinct record count, date range and event counts. Set `summary_only` to false or omit it to fetch records. The client may request any combination of `notes` and `treatment` (on by default), and `corrections`, `operator`, `storage` and `plans` (off by default). Browser preferences apply only to file exports. This tool reads data without creating drafts. The same MCP connection still permits preview and commit.
+
+1. Request a first page directly or pass the summary's `snapshot_id` to check that its selection is still current. The first page includes the field guide, groups and lineage links. The default `limit` is 25 records and the maximum is 100.
+2. While `has_more` is true, repeat the selection and `snapshot_id` with `offset` set to the returned `next_offset`. Append each page's `records` in order.
+3. On `CONFLICT`, discard earlier pages and restart without `offset` or `snapshot_id`. Each request rereads the selection. An unrelated edit can leave the ID unchanged.
 
 ## Shiny Server deployment
 
@@ -274,6 +314,7 @@ python3 tests/acceptance.py
 python3 tests/branch_acceptance.py
 python3 tests/lifecycle_acceptance.py
 python3 tests/forms_acceptance.py
+python3 tests/review_acceptance.py
 python3 tests/operational_acceptance.py
 ```
 
