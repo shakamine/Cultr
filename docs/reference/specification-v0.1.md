@@ -309,6 +309,28 @@ Show **Current** and **Restore target** side by side. Compare active cultures, t
 
 After a successful restore, invalidate all uncommitted previews, including drafts present in the restored backup. Require every open Shiny tab to reload before it can save again. Show a reload prompt in other tabs and reject stale submissions on the server. Resume MCP against the restored database and require a new preview for any pending operation.
 
+### M11 Help
+
+**Available locally.** Provide an English in-app guide and glossary on a dedicated Help page. Use the labels people see in Cultr. Keep detailed explanations on this page.
+
+**Table of contents.** Link to every chapter and the glossary. On wide screens, show the contents on the left and the article on the right. On narrow screens, make the contents collapsible above the article. Omit a dedicated Help search field.
+
+**Opening Help.** Place a standalone **?** button labeled **Help** beside **Options** in the upper-right corner. Open the chapter for the current screen. For example, open **History & corrections** from History and **Plans** from the schedule.
+
+**Help from input dialogs.** Place a **?** button in the upper-right corner of each input dialog. Open the section for the current task in the same browser tab, even when required fields are incomplete. For example, **Passage** opens the passage instructions and **New schedule** opens the instructions for creating a schedule.
+
+**Returning to work.** Return to the screen that opened Help, even after reading other chapters. Preserve the selected group, active filters and scroll position.
+
+When Help was opened from a dialog, return to that dialog with its unsaved values, selections and scroll position intact. Preserve all destinations and quantities in **Passage** and all items, dates and group assignments in **New schedule**. Opening and closing Help must never submit or reset the form.
+
+**Tooltip coverage.** Explain specialized terms, input fields, icons and buttons whose effects may be unclear. Describe what a field accepts or what an action changes. Skip self-explanatory controls such as **Save** and **Cancel**.
+
+**Tooltip behavior.** Show a short hint after the pointer pauses for 800 ms over a supported label or control. Cancel the pending hint when the pointer leaves. Support keyboard focus and Escape to dismiss a hint without closing the form. Preserve existing native hints and the immediate display of record details on Compare chart markers.
+
+**Feature guide.** Cover Getting started, Cultures & operations, History & corrections, Lineage, Plans, Compare, Export & MCP, and Backup & restore. Explain how to use each feature, what Cultr saves and how a change affects later records or views.
+
+**Glossary.** Explain how to read expanded History entries. **Scope / quantity** depends on the operation. It can show the observation scope and sample count, the number of destinations, the affected vessels, a related group or the corrected field. **Entry** shows the input channel, the performer when supplied and the time the record was saved. Distinguish this from **Performed**, which can be a date without a time.
+
 ## 10–12. Implementation sequence and acceptance
 
 The [roadmap](roadmap.md) includes the original milestones, first-session remit, scenario, A01–A26 acceptance criteria and planned M5 checks. Start with environment/repository inspection and M0 before building features. Test numerical and service behavior first. Keep production data, backups and secrets out of Git. Supply README, ADR, data dictionary, pinned dependencies, numbered migrations, synthetic fixtures, MCP configuration, local/server instructions and executed results. Each milestone report should identify delivered scope, executed checks, unverified environments, departures and next work. Record reversible assumptions and preserve the decided biological meanings.

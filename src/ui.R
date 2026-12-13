@@ -1,4 +1,6 @@
 library(shiny)
+source("src/help_content.R", local=TRUE)
+source("src/help_ui.R", local=TRUE)
 source("src/form_ui.R", local=TRUE)
 source("src/branch_ui.R", local=TRUE)
 source("src/lifecycle_ui.R", local=TRUE)
@@ -43,9 +45,10 @@ elapsed_time <- function(row, zone) {
 
 app_page <- function(zone=display_zone()) {
   styles <- c("style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
-              "plans_editor","plans_dates","plans_print","plans_amounts","backup")
+              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips")
   scripts <- c("compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
-               "plans_editor","plans_templates","plans_print","plan_record","plans","forms","lineage","backup")
+               "plans_editor","plans_templates","plans_print","plan_record","plans","forms","lineage","backup",
+               "help","tooltips")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       lapply(paste0("src/",styles,".css"), shiny::includeCSS),
@@ -97,7 +100,8 @@ app_page <- function(zone=display_zone()) {
           tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
             tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
             tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M"))),
-          tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"))))),
+          tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"))),
+      help_button(id="help_open"))),
     tags$main(class = "workspace",
       div(id="culture_workspace",
       conditionalPanel("!output.group_view || output.group_view === 'inventory'", id="inventory_page",
@@ -122,7 +126,8 @@ app_page <- function(zone=display_zone()) {
       uiOutput("details")),
       conditionalPanel("output.group_view === 'lineage'", id="lineage_page", lineage_page()),
       conditionalPanel("output.group_view === 'compare'", id="compare_page", compare_page())),
-      plans_page(), export_dialog(), backup_page())
+      plans_page(), export_dialog(), backup_page()),
+    help_page()
   )
 }
 
@@ -133,8 +138,8 @@ form_footer <- function(steps=FALSE) tagList(modalButton("Cancel"),
   if (steps) tags$button(type="button", class="btn btn-primary step-next",
                         `data-passage-step`="seeding", "Next: seeding"),
   actionButton("preview", "Preview changes", class = "btn-primary"))
-record_modal <- function(title, ..., wide=FALSE, steps=FALSE) {
-  showModal(modalDialog(div(class="record-form field-grid", ...), title=title,
+record_modal <- function(title, ..., topic, wide=FALSE, steps=FALSE) {
+  showModal(modalDialog(div(class="record-form field-grid", ...), title=help_title(title,topic),
     size=if (wide) "l" else "m", fade=FALSE, footer=form_footer(steps)))
 }
 info <- function(message, error = FALSE) showNotification(message, type = if (error) "error" else "message",
@@ -370,7 +375,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   source_id <- reactive(req(source_cursor())$id)
   open_history <- function(cursor,title="Source group history") {
     source_cursor(cursor)
-    showModal(modalDialog(title=title,uiOutput("source_records"),
+    showModal(modalDialog(title=help_title(title,"history"),uiOutput("source_records"),
       footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
   }
   observeEvent(input$read_source, {
@@ -438,7 +443,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     reference_row_ui <- function(x,kind) div(class="reference-row",
       tags$span(paste(c(x$name,x$clone,x$unit),collapse=" · ")),
       tags$button(type="button",class="group-link",`data-reference-id`=x$id,`data-kind`=kind,"Edit"))
-    showModal(modalDialog(title = "Reference data", fade = FALSE, footer = modalButton("Close"),
+    showModal(modalDialog(title = help_title("Reference data","reference"), fade = FALSE, footer = modalButton("Close"),
       tags$h3("Cell lines"), if (length(m$cell_lines)) lapply(m$cell_lines,reference_row_ui,"edit_cell_line") else p("No cell lines registered."),
       actionButton("add_line", "Register cell line"), tags$h3("Vessels"),
       if (length(m$vessels)) lapply(m$vessels,reference_row_ui,"edit_vessel")
@@ -451,7 +456,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     pending(NULL)
     form(list(kind=kind,reference_id=id,original=row))
     history <- if (editing) records(query(db,"SELECT * FROM reference_edits WHERE reference_id=? ORDER BY seq DESC",id))
-    record_modal(title_for[[kind]],
+    record_modal(title_for[[kind]],topic="reference",
       if (kind %in% c("register_cell_line","edit_cell_line")) tagList(
         textInput("line_name","Cell line name",row$name %||% ""),
         textInput("clone","Clone (optional)",row$clone %||% ""),textInput("source","Source (optional)",row$source %||% ""),
@@ -474,7 +479,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch(reference_form(pick$kind,pick$id),cultr_error=function(e) info(e$message,TRUE))
   })
   operation_modal <- function(title,...,scheduled=NULL) {
-    record_modal(title,plan_record_bar(db,form(),scheduled),...)
+    record_modal(title,plan_record_bar(db,form(),scheduled),...,topic=operation_help(form()$kind))
   }
   register_form <- function(scheduled=NULL) {
     m <- all_masters()
@@ -572,7 +577,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!nrow(birth)) {info("The original group record could not be found.",TRUE); return()}
     pending(NULL)
     form(list(kind="correct",group=row,event_id=birth$id,passage_only=TRUE,version=change_version(db)))
-    record_modal(paste("Edit passage ·",row$label,"·",substr(id,1,8)),
+    record_modal(paste("Edit passage ·",row$label,"·",substr(id,1,8)),topic="passage-number",
       wide_field(numericInput("edit_passage","Passage number",row$passage %||% NA,min=0,step=1)),
       textInput("reason","Reason for edit (optional)"),textInput("performed_by","Edited by (optional)"))
   })
@@ -587,7 +592,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (current$id!=row$id) target$fields <- setdiff(target$fields,"passage")
     pending(NULL)
     form(list(kind="correct",group=row,event_id=event$id,target=target,version=change_version(db)))
-    record_modal(paste("Edit record ·", row$label, "·", substr(row$id,1,8)),
+    record_modal(paste("Edit record ·", row$label, "·", substr(row$id,1,8)),topic="corrections",
       wide_field(p(paste(title_for[[event$kind]], "·", local_time(event$occurred_at, zone)))),
       correction_inputs(target,zone))
   })

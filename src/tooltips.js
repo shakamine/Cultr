@@ -1,0 +1,342 @@
+// Delegate to the live controls. Shiny and Plans both replace parts of the page.
+(() => {
+  const performed = 'When the work took place. A date alone is enough if the time is unknown.';
+  const confluence = 'Percentage of the culture surface covered by cells, from 0 to 100.';
+  const plannedLabel = 'Name a future group for this schedule. It stays out of Cultures until recorded.';
+  const passage = 'Passage number for this group. An unknown number is different from zero.';
+  const hints = {
+    cell_format: 'Change how counts appear in this browser. Stored numbers stay the same.',
+    inventory: 'Switch between active groups, frozen vials and groups that have ended.',
+    search: 'Filter this inventory by group label, cell line, clone or location.',
+    culture_sort: 'Choose the order of groups in both the list and grid.',
+    masters: 'Add or edit the cell lines and vessels shared by culture records.',
+    new_group: 'Add an existing culture and its starting details to the active inventory.',
+    external_thaw: 'Create a group from vials outside Cultr’s frozen stock.',
+    observe: 'Record one confluence value and which vessels it represents.',
+    feed: 'Record a medium change for the group.',
+    action_passage: 'Record the vessels collected and the new groups seeded from them.',
+    action_treat: 'Add a treatment to the group’s history.',
+    action_freeze: 'Move the recorded quantity out of active culture and add frozen vials.',
+    action_harvest_cells: 'Record a sample and subtract the harvested vessels from active culture.',
+    action_harvest_supernatant: 'Record a sample while keeping the vessels in active culture.',
+    action_end: 'Remove some or all vessels from active culture. Their history remains available.',
+    preview: 'Review the proposed changes and warnings before saving the record.',
+    line_name: 'Name used to select this cell line in culture records.',
+    clone: 'Optional identifier for a distinct clone of this cell line.',
+    source: 'Where the cell line came from, such as a supplier or lab.',
+    vessel_name: 'Name shown in vessel lists and on culture records.',
+    unit: 'Choose what counts as one vessel. Each plate counts as one unit.',
+    area_cm2: 'Documented growth area of one unit. Cultr uses it to show live cells per cm².',
+    area_source: 'Where the area value came from, such as a product data sheet.',
+    label: 'Enter the label that identifies this group in Cultures.',
+    cell_line_id: 'Select a cell line and clone from Reference data.',
+    vessel_id: 'Choose a vessel from Reference data. It sets the unit used for quantities.',
+    quantity: 'Enter the whole number of vessels covered by this record.',
+    precision: 'Record how precisely you know when this culture started.',
+    started_on: 'The day the culture started, even if you entered the record later.',
+    started_at: 'Enter the start date and time with its UTC offset.',
+    passage,
+    passage_source: 'Where the starting passage number came from.',
+    seed_live_per_unit: 'Initial live cell count for one vessel. Counts can use K for thousands or M for millions.',
+    unit_label: 'The physical label identifies one vessel for individual tracking.',
+    medium: 'Enter the medium associated with this record.',
+    treatment: 'Enter the treatment description to show in the group’s history.',
+    location: 'Where to find this group in the lab.',
+    performed_mode: performed,
+    performed_day: performed,
+    performed_clock: 'Enter the time in the lab’s time zone using a 24-hour clock.',
+    performed_by: 'Optional name of the person who carried out this work or edit.',
+    note: 'Optional context to keep with this record.',
+    confluence_pct: confluence,
+    scope: 'Which vessels the value represents, such as a sample, the whole group or one identified vessel.',
+    sampled_quantity: 'How many vessels were observed for this single reading.',
+    method: 'How the confluence value was obtained.',
+    value_basis: 'In Compare, an open circle marks an estimate and a filled circle marks a measurement.',
+    harvested: 'Number of vessels from this group included in the suspension.',
+    destination_passage: 'Enter the reported passage number for the new groups if the source number is unknown.',
+    count_mode: 'Choose whether the reading counts live cells or all cells, or leave it uncounted.',
+    concentration: 'Enter the counter reading in cells per mL for the selected count type.',
+    viability_pct: 'Percentage of counted cells that were live.',
+    volume_ml: 'Total suspension volume in mL before subtracting the amount taken for counting.',
+    consumed_ul: 'Volume used for counting in µL. This reduces the amount available for destinations.',
+    uncorrected_dilution: 'Cultr multiplies the reading by this value. A value of 1 leaves it unchanged.',
+    instrument: 'Name of the counter or counting method used for this reading.',
+    counted_at: 'Enter the count date, time and UTC offset if the count time differs from the operation.',
+    counter_preset: 'Choose saved counting settings, then select Apply to fill them in.',
+    apply_preset: 'Fill in the counting volume, multiplier and counter or method from the preset.',
+    preset_name: 'Name for reusing these counting settings in another record.',
+    extra_parents: 'Select other source groups that contributed to the same suspension.',
+    add_output: 'Add a new group on a separate tab and keep the entries on this tab.',
+    remove_output: 'Remove only the current tab and its entries from this draft.',
+    mode: 'Describe the amount per destination vessel by split ratio or target live cell count.',
+    ratio: 'Enter the denominator. A value of 4 represents one quarter of an average source vessel per destination vessel.',
+    cells: 'Target number of live cells for each vessel in this destination.',
+    suspension_id: 'Select an earlier passage to record more destinations from its remaining suspension.',
+    split_mode: 'Move vessels into new groups or identify one vessel. Passage and start date stay the same.',
+    tracking: 'Choose a shared vial lot or one individually labeled vial.',
+    vials: 'Enter the number of frozen vials involved in this record.',
+    storage_location: 'Freezer, box or position used to find the frozen stock.',
+    vial_mode: 'Describe each vial by cell count or by well equivalents and confluence.',
+    cells_per_vial: 'Cell count for one vial, independent of the number of vials in the lot.',
+    wells_per_vial: 'Number of wells represented by the contents of one vial. Fractions are allowed.',
+    external_source: 'Label, lot or origin of vials that came from outside Cultr.',
+    volume_unit: 'Choose the unit used for the collected sample volume.',
+    disposition: 'Record whether the affected vessels ended or were disposed of.',
+    reason: 'Optional explanation saved with this change.',
+    edit_end_reason: 'Why these vessels left active culture.',
+    edit_sample_label: 'Optional label to identify the collected sample.',
+    edit_stock_label: 'Name used for this lot in Frozen stock.',
+    field: 'Choose one value to correct. History keeps the original and the correction.',
+    edit_passage: 'Review the change to this group and its descendants before saving.',
+    replacement_pct: confluence,
+    replacement_note: 'Enter the corrected note. The original stays in the edit history.',
+    planned_choice: 'Choose the schedule item whose quantities you want to copy into this form.',
+    plan_link: 'Saving can complete one matching item and link it to this record.',
+
+    lineage_mode: 'View events over time or trace connections between groups in the family tree.',
+    lineage_scope: 'Ancestors follows the paths to this group. Family adds related branches and descendants.',
+    lineage_observe: 'Show or hide observation markers in this view.',
+    lineage_feed: 'Show or hide medium change markers in this view.',
+    lineage_back: 'Return to the previously selected group in Lineage.',
+    lineage_history: 'Open records for the selected group, including groups outside the inventory filters.',
+    lineage_compare: 'Use the selected group as the reference for comparing observations.',
+    compare_lineage: 'Trace the source groups of the reference culture.',
+    compare_export: 'Start an export with the reference and all selected comparison groups.',
+    'export-scope': 'Choose how far back to follow source groups from the current episode.',
+    'export-passages': 'Number of previous passages to include along each source path.',
+    'export-search': 'Find active or ended groups to include in this file.',
+    'export-next': 'Check the included groups, records and date range before downloading.',
+
+    tab_plans: 'View the schedule. The badge counts pending items due today in the lab’s time zone.',
+    kind: 'Choose a culture operation or a task you can complete without a culture record.',
+    title: 'Describe the task to show on the schedule and checklist.',
+    group: 'Choose an active or planned group, or leave the item unassigned.',
+    planned_label: plannedLabel,
+    destination_label: plannedLabel,
+    destination: 'Choose the planned group that follow-up items can refer to after passage.',
+    day: 'Choose a date in the lab’s time zone or leave it blank for an unscheduled item.',
+    time: 'Optional time on the selected date in the lab’s time zone.',
+    notes: 'Keep instructions or context with the scheduled item.',
+    'pe-name': 'Optional name shared by the items in this plan.',
+    'pe-start': 'Move all dated items together, keeping their times and spacing.',
+    'pe-combine': 'Group these copies into a single new plan.',
+    'pe-another': 'Add another item to this plan using the previous date.',
+    shift_days: 'Number of calendar days to move the affected items forward.',
+    shift_reason: 'Optional explanation kept in the affected items’ schedule history.',
+    template_name: 'Choose a unique name for this reusable schedule.',
+    template_start: 'Set the first scheduled day. Later items keep their original spacing.',
+    'pp-scope': 'Choose which scheduled items to print. Canceled items are always excluded.',
+    'pp-completed': 'Include completed items and mark them as done on the checklist.',
+
+    backup_open: 'Manage automatic backups, save a copy or compare a backup with current data.',
+    backup_enabled: 'Check for changes and make eligible backups when Cultr opens.',
+    backup_interval: 'Minimum time after a successful backup before another automatic copy is due.',
+    backup_unit: 'Measure the automatic backup interval in days or weeks.',
+    backup_keep: 'How many automatic backups to retain. Manual and Before restore copies are kept separately.',
+    backup_note: 'Optional text to identify this copy in Backup history.',
+    backup_now: 'Create a manual backup kept until you delete it.',
+    backup_upload: 'Choose a Cultr database file to verify and compare before restoring.'
+  };
+
+  // Repeated actions and headings without IDs. Only look up UI captions, never record text.
+  const captions = {
+    'Scope / quantity': 'What the record covers, such as vessels observed or a field corrected.',
+    Entry: 'The input channel (Shiny or MCP), the performer if supplied and the time the record was saved.',
+    Passage: passage,
+    'Time since start': 'Time since the culture started. Date-only starts use calendar days.',
+    'Last observation': 'Most recent recorded confluence, including readings inherited from a source group.',
+    'Remaining / frozen': 'Vials still available out of the number originally frozen.',
+    Successor: 'A new group that received vessels from the source during a split.',
+    'Still in culture': 'How many vessels remain active in the source after this operation.',
+    'Requested dose': 'Split ratio or target live cell count entered for one destination vessel.',
+    'Volume to seed': 'Calculated volume per destination vessel when the record has enough information.',
+    'Live cells/cm²': 'Live cells per unit of documented growth area.',
+    'Pool additional groups': hints.extra_parents,
+    'Counting details': 'Record the volume used for counting, dilution and counting method.',
+    'Comparison candidates': 'Show or hide groups of the same cell line and clone as the reference.',
+    'Match priority': 'Choose how much each reference field contributes to the match score.',
+    Match: 'Percentage of weighted reference points matched by this group.',
+    'Initial quantity': 'Live cells per vessel at the start. Comparisons require the same unit and basis.',
+    'Elapsed days': 'Align observations by time since each group started.',
+    'Clear all': 'Remove comparison groups and keep the reference.',
+    'Reset priorities': 'Restore the default match weights and tolerances.',
+    'Reset to defaults': 'Restore default match, chart and sorting preferences for this browser.',
+    'Select items': 'Choose items across dates and plans to edit, copy, print or save as a template.',
+    'Select range': 'Add items on both dates and all dates between them using the current status filters.',
+    'By plan': 'Group scheduled items by the plan they belong to.',
+    Templates: 'Reuse a schedule with new dates and group assignments.',
+    'Use template': 'Prepare an editable draft from this template.',
+    Archive: 'Remove this template from the library. Existing schedules stay unchanged.',
+    'Duplicate item': 'Copy this item and its dates into another editable row.',
+    Duplicate: 'Make independent copies, leaving the original schedule unchanged.',
+    Omit: 'Exclude this item from this operation. The original stays in its plan.',
+    'Record now': 'Open the culture form and review the link to this item before saving.',
+    'Link existing record': 'Complete this item using a matching record already in History.',
+    'Link planned group': 'Assign pending items for this planned group to an active culture.',
+    'Keep on source': 'Keep this item assigned to its original group and clear Needs review.',
+    'Postpone from here': 'Preview a date shift for this and later pending items in the same plan.',
+    'Schedule history': 'See when this item changed and compare its previous and current details.',
+    'Next eligible backup': 'The next time a visit can trigger an automatic backup if data has changed.',
+    'Before restore': 'Copy of the previous database saved just before a restore. Kept until deleted.'
+  };
+
+  const bySelector = [
+    ['.auto-label', 'Suggest an available label by increasing the final number or adding -1.'],
+    ['.reuse-label', 'Reuse the source label for a new group when all source vessels are collected.'],
+    ['[data-culture-id]', 'Select this group to see its actions and history below.'],
+    ['[data-source-id]', 'Open the source group’s history without changing your inventory selection.'],
+    ['[data-thaw-id]', 'Use vials from this stock to create an active group.'],
+    ['[data-reference-id]', 'Review changes to the shared reference and its linked groups.'],
+    ['[data-correct-id]', 'Correct the original record. Linked views will show the updated value.'],
+    ['[data-passage-group]', hints.edit_passage],
+    ['.history-time', performed],
+    ['.history-origin', 'This earlier record belongs to the source group before a split or identification.'],
+    ['.history-number', passage],
+    ['.card-location', hints.location],
+    ['.list-treatment', 'A recorded treatment and when it was performed.'],
+    ['.export-open', 'Choose groups, history and fields to download as JSON or Markdown.'],
+    ['[data-export-field="corrections"]', 'Include the history of corrections alongside current values.'],
+    ['[data-export-field="plans"]', 'Include schedule items linked to the exported records.'],
+    ['[name="export-format"][value="json"]', 'Structured data for software to read.'],
+    ['[name="export-format"][value="markdown"]', 'A text report with headings for reading and sharing.'],
+    ['.cm-reference .cm-row-label, .cm-ref', 'The reference group stays on the chart and sets the basis for match scores.'],
+    ['.cm-row-label input', 'Add or remove this group from the comparison chart.'],
+    ['.cm-measured', 'Filled circles show observations recorded as measurements.'],
+    ['.cm-estimate', 'Open circles show observations recorded as estimates.'],
+    ['.cm-remove', 'Remove this group from the chart. Its records stay in Cultures.'],
+    ['.cm-axis button:last-child', 'Place observations on their recorded calendar dates.'],
+    ['.cm-check input', 'Show or hide these events below the plot.'],
+    ['.cm-search', 'Narrow the candidate list while keeping the groups already on the chart.'],
+    ['.cm-tools-right button:first-of-type', 'Filter candidates by status, observations or the fields that match the reference.'],
+    ['.cm-settings [aria-label$=" priority"]', 'High counts twice as much as Normal. Ignore drops this field from the score.'],
+    ['.cm-settings select', 'Narrow the candidate list without removing groups from the chart.'],
+    ['.cm-settings [aria-label="Passage ±"]', 'Largest passage difference that still counts as a match.'],
+    ['.cm-settings [aria-label="Initial quantity ± (%)"]', 'Allowed difference as a percentage of the reference’s initial quantity.'],
+    ['.plan-schedule', 'Start a schedule for this group. It stays separate from culture records.'],
+    ['[data-plan-status]', 'Show or hide items with this status. Hidden items leave the selection.'],
+    ['[data-plan-task]', 'Complete or reopen this task without creating a culture record.'],
+    ['.pe-add-output', 'Add another planned group to receive follow-up items after passage.'],
+    ['.pe-dates-toggle', 'Choose several dates to create an independent item for each day.'],
+    ['[data-pe-remove]', 'Remove this date from the draft and keep the other dates.'],
+    ['.pe-amounts > summary', 'Optional amounts to copy later with As planned. Scheduling leaves inventory unchanged.'],
+    ['.pt-role select', 'Pick the group to use wherever this role occurs in the template.'],
+    ['.pt-role input', plannedLabel],
+    ['#backup_history button:nth-child(2)', 'Check this backup and compare it with the current database before restoring.'],
+    ['#backup_history button:last-child', 'Review deletion of this backup. Current records stay unchanged.']
+  ];
+
+  function describe(control) {
+    const key = (control.id || control.name || control.closest('.shiny-date-input')?.id || '')
+      .replace(/-selectized$/, '').replace(/^(dest_\d+_|amount_)/, '');
+    if (control.id === 'label') {
+      const form = control.closest('.record-form');
+      if (form?.querySelector('#split_mode')) return hints.unit_label;
+      if (!control.closest('.group-label-field'))
+        return form?.querySelector('#vials') ? hints.edit_stock_label : hints.edit_sample_label;
+    }
+    if (key === 'volume' || (key.endsWith('volume_ml') && !control.closest('#collection_section')))
+      return 'Amount collected in the selected unit. Leave blank if unknown.';
+    if (key === 'dose') return control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value === 'ratio' ?
+      hints.ratio : hints.cells;
+    if (key.startsWith('harvest_')) return hints.harvested;
+    if (key.startsWith('plan_assign_')) return 'Choose the new group for pending follow-ups or keep the planned assignment.';
+    if (key.startsWith('plan_route_')) return 'Decide what happens to this pending item when the record is saved.';
+    if (/^edit_(source|destination)_quantities_/.test(key)) return hints.quantity;
+    const hint = hints[key] || hints[key.replace(/^edit_/, '')];
+    if (hint) return hint;
+    for (const [selector, text] of bySelector) if (control.matches(selector)) return text;
+    if (control.matches('th[scope=col], .history-meta strong, .backup-stats dt, .backup-kind, .extra-fields summary, #plans_view button, #plan_dialog button, #cm-work button'))
+      return captions[control.textContent.trim()];
+  }
+
+  // Use one anchor for each composite control, including its icon and caption.
+  function find(target) {
+    if (target.closest('#help_page, .help-open, [title]:not([title=""]), .cm-chart, .selectize-dropdown')) return;
+    const anchor = target.closest('.selectize-input, label') || target.closest(
+      'input, textarea, select, button, summary, th[scope=col], .history-meta strong, .history-time, .history-origin, .history-number, .card-location, .list-treatment, .cm-ref, .cm-key span, .backup-stats dt, .backup-kind');
+    if (!anchor) return;
+    const control = anchor.control || (anchor.htmlFor && document.getElementById(anchor.htmlFor)) ||
+      (anchor.matches('.selectize-input') && anchor.querySelector('input')) || anchor;
+    if (control.title) return;
+    const text = describe(control);
+    if (text) return {anchor, control, text};
+  }
+
+  const tip = document.createElement('div');
+  tip.id = 'cultr_tooltip';
+  tip.setAttribute('role', 'tooltip');
+  let active, timer, keyboard = true;
+  function available() {
+    return active?.anchor.getClientRects().length && active.control.isConnected &&
+      !document.querySelector('#help_page[open], .cp-tooltip, .cp-overlap') && !active.control.title;
+  }
+  const observer = new MutationObserver(() => {
+    if (!tip.isConnected || !available()) hide();
+  });
+  function hide() {
+    clearTimeout(timer);
+    if (active && timer === null) {
+      observer.disconnect();
+      tip.remove();
+      const field = active.control;
+      const others = (field.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== tip.id);
+      if (others.length) field.setAttribute('aria-describedby', others.join(' '));
+      else field.removeAttribute('aria-describedby');
+    }
+    active = null;
+  }
+  function show() {
+    if (!available()) return hide();
+    timer = null;
+    const {anchor, control, text} = active;
+    tip.textContent = text;
+    // Native modal dialogs live in the browser's top layer, above the body.
+    (anchor.closest('dialog, #shiny-modal') || document.body).append(tip);
+    const rect = anchor.getBoundingClientRect(), gap = 8;
+    const {clientWidth, clientHeight} = document.documentElement;
+    const left = rect.left + (rect.width - tip.offsetWidth) / 2;
+    const below = rect.bottom + gap;
+    const bottom = clientHeight - tip.offsetHeight - gap;
+    const top = below <= bottom ? below : rect.top - tip.offsetHeight - gap;
+    tip.style.left = Math.max(gap, Math.min(left, clientWidth - tip.offsetWidth - gap)) + 'px';
+    tip.style.top = Math.max(gap, Math.min(top, bottom)) + 'px';
+    control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), tip.id].filter(Boolean).join(' '));
+    observer.observe(document.body, {subtree:true, childList:true, attributeFilter:['hidden','open','title']});
+  }
+  function delay() {
+    clearTimeout(timer);
+    timer = setTimeout(show, 800);
+  }
+  function start(target) {
+    const next = find(target);
+    if (next && active?.anchor === next.anchor) return;
+    hide();
+    if (next) {
+      active = next;
+      delay();
+    }
+  }
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType !== 'touch' && !e.buttons) start(e.target);
+  });
+  document.addEventListener('pointermove', e => {
+    if (timer && active?.anchor.contains(e.target) && e.pointerType !== 'touch') delay();
+  });
+  document.addEventListener('pointerout', e => {
+    if (active && !active.anchor.contains(e.relatedTarget)) hide();
+  });
+  document.addEventListener('pointerdown', () => { keyboard = false; hide(); }, true);
+  document.addEventListener('keydown', e => {
+    keyboard = true;
+    if (e.key === 'Escape' && tip.isConnected) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    hide();
+  }, true);
+  document.addEventListener('focusin', e => { if (keyboard && e.target.matches(':focus-visible')) start(e.target); });
+  for (const event of ['focusout','click','input','scroll','visibilitychange'])
+    document.addEventListener(event, hide, true);
+  window.addEventListener('resize', hide);
+  window.addEventListener('blur', hide);
+})();

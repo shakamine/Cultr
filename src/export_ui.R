@@ -18,6 +18,7 @@ export_dialog <- function() {
                           checked=if (value=="json") "checked"), name)
   tags$dialog(id="export-dialog",'aria-labelledby'="export-title",
     tags$header(tags$h2(id="export-title",tabindex="-1","Export records"),
+                help_button("download"),
                 tags$button(type="button",id="export-close",'aria-label'="Close","×")),
     div(class="ex-content",
       div(id="export-settings",

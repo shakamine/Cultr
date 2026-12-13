@@ -101,6 +101,12 @@ $(function () {
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop=0;
   }
+  function helpButton(topic) {
+    const help=el('help_open').cloneNode(true);
+    help.removeAttribute('id');
+    help.dataset.help=topic;
+    return help;
+  }
   function openEditor(options) {
     prepare(true);
     refreshEditor=window.cultrPlanEditor(body,data,options,{
@@ -111,6 +117,7 @@ $(function () {
           panel.hidden ? button('View plans',()=>switchPage(true)) : null);
       })
     });
+    body.querySelector('.pe-header').append(helpButton('schedule'));
     show();
   }
   function switchPage(plans) {
@@ -150,11 +157,11 @@ $(function () {
     if (i.amounts) box.append(text('span',amountText(i)));
     return box;
   }
-  function section(title,{back,allowBackdrop=false}={}) {
+  function section(title,{back,allowBackdrop=false,topic='plans'}={}) {
     prepare();
     dismissible=allowBackdrop;
     const head=text('div','','plan-head');
-    head.append(text('h2',title),button('Close',close,'group-link'));
+    head.append(text('h2',title),button('Close',close,'group-link'),helpButton(topic));
     body.append(head);
     const content=text('div','','plan-body');
     const footer=text('div','','plan-actions');
@@ -180,7 +187,7 @@ $(function () {
   }
   const revisions=items=>Object.fromEntries(items.map(x=>[x.id,x.revision]));
   function postpone(i,days=1,reasonText='') {
-    const {content,footer}=section('Postpone from here',{back:backTo(i)});
+    const {content,footer}=section('Postpone from here',{back:backTo(i),topic:'postpone'});
     const field=text('label','Days to postpone','plan-field');
     const input=Object.assign(text('input','','form-control'),{
       id:'shift_days',type:'number',required:true,min:1,step:1,value:days
@@ -197,7 +204,7 @@ $(function () {
       if (!input.reportValidity()) return;
       const payload={...ref(i),days:input.valueAsNumber,reason:note.input.value.trim()};
       request({op:'shift_preview',...payload},p=>{
-        const review=section('Preview shift',{
+        const review=section('Preview shift',{topic:'postpone',
           back:()=>postpone(get(i.id),p.days,payload.reason)
         });
         const n=p.entries.length;
@@ -223,13 +230,13 @@ $(function () {
     input.focus();
   }
   function cancel(i) {
-    const {content,footer}=section('Cancel item',{back:backTo(i)});
+    const {content,footer}=section('Cancel item',{back:backTo(i),topic:'complete'});
     const note=reason();
     content.append(summary(i),note.field);
     footer.append(primary('Cancel item',()=>saveAction(i,'cancel',{reason:note.input.value},'Item canceled.')));
   }
   function assign(i) {
-    const {content,footer}=section(i.planned_id?'Link planned group':'Assign group',{back:backTo(i)});
+    const {content,footer}=section(i.planned_id?'Link planned group':'Assign group',{back:backTo(i),topic:'assignments'});
     const items=i.planned_id ? data.items.filter(x=>x.status==='pending' && x.planned_id===i.planned_id) : [i];
     const versions=revisions(items);
     const groups=data.groups.filter(g=>g.status==='active').map(g=>({id:g.id,label:g.label+' · '+g.id.slice(0,8)}));
@@ -240,7 +247,7 @@ $(function () {
     footer.append(primary('Preview',()=>{
       if (!target.input.value) return error('Choose an active group.');
       const group_id=target.input.value;
-      const review=section('Preview · Assign group',{back:()=>assign(i)});
+      const review=section('Preview · Assign group',{back:()=>assign(i),topic:'assignments'});
       review.content.append(text('h3','New group · '+target.input.selectedOptions[0].text),
         ...items.map(summary));
       review.footer.append(primary('Confirm assignment',()=>saveAction(i,'assign',{group_id,versions})));
@@ -249,7 +256,7 @@ $(function () {
   function link(i) {
     request({op:'candidates',id:i.id},result=>{
       if (!dialog.open) return;
-      const {content,footer}=section('Link existing record',{back:backTo(i)});
+      const {content,footer}=section('Link existing record',{back:backTo(i),topic:'complete'});
       content.append(summary(i));
       if (!result.events.length) return content.append('No matching unlinked records.');
       const event=choose('Performed record',result.events);
@@ -318,13 +325,14 @@ $(function () {
       button('Schedule history',()=>changes(i),'group-link'));
     show();
   }
-  const templates=window.cultrTemplates?.({section,show,close,request,toast,error,openEditor,button,primary,
+  const templates=window.cultrTemplates?.({section:(title,opts)=>section(title,{...opts,topic:'templates'}),
+    show,close,request,toast,error,openEditor,button,primary,
     text,summary,revisions,dateLabel,choose,snapshot:()=>data});
   const views=window.cultrPlanViews(panel,{
     amountText,
     print:window.cultrPlanPrint && (options=>{
       prepare(true);
-      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group});
+      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group,helpButton});
     }),
     templates:()=>templates.library(),
     saveTemplate:items=>templates.save(items),

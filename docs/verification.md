@@ -272,3 +272,11 @@ The storage checks covered committed WAL data, empty and unchanged databases, el
 `tests/backup_acceptance.py` passed on two disposable loopback installations. MCP writes alone created no backup. The first browser visit backed up the data. The browser downloaded a manual backup, rejected a stale comparison after a second tab saved a record, restored an uploaded file and recovered the later record from **Before restore**. The other tab required a reload. MCP could read the restored data and had to preview the pending operation again.
 
 With backup storage blocked, the warning survived a record save and a page reload. **Retry now** cleared the warning after storage became available. On a separate demo copy, reopening the app kept one automatic backup. The backup page returned to Plans and fit a 320 px viewport. No private LAN deployment was exercised.
+
+## M11 Help and tooltips · Windows · December 13, 2026
+
+All 32 R test files, both Node tests and all 16 local Shiny scenarios in `tests/forms_acceptance.py` passed. The mock Shiny session emitted its existing request simulation warning. The local `tests/backup_acceptance.py` and `tests/acceptance.py` checks also passed.
+
+The Help scenario verified contextual navigation, glossary links, History filters, scroll position and return to an incomplete multi-destination Passage and a three-item schedule without saving. A brief hover showed no hint. A pause displayed one hint, Escape dismissed it and Compare markers still displayed record details immediately.
+
+On a separate copy of the demo database, Chrome opened all 43 topics in nine chapters at 1366 px and with touch emulation at 320 px. Each target heading was in view and the articles fit horizontally. An unsaved registration label survived the round trip in both layouts. No private LAN deployment or physical mobile device was tested.

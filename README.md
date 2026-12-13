@@ -51,6 +51,14 @@ The header shows the current UTC offset of the configured lab time zone, such as
 
 **History** shows the performed date, the time when supplied, the operation and its result. Expand a row for full-width tables and entry details. **Scope / quantity** identifies the observation scope and number sampled, or the affected vessels for an operation. **Entry** shows the input channel, named performer when supplied and time of entry.
 
+## Help
+
+Select **?** beside **Options** to open the guide for the current screen. In a form, use its own **?** to jump to the relevant instructions. You can open Help before all required fields are filled in. Select **Back** to return in the same tab with your draft, filters and scroll position intact.
+
+Use the contents on the left to switch chapters. On a narrow screen, tap **Contents** above the article. In **History & corrections**, select **Scope / quantity** or **Entry** to read its definition in the glossary.
+
+Pause over a field, term or action for a short hint. You can also tab to a control with a hint. Press Escape to dismiss the hint. Chart markers in Compare still show record details immediately.
+
 ## Plans
 
 Open **Plans** in the header for the full schedule. **Cultures** remains the start page. The selected group's heading shows its passage number, current quantity and vessel name. Its details show the next dated item and a **+ Schedule** shortcut. The number beside Plans counts pending items dated today in the configured lab time zone.
@@ -334,6 +342,8 @@ python3 tests/operational_acceptance.py
 ```
 
 The local `forms_acceptance.py` suite checks immediate previews after label reuse or automatic naming. It also exercises Compare on a narrow screen, including a correction to a shared chart point and a round trip through History.
+
+The Help scenario checks chapter navigation, glossary links, tooltip timing, keyboard dismissal and returning to unfinished Passage and New schedule forms.
 
 To debug a failure, set `CULTR_TRACES` to a local directory such as `.local/traces` before running the Python script. Open a saved trace with `pnpm --dir tests exec playwright show-trace ../.local/traces/forms.zip`, substituting the failing scenario name. The read-only inventory check skips tracing. Set `CULTR_SCREENSHOTS` separately to save layout screenshots and print PDFs. Use these options with disposable data because the files can include page contents and requests.
 
