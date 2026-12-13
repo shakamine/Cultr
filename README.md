@@ -207,6 +207,20 @@ python3 tests/server_acceptance.py my-server --live-read-only
 
 Compare the published directory basename with the intended Git commit. The installer restores the pinned library, takes an online backup, rehearses migrations against a copy, checks the old rows and publishes an app-specific startup profile and release via an atomic symlink switch. The existing database remains at `~/.local/share/cultr/live/data/cultures.sqlite`. The shared server manages workers on demand. Refresh just Cultr with `ssh my-server touch ShinyApps/cultr/restart.txt`. The isolated acceptance instance retains its own DB and loopback port. [Deployment decision](docs/adr/0001-shiny-mcp.md)
 
+## Back up and restore in Shiny
+
+Open **Options → Backup & restore** to see the last successful backup, the next eligible time, storage use and backup history. Only Shiny users can manage backups. MCP requests never trigger a backup or change the schedule.
+
+- **Automatic backup** starts enabled. Cultr saves the first backup when you open the app with saved data. It then checks on each visit and saves at most one copy if data changed and at least 7 days have elapsed since the last successful backup of any type. Changes saved through MCP count. Choose days or weeks and how many automatic copies to keep, then select **Save settings**. The default is 10. Cultr removes older automatic copies only after verifying a new one.
+- **Back up now** saves a manual copy with an optional note. Manual and **Before restore** copies remain until you delete them.
+- If a backup fails, you can keep entering records. **Options** shows a warning until a backup succeeds. Open the backup page to see the problem and select **Retry now**, or let Cultr retry an automatic backup on the next eligible visit.
+
+The app stores standalone SQLite files and a separate `catalog.db` beside the database in `<database path>.backups/`. Use **Download** to keep a copy on another device. A backup contains the entire database, including fields you may omit from record exports. Keep the files private. Restoring a backup preserves the local backup settings and history.
+
+To roll back, choose **Restore** in the history or **Restore from file** for a Cultr `.sqlite` file up to 128 MiB. Check the **Current** and **Restore target** counts and latest record times. Finish pending work in every tab before confirming. If the data has changed since the comparison, review a fresh preview.
+
+**Restore database** first saves and verifies a **Before restore** backup. If verification or replacement fails, the current data stays in place. After success, reload any other open tabs and create fresh previews for pending operations, including MCP requests. To undo the restore, select its **Before restore** copy in the history and restore it.
+
 ## Back up and restore to a separate database
 
 From the checkout on the host holding the DB, use Python 3 and an existing private backup directory on local disk. Set `CULTR_DB` to the actual source file. The server example below is for the shared deployment. For local use, substitute the file selected by `scripts/run.R`.
@@ -315,6 +329,7 @@ python3 tests/branch_acceptance.py
 python3 tests/lifecycle_acceptance.py
 python3 tests/forms_acceptance.py
 python3 tests/review_acceptance.py
+python3 tests/backup_acceptance.py
 python3 tests/operational_acceptance.py
 ```
 

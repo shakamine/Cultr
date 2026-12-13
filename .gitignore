@@ -9,6 +9,7 @@ config/local.*
 *.db
 *.db-*
 *.bak
+*.backups/
 *.log
 *.pem
 *.key

@@ -6,6 +6,7 @@ source("src/history_ui.R", local=TRUE)
 source("src/lineage_ui.R", local=TRUE)
 source("src/compare_ui.R", local=TRUE)
 source("src/export_ui.R", local=TRUE)
+source("src/backup_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
 source("src/plan_record_ui.R", local=TRUE)
@@ -42,9 +43,9 @@ elapsed_time <- function(row, zone) {
 
 app_page <- function(zone=display_zone()) {
   styles <- c("style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
-              "plans_editor","plans_dates","plans_print","plans_amounts")
+              "plans_editor","plans_dates","plans_print","plans_amounts","backup")
   scripts <- c("compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
-               "plans_editor","plans_templates","plans_print","plan_record","plans","forms","lineage")
+               "plans_editor","plans_templates","plans_print","plan_record","plans","forms","lineage","backup")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       lapply(paste0("src/",styles,".css"), shiny::includeCSS),
@@ -90,10 +91,13 @@ app_page <- function(zone=display_zone()) {
     tags$header(class = "mast", div(class = "mast-inner", tags$span(class = "brand", "Cultr"),
       plans_nav(),
       tags$span(class = "mast-zone shiny-text-output", id = "zone_offset", title = zone, zone_offset_label(zone)),
-      tags$details(class="display-options", tags$summary("Options"),
-        tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
-          tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
-          tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M")))))),
+      tags$details(class="display-options", tags$summary("Options",
+        tags$span(id="backup_warning",hidden="hidden",role="img",'aria-label'="Backup failed",title="Backup failed","!")),
+        div(class="option-menu",
+          tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
+            tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
+            tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M"))),
+          tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"))))),
     tags$main(class = "workspace",
       div(id="culture_workspace",
       conditionalPanel("!output.group_view || output.group_view === 'inventory'", id="inventory_page",
@@ -118,7 +122,7 @@ app_page <- function(zone=display_zone()) {
       uiOutput("details")),
       conditionalPanel("output.group_view === 'lineage'", id="lineage_page", lineage_page()),
       conditionalPanel("output.group_view === 'compare'", id="compare_page", compare_page())),
-      plans_page(), export_dialog())
+      plans_page(), export_dialog(), backup_page())
   )
 }
 
@@ -596,6 +600,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     c("Choose a preset…"="", query(db,"SELECT name FROM counter_presets ORDER BY name")$name)
   }
   observeEvent(input$save_preset, {
+    require_current_session(session)
     req(form()$kind=="passage", input$count_mode %in% c("live","total"))
     tryCatch({
       name <- save_counter_preset(db,input$preset_name,input$consumed_ul,input$uncorrected_dilution,input$instrument)
@@ -815,6 +820,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
 
   observeEvent(input$preview, {
+    require_current_session(session)
     f <- req(form())
     f$kind <- form_kind(f)
     req(is.null(pending()))
@@ -869,6 +875,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   }
   observeEvent(input$edit_record, resume_editing())
   observeEvent(input$commit, {
+    require_current_session(session)
     draft <- req(pending())
     tryCatch({
       choices <- plan_link_inputs(draft$links,input)

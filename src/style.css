@@ -27,12 +27,12 @@ body > .container-fluid { padding: 0; }
 .display-options[open] summary::after { transform: rotate(225deg); margin-top: 3px; }
 .display-options[open] summary, .display-options summary:hover { background: #ffffff1a; }
 .display-options summary:focus-visible { outline: 2px solid #c8f4dc; }
-/* Bootstrap caps labels at their parent's width, which here is the trigger. */
-.display-options > label { position: absolute; right: 0; top: calc(100% + 9px); z-index: 100;
+.display-options .option-menu { position: absolute; right: 0; top: calc(100% + 9px); z-index: 100;
   display: block; width: min(232px, 100vw - 24px); max-width: none; padding: 15px; margin: 0;
   background: white; border: 1px solid var(--line); border-radius: 9px; color: var(--ink);
   font-size: 14px; font-weight: 600; box-shadow: 0 5px 25px #17363324, 0 1px 4px #1736330d; }
 .display-options select { margin-top: 8px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.option-menu label { display: block; margin: 0; }
 .display-options select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px #155d501c; }
 .reference-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }

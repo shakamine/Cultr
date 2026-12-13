@@ -1,4 +1,4 @@
 # Load into the caller's environment, including Shiny Server's per-app environment.
 for (module in c("transport", "calculations", "storage", "contracts", "event_dates", "branching", "inventory", "corrections", "lifecycle", "references", "service", "lineage", "compare", "plans", "plan_amounts", "plan_links", "plan_shift", "plan_templates", "browser_session",
-                 "export_scope", "export_fields", "export", "review"))
+                 "export_scope", "export_fields", "export", "review", "backup_store", "backup_restore"))
   sys.source(file.path("src", paste0(module, ".R")), envir = environment())

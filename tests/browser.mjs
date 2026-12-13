@@ -12,6 +12,7 @@ import { exercisePlanShift } from './plan_shift.mjs';
 import { exercisePlanTemplates } from './plan_templates.mjs';
 import { exercisePlanPrint } from './plan_print.mjs';
 import { exercisePlanAmounts } from './plan_amounts.mjs';
+import { exerciseBackup, exerciseBackupFailure } from './backup.mjs';
 
 const [url, mode] = process.argv.slice(2);
 const text = value => 'document.body?.innerText.includes(' + JSON.stringify(value) + ')';
@@ -36,11 +37,15 @@ const result = {
   'plan-shift': 'preview and postpone remaining items in a plan',
   'plan-templates': 'save and apply templates with shared group roles',
   'plan-print': 'schedule print scopes, filters and multipage Letter and A4 checklists',
-  'plan-amounts': 'selected quantity, optional schedule amounts, record drafts and independent actuals'
+  'plan-amounts': 'selected quantity, optional schedule amounts, record drafts and independent actuals',
+  backup: 'automatic and manual backups, download, upload, two-tab restore and rollback',
+  'backup-failure': 'persistent backup warning, continued entry and successful retry'
 };
 
 if (!url || !Object.hasOwn(result, mode))
   throw new Error('Expected a URL and a test mode from ' + Object.keys(result).join(', '));
+if (mode.startsWith('backup') && (url !== process.env.CULTR_BACKUP_FIXTURE || new URL(url).hostname !== '127.0.0.1'))
+  throw new Error('Run restore checks only on the disposable loopback app in tests/backup_acceptance.py.');
 
 async function raceTwoTabs(first) {
   const tabs = [first, await first.openTab()];
@@ -108,7 +113,8 @@ await runBrowser(url, mode, async controls => {
     forms:exerciseForms, lineage:exerciseLineage, grid:exerciseGrid, compare:exerciseCompare, export:exerciseExport,
     plans:exercisePlans,
     'plan-links':exercisePlanLinks, 'plan-shift':exercisePlanShift, 'plan-templates':exercisePlanTemplates,
-    'plan-print':exercisePlanPrint, 'plan-amounts':exercisePlanAmounts, 'two-tabs':raceTwoTabs
+    'plan-print':exercisePlanPrint, 'plan-amounts':exercisePlanAmounts, 'two-tabs':raceTwoTabs,
+    backup:exerciseBackup, 'backup-failure':exerciseBackupFailure
   };
   if (scenarios[mode]) await scenarios[mode](controls);
   async function openEdit(title, field) {

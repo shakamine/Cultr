@@ -262,3 +262,13 @@ All 29 R test files, both Node tests and all 15 local Shiny browser scenarios pa
 The local Codex client discovered seven tools on one endpoint. In `tests/review_acceptance.py` a second SQLite connection observed no commits from summary or page requests. A change to an unrelated group allowed paging to continue. A correction that preserved the number of records returned `CONFLICT` on the next request. A fresh read returned the corrected value. The existing `tests/acceptance.py` checks also passed across a worker restart.
 
 On a separate copy of the local demo, all 11 groups, five lineage links and 50 records matched a Shiny JSON download with all fields and ancestors selected. Eight MCP pages with a limit of seven reproduced the same records in the same order. The guide, selection, format version and time zone also matched. No private LAN deployment was exercised.
+
+## M10 backup and restore · Windows · December 13, 2026
+
+All 31 R test files, both Node tests, the 15 local Shiny scenarios in `tests/forms_acceptance.py` and both existing MCP suites (`tests/acceptance.py` and `tests/review_acceptance.py`) passed. The mock Shiny session emitted its existing warning about request simulation.
+
+The storage checks covered committed WAL data, empty and unchanged databases, elapsed intervals, retention after verification and recovery from failures. Restore tests rejected damaged files, unexpected schema objects, stale comparisons and unavailable recovery storage. They verified migration on a copy, stable row ordering, receipt replay and cleanup after a competing writer. In a separate disk-full simulation, the transaction rolled back and a later attempt succeeded.
+
+`tests/backup_acceptance.py` passed on two disposable loopback installations. MCP writes alone created no backup. The first browser visit backed up the data. The browser downloaded a manual backup, rejected a stale comparison after a second tab saved a record, restored an uploaded file and recovered the later record from **Before restore**. The other tab required a reload. MCP could read the restored data and had to preview the pending operation again.
+
+With backup storage blocked, the warning survived a record save and a page reload. **Retry now** cleared the warning after storage became available. On a separate demo copy, reopening the app kept one automatic backup. The backup page returned to Plans and fit a 320 px viewport. No private LAN deployment was exercised.

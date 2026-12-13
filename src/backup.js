@@ -1,0 +1,218 @@
+$(function () {
+  const el = name => document.getElementById('backup_' + name);
+  const page = el('page'), dialog = el('dialog'), menu = el('open').closest('details');
+  const nav = document.querySelector('.workspace-nav');
+  const types = {automatic:'Automatic',manual:'Manual',before_restore:'Before restore'};
+  const units = ['B','KB','MB','GB','TB'];
+  const bytes = n => {
+    let i = 0;
+    while (n >= 1024 && i < units.length-1) { n /= 1024; i++; }
+    return Number(n.toFixed(1)) + ' ' + units[i];
+  };
+  function node(tag, text, cls) {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    if (cls) element.className = cls;
+    return element;
+  }
+  let previous, scroll, busy=false, previewKey, dirty=false, activeOp, refresh=false;
+  function request(op, data={}) {
+    Shiny.setInputValue('backup_request',JSON.stringify({op,...data}),{priority:'event'});
+  }
+  function message(text, error=false) {
+    const box = el('message');
+    box.classList.toggle('is-error',error);
+    box.textContent = text;
+    if (text) box.scrollIntoView({block:'nearest'});
+  }
+  function loading(value) {
+    busy=value;
+    page.setAttribute('aria-busy',String(value));
+    for (const b of page.querySelectorAll('button, input, select')) b.disabled=value;
+  }
+  function action(op, data) {
+    if (busy) return;
+    activeOp=op;
+    message('');
+    loading(true);
+    request(op,data);
+  }
+  function leave() {
+    if (page.hidden) return;
+    page.hidden=true;
+    document.body.classList.remove('backup-active');
+    previous.setAttribute('aria-current','page');
+    previous.focus({preventScroll:true});
+    window.scrollTo(0,scroll);
+    $(document.getElementById('culture_workspace')).trigger('shown');
+  }
+  el('open').addEventListener('click',()=>{
+    menu.open=false;
+    if (!page.hidden) return;
+    previous=nav.querySelector('[aria-current]');
+    scroll=window.scrollY;
+    previous.removeAttribute('aria-current');
+    document.body.classList.add('backup-active');
+    page.hidden=false;
+    el('back').textContent='Back to '+(previous.id==='tab_plans'?'Plans':'Cultures');
+    el('title').focus();
+    window.scrollTo(0,0);
+    action('view');
+  });
+  el('back').addEventListener('click',leave);
+  nav.addEventListener('click',event=>{
+    if (event.target.closest('button')) leave();
+  },true);
+  const enabled=()=>{
+    el('enabled_text').textContent=el('enabled').checked?'Enabled':'Disabled';
+  };
+  for (const id of ['enabled','interval','unit','keep']) el(id).addEventListener('input',()=>{
+    dirty=true;
+    enabled();
+    message('');
+  });
+  el('save').addEventListener('click',()=>{
+    if (!el('interval').reportValidity() || !el('keep').reportValidity()) return;
+    action('save',{enabled:el('enabled').checked,interval:el('interval').valueAsNumber,
+      unit:el('unit').value,keep:el('keep').valueAsNumber});
+  });
+  el('now').addEventListener('click',()=>action('create',{note:el('note').value}));
+  el('retry').addEventListener('click',()=>action('retry'));
+  el('upload').addEventListener('change',event=>{
+    const file=event.target.files[0];
+    if (!file) return;
+    if (!/\.sqlite$/i.test(file.name) || file.size>128*1024*1024) {
+      event.stopImmediatePropagation();
+      event.target.value='';
+      message('Choose a Cultr .sqlite file up to 128 MB.',true);
+      return;
+    }
+    message('Checking backup…');
+  },true);
+
+  function history(items) {
+    el('count').textContent=items.length;
+    const container=el('history');
+    if (!items.length) {
+      container.replaceChildren(node('p','No backups yet. Use Back up now to create one.','backup-empty'));
+      return;
+    }
+    const table=node('table','');
+    const header=table.createTHead().insertRow();
+    for (const text of ['Created','Type','Note','Size','Actions']) header.append(node('th',text));
+    const body=table.createTBody();
+    for (const item of items) {
+      const row=body.insertRow();
+      row.dataset.backupId=item.id;
+      row.insertCell().textContent=item.created;
+      row.insertCell().append(node('span',types[item.kind],'backup-kind '+item.kind));
+      row.insertCell().textContent=item.note||'—';
+      row.insertCell().textContent=bytes(item.size);
+      const buttons=row.insertCell();
+      for (const label of ['Download','Restore','Delete']) {
+        const button=node('button',label);
+        button.type='button';
+        button.addEventListener('click',()=>action(label.toLowerCase(),{id:item.id}));
+        buttons.append(button);
+      }
+    }
+    container.replaceChildren(table);
+  }
+  function render(data) {
+    const {items,settings}=data;
+    warning(data.error);
+    el('last').textContent=data.last||'No backup yet';
+    el('next').textContent=settings.enabled?(data.due||'First visit with data'):'Disabled';
+    el('size').textContent=bytes(items.reduce((sum,item)=>sum+item.size,0));
+    if (!dirty || activeOp==='save') {
+      el('enabled').checked=settings.enabled;
+      for (const key of ['interval','unit','keep']) el(key).value=settings[key];
+      enabled();
+      dirty=false;
+    }
+    history(items);
+  }
+  function offer(data) {
+    previewKey=data.key;
+    const restore=data.kind==='restore';
+    el('action').textContent=restore?'Review restore':'Delete backup?';
+    const compare=el('comparison');
+    compare.replaceChildren(node('p',data.title));
+    if (restore) {
+      const table=node('table','');
+      const header=table.createTHead().insertRow();
+      for (const label of ['','Current','Restore target']) header.append(node('th',label));
+      const body=table.createTBody();
+      const labels={active:'Active cultures',groups:'Total groups',records:'Records',vials:'Frozen vials',latest:'Latest record'};
+      for (const [key,label] of Object.entries(labels)) {
+        const row=body.insertRow();
+        row.append(node('th',label));
+        for (const side of [data.current,data.target]) row.insertCell().textContent=side[key]??'Unknown';
+      }
+      compare.append(table);
+    }
+    el('notice').textContent=restore?
+      'This will replace the current database. Cultr will save a Before restore backup first. All tabs must reload and unsaved input will be lost.':
+      'This permanently deletes the selected backup. Your current records will stay unchanged.';
+    el('confirm').textContent=restore?'Restore database':'Delete backup';
+    dialog.showModal();
+    el('cancel').focus();
+  }
+  dialog.addEventListener('cancel',()=>request('cancel'));
+  el('cancel').addEventListener('click',()=>{
+    dialog.close();
+    request('cancel');
+  });
+  el('confirm').addEventListener('click',()=>{
+    dialog.close();
+    action('confirm',{key:previewKey});
+    message('Working…');
+  });
+  el('reload').addEventListener('cancel',event=>event.preventDefault());
+  el('reload_now').addEventListener('click',()=>window.location.reload());
+  Shiny.addCustomMessageHandler('cultr-restored',state=>{
+    if (state.reload) {
+      window.location.reload();
+      return;
+    }
+    document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+    el('reload').showModal();
+    el('reload_now').focus();
+  });
+  function warning(error) {
+    el('warning').hidden=!error;
+    el('problem').hidden=!error;
+    el('reason').textContent=error||'';
+  }
+  Shiny.addCustomMessageHandler('cultr-backup-state',state=>{
+    warning(state.error);
+    if (state.refresh && !page.hidden) {
+      if (busy) refresh=true;
+      else request('view');
+    }
+  });
+  Shiny.addCustomMessageHandler('cultr-backup',raw=>{
+    const reply=JSON.parse(raw);
+    loading(false);
+    if (reply.view) render(reply.view);
+    if (reply.error) message(reply.error,true);
+    else if (reply.message) {
+      if (activeOp==='create') el('note').value='';
+      message(reply.message);
+    } else if (reply.offer && page.hidden) {
+      request('cancel');
+    } else if (reply.offer) {
+      message('');
+      offer(reply.offer);
+    } else if (reply.download) {
+      const a=document.createElement('a');
+      a.href=reply.download;
+      a.download='';
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }
+    activeOp=null;
+    if (refresh) { refresh=false; request('view'); }
+  });
+});

@@ -277,13 +277,37 @@ Use inclusive lower and upper bounds and allow either bound on its own. A group 
 
 ### M10 Backup and restore
 
-**Planned after M9-2.** Provide backup management through the Shiny UI only. Keep backup settings, backup lists, backup files, creation and restoration outside MCP. MCP requests must neither trigger a backup nor update the time of the last user visit.
+**Available locally.** Provide backup management through the Shiny UI only. Keep backup settings, backup lists, backup files, creation and restoration outside MCP. MCP requests cannot trigger a backup or reset the backup interval. Data committed through MCP is eligible for backup on a subsequent user visit.
 
-- Let the user set an interval in days or weeks and a maximum number of backup generations. On an interactive visit, check the elapsed time since the previous user visit and create a backup if the configured interval has elapsed.
-- Let the user create a manual backup on demand.
-- Let the user select an existing backup and explicitly confirm a rollback of the application database to that point.
+**Backup & restore page.** Open a dedicated page from **Options → Backup & restore**. Keep Cultures and Plans as the main navigation tabs.
 
-Use consistent SQLite backups that include committed changes. Verify a backup before rotating older generations or restoring it. A failed restore must leave the current database usable. Decide how manual backups count toward retention when planning M10.
+- **Backup status** shows the last successful backup time, the next date an automatic backup is eligible on a user visit and the total storage used by backups.
+- **Automatic backup** lets the user enable or disable automatic backups, choose the interval and set the maximum number of automatic generations.
+- **Backup history** lists the newest backups first. Show the timestamp, type, optional note and file size. Distinguish **Automatic**, **Manual** and **Before restore** with colored text labels. Offer download, restore and delete actions for each backup.
+- **Back up now** creates a manual backup with an optional note.
+- **Restore from file** opens the upload and restore preview workflow.
+
+**Automatic backups.** Enable automatic backups by default. Make the first backup when the user opens Shiny with saved data. Default to an interval of 7 days and retain the latest 10 automatic backups. Let the user set the interval in days or weeks and the maximum number of automatic backups. On later visits, check the time since the last successful backup of any type. Once the interval has elapsed, create a backup only if saved application data has changed since that backup. Include changes to records, reference data, plans, templates and counter presets.
+
+Create at most one backup on a visit, even if multiple intervals have elapsed. Opening the app, skipping an unchanged database or encountering a backup failure leaves the last successful backup time unchanged. If a backup was skipped because the data was unchanged, the next visit after a change is eligible immediately. No background scheduler is required.
+
+**Backup failures.** Keep normal data entry available. Flag **Options** until a backup succeeds and show the problem with **Retry now** on the backup page. Retry a failed automatic backup on the next eligible visit.
+
+**Retention.** After a new automatic backup passes verification, remove the oldest automatic backups for that database until the configured limit is met. A failed or skipped backup leaves every existing generation intact. Manual, pre-restore and deployment backups are outside the automatic retention limit.
+
+**Manual backups.** Let the user create a backup on demand with an optional note. Keep each manual backup until the user explicitly deletes it through the Shiny UI.
+
+**Storage and transfer.** Store backups in `<database path>.backups/` on the machine running Cultr. Keep the catalog, history and policy outside the database being restored. Each backup is a standalone SQLite file (`.sqlite`) containing the committed application data. Let the user download a selected backup from the Shiny UI and upload a Cultr backup up to 128 MiB for restoration, including one from another installation. Keep these transfers outside MCP.
+
+**Restore preview.** Let the user choose a stored backup or an uploaded file. Verify a separate copy before offering restoration. Check that it is a Cultr database, verify SQLite integrity and foreign keys, and check schema compatibility with the running version. Reject corrupt, unrelated or incompatible files. Uploading, validating or previewing a file must leave the active database untouched.
+
+Show **Current** and **Restore target** side by side. Compare active cultures, total groups, records, frozen vials and the latest record timestamp. Require explicit confirmation. If the current data or the selected target changes after preview, require a fresh comparison and confirmation.
+
+**Before restore.** After confirmation, create and verify a backup of the current database immediately before replacement. Label it **Before restore**. Retain it alongside manual backups until the user explicitly deletes it, regardless of the automatic generation limit. It must remain available after rollback. If creation or verification fails, cancel the restore. A failed restore must leave the current database usable.
+
+**Open sessions during restore.** Allow restoration with other tabs open. Warn before confirmation that unsaved input in all tabs may be lost. After confirmation, pause writes from Shiny and MCP while rechecking the comparison, creating the **Before restore** backup and replacing the database. If restoration fails, resume normal operation on the original database.
+
+After a successful restore, invalidate all uncommitted previews, including drafts present in the restored backup. Require every open Shiny tab to reload before it can save again. Show a reload prompt in other tabs and reject stale submissions on the server. Resume MCP against the restored database and require a new preview for any pending operation.
 
 ## 10–12. Implementation sequence and acceptance
 
