@@ -255,7 +255,7 @@ python3 tests/server_acceptance.py my-server --live-read-only
 
 ## Reproduce the checks
 
-Run from the project directory. Unit and service tests use the R packages from setup. The two Compare tests need only Node.js.
+Run from the project directory. Unit and service tests use the R packages from setup. The two Compare unit tests need only Node.js.
 
 ```sh
 Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); options(warnPartialMatchDollar=TRUE); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
@@ -276,6 +276,8 @@ python3 tests/lifecycle_acceptance.py
 python3 tests/forms_acceptance.py
 python3 tests/operational_acceptance.py
 ```
+
+The local `forms_acceptance.py` suite checks immediate previews after label reuse or automatic naming. It also exercises Compare on a narrow screen, including a correction to a shared chart point and a round trip through History.
 
 To debug a failure, set `CULTR_TRACES` to a local directory such as `.local/traces` before running the Python script. Open a saved trace with `pnpm --dir tests exec playwright show-trace ../.local/traces/forms.zip`, substituting the failing scenario name. The read-only inventory check skips tracing. Set `CULTR_SCREENSHOTS` separately to save layout screenshots and print PDFs. Use these options with disposable data because the files can include page contents and requests.
 
