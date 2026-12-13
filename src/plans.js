@@ -141,8 +141,8 @@ $(function () {
       }));
     });
   }
-  function complete(id,checked) {
-    saveAction(get(id),'task',{checked},checked?'Task completed.':'Task reopened.');
+  function complete(i,checked) {
+    saveAction(i,'task',{checked},checked?'Task completed.':'Task reopened.');
   }
   function summary(i) {
     const box=text('div','','plan-summary');
@@ -302,7 +302,7 @@ $(function () {
         content.append(text('div',hint,'plan-muted'));
       }
       const actions=text('div','','plan-tools');
-      if (i.kind==='task') actions.append(primary('Complete task',()=>complete(i.id,true)));
+      if (i.kind==='task') actions.append(primary('Complete task',()=>complete(i,true)));
       else if (canRecord) actions.append(primary('Record now',()=>request({op:'record',...ref(i)},close)));
       if (i.kind!=='task' && !i.planned_id) actions.append(button('Link existing record',()=>link(i)));
       if (i.planned_id || !creation) actions.append(button(i.planned_id?'Link planned group':
@@ -313,7 +313,7 @@ $(function () {
       footer.append(button('Cancel item',()=>cancel(i)));
     } else if (i.status==='canceled') {
       footer.append(primary('Restore',()=>saveAction(i,'restore')));
-    } else if (i.kind==='task') footer.append(button('Reopen task',()=>complete(i.id,false)));
+    } else if (i.kind==='task') footer.append(button('Reopen task',()=>complete(i,false)));
     footer.append(button('Duplicate',()=>openEditor({mode:'duplicate',ids:[i.id]})),
       button('Schedule history',()=>changes(i),'group-link'));
     show();
@@ -363,15 +363,38 @@ $(function () {
   document.addEventListener('cultr-count-format',()=>{
     if (data?.vessels) { views.render(data); refreshNext(); transferSummary(); }
   });
-  Shiny.addCustomMessageHandler('cultr-plans',raw=>{
-    data=JSON.parse(raw);
-    transferSummary();
-    refreshEditor?.(data);
-    printPreview?.update(data);
+  function renderPlans() {
     const count=data.items.filter(i=>i.day===data.today && i.status==='pending').length;
     el('plans_count').textContent=count+' today';
     el('plans_count').hidden=!count;
     views.render(data);
     refreshNext();
+  }
+  Shiny.addCustomMessageHandler('cultr-plans',raw=>{
+    data=JSON.parse(raw);
+    transferSummary();
+    refreshEditor?.(data);
+    printPreview?.update(data);
+    renderPlans();
+  });
+  Shiny.addCustomMessageHandler('cultr-plan-clock',({today,now})=>{
+    if (!data || (data.today===today && data.now===now)) return;
+    const newDay=today!==data.today;
+    let changed=newDay;
+    // Recompute in either direction, including a repeated hour in the lab zone.
+    for (const i of data.items) {
+      if (i.status!=='pending' || !i.day || (!newDay && (i.day!==today || !i.time))) continue;
+      const overdue=i.day<today || (i.day===today && !!i.time && i.time<now);
+      if (i.overdue!==overdue) {
+        i.overdue=overdue;
+        changed=true;
+      }
+    }
+    data={...data,today,now};
+    if (newDay) {
+      refreshEditor?.(data);
+      printPreview?.update(data);
+    }
+    if (changed) renderPlans();
   });
 });

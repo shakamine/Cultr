@@ -111,7 +111,7 @@ save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
                  instrument=string_field())
   values <- list(name=name, uncorrected_dilution=dilution)
   if (!is.null(consumed_ul) && !is.na(consumed_ul)) values$consumed_ul <- consumed_ul
-  if (!is.null(instrument) && nzchar(trimws(instrument))) values$instrument <- instrument
+  if (!is.null(instrument) && nzchar(normalize_text(instrument))) values$instrument <- instrument
   preset <- validate_fields(values, schema_object(fields,c("name","uncorrected_dilution")))
   write_transaction(db, {
     if (nrow(query(db,"SELECT 1 FROM counter_presets WHERE name=?",preset$name)))
@@ -210,7 +210,7 @@ plan_operation <- function(db, op) {
     if (!nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id))) invalid("cell_line_id", "Unknown cell line.")
     destination_vessel(db, op$vessel_id)
     if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Choose one start precision.")
-    if (is.null(op$passage) && !is.null(op$passage_source)) invalid("passage_source", "Supply a passage for this source.")
+    if (is.null(op[["passage"]]) && !is.null(op$passage_source)) invalid("passage_source", "Supply a passage for this source.")
     if (!is.null(op$unit_label) && (op$quantity!=1L || nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",op$unit_label))))
       invalid("unit_label","A new individual label requires one vessel and a unique label.")
     changes <- list(label = op$label, quantity_before = 0L, quantity_after = op$quantity, tracking = if(is.null(op$unit_label)) "unidentified" else "identified")
@@ -243,7 +243,7 @@ missing_detail_warnings <- function(plan) {
   kind <- op$kind
   missing <- c(
     if (kind=="register_group" && is.null(op$started_at) && is.null(op$started_on)) "culture start",
-    if (kind=="register_group" && is.null(op$passage)) "passage number",
+    if (kind=="register_group" && is.null(op[["passage"]])) "passage number",
     if (kind %in% c("passage","seed_more") && is.null(plan$changes$destination_passage)) "destination passage number",
     if (kind=="passage" && !is.null(op$count_mode) && is.null(op$concentration)) "counter reading",
     if (kind=="end" && is.null(op$reason)) "reason for ending",
@@ -300,7 +300,7 @@ apply_operation <- function(db, op, revision, ctx, now) {
     episode <- new_id(db)
     precision <- if (!is.null(op$started_at)) "second" else if (!is.null(op$started_on)) "date" else "unknown"
     execute(db, "INSERT INTO episodes VALUES (?,?,?,?,?,?,?)", episode, op$cell_line_id,
-            op$started_at, op$started_on, precision, op$passage, op$passage_source)
+            op$started_at, op$started_on, precision, op[["passage"]], op$passage_source)
     execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)", id, episode, op$label,
             op$vessel_id, op$quantity, op$medium, op$treatment, op$location)
   } else {
@@ -309,10 +309,10 @@ apply_operation <- function(db, op, revision, ctx, now) {
   }
   event <- new_id(db)
   quantity <- require_group(db, id)$quantity
-  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, kind, op$occurred_at %||% now,
+  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, kind, op$occurred_at %||% utc_minute(now),
           now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity, revision, op$note, op$medium)
   if (kind=="register_group" && !is.null(op$unit_label))
-    execute(db,"INSERT INTO identified_units VALUES (?,?,?,?)",new_id(db),id,op$unit_label,now)
+    execute(db,"INSERT INTO identified_units VALUES (?,?,?,?)",new_id(db),id,op$unit_label,utc_minute(now))
   if (kind=="register_group" && !is.null(op$seed_live_per_unit))
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(seed_live_per_unit=op$seed_live_per_unit)))
   if (kind=="treat") {
@@ -359,6 +359,8 @@ commit_operation <- function(db, draft_id, key, ctx) {
       if (op$kind == "thaw" && !is.null(op$stock_id) && query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision != d$expected_revision)
         cultr_error("CONFLICT", "Vial balance changed. Preview again.", "stock_id")
       plan <- plan_operation(db, op)
+      if (!identical(op,plan$operation))
+        cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
       change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
         if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
         if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)

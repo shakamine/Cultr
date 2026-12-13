@@ -46,9 +46,15 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
   observe({
     version()
     last()
-    invalidateLater(60000L - as.integer(format(Sys.time(),"%S"))*1000L,session)
     data <- DBI::dbWithTransaction(db,plan_snapshot(db,zone))
     session$sendCustomMessage("cultr-plans",json(data))
+  })
+  # A minute change only needs the lab clock, independent of the ledger size.
+  observe({
+    at <- Sys.time()
+    invalidateLater(60000L - as.integer(format(at,"%S"))*1000L,session)
+    session$sendCustomMessage("cultr-plan-clock",
+      list(today=format(at,"%Y-%m-%d",tz=zone),now=format(at,"%H:%M",tz=zone)))
   })
   observeEvent(input$plan_request,{
     reply <- tryCatch({

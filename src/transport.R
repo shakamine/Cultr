@@ -5,7 +5,7 @@ is_object <- function(x) is.list(x) && !is.null(names(x)) && !anyDuplicated(name
 scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
                                                  na = "null", digits = NA))
-decode <- function(x) jsonlite::fromJSON(x, simplifyVector = FALSE)
+decode <- function(x) jsonlite::parse_json(x, simplifyVector = FALSE)
 mcp_version <- "2025-11-25"
 body_limit <- 65536L
 
