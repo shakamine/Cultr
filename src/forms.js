@@ -215,8 +215,12 @@ $(document).on('input change shiny:bound', '#search', function () {
 $(document).on('click', '#clear-search', function () {
   $('#search').val('').trigger('input').focus();
 });
+function applyGroupLabel(input, label) {
+  // Refresh the tab name and flush Shiny's deferred text input before Preview.
+  $(input).val(label).trigger('input').trigger('change').focus();
+}
 $(document).on('click', '[data-reuse-label]', function () {
-  $(this).closest('.group-label-field').find('input').val(this.dataset.reuseLabel).trigger('input').focus();
+  applyGroupLabel(this.closest('.group-label-field').querySelector('input'), this.dataset.reuseLabel);
 });
 
 $(document).on('click', '.auto-label', function () {
@@ -263,7 +267,7 @@ $(function () {
   Shiny.addCustomMessageHandler('cultr-auto-label', result => {
     const input = document.getElementById(result.id);
     if (!input || input.dataset.autoKey !== result.token) return;
-    $(input).val(result.label).trigger('input').focus();
+    applyGroupLabel(input, result.label);
     document.getElementById(input.id + '_status').textContent = 'Label available.';
   });
   Shiny.addCustomMessageHandler('cultr-labels', checks => {
