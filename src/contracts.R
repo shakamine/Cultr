@@ -16,11 +16,12 @@ operation_schema <- function(kind, fields, required) {
   schema_object(c(list(kind = string_field(values = kind)), fields), c("kind", required))
 }
 
+vessel_units <- c("dish", "plate", "flask")
 operation_schemas <- list(
   register_cell_line = operation_schema("register_cell_line", list(name = string_field(),
     clone = string_field(), source = string_field(300L), note = string_field(2000L)), "name"),
   register_vessel = operation_schema("register_vessel", list(name = string_field(),
-    unit = string_field(values = c("dish", "well", "flask")), area_cm2 = list(type = "number", exclusiveMinimum = 0),
+    unit = string_field(values = vessel_units), area_cm2 = list(type = "number", exclusiveMinimum = 0),
     area_source = string_field(300L)), c("name", "unit")),
   register_group = operation_schema("register_group", c(list(label = string_field(), cell_line_id = id_field,
     vessel_id = id_field, quantity = int_field(), passage = int_field(0L), passage_source = string_field(),

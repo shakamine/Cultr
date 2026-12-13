@@ -6,7 +6,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
   root.addEventListener('invalid',()=>{ root.open=true; },true);
   const sections=new Map();
   let active;
-  const plural=unit=>({dish:'dishes',flask:'flasks',well:'wells'})[unit] || 'vessels';
+  const plural=window.cultrUnitPlural;
   const nonempty=obj=>Object.keys(obj).length?obj:null;
 
   function fields(initial={}) {

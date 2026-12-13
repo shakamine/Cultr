@@ -165,10 +165,10 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await fill('performed_slot','2026-12-10T15:15:00Z');
   assert.equal(await clockValue(),'10:15');
   await tap('.step-next');
-  await fill('dest_1_label','First wells');
-  await selectVessel('dest_1_vessel_id','Example well');
-  await until(contains('#dest_1_quantity-label','Number of wells'), 'well quantity label');
-  await until(contains('#dest_1_mode','Live cells per well'), 'well dose radio');
+  await fill('dest_1_label','First plates');
+  await selectVessel('dest_1_vessel_id','Example plate');
+  await until(contains('#dest_1_quantity-label','Number of plates'), 'plate quantity label');
+  await until(contains('#dest_1_mode','Live cells per plate'), 'plate dose radio');
   await fill('dest_1_quantity','2');
   assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
   await fill('dest_1_mode','live_cells');
@@ -191,10 +191,10 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(visible('#dest_2_ratio'), 'previous destination after removal');
   await tap('#destination_tabs a[data-value="1"]');
   await until(visible('#dest_1_cells'), 'return to first destination');
-  assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First wells');
+  assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First plates');
   await openPreview();
   assert.equal(await previewTime(),'2026-12-10 10:15');
-  await until(contains('.modal-body','1.2E5 / well'), 'per-well preview');
+  await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
   await checkFit('phone-preview','#commit',false);
@@ -240,9 +240,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('#commit');
   await until('!document.getElementById("shiny-modal")', 'saved passage');
   await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
-  await until(contains('.detail h2','First wells'), 'well group selected');
+  await until(contains('.detail h2','First plates'), 'plate group selected');
   const headline = await evaluate('document.querySelector(".history-headline").innerText');
-  assert.ok(headline.includes('From G01 · 2 wells') && headline.includes('1.2E5 live cells/well')
+  assert.ok(headline.includes('From G01 · 2 plates') && headline.includes('1.2E5 live cells/plate')
     && !headline.includes('Second dish'),headline);
   for (const [width, height] of [[1366,768], [782,768], [320,568], [390,844]]) {
     await viewport(width,height);
@@ -273,9 +273,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await tap(item + ' .extra-fields > summary');
     await tap(item + ' > summary');
   }
-  await checkFreezeLabel('Wells harvested for freezing');
+  await checkFreezeLabel('Plates harvested for freezing');
   await click('action_passage');
-  await until(contains('#harvested-label','Harvested wells'),'well source unit');
+  await until(contains('#harvested-label','Harvested plates'),'plate source unit');
   assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 2');
   await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
   await evaluate(`(() => {
@@ -309,13 +309,24 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await checkFreezeLabel('Flasks harvested for freezing');
   assert.equal(await evaluate('document.documentElement.scrollWidth'), 390);
   await click('new_group');
-  await selectVessel('vessel_id','Example well');
-  await until(contains('#seed_live_per_unit-label','Initial live cells per well'), 'accession dose label');
+  await fill('quantity','7');
+  for (const [name,unit,plural] of [
+    ['Example plate','plate','plates'],
+    ['Example flask','flask','flasks'],
+    ['Example 10 cm dish','dish','dishes'],
+    ['Example plate','plate','plates']
+  ]) {
+    await selectVessel('vessel_id',name);
+    await until(contains('#quantity-label','Number of ' + plural), 'registration count for ' + name);
+    await until(contains('#seed_live_per_unit-label','Initial live cells per ' + unit), 'registration dose for ' + name);
+    assert.equal(await evaluate('document.getElementById("quantity").value'),'7');
+  }
   await checkFit('phone-registration');
   await tap('.modal-footer [data-dismiss="modal"]');
   await click('masters'); await click('add_vessel');
-  await fill('unit', 'well');
-  await until(contains('#area_cm2-label','Culture area per well'), 'vessel area label');
+  await fill('unit', 'plate');
+  await until(contains('#area_cm2-label','Culture area per plate'), 'vessel area label');
+  assert.equal(await evaluate('!!document.querySelector("#unit option[value=well]")'),false);
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await fill('search','Second dish');

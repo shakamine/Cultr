@@ -45,6 +45,10 @@ $(function () {
     if (button) Shiny.setInputValue('open_lineage', {
       id: button.dataset.lineageId, source: !!button.closest('#source_records')
     }, {priority: 'event'});
+    const compare = event.target.closest('[data-compare-id]');
+    if (compare) Shiny.setInputValue('open_compare', {
+      id: compare.dataset.compareId, source: !!compare.closest('#source_records')
+    }, {priority: 'event'});
     const row = event.target.closest('[data-lineage-group]');
     if (row) Shiny.setInputValue('lineage_pick', row.dataset.lineageGroup, {priority: 'event'});
   });
@@ -59,6 +63,7 @@ $(function () {
       inventory: '#inventory_page h1',
       history: '#details [data-group-id="' + id + '"] .history-head [data-lineage-id]',
       lineage: '#lineage_page h1',
+      compare: '#compare_page h1',
       row: '#lineage_view [data-lineage-group="' + id + '"][aria-current=true]'
     }[to];
     let frames = 120;

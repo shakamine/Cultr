@@ -1,4 +1,12 @@
 reference_edits <- c("edit_cell_line","edit_vessel")
+destination_vessel <- function(db,id) {
+  rows <- records(query(db,"SELECT name,unit,area_cm2 FROM vessels WHERE id=?",id))
+  if (!length(rows)) invalid("vessel_id","Unknown vessel.")
+  if (!rows[[1]]$unit %in% vessel_units)
+    invalid("vessel_id","This vessel counts individual wells. Choose a current vessel for the destination.")
+  rows[[1]]
+}
+
 reference_row <- function(db,kind,id) {
   sql <- if (kind=="edit_cell_line") "SELECT name,clone,source,note FROM cell_lines WHERE id=?" else
     "SELECT name,unit,area_cm2,area_source FROM vessels WHERE id=?"

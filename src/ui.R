@@ -4,6 +4,7 @@ source("src/branch_ui.R", local=TRUE)
 source("src/lifecycle_ui.R", local=TRUE)
 source("src/history_ui.R", local=TRUE)
 source("src/lineage_ui.R", local=TRUE)
+source("src/compare_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
 source("src/plan_record_ui.R", local=TRUE)
@@ -48,9 +49,9 @@ app_page <- function(zone=display_zone()) {
       tags$style(HTML(paste(readLines("src/style.css"), collapse = "\n"))),
       tags$style(HTML(paste(readLines("src/lineage.css"), collapse = "\n"))),
       tags$style(HTML(paste(readLines("src/culture_grid.css"), collapse = "\n"))),
-      lapply(c("plans","plans_views","plans_editor","plans_dates","plans_print","plans_amounts"),function(asset)
+      lapply(c("compare","compare_chart","plans","plans_views","plans_editor","plans_dates","plans_print","plans_amounts"),function(asset)
         tags$style(HTML(paste(readLines(paste0("src/",asset,".css")),collapse="\n")))),
-      lapply(c("plans_views","plans_dates","plans_amounts","plans_editor","plans_templates","plans_print","plan_record","plans"),function(asset)
+      lapply(c("compare_match","compare_chart","compare","plans_views","plans_dates","plans_amounts","plans_editor","plans_templates","plans_print","plan_record","plans"),function(asset)
         tags$script(HTML(paste(readLines(paste0("src/",asset,".js")),collapse="\n")))),
       tags$script(HTML(paste(readLines("src/forms.js"), collapse="\n"))),
       tags$script(HTML(paste(readLines("src/lineage.js"), collapse="\n"))),
@@ -78,7 +79,8 @@ app_page <- function(zone=display_zone()) {
           id: passage.dataset.passageGroup, source: !!passage.closest('#source_records'), lineage
         }, {priority:'event'});
         if (correction) Shiny.setInputValue('pick_correction', {
-          id: correction.dataset.correctId, source: !!correction.closest('#source_records'), lineage
+          id: correction.dataset.correctId, source: !!correction.closest('#source_records'), lineage,
+          compare: !!correction.closest('.compare-record')
         }, {priority:'event'});
         const source = e.target.closest('[data-source-id]');
         if (source) Shiny.setInputValue('read_source', {
@@ -100,7 +102,7 @@ app_page <- function(zone=display_zone()) {
           tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M")))))),
     tags$main(class = "workspace",
       div(id="culture_workspace",
-      conditionalPanel("!output.lineage_active", id="inventory_page",
+      conditionalPanel("!output.group_view || output.group_view === 'inventory'", id="inventory_page",
       div(class = "toolbar", div(uiOutput("inventory_title")),
           div(class = "actions",
               actionButton("masters", "Reference data"),
@@ -120,7 +122,8 @@ app_page <- function(zone=display_zone()) {
           conditionalPanel("input.inventory === 'active'",class="culture-switch",culture_view_control())),
         uiOutput("current_table"), uiOutput("culture_pages")),
       uiOutput("details")),
-      conditionalPanel("output.lineage_active === true", id="lineage_page", lineage_page())),
+      conditionalPanel("output.group_view === 'lineage'", id="lineage_page", lineage_page()),
+      conditionalPanel("output.group_view === 'compare'", id="compare_page", compare_page())),
       plans_page())
   )
 }
@@ -272,7 +275,7 @@ mount_workspace <- function(input, output, session, db, zone) {
           tagList(paste0(r$last_confluence_pct, "% · ", gsub("_", " ", r$last_scope)),
                   tags$small(paste(c(local_time(r$last_observed_at, zone, TRUE),
                     if (r$last_observation_group_id!=r$id) paste("From",r$last_observation_group_label)),collapse=" · ")))),
-        tags$td(lineage_button(r)))))
+        tags$td(group_views(r)))))
   })
   output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()) > 20L))
   output$details <- renderUI({
@@ -354,7 +357,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         paste("Earlier source",parent$label,"·",substr(parent$id,1,8)))),page_controls("source",source_cursor()$page,length(h$events)>20L))
   })
 
-  lineage_context <- mount_lineage(input,output,session,db,zone,version,visible,selected,selected_id,
+  group_context <- mount_group_views(input,output,session,db,zone,version,visible,selected,selected_id,
                                    history_page,history_order,source_cursor,open_history)
 
   # Each query stays within the service page limit. Master pickers include older entries.
@@ -393,7 +396,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         textAreaInput("note","Note (optional)",row$note %||% "")) else
       div(class="vessel-scope wide-field", field_grid(
         textInput("vessel_name","Vessel name",row$name %||% ""),
-        selectInput("unit","Culture unit",c("Dish"="dish","Well"="well","Flask"="flask"),selected=row$unit,selectize=FALSE),
+        selectInput("unit","Culture unit",stats::setNames(vessel_units,tools::toTitleCase(vessel_units)),selected=row$unit,selectize=FALSE),
         numericInput("area_cm2",tagList("Culture area per ",unit_text(row$unit %||% "dish")," (cm², optional)"),row$area_cm2 %||% NA,min=0,step="any"),
         textInput("area_source","Area source (optional)",row$area_source %||% ""))),
       if (editing) wide_field(textInput("reason","Reason for edit (optional)")),
@@ -490,7 +493,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     thaw_form(matches[[1]])
   })
   edit_context <- function(pick) {
-    if (!is.null(pick$lineage)) return(lineage_context(pick$lineage))
+    if (isTRUE(pick$compare)) return(group_context$compare(pick$id))
+    if (!is.null(pick$lineage)) return(group_context$lineage(pick$lineage))
     if (isTRUE(pick$source)) return(list(id=source_id(),events=source_history()$events))
     list(id=selected()$id,events=history()$events)
   }
@@ -602,6 +606,10 @@ mount_workspace <- function(input, output, session, db, zone) {
     m <- all_masters()
     if (kind == "seed_more" && !length(m$suspensions)) {
       info("No earlier passage is available for additional seeding.")
+      return()
+    }
+    if (kind %in% c("passage","seed_more") && !length(m$vessels)) {
+      info("Register a destination vessel under Reference data first.")
       return()
     }
     if (kind == "passage") {

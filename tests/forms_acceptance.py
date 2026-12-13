@@ -14,7 +14,7 @@ from probe import free_port, shiny_worker
 def exercise(base):
     source = seed(base)
     with codex_client(base + "mcp") as client:
-        for unit in ("well", "flask"):
+        for unit in ("plate", "flask"):
             fixture = preview(client, "register_vessel", dict(name="Example " + unit, unit=unit))
             commit(client, fixture, "form-" + unit)
     subprocess.run(["node", "tests/browser.mjs", base, "forms"], check=True)
@@ -31,7 +31,7 @@ def exercise(base):
         assert isclose(changes["available_ml"], 4.2875)
         allocations = changes["allocations"]
         assert [(a["mode"], a["unit"], a["quantity"], a["dose"]) for a in allocations] == [
-            ("live_cells", "well", 2, 120000), ("ratio", "dish", 1, 10)]
+            ("live_cells", "plate", 2, 120000), ("ratio", "dish", 1, 10)]
         ended = [r for r in client.call("list_cultures",status="ended")["cultures"] if r["label"]=="Second dish"]
         assert len(ended) == 2 and len({r["id"] for r in ended}) == 2
         recorded = groups["From concentration"]

@@ -13,7 +13,9 @@ save <- function(kind, ...) commit(preview(kind, ...))
 at <- "2026-12-03T15:00:00Z"
 line <- save("register_cell_line", name = "Example line")$entity_id
 dish <- save("register_vessel", name = "Example dish", unit = "dish")$entity_id
-well <- save("register_vessel", name = "Example well", unit = "well", area_cm2 = 2, area_source = "Fixture")$entity_id
+# The legacy unit belongs to the old schema. Its historical count is not a plate count.
+legacy <- new_id(db)
+execute(db,"INSERT INTO vessels VALUES (?,?, 'well',2,'Fixture',?)",legacy,"Legacy wells",at)
 accession <- preview("register_group", label = "G01", cell_line_id = line, vessel_id = dish, quantity = 5L,
           started_at = "2026-12-01T15:00:00Z", passage = 3L)
 g <- commit(accession,"m1-accession")$entity_id
@@ -22,23 +24,34 @@ ev <- new_id(db)
 execute(db,"INSERT INTO events VALUES (?,?, 'observe',?,?, 'local_operator','shiny','M1 fixture',NULL,5,1,NULL,NULL)",ev,g,at,at)
 execute(db,"INSERT INTO observations VALUES (?,60,'representative',1,'Visual','estimate')",ev)
 execute(db,"UPDATE culture_groups SET revision=2 WHERE id=?",g)
+execute(db,"INSERT INTO culture_groups SELECT ?,episode_id,'Legacy group',?,8,medium,treatment,location,status,revision
+  FROM culture_groups WHERE id=?",new_id(db),legacy,g)
 DBI::dbDisconnect(db)
 db <- open_database(path)
 stopifnot(commit(accession,"m1-accession")$entity_id==g)
 row <- function(label) Filter(function(x) x$label == label, api("list_cultures")$cultures)[[1]]
+old <- row("Legacy group")
+stopifnot(old$quantity_unit=="well", old$quantity==8L)
+plate <- save("register_vessel", name = "Example plate", unit = "plate", area_cm2 = 2, area_source = "Fixture")$entity_id
+refs <- api("get_reference_data")
+stopifnot(identical(unlist(refs$quantity_units),c("dish","plate","flask")),
+          setequal(vapply(refs$vessels, `[[`, "", "id"),c(dish,plate)),
+          setequal(vapply(plan_snapshot(db,"UTC")$vessels, `[[`, "", "id"),c(dish,plate)))
+save("register_group",label="Plate group",cell_line_id=line,vessel_id=plate,quantity=2L)
+stopifnot(row("Plate group")$quantity_unit=="plate",row("Plate group")$quantity==2L)
 ep <- row("G01")$episode_id
-dest <- list(label = "Child wells", vessel_id = well, quantity = 3L, mode = "ratio", dose = 10)
+dest <- list(label = "Child plates", vessel_id = plate, quantity = 3L, mode = "ratio", dose = 10)
 d <- preview("passage", group_id = g, harvested = 1L, occurred_at = at, volume_ml = 5,
              count_mode = "live", concentration = 1.2e6, viability_pct = 80, outputs = list(dest))
 a <- d$changes$allocations[[1]]
-stopifnot(a$ml_per_unit == 0.5, a$live_per_unit == 6e5, a$live_per_cm2 == 3e5)
+stopifnot(a$unit == "plate", a$ml_per_unit == 0.5, a$live_per_unit == 6e5, a$live_per_cm2 == 3e5)
 r <- commit(d, "passage-1")
 stopifnot(identical(json(r), json(commit(d,"passage-1"))), row("G01")$quantity == 4,
-          row("Child wells")$quantity == 3, row("Child wells")$passage == 4, row("Child wells")$episode_id != ep)
+          row("Child plates")$quantity == 3, row("Child plates")$passage == 4, row("Child plates")$episode_id != ep)
 split <- save("split_group", group_id = g, occurred_at = at, outputs = list(list(label="G02",quantity=2L),list(label="G03",quantity=2L)))
 stopifnot(row("G02")$episode_id == ep, row("G03")$started_at == "2026-12-01T15:00:00Z",
           row("G03")$quantity == 2, row("G02")$passage == 3, row("G02")$last_observed_at==at,
-          row("G02")$last_observation_group_id==g,is.null(row("Child wells")$last_observed_at))
+          row("G02")$last_observation_group_id==g,is.null(row("Child plates")$last_observed_at))
 save("treat", group_id=row("G02")$id, occurred_at=at, treatment="Plasmid A")
 save("treat", group_id=row("G03")$id, occurred_at=at, treatment="Plasmid B")
 stopifnot(row("G02")$treatment=="Plasmid A", row("G03")$treatment=="Plasmid B")
@@ -65,17 +78,17 @@ stopifnot(!anyDuplicated(ids(tracked)), !later_feed$event_id %in% ids(tracked),
   any(vapply(tracked,function(e) e$kind=="observe" && e$history_group_id==g,logical(1))),
   identical(Filter(function(e) e$kind=="treat",tracked)[[1]]$details$changes$treatment,"Plasmid A"),
   length(Filter(function(e) e$kind=="treat",tracked))==1L,
-  length(history("Child wells"))==1L)
+  length(history("Child plates"))==1L)
 stopifnot(next_group_label(db,"g00",c("G04","g05"))=="g06",
           next_group_label(db,"X0099")=="X0100", next_group_label(db,"H9",c("H10"))=="H11",
           next_group_label(db,"Sample",c("sample-1"))=="Sample-2")
-more <- modifyList(dest,list(label="Later well",quantity=1L,mode="live_cells",dose=6e5))
+more <- modifyList(dest,list(label="Later plate",quantity=1L,mode="live_cells",dose=6e5))
 extra <- preview("seed_more", suspension_id=r$suspension_id, occurred_at=at, outputs=list(more))
 stopifnot(extra$changes$allocations[[1]]$ml_per_unit == 0.5)
 commit(extra)
 DBI::dbDisconnect(db)
 db <- open_database(path)
-stopifnot(row("Later well")$passage==4, nrow(query(db,"PRAGMA foreign_key_check"))==0,
+stopifnot(row("Later plate")$passage==4, nrow(query(db,"PRAGMA foreign_key_check"))==0,
           query(db,"PRAGMA integrity_check")[[1]]=="ok")
 reject <- function(code, expr) {
   err <- tryCatch({force(expr);NULL},cultr_error=identity)
@@ -84,7 +97,7 @@ reject <- function(code, expr) {
 pool_parent <- function(label,n) save("register_group",label=label,cell_line_id=line,vessel_id=dish,quantity=n,passage=5L)$entity_id
 p1 <- pool_parent("Pool A",3L)
 p2 <- pool_parent("Pool B",2L)
-outputs <- list(modifyList(dest,list(label="Pooled wells",quantity=6L)))
+outputs <- list(modifyList(dest,list(label="Pooled plates",quantity=6L)))
 pool <- function() preview("passage",group_id=p1,harvested=3L,occurred_at=at,volume_ml=10,
   additional_pooled_sources=list(list(group_id=p2,harvested=2L)),count_mode="total",concentration=625000,viability_pct=80,
   consumed_ml=0.1, outputs=outputs)
@@ -105,7 +118,13 @@ stopifnot(query(db,"SELECT COUNT(*) AS n FROM suspension_sources WHERE suspensio
 again <- function(label,n=1L) preview("seed_more",suspension_id=pooled$suspension_id,occurred_at=at,
   outputs=list(modifyList(dest,list(label=label,quantity=n))))
 reject("INSUFFICIENT_QUANTITY",again("Too much",44L))
-pending <- again("Stale well")
+reject("VALIDATION_ERROR",preview("register_vessel",name="Retired unit",unit="well"))
+reject("VALIDATION_ERROR",preview("edit_vessel",reference_id=plate,name="Example plate",unit="well"))
+reject("VALIDATION_ERROR",plan_amounts(db,"register_group",list(vessel_id=legacy),0L))
+reject("VALIDATION_ERROR",preview("register_group",label="Invalid",cell_line_id=line,vessel_id=legacy,quantity=1L))
+reject("VALIDATION_ERROR",preview("passage",group_id=row("G03")$id,harvested=1L,occurred_at=at,
+  outputs=list(modifyList(dest,list(label="Retired destination",vessel_id=legacy)))))
+pending <- again("Stale plate")
 draw <- again("Fixed basis")
 stopifnot(draw$changes$allocations[[1]]$ml_per_unit==0.2)
 commit(draw)
@@ -121,4 +140,4 @@ known_unit <- row("Tracked dish")$unit_id
 u <- commit(unknown)
 stopifnot(query(db,"SELECT unit_id FROM suspension_sources WHERE suspension_id=?",u$suspension_id)$unit_id == known_unit)
 DBI::dbDisconnect(db)
-cat("PASS: M1 migration, partial passage, wells, split, treatments, tracking, repeat allocation and restart.\n")
+cat("PASS: M1 migration, partial passage, plates, split, treatments, tracking, repeat allocation and restart.\n")

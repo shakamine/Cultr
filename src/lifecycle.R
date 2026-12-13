@@ -39,10 +39,9 @@ plan_thaw <- function(db, op) {
     revision <- stock$revision
   }
   check_labels(db, list(op))
-  vessel <- records(query(db, "SELECT unit FROM vessels WHERE id=?", op$vessel_id))
-  if (!length(vessel)) invalid("vessel_id", "Unknown vessel.")
+  vessel <- destination_vessel(db,op$vessel_id)
   changes <- c(origin, list(vials_used=op$vials, destination=op$label, occupied_units=op$quantity,
-                            quantity_unit=vessel[[1]]$unit))
+                            quantity_unit=vessel$unit))
   list(operation=op, expected_revision=revision, changes=changes)
 }
 

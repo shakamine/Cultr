@@ -96,14 +96,13 @@ plan_allocations <- function(db, rows, parents, volume, live, available, templat
   allocations <- lapply(rows,function(d) {
     if (!is.null(d$unit_label) && (d$quantity!=1L || nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",d$unit_label))))
       invalid("unit_label","An identified destination requires a single vessel with a unique physical label.")
-    vessel <- records(query(db,"SELECT name,unit,area_cm2 FROM vessels WHERE id=?",d$vessel_id))
-    if (!length(vessel)) invalid("vessel_id","Unknown destination vessel.")
-    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel[[1]]$area_cm2,concentration),
+    vessel <- destination_vessel(db,d$vessel_id)
+    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel$area_cm2,concentration),
                        error=function(e) invalid("dose",conditionMessage(e)))
     c(list(unit_label=d$unit_label, medium=d$medium %||% template$current_medium,
            treatment=d$treatment, location=d$location %||% template$location,
-           label=d$label,vessel_id=d$vessel_id,vessel=vessel[[1]]$name,quantity=d$quantity,
-           unit=vessel[[1]]$unit,mode=d$mode,dose=d$dose), amounts)
+           label=d$label,vessel_id=d$vessel_id,vessel=vessel$name,quantity=d$quantity,
+           unit=vessel$unit,mode=d$mode,dose=d$dose), amounts)
   })
   numeric_column <- function(name) vapply(allocations, function(a) a[[name]] %||% NA_real_, numeric(1))
   balance <- tryCatch(allocation_balance(numeric_column("fraction_per_unit"),numeric_column("quantity"),

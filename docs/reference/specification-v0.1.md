@@ -44,7 +44,7 @@ An episode spans a biological start (seeding or thawing) through passage or term
 | Cell collection | End only consumed units. The unused remainder can continue. |
 | Supernatant collection | Record sample provenance and volume. The cultured vessels continue. |
 
-Represent biological and administrative relations with distinct types. Use a relation table allowing multiple parents. For five unidentified dishes, store one group with quantity five. After consuming one unidentified dish, record the group-level source and quantity one, leaving four. Splitting those four into two groups of two preserves their combined quantity. Do not generate dish IDs 1–5. Earlier group history can be referenced by a later identified unit but remains group history. With plates, count used wells. The plate ID is physical placement. Store well positions only when known.
+Represent biological and administrative relations with distinct types. Use a relation table allowing multiple parents. For five unidentified dishes, store one group with quantity five. After consuming one unidentified dish, record the group-level source and quantity one, leaving four. Splitting those four into two groups of two preserves their combined quantity. Do not generate dish IDs 1–5. Earlier group history can be referenced by a later identified unit but remains group history. Count each plate as one vessel. Preserve historical well counts in their original units. Well equivalents per frozen vial remain a separate measure.
 
 Distinguish individual, representative, group estimate and pooled observations, with a sampled quantity where known. An estimate over five dishes is one observation. One representative dish at 60% is one reading. Only separately measured units can generate separate individual measurements. Freeze the original target and scope across subsequent splits.
 
@@ -62,7 +62,7 @@ Require nonnegative concentrations and numbers, positive volume and 0–100% via
 
 ## 5. Seeding by live cells and split ratio
 
-Use live cells per dish or occupied well. Where area is known, also express live cells/cm². Use the vessel master's documented area. A vessel name or nominal diameter cannot establish growth area. Multiply each dose by the number of destinations and sum across output rows. Calculate required mL when concentration supports it. Leave unknown values missing.
+Use live cells per dish, plate or flask. Where area is known, also express live cells/cm². Use the vessel master's documented area. A vessel name or nominal diameter cannot establish growth area. Multiply each dose by the number of destinations and sum across output rows. Calculate required mL when concentration supports it. Leave unknown values missing.
 
 **Decided:** 1:r assigns 1/r of the recovered cells from one parent-dish equivalent to one destination. Let P be the number actually harvested, Vref the fixed homogeneous reference volume and Nlive,ref its total live count.
 
@@ -75,7 +75,7 @@ live cells per destination = Nlive,ref/(P*r)
 
 Harvesting one of five uses P=1. Pooling all five uses P=5. Separate recoveries use their own references. Five pooled dishes, 10 mL, 5E6 live cells and 1:10 give 0.2 mL and 1E5 live cells per destination. Six destinations use 1.2 mL and 6E5 live cells. The next identical aliquot remains 0.2 mL even after the first draw leaves 9.8 mL.
 
-Keep reference and available volume separate. Fix the reference after final resuspension and counting. A subsequent dilution or mixture requires a new explicit state or an unsupported-operation restriction. A pooled parent equivalent is an average, without individual dish measurements. Do not assume a vessel-area correction when mixing unlike parents. The default is compatible source vessels and lines. For unlike sizes, prefer live-cell specification. A dish-to-well ratio keeps its parent-equivalent meaning. Never derive cell count or child confluence from coverage alone. Reject over-allocation. Validate what can be checked without counting and disclose unavailable estimates.
+Keep reference and available volume separate. Fix the reference after final resuspension and counting. A subsequent dilution or mixture requires a new explicit state or an unsupported-operation restriction. A pooled parent equivalent is an average, without individual dish measurements. Do not assume a vessel-area correction when mixing unlike parents. The default is compatible source vessels and lines. For unlike sizes, prefer live-cell specification. A dish-to-plate ratio keeps its parent-equivalent meaning. Never derive cell count or child confluence from coverage alone. Reject over-allocation. Validate what can be checked without counting and disclose unavailable estimates.
 
 ## 6. Storage, time and integrity
 
@@ -196,6 +196,24 @@ Apply the choices only when the record saves successfully. Record changes in sch
 **Grouping copied items.** When the selection spans multiple plans, offer two choices in Preview. Default to **Keep original grouping**. Create a separate new plan for each source plan using only its selected items. Group by source plan ID so that identical or missing names never merge distinct plans. Unnamed standalone items remain separate. **Combine into one plan** puts all selected items into one new plan with an optional name. Both choices leave the original plans unchanged.
 
 **Copy dates.** Use the chosen date for the earliest dated item in the selection. Shift the other dated items by the same number of calendar days, preserving their relative spacing and any local times. Keep undated items unscheduled. Show original and proposed dates with weekdays in an editable preview. Allow individual changes to dates, groups and content, and let users omit items. Saved copies start pending with new IDs and no completion times or links to actual records. Edits to a copy leave its source unchanged.
+
+### M7 historical comparisons
+
+Compare displays recorded observations and opens their original records for review or correction. It reads existing history without adding a separate copy of the data.
+
+**Navigation and layout.** Open Compare from History or either culture layout. Keep the reference group and comparison selections when moving between History, Lineage and Compare. Show the chart above a collapsible table of candidates. Keep it visible while scrolling the table. Retain the axis and event controls in the expanded chart.
+
+**Candidates.** Start with active and ended groups of the same cell line and clone. Show group, status, start, passage, vessel, medium, treatment, initial quantity and observation count. Highlight differences. Support search, filters and sorting, with closest matches first. Select overlays manually. Changing the results must preserve selections.
+
+**Match priority.** For passage, vessel, medium, treatment, initial quantity, start type and observation method, offer Ignore (0), Normal (1, default) and High (2). Start with inclusive tolerances of ±5 passages and ±50% of the reference initial quantity. Allow both to be changed. Skip missing reference values. Distinguish missing candidate values (Unknown) from incompatible units or bases (Not comparable). Two missing values never constitute a match. A low match score must not prevent selection.
+
+**Scoring.** Divide the sum of matching weights by the sum of weights for known reference fields. An unknown or incompatible candidate field earns zero points. Show a dash when no reference field has weight. Compare the latest medium, the ordered treatment history including the initial entry, and the set of recorded observation methods. Compare initial quantities per unit only when the units and recording bases agree. The three bases are recorded values, targets and values derived from counts.
+
+**Chart.** Plot recorded confluence against time since start by default, with a calendar axis available. Preserve date-only precision. Groups without a known start can use the calendar axis. Start a new curve at passage. Split and Identify retain the original start and earlier observations. Show shared observations once, branch at separation and include that shared segment when a child is viewed alone. Deduplicate by record ID. A graphical junction at a split has no observation value or editable record of its own.
+
+Use color for groups and a thicker stroke for the reference. Connect observations with straight lines. Use filled circles for measured values and open circles for estimates. Hover for details including time, value, method and scope. Open the source record for review or editing on click. Display Treat and Feed icons below the plot, with independent controls enabled by default.
+
+**Selection and preferences.** Update the chart immediately without a group limit. Hover over a legend entry to emphasize its curve and dim the others. Click to pin or release emphasis. Provide individual removal and **Clear all**, always retaining the reference group. Store priorities, tolerances, axis, event visibility and sort order in browser local storage with **Reset to defaults**. Keep selected groups and temporary filters within the session.
 
 ### Later extensions
 

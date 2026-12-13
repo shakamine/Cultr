@@ -38,7 +38,7 @@ record_notes <- function() extra_fields("Operator and note",
 
 unit_name <- function(unit, plural=FALSE) {
   if (!plural) return(unit)
-  switch(unit, dish="dishes", well="wells", flask="flasks", "vessels")
+  switch(unit, dish="dishes", plate="plates", flask="flasks", well="wells", "vessels")
 }
 unit_text <- function(unit, plural=FALSE) tags$span(class=if (plural) "unit-plural" else "unit-singular",
   unit_name(unit, plural))
