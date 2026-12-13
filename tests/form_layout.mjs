@@ -1,18 +1,11 @@
-// Called by the existing Chrome harness with a private synthetic database.
+// Run on the private synthetic G01 fixture via tests/browser.mjs.
 import assert from 'node:assert/strict';
-import {writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
 
-export async function exerciseForms({send, session, click, fill, until, evaluate, save}) {
+export async function exerciseForms({page, click, fill, until, evaluate, save, tap, screenshot}) {
+  const inputValue = id => page.locator('#' + id).inputValue();
   const visible = selector => `!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`;
   const contains = (selector, text) => `document.querySelector(${JSON.stringify(selector)})?.textContent.replace(/\\s+/g," ").includes(${JSON.stringify(text)})`;
-  async function tap(selector) {
-    await until(visible(selector), 'visible ' + selector);
-    await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  }
   async function openPreview() {
-    await delay(350);
     await click('preview');
     await until(visible('#commit') + ' || !!document.querySelector(".shiny-notification-error")', 'operation preview');
     assert.ok(await evaluate(visible('#commit')), await evaluate('document.querySelector(".shiny-notification-error")?.innerText'));
@@ -23,54 +16,48 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await tap('.modal-footer [data-dismiss="modal"]');
   }
   async function viewport(width, height) {
-    await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:width<721}, session);
+    await page.setViewportSize({width,height});
     await until('document.documentElement.clientWidth === ' + width, 'viewport resize');
   }
   async function selectVessel(id, name) {
-    await until(visible("#" + id), "visible vessel picker");
-    const value = await evaluate(`Array.from(document.getElementById(${JSON.stringify(id)}).options)
-      .find(o => o.text === ${JSON.stringify(name)}).value`);
-    await fill(id, value);
+    await page.locator('#' + id).selectOption({label:name});
   }
   async function checkFit(name, footer='#preview', allFieldsFit=true) {
     await until(visible(footer), 'visible footer action');
-    const sizes = await evaluate(`(() => {
+    const sizes = await page.locator(footer).evaluate(action => {
       const body = document.querySelector('.modal-body');
       const v = document.documentElement;
-      const button = document.querySelector(${JSON.stringify(footer)}).getBoundingClientRect();
+      const button = action.getBoundingClientRect();
       const controls = [...body.querySelectorAll('input, select, textarea, button')].map(el=>el.getBoundingClientRect())
         .filter(r=>r.width>0 && r.height>0);
       return {width:v.clientWidth, height:v.clientHeight, pageWidth:v.scrollWidth,
         bodyWidth:body.clientWidth, bodyContentWidth:body.scrollWidth, bodyHeight:body.clientHeight,
         contentHeight:body.scrollHeight, footerBottom:Math.ceil(button.bottom),
         overflow:controls.some(r=>r.right>v.clientWidth+1 || r.left < -1)};
-    })()`);
+    });
     console.log(name, JSON.stringify(sizes));
     assert.equal(sizes.pageWidth, sizes.width);
     assert.ok(sizes.bodyContentWidth <= sizes.bodyWidth + 1 && !sizes.overflow);
     assert.ok(sizes.footerBottom <= sizes.height + 1);
     if (allFieldsFit) assert.ok(sizes.contentHeight <= sizes.bodyHeight + 1, 'Default fields require scrolling');
-    if (process.env.CULTR_SCREENSHOTS) {
-      const image = await send('Page.captureScreenshot', {format:'png'}, session);
-      writeFileSync(join(process.env.CULTR_SCREENSHOTS, name + '.png'), Buffer.from(image.data,'base64'));
-    }
+    await screenshot(name);
   }
 
-  await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
   await viewport(1366,768);
   await until(contains('.mast-zone','TZ: UTC'),'configured time zone');
-  assert.equal(await evaluate('document.querySelector(".mast-zone").title'), 'America/New_York');
-  assert.match(await evaluate('document.querySelector(".mast-zone").textContent'), /^TZ: UTC-[45]$/);
-  assert.ok(await evaluate('[...document.querySelectorAll(".history-time")].some(td=>td.textContent === "2026-12-03 10:00")'));
+  assert.equal(await page.locator('.mast-zone').getAttribute('title'), 'America/New_York');
+  assert.match(await page.locator('.mast-zone').textContent(), /^TZ: UTC-[45]$/);
+  assert.ok((await page.locator('.history-time').allTextContents()).includes('2026-12-03 10:00'));
   await click('new_group');
   await fill('label','G0');
-  await delay(400);
-  assert.equal(await evaluate('document.getElementById("label_status").textContent'),'');
+  // Wait for Shiny to acknowledge the short value, which deliberately has no status text.
+  await page.locator('#label[aria-invalid=false]').waitFor();
+  assert.equal(await page.locator('#label_status').textContent(),'');
   await fill('label','g01');
   await until(contains('#label_status','already in use'),'existing group label');
   await tap('.auto-label');
   await until(contains('#label_status','available'),'incremented label');
-  assert.equal(await evaluate('document.getElementById("label").value'),'g02');
+  assert.equal(await inputValue('label'),'g02');
   await fill('label','Sample');
   await tap('.auto-label');
   await until('document.getElementById("label").value === "Sample-1"', 'suffix for a text label');
@@ -105,18 +92,18 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
-  assert.equal(await evaluate('document.getElementById("performed_mode").value'),'day');
+  assert.equal(await inputValue('performed_mode'),'day');
   assert.ok(await evaluate(visible('#performed_day input')));
   assert.ok(!await evaluate(visible('#performed_clock')));
   await until(visible('#harvested-limit'),'visible harvest limit');
-  assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 5');
-  assert.equal(await evaluate('document.querySelector("#harvested").max'),'5');
+  assert.equal(await page.locator('#harvested-limit').innerText(),'Max 5');
+  assert.equal(await page.locator('#harvested').getAttribute('max'),'5');
   await fill('count_mode','live');
   await until(visible('#volume_ml'),'total suspension volume outside details');
   await fill('concentration','1200000');
   await fill('viability_pct','80');
-  assert.equal(await evaluate('document.querySelectorAll("input[name=count_mode]").length'),3);
-  assert.equal(await evaluate('document.querySelectorAll("input[name=dest_1_mode]").length'),2);
+  assert.equal(await page.locator('input[name=count_mode]').count(),3);
+  assert.equal(await page.locator('input[name=dest_1_mode]').count(),2);
   assert.equal(await evaluate(visible('#destination_tabs')), false);
   await checkFit('desktop-passage');
 
@@ -150,15 +137,13 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
 
   // Select a date and quarter-hour using the app's displayed (lab) zone.
-  const clockValue = () => evaluate('document.getElementById("performed_clock").value');
-  const previewTime = () => evaluate(`Array.from(document.querySelectorAll('#record-review .pairs dt'))
-    .find(dt => dt.textContent === 'performed at')?.nextElementSibling.textContent`);
+  const clockValue = () => inputValue('performed_clock');
+  const previewTime = () => page.locator('#record-review .pairs dt:text-is("performed at") + dd').textContent();
   await fill('performed_mode','pick');
   await until(visible('#performed_clock'), 'clock after selecting date and time');
   await fill('performed_clock','937');
   assert.equal(await clockValue(),'09:37');
   await tap('#performed_day input');
-  await evaluate("document.querySelector('#performed_day input').focus()");
   await until(visible('.datepicker-dropdown'), 'open calendar');
   await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,10))).trigger('change')`);
   await tap('.datepicker-dropdown .day.active');
@@ -173,17 +158,17 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(contains('#dest_1_quantity-label','Number of plates'), 'plate quantity label');
   await until(contains('#dest_1_mode','Live cells per plate'), 'plate dose radio');
   await fill('dest_1_quantity','2');
-  assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
+  assert.equal(await inputValue('dest_1_ratio'), '10');
   await fill('dest_1_mode','live_cells');
   await until(visible('#dest_1_cells'), 'cell-count default');
-  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '5.0E5');
+  assert.equal(await inputValue('dest_1_cells'), '5.0E5');
   await fill('dest_1_cells','120000');
   await fill('dest_1_mode','ratio');
   await until(visible('#dest_1_ratio'), 'ratio default');
-  assert.equal(await evaluate('document.querySelector("#dest_1_ratio").value'), '10');
+  assert.equal(await inputValue('dest_1_ratio'), '10');
   await fill('dest_1_mode','live_cells');
   await until(visible('#dest_1_cells'), 'retained edited cell count');
-  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '1.2E5');
+  assert.equal(await inputValue('dest_1_cells'), '1.2E5');
   await tap('#add_output');
   await until(visible('#dest_2_ratio'), 'selected second destination');
   await fill('dest_2_label','Draft dish');
@@ -194,7 +179,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(visible('#dest_2_ratio'), 'previous destination after removal');
   await tap('#destination_tabs a[data-value="1"]');
   await until(visible('#dest_1_cells'), 'return to first destination');
-  assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First plates');
+  assert.equal(await inputValue('dest_1_label'), 'First plates');
   await openPreview();
   assert.equal(await previewTime(),'2026-12-10 10:15 EST');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
@@ -203,9 +188,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await checkFit('phone-preview','#commit',false);
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'editing first destination again');
-  assert.equal(await evaluate('document.querySelector("#dest_1_cells").value'), '1.2E5');
-  assert.equal(await evaluate('document.querySelector("#consumed_ul").value'), '12.5');
-  assert.equal(await evaluate('document.querySelector("#performed_slot").value'), '2026-12-10T15:15:00Z');
+  assert.equal(await inputValue('dest_1_cells'), '1.2E5');
+  assert.equal(await inputValue('consumed_ul'), '12.5');
+  assert.equal(await inputValue('performed_slot'), '2026-12-10T15:15:00Z');
 
   // The browser is in Tokyo. Preview uses the configured New York date and time.
   for (const [typed, expected] of [['937','09:37'],['1438','14:38'],['16:09','16:09']]) {
@@ -228,7 +213,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'return from date-only preview');
   await tap('[data-passage-step="collection"]');
-  assert.equal(await evaluate('document.getElementById("performed_mode").value'),'day');
+  assert.equal(await inputValue('performed_mode'),'day');
   assert.ok(!await evaluate(visible('#performed_clock')));
   await fill('performed_mode','pick');
   await until(visible('#performed_clock'),'restore time input');
@@ -236,7 +221,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await fill('performed_slot','2026-12-10T15:15:00Z');
   await tap('.step-next');
   await tap('#destination_tabs a[data-value="2"]');
-  assert.equal(await evaluate('document.querySelector("#dest_2_label").value'), 'Draft dish');
+  assert.equal(await inputValue('dest_2_label'), 'Draft dish');
   await fill('dest_2_label','Second dish');
   await openPreview();
   await until(contains('#record-review','Second dish'), 'updated destination in fresh preview');
@@ -244,24 +229,22 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until('!document.getElementById("shiny-modal")', 'saved passage');
   await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
   await until(contains('.detail h2','First plates'), 'plate group selected');
-  const headline = await evaluate('document.querySelector(".history-headline").innerText');
+  const headline = await page.locator('.history-headline').first().innerText();
   assert.ok(headline.includes('From G01 · 2 plates') && headline.includes('1.2E5 live cells/plate')
     && !headline.includes('Second dish'),headline);
   for (const [width, height] of [[1366,768], [782,768], [320,568], [390,844]]) {
     await viewport(width,height);
     const item = '.detail .history-event';
-    const summarySize = await evaluate(`(() => {
-      const event=document.querySelector('.detail .history-event');
+    const summarySize = await page.locator(item).first().evaluate(event => {
       return {width:innerWidth,open:event.open,height:event.offsetHeight,headline:event.querySelector('.history-headline').offsetHeight,
         text:event.querySelector('.history-text').offsetHeight};
-    })()`);
+    });
     assert.ok(!summarySize.open && summarySize.height<=118,JSON.stringify(summarySize));
     await tap(item + ' > summary');
     await until(visible(item+'[open] .history-body table'),'full-width details');
     await tap(item + ' .extra-fields > summary');
     await until(visible(item+' .extra-fields table'),'count details by measure');
-    const fit = await evaluate(`(() => {
-      const row=document.querySelector('.detail .history-item');
+    const fit = await page.locator('.detail .history-item').first().evaluate(row => {
       const summary=row.querySelector('.history-event > summary');
       const edit=row.querySelector('button').getBoundingClientRect();
       const time=row.querySelector('time').getBoundingClientRect();
@@ -270,7 +253,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
         table:Math.min(...Array.from(details.querySelectorAll('table'),table=>table.offsetWidth)),
         overflow:row.scrollWidth>row.clientWidth+1 ||
           details.scrollWidth>details.clientWidth+1 || edit.left<time.right};
-    })()`);
+    });
     console.log('history',JSON.stringify(fit));
     assert.ok(!fit.overflow && fit.table > fit.width*0.85 && fit.body===fit.width);
     await tap(item + ' .extra-fields > summary');
@@ -279,32 +262,32 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await checkFreezeLabel('Plates harvested for freezing');
   await click('action_passage');
   await until(contains('#harvested-label','Harvested plates'),'plate source unit');
-  assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 2');
-  const selectSource = (label,method='addItem') => evaluate(`(() => {
-    const picker = document.querySelector('#extra_parents').selectize;
-    picker.${method}(Object.values(picker.options).find(o => o.label === ${JSON.stringify(label)}).value);
-  })()`);
+  assert.equal(await page.locator('#harvested-limit').innerText(),'Max 2');
+  const selectSource = (label,method='addItem') => page.locator('#extra_parents').evaluate((select,{label,method}) => {
+    const picker = select.selectize;
+    picker[method](Object.values(picker.options).find(o => o.label === label).value);
+  },{label,method});
   await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
   await selectSource('G01');
   await until(visible('#pool_counts .harvest-quantity span'),'pooled source limit');
-  assert.equal(await evaluate('document.querySelector("#pool_counts .harvest-quantity span").innerText'),'Max 4');
-  assert.equal(await evaluate('document.querySelector("#pool_counts .harvest-quantity input").max'),'4');
-  const pooled = await evaluate('document.querySelector("#pool_counts input").id');
+  assert.equal(await page.locator('#pool_counts .harvest-quantity span').innerText(),'Max 4');
+  assert.equal(await page.locator('#pool_counts .harvest-quantity input').getAttribute('max'),'4');
+  const pooled = await page.locator('#pool_counts input').getAttribute('id');
   for (const value of ['3', '', '1.5']) {
     await fill(pooled,value);
     await selectSource('Second dish');
     await until('document.querySelectorAll("#pool_counts input").length === 2','add a second source');
-    assert.equal(await evaluate(`document.getElementById("${pooled}").value`),value);
+    assert.equal(await inputValue(pooled),value);
     await selectSource('Second dish','removeItem');
     await until('document.querySelectorAll("#pool_counts input").length === 1','remove the second source');
-    assert.equal(await evaluate(`document.getElementById("${pooled}").value`),value);
+    assert.equal(await inputValue(pooled),value);
   }
   await tap('.modal-footer [data-dismiss="modal"]');
   await click('action_passage');
   await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
   await selectSource('G01');
   await until(visible('#' + pooled),'reopen passage and select the same source');
-  assert.equal(await evaluate(`document.getElementById("${pooled}").value`),'1');
+  assert.equal(await inputValue(pooled),'1');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await tap('#action_seed_more');
@@ -339,7 +322,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await selectVessel('vessel_id',name);
     await until(contains('#quantity-label','Number of ' + plural), 'registration count for ' + name);
     await until(contains('#seed_live_per_unit-label','Initial live cells per ' + unit), 'registration dose for ' + name);
-    assert.equal(await evaluate('document.getElementById("quantity").value'),'7');
+    assert.equal(await inputValue('quantity'),'7');
   }
   await checkFit('phone-registration');
   await tap('.modal-footer [data-dismiss="modal"]');
@@ -355,6 +338,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await click('action_passage');
   await tap('.step-next');
   await tap('[data-reuse-label]');
+  await page.locator('#dest_1_label_status').filter({hasText:'can be reused'}).waitFor();
   await fill('dest_1_mode','live_cells');
   await openPreview();
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
@@ -379,10 +363,8 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(contains('.detail h2','From concentration'),'concentration-only child');
   await click('observe');
   await until(visible('#confluence_pct'),'confluence slider');
-  assert.equal(await evaluate('document.querySelector("#confluence_pct").step'), '5');
-  await evaluate('document.querySelector("#confluence_pct").focus()');
-  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39},session);
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39},session);
+  assert.equal(await page.locator('#confluence_pct').getAttribute('step'), '5');
+  await page.locator('#confluence_pct').press('ArrowRight');
   await until(contains('.confluence-field output','55%'),'keyboard slider step');
   await save();
 }

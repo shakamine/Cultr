@@ -20,3 +20,4 @@ renv/library/
 renv/staging/
 renv/cellar/
 __pycache__/
+node_modules/

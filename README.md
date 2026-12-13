@@ -255,18 +255,29 @@ python3 tests/server_acceptance.py my-server --live-read-only
 
 ## Reproduce the checks
 
-Run from the project directory. Unit/service tests require R packages from setup. Codex tests need the real CLI with app-server tool calls. Browser acceptance also needs Python 3, Node 20+ and Chrome. Set `CULTR_CHROME` to the executable on other installations.
+Run from the project directory. Unit and service tests use the R packages from setup. The two Compare tests need only Node.js.
 
 ```sh
 Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); options(warnPartialMatchDollar=TRUE); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
 node tests/compare_match.mjs
 node tests/compare_chart.mjs
+```
+
+### Browser acceptance
+
+The Python 3 scripts drive the Codex CLI and launch Playwright with Node.js 20+ and an installed Google Chrome. For a custom Chrome installation, set `CULTR_CHROME` to the full executable path. Install the test dependencies with pnpm after checkout and whenever the lockfile changes. Running the app itself requires only the R setup.
+
+```sh
+pnpm --dir tests install --frozen-lockfile
 python3 tests/probe.py
 python3 tests/acceptance.py
 python3 tests/branch_acceptance.py
 python3 tests/lifecycle_acceptance.py
 python3 tests/forms_acceptance.py
+python3 tests/operational_acceptance.py
 ```
+
+To debug a failure, set `CULTR_TRACES` to a local directory such as `.local/traces` before running the Python script. Open a saved trace with `pnpm --dir tests exec playwright show-trace ../.local/traces/forms.zip`, substituting the failing scenario name. The read-only inventory check skips tracing. Set `CULTR_SCREENSHOTS` separately to save layout screenshots and print PDFs. Use these options with disposable data because the files can include page contents and requests.
 
 To repeat the form checks on my-server, run `python3 tests/forms_acceptance.py --shared-server my-server` after deployment. It uses the deployed code with a separate temporary database on the shared Shiny Server. The runner removes the test route after its clients disconnect.
 

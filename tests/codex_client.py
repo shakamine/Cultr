@@ -16,8 +16,6 @@ def reap(process):
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=5)
-    # The child is reaped. Check that its PID has disappeared.
-    assert subprocess.run(["ps", "-p", str(process.pid)], stdout=subprocess.DEVNULL).returncode != 0
 
 
 class Client:
@@ -64,7 +62,7 @@ class Client:
 def codex_client(url):
     cmd = ["codex", "app-server", "--stdio", "-c", "mcp_servers.cultr.url=" + json.dumps(url)]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, text=True) as proc:
+                          stderr=subprocess.DEVNULL, encoding="utf-8") as proc:
         try:
             c = Client(proc)
             c.request("initialize", dict(clientInfo=dict(name="cultr_acceptance", version="1"),

@@ -1,5 +1,5 @@
 """M0 cold connection, replay, R worker restart and database recovery."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import os
 from pathlib import Path
 import socket
@@ -56,7 +56,7 @@ def main():
                     rows = c.call("list_probe")["rows"]
                     assert rows == [{"request_id": "test-1", "value": "Synthetic record"}], rows
                 assert b"Synthetic record" in urlopen(url, timeout=10).read()
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db:
             assert db.execute("SELECT COUNT(*) FROM probe").fetchone() == (1,)
         print("PASS: Codex discovery, cold read, preview, idempotent write, UI route and worker restart.")
 

@@ -1,10 +1,7 @@
 // Run on the private synthetic G01 fixture via tests/browser.mjs.
 import assert from 'node:assert/strict';
-import {writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-import {setTimeout as delay} from 'node:timers/promises';
 
-export async function exerciseGrid({send, session, click, fill, until, evaluate, save}) {
+export async function exerciseGrid({page, click, fill, until, evaluate, save, tap, screenshot}) {
   const el = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const visible = selector => '!!' + el(selector) + '?.getClientRects().length';
   const cards = '#current_table .culture-grid .culture-card';
@@ -15,29 +12,24 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
   const ordered = expected => ids + '.join() === ' + JSON.stringify(expected.join());
   const selected = id => detail + '===' + JSON.stringify(id) + ' && ' +
     visible(cards + '.chosen [data-culture-id="' + id + '"]');
-  async function tap(selector) {
-    await until(visible(selector), 'visible ' + selector);
-    await evaluate(el(selector) + '.click()');
-  }
   async function view(mode) {
     await tap('#culture_view button[data-view=' + mode + ']');
     await until(pressed(mode) + ' && ' + visible(mode === 'grid' ? cards : '#current_table tbody tr'),
       'active ' + mode + ' view');
-    assert.equal(await evaluate('document.querySelectorAll("#culture_view [aria-pressed=true]").length'),1);
+    assert.equal(await page.locator('#culture_view [aria-pressed=true]').count(),1);
   }
   async function checkLayout(width,height,name) {
-    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<721},session);
+    await page.setViewportSize({width,height});
     await until('window.innerWidth===' + width,'viewport width ' + width);
     await evaluate('window.scrollTo(0,0)');
     await tap('.display-options > summary');
     await until(visible('#cell_format'),'open cell count settings');
     // Hit-test the select as well as checking geometry. An overlapping toolbar
     // or clipped popover can leave a control in the DOM but unusable.
-    const layout = await evaluate(`(() => {
+    const layout = await page.locator(cards).evaluateAll(tiles => {
       const format = document.getElementById('cell_format');
       const rect = format.getBoundingClientRect();
       const button = document.querySelector('.display-options > summary').getBoundingClientRect();
-      const tiles = Array.from(document.querySelectorAll('${cards}'));
       const usable = [rect.left+5,rect.right-5].every(x =>
         [rect.top+5,rect.bottom-5].every(y => document.elementFromPoint(x,y) === format));
       return {
@@ -47,37 +39,28 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
             tile.getBoundingClientRect().left >= -1 && tile.getBoundingClientRect().right <= innerWidth+1),
         columns: new Set(tiles.map(tile => Math.round(tile.getBoundingClientRect().left))).size
       };
-    })()`);
+    });
     assert.ok(layout.usable, name + ' Options select is unobstructed');
     assert.ok(layout.fits, name + ' grid fits the viewport');
     if (width>1000) assert.ok(layout.columns>1,'desktop grid has multiple columns');
     await fill('cell_format','grouped');
-    assert.equal(await evaluate(el('#cell_format') + '.value'),'grouped');
-    if (process.env.CULTR_SCREENSHOTS && width===798) {
-      const image = await send('Page.captureScreenshot',{format:'png'},session);
-      writeFileSync(join(process.env.CULTR_SCREENSHOTS,'grid-options.png'),Buffer.from(image.data,'base64'));
-    }
-    await evaluate(el('#cell_format') + '.focus()');
-    await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},session);
-    await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},session);
+    assert.equal(await page.locator('#cell_format').inputValue(),'grouped');
+    if (width===798) await screenshot('grid-options');
+    await page.locator('#cell_format').press('Escape');
     await until('!' + el('.display-options') + '.open','closed Options');
     assert.equal(await evaluate('document.activeElement === ' + el('.display-options > summary')),true);
     if (process.env.CULTR_SCREENSHOTS) {
       await until('!document.querySelector(".shiny-notification")','save notifications cleared');
-      const image = await send('Page.captureScreenshot',{format:'png'},session);
-      writeFileSync(join(process.env.CULTR_SCREENSHOTS,name + '.png'),Buffer.from(image.data,'base64'));
+      await screenshot(name);
     }
     await evaluate(el('#details')+'.scrollIntoView({block:"start"})');
     await tap('.more-actions > summary');
     await until(visible('#action_end'),'last menu item visible');
-    assert.ok(await evaluate(`Array.from(document.querySelectorAll('.culture-actions .btn')).every(b=>{
+    assert.ok(await page.locator('.culture-actions .btn').evaluateAll(buttons => buttons.every(b=>{
       const r=b.getBoundingClientRect();
       return r.left>=0 && r.right<=innerWidth && b.scrollWidth<=b.clientWidth+1;
-    })`),name+' action labels and menu fit');
-    if (process.env.CULTR_SCREENSHOTS && (width===320 || width===1366)) {
-      const image=await send('Page.captureScreenshot',{format:'png'},session);
-      writeFileSync(join(process.env.CULTR_SCREENSHOTS,name+'-actions.png'),Buffer.from(image.data,'base64'));
-    }
+    })),name+' action labels and menu fit');
+    if (width===320 || width===1366) await screenshot(name+'-actions');
     await tap('.more-actions > summary');
   }
 
@@ -103,15 +86,12 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
     await fill(c.field,c.value);
     await fill('performed_mode','pick');
     await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,3))).trigger('change')`);
-    const option=el('#performed_slot option[value="'+c.at+'"]');
-    await until('!!'+option,'performed time for '+c.kind);
-    c.clock=await evaluate(option+'.textContent');
+    c.clock=await page.locator('#performed_slot option[value="'+c.at+'"]').textContent();
     await fill('performed_slot',c.at);
     if (c.kind==='treat') {
-      await delay(350);
       await click('preview');
       await until(visible('#commit'),'treatment preview');
-      const preview=await evaluate(el('#record-review')+'.innerText');
+      const preview=await page.locator('#record-review').innerText();
       assert.ok(preview.includes(c.value));
       assert.doesNotMatch(preview,/Untreated|→/);
       for (const previous of recorded) assert.ok(!preview.includes(previous));
@@ -131,17 +111,16 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
     action_end:'End or dispose'
   })) {
     const selector='.culture-actions #'+id;
-    assert.equal(await evaluate(el(selector)+'.innerText.trim()'),label);
-    assert.ok(await evaluate(visible(selector+' svg[aria-hidden=true]')),label+' has a decorative icon');
+    assert.equal((await page.locator(selector).innerText()).trim(),label);
+    assert.ok(await page.locator(selector+' svg[aria-hidden=true]').isVisible(),label+' has a decorative icon');
   }
-  await tap('.more-actions > .actions');
+  // Hit the menu padding rather than activating the button at its centre.
+  await page.locator('.more-actions > .actions').click({position:{x:4,y:4}});
   assert.equal(await evaluate(el('.more-actions')+'.open'),true);
   await tap('#inventory_title');
   assert.equal(await evaluate(el('.more-actions')+'.open'),false);
   await tap('.more-actions > summary');
-  await evaluate(el('#action_split_group')+'.focus()');
-  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},session);
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},session);
+  await page.locator('#action_split_group').press('Escape');
   assert.equal(await evaluate(el('.more-actions')+'.open'),false);
   assert.equal(await evaluate('document.activeElement === '+el('.more-actions > summary')),true);
   await click('action_split_group');
@@ -179,14 +158,14 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
   // G02 has a newer observation. Use the original G01 observation as a
   // locale-aware reference for the short date on the inherited records.
   const original=cards+':has([data-culture-id="'+g01+'"])';
-  const stamp=await evaluate(el(original+' .card-observation time')+'.textContent');
+  const stamp=await page.locator(original+' .card-observation time').textContent();
   assert.match(stamp,/\d\d:\d\d$/);
   for (const id of [g01,g02,g03]) {
     const card=cards+':has([data-culture-id="'+id+'"])';
     for (const kind of ['feed','treat']) {
       const selector=card+' .card-conditions [data-condition="'+kind+'"]';
-      const lines=await evaluate(`Array.from(document.querySelectorAll('${selector}'),
-        row=>({label:row.innerText,time:row.querySelector('time')?.innerText.trim()}))`);
+      const lines=await page.locator(selector).evaluateAll(rows=>rows.map(
+        row=>({label:row.innerText,time:row.querySelector('time')?.innerText.trim()})));
       const expected=conditions.filter(c=>c.kind===kind).reverse();
       assert.equal(lines.length,expected.length,kind+' count on '+id);
       expected.forEach((c,i)=>{
@@ -211,15 +190,7 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
   await checkLayout(390,844,'phone-grid');
   await checkLayout(320,640,'small-phone-grid');
   // Use a real pointer in the body of the last card, outside its label.
-  const point = await evaluate(`(() => {
-    const facts = document.querySelector('${cards}:last-child .card-facts');
-    facts.scrollIntoView({block:'center'});
-    const box = facts.getBoundingClientRect();
-    return {x:box.left+15, y:box.top+6};
-  })()`);
-  for (const type of ['mousePressed','mouseReleased']) {
-    await send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1},session);
-  }
+  await page.locator(cards+':last-child .card-facts').click({position:{x:15,y:6}});
   await until(selected(g04),'click the card body');
   for (const mode of ['list','grid']) {
     await view(mode);
@@ -250,15 +221,13 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
   }
   await fill('inventory','active');
   await until(pressed('grid') + ' && ' + ordered(oldest),'grid preference survives inventory changes');
-  const before = await evaluate('performance.timeOrigin');
-  await send('Page.reload',{},session);
-  await until('performance.timeOrigin!==' + before + ' && ' + pressed('grid') + ' && ' + visible(cards),
-    'grid preference after reload');
-  assert.equal(await evaluate(el('#cell_format') + '.value'),'grouped');
+  await page.reload();
+  await until(pressed('grid') + ' && ' + visible(cards),'grid preference after reload');
+  assert.equal(await page.locator('#cell_format').inputValue(),'grouped');
 
   // Date-only treatments stay on the lab calendar date, even when the
   // browser uses a different time zone. Correct the same event in place.
-  await send('Emulation.setTimezoneOverride',{timezoneId:'Asia/Tokyo'},session);
+  assert.equal(await evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone'),'Asia/Tokyo');
   await click('action_treat');
   await fill('treatment','Date fixture');
   await fill('performed_mode','day');
@@ -272,19 +241,19 @@ export async function exerciseGrid({send, session, click, fill, until, evaluate,
   const latest = el(cards + '.chosen [data-condition=treat] time');
   await until(latest + '?.textContent==="Dec 28"','date-only card');
   const editTime = async () => {
-    await evaluate(datedItem + `.querySelector('[data-correct-id]').click()`);
+    await tap('#details .history-item:has(.history-headline:text-is("Date fixture")) [data-correct-id]');
     await fill('field','occurred_at');
     await until(visible('#performed_mode'),'correction precision');
   };
   await editTime();
-  assert.equal(await evaluate(el('#performed_mode')+'.value'),'day');
+  assert.equal(await page.locator('#performed_mode').inputValue(),'day');
   await fill('performed_mode','pick');
   await fill('performed_clock','938');
   await save();
   await until(recordedTime + '==="2026-12-28 09:38"','corrected clock time');
   await until(latest + '?.textContent==="Dec 28, 09:38"','corrected card clock');
   await editTime();
-  assert.equal(await evaluate(el('#performed_clock')+'.value'),'09:38');
+  assert.equal(await page.locator('#performed_clock').inputValue(),'09:38');
   await fill('performed_mode','day');
   await save();
   await until(recordedTime + '==="2026-12-28"','removed time without losing the date');
