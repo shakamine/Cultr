@@ -232,3 +232,17 @@ A migration rehearsal and a read-only comparison verified the upgraded database.
 ## Compact cell counts · Windows · December 12, 2026
 
 Four local Chrome scenarios passed. The tests checked the thresholds at 1,000 and 1,000,000, exact conversion of 1,000,001, lowercase input, malformed suffixes, corrections, format persistence after reload and the printed checklist. The schedule editor accepted K and M for cell counts and rejected a count suffix on a split ratio. The local app retained the selected format when the fourth option appeared. No database migration was needed.
+
+## Plate counts · Windows · December 12, 2026
+
+All 19 R test files passed. The schema 15 rehearsal preserved the original rows in all 33 tables of the local backup. A separate migration fixture verified that an older group still reports its original well count and that new groups and destinations cannot use a retired well reference.
+
+The local Shiny session offered Dish, Plate and Flask in Reference data. Register group preserved the entered quantity when switching from Plate to Dish and back. Both the count label and the per-unit label followed the selection. Passage kept the source label independent of the destination, and the schedule editor showed plate units for a planned registration. The only saved change was an audited unit correction for an unused local reference. No test groups or plans were saved.
+
+## M7 historical comparisons · Windows · December 12, 2026
+
+All 20 R test files passed. The comparison tests cover clone boundaries, reused labels, corrected readings, inherited records, missing starts, date precision, navigation and groups with more records than one History page. A Shiny server test checked that selecting a shared point keeps the viewed group separate from the original record owner.
+
+Both Node tests passed. The matching checks cover inclusive tolerances, priorities, missing values and incompatible quantities. The chart checks cover shared observations, successive splits, legend emphasis, event visibility and the chooser for overlapping records.
+
+Local Shiny checks covered list and grid entry, History and Lineage navigation, responsive layout, filtering, expansion, clearing selections and preference persistence. On a disposable database copy, two selected groups had six and five observations with three in common. The chart showed eight distinct points. Editing a shared reading updated the chart and left an audit entry in History. The local development database was unchanged by this edit. No private LAN deployment was exercised.

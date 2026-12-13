@@ -12,6 +12,7 @@ lineage_page <- function() {
       div(class="actions",
         actionButton("lineage_close","Cultures"),
         actionButton("lineage_back","← Back",disabled="disabled"),
+        actionButton("lineage_compare","Compare"),
         actionButton("lineage_history","History",class="btn-primary"))),
     tags$section(class="panel-box",`aria-label`="Lineage",
       div(class="lineage-controls",
@@ -24,7 +25,7 @@ lineage_page <- function() {
 
 lineage_kind <- function(kind) switch(kind,
   register_group="Registered",split_group="Split",identify="Identify",passage="Passage",
-  seed_more="Additional seeding",freeze="Freeze",thaw="Thaw",harvest_cells="Harvest cells",
+  seed_more="Additional seeding",treat="Treatment",freeze="Freeze",thaw="Thaw",harvest_cells="Harvest cells",
   end="End or dispose",observe="Observation",feed="Medium change",kind)
 
 lineage_start <- function(g,zone) {
@@ -215,14 +216,15 @@ lineage_timeline <- function(groups,edges,id,zone) {
 
 # The inventory is paged and filtered. A timeline selection can refer to a
 # different page, a closed group with a reused label, or a source dialog.
-mount_lineage <- function(input,output,session,db,zone,version,visible,selected,selected_id,
+mount_group_views <- function(input,output,session,db,zone,version,visible,selected,selected_id,
                           history_page,history_order,source_cursor,open_history) {
-  active <- reactiveVal(FALSE)
+  view <- reactiveVal("inventory")
+  active <- reactive(view()=="lineage")
   focus <- reactiveVal(NULL)
   trail <- reactiveVal(character())
   origin <- reactiveVal(NULL)
-  output$lineage_active <- reactive(active())
-  outputOptions(output,"lineage_active",suspendWhenHidden=FALSE)
+  output$group_view <- renderText(view())
+  outputOptions(output,"group_view",suspendWhenHidden=FALSE)
   in_list <- function(id) any(vapply(visible(),function(row) identical(row$id,id),TRUE))
   choose <- function(id) {
     if (!identical(selected()$id,id)) history_page(0L)
@@ -231,8 +233,7 @@ mount_lineage <- function(input,output,session,db,zone,version,visible,selected,
   navigate <- function(to) {
     session$sendCustomMessage("cultr-lineage-nav",list(to=to,id=focus(),back=length(trail())>0))
   }
-  observeEvent(input$open_lineage,{
-    pick <- input$open_lineage
+  open_view <- function(pick,to) {
     req(is.list(pick),scalar_text(pick$id))
     if (isTRUE(pick$source)) {
       req(identical(source_cursor()$id,pick$id))
@@ -251,9 +252,14 @@ mount_lineage <- function(input,output,session,db,zone,version,visible,selected,
       updateCheckboxInput(session,"lineage_feed",value=FALSE)
     }
     focus(pick$id)
-    active(TRUE)
-    navigate("lineage")
-  })
+    view(to)
+    navigate(to)
+  }
+  observeEvent(input$open_lineage,open_view(input$open_lineage,"lineage"))
+  observeEvent(input$open_compare,open_view(input$open_compare,"compare"))
+  observeEvent(input$lineage_compare,{req(active()); view("compare"); navigate("compare")})
+  observeEvent(input$compare_lineage,{req(view()=="compare"); view("lineage"); navigate("lineage")})
+  compare_context <- mount_compare(input,session,db,zone,version,view,focus)
   data <- reactive({
     req(active(),focus(),input$lineage_scope %in% c("ancestors","family"))
     version()
@@ -281,10 +287,9 @@ mount_lineage <- function(input,output,session,db,zone,version,visible,selected,
     trail(head(trail(),-1L))
     navigate("row")
   })
-  observeEvent(input$lineage_history,{
-    req(active())
+  go_history <- function() {
     id <- focus()
-    active(FALSE)
+    view("inventory")
     if (identical(origin()$id,id)) {
       open_history(origin(),"Group history")
     } else if (in_list(id)) {
@@ -293,18 +298,21 @@ mount_lineage <- function(input,output,session,db,zone,version,visible,selected,
     } else {
       open_history(list(id=id,page=0L,order=history_order(),previous=NULL),"Group history")
     }
-  })
-  observeEvent(input$lineage_close,{
-    req(active())
+  }
+  observeEvent(input$lineage_history,{req(active()); go_history()})
+  observeEvent(input$compare_history,{req(view()=="compare"); go_history()})
+  go_inventory <- function() {
     if (in_list(focus())) choose(focus())
-    active(FALSE)
+    view("inventory")
     navigate("inventory")
     focus(NULL)
     origin(NULL)
     trail(character())
-  })
-  function(id) {
+  }
+  observeEvent(input$lineage_close,{req(active()); go_inventory()})
+  observeEvent(input$compare_close,{req(view()=="compare"); go_inventory()})
+  list(compare=compare_context,lineage=function(id) {
     req(active(),identical(id,focus()))
     list(id=id,events=lineage_detail_records(data(),id))
-  }
+  })
 }

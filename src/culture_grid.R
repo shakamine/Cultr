@@ -15,7 +15,7 @@ culture_icon <- function(name) {
     end = "M4 22V4q4-3 8-1t8 0v11q-4 2-8 0t-8 1",
     location = "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     flask = "M8 3h8M10 3v6L3 19q-1 2 2 2h14q3 0 2-2L14 9V3M7 14h10",
-    well = "M2 5h20v14H2zM6 10h.5M12 10h.5M18 10h.5M6 14h.5M12 14h.5M18 14h.5",
+    plate =, well = "M2 5h20v14H2zM6 10h.5M12 10h.5M18 10h.5M6 14h.5M12 14h.5M18 14h.5",
     dish = "M22 9a10 4 0 1 1-20 0 10 4 0 1 1 20 0M2 9v6a10 4 0 0 0 20 0V9M8 9h.3M12 8h.3M15 10h.3")
   tags$svg(viewBox="0 0 24 24",width=18,height=18,fill="none",stroke="currentColor",
     `stroke-width`=1.8,`stroke-linecap`="round",`stroke-linejoin`="round",`aria-hidden`="true",
@@ -93,6 +93,6 @@ culture_grid <- function(rows,selected_id,zone) {
           card_condition("treat",initial_treatment_label(r),NULL,zone),
           treatment_rows(r,zone,grid=TRUE)),
         if (!is.null(r$location)) div(class="card-location",culture_icon("location"),r$location)),
-      div(class="card-footer",card_observation(r,zone),lineage_button(r)))
+      div(class="card-footer",card_observation(r,zone),group_views(r)))
   }))
 }

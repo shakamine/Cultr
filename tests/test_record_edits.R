@@ -35,7 +35,7 @@ test_record_edits <- function() {
   previous <- save(draft("harvest_supernatant",group_id=id,occurred_at=start,quantity=1L,label="Existing",volume_ml=1))
   DBI::dbDisconnect(db)
   db <- open_database(file)
-  stopifnot(query(db,"SELECT max(version) AS version FROM schema_migrations")$version==14,
+  stopifnot(query(db,"SELECT max(version) AS version FROM schema_migrations")$version==15,
             query(db,"SELECT effective_pct FROM effective_observations")$effective_pct==65,
             query(db,"SELECT label FROM frozen_stocks WHERE id=?",stock_id)$label=="Original",
             query(db,"SELECT label FROM harvest_samples WHERE id=?",previous$sample_id)$label=="Existing",
@@ -122,6 +122,6 @@ test_record_edits <- function() {
             record(lot)$details$changes$confluence_pct==55,record(sample)$details$changes$volume_ml==2,
             record(sample)$details$changes$sample=="Sample A",record(end)$details$operation$reason=="Complete",
             record(end)$details$operation$disposition=="disposed",!nrow(query(db,"PRAGMA foreign_key_check")))
-  cat("PASS: schema 14 upgrade, presets, unnamed lots, audited edits, stale drafts and reopen.\n")
+  cat("PASS: schema 15 upgrade, presets, unnamed lots, audited edits, stale drafts and reopen.\n")
 }
 test_record_edits()

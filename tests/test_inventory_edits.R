@@ -173,14 +173,14 @@ test_inventory_edits <- function() {
   save("edit_cell_line",reference_id=line,name="Revised",clone="Example clone",reason="Confirmed")
   reject(commit(old))
   reject(commit(pending))
-  stopifnot(any(grepl("area source",draft("edit_vessel",reference_id=vessel,name="Plate",unit="well",area_cm2=5)$warnings)))
-  save("edit_vessel",reference_id=vessel,name="Plate",unit="well",area_cm2=5,area_source="B",reason="Updated area")
+  stopifnot(any(grepl("area source",draft("edit_vessel",reference_id=vessel,name="Plate",unit="plate",area_cm2=5)$warnings)))
+  save("edit_vessel",reference_id=vessel,name="Plate",unit="plate",area_cm2=5,area_source="B",reason="Updated area")
   DBI::dbDisconnect(db)
   db <- open_database(path)
   stopifnot(group(left)$passage==12L,group(right)$passage==5L,is.null(group(unit)$passage))
   first_alloc <- detail(p)$changes$allocations[[1]]
-  stopifnot(first_alloc$unit=="well",first_alloc$vessel=="Plate",first_alloc$live_per_cm2==200,
-     detail(child)$changes$quantity_unit=="well",call("list_cultures")$cultures[[1]]$cell_line=="Revised",
+  stopifnot(first_alloc$unit=="plate",first_alloc$vessel=="Plate",first_alloc$live_per_cm2==200,
+     detail(child)$changes$quantity_unit=="plate",call("list_cultures")$cultures[[1]]$cell_line=="Revised",
      query(db,"SELECT count(*) AS n FROM reference_edits")$n==2L,
      query(db,"SELECT live_per_cm2 FROM allocations WHERE child_id=?",first)$live_per_cm2==200,
      !nrow(query(db,"PRAGMA foreign_key_check")),query(db,"PRAGMA integrity_check")[[1]]=="ok")

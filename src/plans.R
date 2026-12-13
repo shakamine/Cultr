@@ -113,7 +113,7 @@ plan_snapshot <- function(db,zone,at=Sys.time()) {
         (i$day<today || (i$day==today && !is.null(i$time) && i$time<clock))
       i
     }),
-    vessels=records(query(db,"SELECT id,name,unit FROM vessels ORDER BY name COLLATE NOCASE")),
+    vessels=records(query(db,"SELECT id,name,unit FROM vessels WHERE unit!='well' ORDER BY name COLLATE NOCASE")),
     groups=records(query(db,"SELECT g.id,g.label,g.status,g.vessel_id,v.unit
       FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id ORDER BY g.status,g.label COLLATE NOCASE")),
     planned=records(query(db,paste(plan_placeholders,"ORDER BY p.label COLLATE NOCASE"))))

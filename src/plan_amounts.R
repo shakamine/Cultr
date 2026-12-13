@@ -24,9 +24,7 @@ plan_amounts <- function(db,kind,value,n_destinations) {
     x <- Filter(Negate(is.null),x)
     if (!length(x)) return(NULL)
     result <- validate_fields(x,schema_object(spec))
-    if (!is.null(result$vessel_id) &&
-        !nrow(query(db,"SELECT id FROM vessels WHERE id=?",result$vessel_id)))
-      invalid("vessel_id","Choose an existing vessel.")
+    if (!is.null(result$vessel_id)) destination_vessel(db,result$vessel_id)
     result
   }
   pair <- function(a,b,message) {

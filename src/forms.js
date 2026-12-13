@@ -166,14 +166,16 @@ $(function () {
   }).observe(inventory, {childList: true});
 });
 
+// The planner and record forms use the same labels, including vials and legacy wells.
+window.cultrUnitPlural = unit => unit === 'dish' ? 'dishes' : (unit || 'vessel') + 's';
+
 // Keep labels in each vessel picker scoped to that destination or form.
 function displayVesselUnit(select) {
   const scope = select.closest('.vessel-scope');
   const unit = select.selectedOptions[0]?.dataset.unit || (select.id === 'unit' && select.value);
   if (!scope || !unit) return;
-  const plurals = {dish: 'dishes', well: 'wells', flask: 'flasks'};
   for (const el of scope.querySelectorAll('.unit-singular')) el.textContent = unit;
-  for (const el of scope.querySelectorAll('.unit-plural')) el.textContent = plurals[unit] || 'vessels';
+  for (const el of scope.querySelectorAll('.unit-plural')) el.textContent = window.cultrUnitPlural(unit);
 }
 $(document).on('change shiny:bound', 'select.vessel-picker, .vessel-scope select#unit', function () {
   displayVesselUnit(this);

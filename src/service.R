@@ -126,10 +126,10 @@ reference_data <- function(db, a) {
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
   list(cell_lines = records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset)),
-       vessels = records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
+       vessels = records(query(db, "SELECT * FROM vessels WHERE unit!='well' ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
        suspensions = records(query(db,"SELECT s.id,g.label AS source,s.collected_at,s.reference_ml,s.available_fraction,s.revision FROM suspensions s JOIN events e ON e.id=s.event_id JOIN culture_groups g ON g.id=e.group_id WHERE s.available_fraction>0 OR s.available_fraction IS NULL ORDER BY s.collected_at DESC,s.id LIMIT ? OFFSET ?",limit,offset)),
        frozen_stocks = records(query(db, paste(stock_select, "ORDER BY s.label, s.id LIMIT ? OFFSET ?"), limit, offset)),
-       quantity_units = as.list(c("dish", "well", "flask")), operations = as.list(names(operation_schemas)))
+       quantity_units = as.list(vessel_units), operations = as.list(names(operation_schemas)))
 }
 
 require_group <- function(db, id) {
@@ -208,7 +208,7 @@ plan_operation <- function(db, op) {
     if (group_label_status(db, op$label) == "taken")
       cultr_error("CONFLICT", "Group label already exists.", "label")
     if (!nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id))) invalid("cell_line_id", "Unknown cell line.")
-    if (!nrow(query(db, "SELECT 1 FROM vessels WHERE id=?", op$vessel_id))) invalid("vessel_id", "Unknown vessel.")
+    destination_vessel(db, op$vessel_id)
     if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Choose one start precision.")
     if (is.null(op$passage) && !is.null(op$passage_source)) invalid("passage_source", "Supply a passage for this source.")
     if (!is.null(op$unit_label) && (op$quantity!=1L || nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",op$unit_label))))

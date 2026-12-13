@@ -6,7 +6,7 @@ Schema 8 allows optional sample labels. Schema 7 added branch-specific passage c
 | --- | --- |
 | `schema_migrations` | One numbered migration, SHA-256 file digest and application timestamp. A changed migration, gap or future version stops startup. |
 | `cell_lines` | ID, name, optional clone, source, note and registration time. The name and clone together identify a master entry. |
-| `vessels` | ID, unique name, quantity unit (dish, occupied well or flask), optional area per unit in cm² and its source. The source is optional when an area is entered. |
+| `vessels` | ID, unique name, quantity unit (dish, plate or flask), optional area per unit in cm² and its source. The source is optional when an area is entered. Schema 15 retains historical `well` references for existing groups only. |
 | `episodes` | ID, cell-line FK, `started_at` or `started_on`, precision (second, date, unknown), initial passage and source. A missing passage is distinct from zero. The registration event identifies the initial group and its episode. |
 | `group_passages` | A per-group correction wins over the shared episode value, including an explicit unknown. New splits and identified units inherit the source correction. |
 | `group_episodes` | Read view of the effective passage, its source and the unchanged episode ID and start information for each group. |

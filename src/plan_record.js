@@ -6,7 +6,7 @@ window.cultrAmountText = (item,data)=>{
   const vessel=id=>data.vessels.find(v=>v.id===id);
   const source=data.groups.find(g=>g.id===item.group_id);
   const count=window.cultrCounts.format;
-  const units=(n,unit='vessel')=>n+' '+(n===1?unit:({dish:'dishes',well:'wells',flask:'flasks'})[unit] || unit+'s');
+  const units=(n,unit='vessel')=>n+' '+(n===1?unit:window.cultrUnitPlural(unit));
   const target=(q,unit)=>{
     const v=vessel(q.vessel_id);
     if (v) return q.quantity?q.quantity+' × '+v.name:v.name;

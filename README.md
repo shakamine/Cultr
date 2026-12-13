@@ -17,6 +17,8 @@ Open [Cultr locally](http://127.0.0.1:4317/). The first command restores and che
 
 Use **Reference data** to register a cell line and vessel. Select **Edit** beside an existing entry to revise its fields, review linked group counts and optionally record the reason. Open the entry again to see **Edit history**. Choose **Register group**, enter its label and quantity, and preview and save. Select the label in **Current cultures** to observe, feed or inspect history. For a representative reading of one dish in a five-dish group, leave the sampled quantity at one.
 
+Choose **Dish**, **Plate** or **Flask** as the vessel's **Culture unit**. For example, use **Plate** for a 96-well plate. **Register group** then asks for **Number of plates**. The quantity counts whole plates. Older groups recorded in individual wells retain their original quantities and units.
+
 **Performed at** defaults to **Now**, the time of preview. Choose **Date only** when you know the day but have no time to record. With **Date and time**, type a local time such as `9:37` or `0937`, or use the arrow to choose a 15-minute interval. The lab time zone applies even if the browser uses a different zone. During a repeated hour, include the displayed zone abbreviation or select the desired occurrence. The entry timestamp is recorded separately.
 
 | Setting | Default and purpose |
@@ -93,14 +95,24 @@ In the details below the chart, use **Edit passage** for the selected group's pa
 
 Turn on **Observation** or **Medium change** independently to see those events on the groups where they were recorded. Both start off. The timeline groups closely spaced events. A tree node shows the percentage for one observation and a count for multiple events of the same type. Select the group to see individual records with dates in the detail area. The settings affect only Lineage.
 
+## Compare
+
+Choose **Compare** on a culture row, a grid card, in History or in Lineage. The selected group is the reference. Check any active or ended group of the same cell line and clone to add its observations. Search, filter or sort the table without losing selections. Return through **History** or **Lineage** to keep the same reference.
+
+**Closest match** ranks groups using seven recorded fields. Open **Match priority** to change the weights or the default tolerances of ±5 passages and ±50% of the reference initial quantity. The percentage shows the share of available reference points earned. Unknown reference values are skipped. Unknown candidate values and quantities with different units or recording bases earn no points. All candidates remain selectable.
+
+The chart starts in **Elapsed days**. **Calendar** also shows groups with an unknown start. Filled points show measurements and open points show estimates. Split and Identify share earlier observations, while passage starts a new curve. Hover over a point or an event for details. Click to open the original record and use **Edit record** for an audited correction. A correction to a shared observation appears on every affected curve.
+
+Hover over a group in the legend to highlight it. Click to hold or release the highlight. Use **×** to remove one group or **Clear all** to keep just the reference. **Expand chart** keeps the axis and event controls available. The browser saves the axis, Treat and Feed visibility, sorting, weights and tolerances. **Reset to defaults** restores those preferences. Reloading clears selected overlays and temporary filters.
+
 ## Passage, split and identify
 
 1. Select the source and choose **Passage**. When the parent passage number is unknown, expand **Passage options** to enter the number for the new groups. The parent stays unchanged. Leaving it empty preserves the unknown value. A known parent number increments automatically. The optional total suspension volume is visible with the counter reading. With **Live** or **Total**, open **Counting details** to save a named preset for the volume taken for counting (µL), dilution multiplier and counter or method. Select a saved preset and press **Apply** to fill the three editable inputs. Use **Pool additional groups** only for a physical pool.
-2. Enter one destination group. Select its vessel and enter the number of dishes, wells or flasks. **1:r split ratio** starts at 1:10. **Live cells per dish/well/flask** starts at `5.0E5`. Each method keeps its own entry while editing that destination. Only the selected method is saved. Use **+ Add destination** for another group and switch tabs to review it. On a phone, **Next: seeding** opens the destination fields and **Collection & count** returns to the source inputs.
+2. Enter one destination group. Select its vessel and enter the number of dishes, plates or flasks. **1:r split ratio** starts at 1:10. **Live cells per dish/plate/flask** starts at `5.0E5`. Each method keeps its own entry while editing that destination. Only the selected method is saved. Use **+ Add destination** for another group and switch tabs to review it. On a phone, **Next: seeding** opens the destination fields and **Collection & count** returns to the source inputs.
 3. Choose **More actions → Split → New groups**. Enter the quantity to move. Moving two of four leaves two active under the original group ID and label. Use **+ Add group** to add more destinations. Assigning the full quantity across two or more destinations ends the source. The live balance and preview show the remainder.
-4. When you label one dish, well or flask, choose **More actions → Split → Identify one** and enter the ID written on it. Labeling one dish in a group of five gives you one individually tracked dish and four dishes still in the original group. The labeled dish keeps its original passage and seeding time. Record future individual observations against its label. After **Split** or **Identify**, the new group's History includes earlier records, marked with the source label. It omits transfers to other branches and stops at the last passage or thaw. The original group retains its full history. You can also enter a physical label for a single vessel during registration or seeding.
+4. When you label one dish, plate or flask, choose **More actions → Split → Identify one** and enter the ID written on it. Labeling one dish in a group of five gives you one individually tracked dish and four dishes still in the original group. The labeled dish keeps its original passage and seeding time. Record future individual observations against its label. After **Split** or **Identify**, the new group's History includes earlier records, marked with the source label. It omits transfers to other branches and stops at the last passage or thaw. The original group retains its full history. You can also enter a physical label for a single vessel during registration or seeding.
 
-**Live cells per dish/well/flask** records the target you enter. With no usable live concentration, the preview shows a warning and you can save the target. A live concentration, or a total concentration with viability, supports a calculation of mL per destination even when the tube volume is unknown. Whole-tube counts require a tube volume. The preview and history round density for display and label target densities. Stored values retain full precision.
+**Live cells per dish/plate/flask** records the target you enter. With no usable live concentration, the preview shows a warning and you can save the target. A live concentration, or a total concentration with viability, supports a calculation of mL per destination even when the tube volume is unknown. Whole-tube counts require a tube volume. The preview and history round density for display and label target densities. Stored values retain full precision.
 
 When all vessels from a parent group are harvested in one passage, one destination can keep that group's label. **Use source label** below **Group label** fills the current destination with the primary parent's name. The new group and its episode receive new IDs. **Source history** opens the previous generation. A partially harvested parent keeps its label for the active vessels.
 
@@ -245,6 +257,8 @@ Run from the project directory. Unit/service tests require R packages from setup
 
 ```sh
 Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
+node tests/compare_match.mjs
+node tests/compare_chart.mjs
 python3 tests/probe.py
 python3 tests/acceptance.py
 python3 tests/branch_acceptance.py

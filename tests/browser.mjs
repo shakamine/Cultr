@@ -449,9 +449,9 @@ try {
     };
     await choose('G01'); await click('action_passage');
     await fill('volume_ml', '5'); await fill('count_mode', 'live'); await fill('concentration','1200000');
-    await fill('viability_pct','80'); await fill('dest_1_label','Child wells'); await fill('dest_1_quantity','3');
-    const well = await evaluate('Array.from(document.querySelector("#dest_1_vessel_id").options).find(x => x.text === "Example well").value');
-    await fill('dest_1_vessel_id',well); await save();
+    await fill('viability_pct','80'); await fill('dest_1_label','Child plates'); await fill('dest_1_quantity','3');
+    const plate = await evaluate('Array.from(document.querySelector("#dest_1_vessel_id").options).find(x => x.text === "Example plate").value');
+    await fill('dest_1_vessel_id',plate); await save();
     await choose('G01'); await click('action_split_group');
     await fill('dest_1_label','G02'); await fill('dest_1_quantity','2');
     await until(text('2 of 4 dishes remain'),'split remainder');
