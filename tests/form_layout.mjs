@@ -64,6 +64,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('label','g00');
   await tap('.auto-label');
   await until('document.getElementById("label").value === "g02"', 'skip reserved G01');
+  await openPreview();
+  assert.ok((await page.locator('#record-review').innerText()).includes('g02'));
   await tap('.modal-footer [data-dismiss="modal"]');
   await fill('search','No matching fixture');
   await until(contains('#current_table','No cultures match'), 'filtered inventory');
@@ -337,10 +339,12 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   const sourceId = await evaluate('document.querySelector(".detail").dataset.groupId');
   await click('action_passage');
   await tap('.step-next');
-  await tap('[data-reuse-label]');
-  await page.locator('#dest_1_label_status').filter({hasText:'can be reused'}).waitFor();
   await fill('dest_1_mode','live_cells');
+  // Preview immediately without waiting for the asynchronous label check.
+  await tap('[data-reuse-label]');
   await openPreview();
+  const destination = page.locator('#record-review td[data-column="Destination"]');
+  assert.equal(await destination.evaluate(td => td.firstChild.textContent.trim()),'Second dish');
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
   await until(contains('#record-review','9.091E3'), 'rounded density');
   await tap('#commit');
