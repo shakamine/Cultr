@@ -41,7 +41,7 @@ lineage_scale <- function(groups,zone) {
     if (g$entry_kind!="register_group") return(seconds(g$entry_position))
     switch(g$start_precision,
       date=as.numeric(as.POSIXct(g$started_on,format="%Y-%m-%d",tz=zone)),
-      second=seconds(g$started_at),
+      second=seconds(utc_minute(g$started_at)),
       seconds(g$first_record_at %||% g$entry_at))
   },0)
   ends <- vapply(groups,function(g) if (is.null(g$exit_at)) now else seconds(g$exit_position),0)

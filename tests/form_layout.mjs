@@ -105,6 +105,9 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
 
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
+  assert.equal(await evaluate('document.getElementById("performed_mode").value'),'day');
+  assert.ok(await evaluate(visible('#performed_day input')));
+  assert.ok(!await evaluate(visible('#performed_clock')));
   await until(visible('#harvested-limit'),'visible harvest limit');
   assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 5');
   assert.equal(await evaluate('document.querySelector("#harvested").max'),'5');
@@ -151,7 +154,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   const previewTime = () => evaluate(`Array.from(document.querySelectorAll('#record-review .pairs dt'))
     .find(dt => dt.textContent === 'performed at')?.nextElementSibling.textContent`);
   await fill('performed_mode','pick');
-  await until(visible('#performed_day input'), 'calendar picker');
+  await until(visible('#performed_clock'), 'clock after selecting date and time');
   await fill('performed_clock','937');
   assert.equal(await clockValue(),'09:37');
   await tap('#performed_day input');
@@ -193,7 +196,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First plates');
   await openPreview();
-  assert.equal(await previewTime(),'2026-12-10 10:15');
+  assert.equal(await previewTime(),'2026-12-10 10:15 EST');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
@@ -210,7 +213,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await fill('performed_clock',typed);
     await tap('.step-next');
     await openPreview();
-    assert.equal(await previewTime(),'2026-12-10 ' + expected);
+    assert.equal(await previewTime(),'2026-12-10 ' + expected + ' EST');
     await tap('#edit_record');
     await until(visible('#dest_1_cells'),'return from preview');
     assert.equal(await clockValue(),expected);
@@ -277,14 +280,31 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await click('action_passage');
   await until(contains('#harvested-label','Harvested plates'),'plate source unit');
   assert.equal(await evaluate('document.querySelector("#harvested-limit").innerText'),'Max 2');
-  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
-  await evaluate(`(() => {
+  const selectSource = (label,method='addItem') => evaluate(`(() => {
     const picker = document.querySelector('#extra_parents').selectize;
-    picker.addItem(Object.values(picker.options).find(o=>o.label==='G01').value);
+    picker.${method}(Object.values(picker.options).find(o => o.label === ${JSON.stringify(label)}).value);
   })()`);
+  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+  await selectSource('G01');
   await until(visible('#pool_counts .harvest-quantity span'),'pooled source limit');
   assert.equal(await evaluate('document.querySelector("#pool_counts .harvest-quantity span").innerText'),'Max 4');
   assert.equal(await evaluate('document.querySelector("#pool_counts .harvest-quantity input").max'),'4');
+  const pooled = await evaluate('document.querySelector("#pool_counts input").id');
+  for (const value of ['3', '', '1.5']) {
+    await fill(pooled,value);
+    await selectSource('Second dish');
+    await until('document.querySelectorAll("#pool_counts input").length === 2','add a second source');
+    assert.equal(await evaluate(`document.getElementById("${pooled}").value`),value);
+    await selectSource('Second dish','removeItem');
+    await until('document.querySelectorAll("#pool_counts input").length === 1','remove the second source');
+    assert.equal(await evaluate(`document.getElementById("${pooled}").value`),value);
+  }
+  await tap('.modal-footer [data-dismiss="modal"]');
+  await click('action_passage');
+  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+  await selectSource('G01');
+  await until(visible('#' + pooled),'reopen passage and select the same source');
+  assert.equal(await evaluate(`document.getElementById("${pooled}").value`),'1');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await tap('#action_seed_more');

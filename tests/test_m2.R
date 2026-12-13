@@ -139,5 +139,30 @@ stopifnot(length(unknown$warnings)>0,is.null(unknown$changes$allocations[[1]]$li
 known_unit <- row("Tracked dish")$unit_id
 u <- commit(unknown)
 stopifnot(query(db,"SELECT unit_id FROM suspension_sources WHERE suspension_id=?",u$suspension_id)$unit_id == known_unit)
+
+# Older records may retain whitespace that is stripped from new inputs.
+parent <- pool_parent("Series 01",2L)
+archived <- pool_parent("Series 02",1L)
+execute(db,"UPDATE culture_groups SET label=? WHERE id=?","Series 01\u3000",parent)
+execute(db,"UPDATE culture_groups SET label=? WHERE id=?","\u00a0Series 02\u3000",archived)
+save("end",group_id=archived,occurred_at=at,quantity=1L,disposition="ended")
+stopifnot(group_label_status(db,"series 01")=="taken",group_label_status(db,"series 02")=="taken",
+          next_group_label(db,"series 00")=="series 03")
+for (label in c("series 01","series 02"))
+  reject("CONFLICT",preview("register_group",label=label,cell_line_id=line,vessel_id=dish,quantity=1L))
+
+reuse <- function(id,n) preview("passage",group_id=id,harvested=n,occurred_at=at,
+  outputs=list(modifyList(dest,list(label="series 01",quantity=1L))))
+reject("CONFLICT",reuse(parent,1L))
+stopifnot(group_label_status(db,"series 01",parent)=="reusable")
+child <- commit(reuse(parent,2L))$children[[1]]$group_id
+stopifnot(group_snapshot(db,parent)$label=="Series 01\u3000",group_label_status(db,"series 01",child)=="reusable")
+
+# Another active match blocks reuse even when the exact match is fully replaced.
+other <- pool_parent("Other series",1L)
+execute(db,"UPDATE culture_groups SET label=? WHERE id=?","Series 01\u3000",other)
+stopifnot(group_label_status(db,"series 01",child)=="taken")
+reject("CONFLICT",reuse(child,1L))
+
 DBI::dbDisconnect(db)
 cat("PASS: M1 migration, partial passage, plates, split, treatments, tracking, repeat allocation and restart.\n")

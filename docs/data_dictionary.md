@@ -1,18 +1,18 @@
 # Data dictionary
 
-Schema 8 allows optional sample labels. Schema 7 added branch-specific passage corrections. Schema 6 introduced linked corrections and reference revisions. Schema 5 introduced record editing, optional stock details and counting presets. IDs are immutable random 128-bit identifiers encoded as lowercase hex. Labels and notes accept UTF-8. Missing values use SQL NULL. All timestamps with an exact time use UTC seconds. Calendar-only dates retain their original precision. [Migration files](../migrations)
+Schema 8 allows optional sample labels. Schema 7 added branch-specific passage corrections. Schema 6 introduced linked corrections and reference revisions. Schema 5 introduced record editing, optional stock details and counting presets. IDs are immutable random 128-bit identifiers encoded as lowercase hex. Labels and notes accept UTF-8. Input validation trims surrounding Unicode whitespace. Names and labels must fit on one line. Notes can span lines and use LF internally. Missing values use SQL NULL. [Migration files](../migrations)
 
 | Table | Meaning and constraints |
 | --- | --- |
-| `schema_migrations` | One numbered migration, SHA-256 file digest and application timestamp. A changed migration, gap or future version stops startup. |
+| `schema_migrations` | One numbered migration, SHA-256 digest and application timestamp. Digests use LF line endings. Existing CRLF digests remain valid. Other changes, gaps and future versions stop startup. |
 | `cell_lines` | ID, name, optional clone, source, note and registration time. The name and clone together identify a master entry. |
 | `vessels` | ID, unique name, quantity unit (dish, plate or flask), optional area per unit in cm² and its source. The source is optional when an area is entered. Schema 15 retains historical `well` references for existing groups only. |
-| `episodes` | ID, cell-line FK, `started_at` or `started_on`, precision (second, date, unknown), initial passage and source. A missing passage is distinct from zero. The registration event identifies the initial group and its episode. |
+| `episodes` | ID, cell-line FK, `started_at` or `started_on`, precision (`second`, `date`, `unknown`), initial passage and source. The legacy `second` tag identifies any timed start, including new entries precise to a minute. A missing passage is distinct from zero. The registration event identifies the initial group and its episode. |
 | `group_passages` | A per-group correction wins over the shared episode value, including an explicit unknown. New splits and identified units inherit the source correction. |
 | `group_episodes` | Read view of the effective passage, its source and the unchanged episode ID and start information for each group. |
 | `culture_groups` | ID, episode and vessel FKs, display label, active quantity in vessel units, original medium, initial treatment, location, status and revision. Older rows can retain a cached treatment value. A partial unique index enforces one active group per label. Ended groups retain their IDs at quantity zero. |
 | `events` | ID, group FK, kind, performed and recorded times, actor, channel, client, optional named performer, quantity at entry, revision before the operation, note and medium. Group and performed time are indexed. Registration time records accession, including when the actual start is unknown. |
-| `event_day_order`, `ordered_events` | Schema 14 adds a separate chronological key for day-only records and a read view for ordering mixed dates and instants. Earlier records keep their original values. |
+| `event_day_order`, `ordered_events` | Schema 14 adds a separate chronological key for day-only records and a read view for ordering mixed dates and instants. Schema 16 truncates the view's sort key to the minute. Earlier records keep their original values. |
 | `observations` | Event FK and primary key, confluence in percent, scope, optional sampled quantity, method and measured/estimate basis. Exactly one observation row represents one event. Confluence supports representative, group estimate and, for an identified singleton, individual. Pooled counts belong to the suspension. |
 | `operation_drafts` | Draft ID, canonical normalized operation JSON, target revision, SHA-256 of operation and revision, creation and expiration. Drafts last 15 minutes. Expired uncommitted drafts are collected during the next preview. Committed drafts retain their input. |
 | `operation_results` | Request ID primary key, unique draft FK, durable result JSON, commit time, actor, channel and client. The result identifies the entity and each created event. This table also audits master creation. |
@@ -22,9 +22,11 @@ The latest observation and medium use performed time, with insertion order as a 
 
 A group of five unidentified dishes has one group row, one episode and quantity five. A group estimate over five dishes also has one observation row. The event stores the size of the group at entry. The observation stores how many vessels were sampled when known. Internal IDs do not imply that a physical vessel has been identified.
 
-## Performed dates in schema 14
+## Performed dates and times
 
-The Shiny and MCP operations accept either a calendar date (`YYYY-MM-DD`) or a timestamp with an explicit offset in `occurred_at` and in time corrections through `replacement_at`. A date stays a date in the database and API. A timed value is normalized to UTC seconds. `recorded_at` always captures the exact entry time. Passage, Additional seeding and Thaw preserve date-only episode starts in `started_on`.
+The Shiny and MCP operations accept either a calendar date (`YYYY-MM-DD`) or a timestamp with an explicit offset in `occurred_at` and in time corrections through `replacement_at`. A date stays a date in the database and API. Passage, Additional seeding and Thaw preserve date-only episode starts in `started_on`.
+
+Timed inputs use `YYYY-MM-DDTHH:MMZ` or a numeric offset such as `-05:00`. New values for `occurred_at`, `replacement_at`, `started_at` and `counted_at` are truncated to the minute and stored in UTC with a `:00Z` suffix. Existing timestamps retain their seconds. Re-entering the displayed minute does not create a correction. Audit timestamps such as `recorded_at` retain second precision.
 
 The ordering key uses the lab day's lower boundary or the latest preceding relevant record on that day, including known start and count times. Insertion order resolves ties. Only ordering, consistency checks and chart positioning use this key. Day boundaries follow the lab time zone, including daylight-saving changes. Exact midnight remains distinguishable from an omitted time. Time corrections recalculate affected ordering keys in insertion order. Preview and commit reject a move beyond a later linked record with a known time.
 
@@ -57,7 +59,7 @@ The actor is `local_operator`. The channel is `shiny` or `mcp`; the client strin
 
 ## Accession and observation conventions
 
-- M1's midpoint accession creates an episode with optional start time and passage. A date-only start supports calendar-day display. Full timestamps accept seconds and an explicit UTC offset. Display defaults to America/New_York and accepts an IANA name through `CULTR_TZ`.
+- M1's midpoint accession creates an episode with optional start time and passage. A date-only start supports calendar-day display. Display defaults to America/New_York and accepts an IANA name through `CULTR_TZ`.
 - Labels are unique among active groups. A passage can reuse a fully harvested parent's label for one successor. Other writes reject existing labels, including archived labels. An area without a source raises a warning. Quantities count occupied units. The UI and MCP accept one million units per group, up to 120 characters for most labels and 2,000 for notes.
 - Observe records confluence as a percentage. Representative entry defaults to one sampled vessel. A group estimate may have an unknown sample count. Feed records the medium used. Free-text medium, treatment and location can later migrate to masters.
 - Each Treat adds an event with its own ID, performed time and `event_details.operation.treatment`. The group revision advances. Repeated names remain separate. Older records can include `changes.previous_treatment` on disk. The first such entry in membership order preserves the initial condition, including an explicit null. New events omit this field.

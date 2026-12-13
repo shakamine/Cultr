@@ -14,7 +14,7 @@ group_snapshot <- function(db, id) {
 check_time <- function(db, g, at, structural = TRUE) {
   birth <- query(db,"SELECT max(e.sort_at) AS t FROM group_relations r
     JOIN ordered_events e ON e.id=r.event_id WHERE r.child_id=?",g$id)$t
-  bounds <- c(g$started_at, earliest_at(g$started_on), earliest_at(g$identified_at), birth)
+  bounds <- c(earliest_at(g$started_at %||% g$started_on), earliest_at(g$identified_at), birth)
   bounds <- c(bounds,query(db,"SELECT max(e.sort_at) AS t FROM ordered_events e JOIN group_relations r ON r.event_id=e.id
     WHERE r.parent_id=? AND e.kind IN ('passage','identify','split_group')",g$id)$t)
   bounds <- c(bounds, query(db, "SELECT max(sort_at) AS t FROM ordered_events
@@ -25,9 +25,19 @@ check_time <- function(db, g, at, structural = TRUE) {
   if (any(latest_at(at) < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
 }
 
+# Keep original labels for display. Older records may have Unicode padding
+# that was accepted before the current input rules.
+label_keys <- function(labels) tolower(normalize_text(labels))
+
+stored_group_labels <- function(db) {
+  groups <- query(db,"SELECT id,status,label FROM culture_groups")
+  groups$label <- label_keys(groups$label)
+  groups
+}
+
 # Increment the suffix as decimal digits so leading zeroes and long IDs survive.
 next_group_label <- function(db,base,others=character(),identify=FALSE) {
-  if (!scalar_text(base) || nchar(base)>120L) invalid("label","Use at most 120 characters.")
+  base <- checked_text(base,"label",120L)
   prefix <- sub("[0-9]+$","",base)
   suffix <- substring(base,nchar(prefix)+1L)
   if (!nzchar(suffix)) {
@@ -36,12 +46,11 @@ next_group_label <- function(db,base,others=character(),identify=FALSE) {
   }
   # Reserve even an exhausted or reusable parent. Explicit reuse is still
   # available via the separate Use source label action.
-  used <- query(db,"SELECT label FROM culture_groups WHERE substr(label,1,length(?))=? COLLATE NOCASE",
-                prefix,prefix)$label
-  if (identify) used <- c(used,query(db,"SELECT unit_label FROM identified_units
-    WHERE substr(unit_label,1,length(?))=? COLLATE NOCASE",prefix,prefix)$unit_label)
+  used <- query(db,"SELECT label FROM culture_groups")$label
+  if (identify) used <- c(used,query(db,"SELECT unit_label FROM identified_units")$unit_label)
+  keys <- label_keys(c(used,others))
   reserved <- new.env(hash=TRUE,parent=emptyenv())
-  for (name in tolower(c(used,others))) if (nzchar(name)) reserved[[name]] <- TRUE
+  for (name in keys[startsWith(keys,tolower(prefix))]) if (nzchar(name)) reserved[[name]] <- TRUE
   digits <- utf8ToInt(suffix)-48L
   repeat {
     pos <- length(digits)
@@ -56,19 +65,20 @@ next_group_label <- function(db,base,others=character(),identify=FALSE) {
   }
 }
 
-group_label_status <- function(db, label, replaced_parents=character()) {
-  matches <- query(db, "SELECT id, status FROM culture_groups WHERE label=?", label)
-  if (!nrow(matches)) return("available")
-  active <- matches$id[matches$status == "active"]
+group_label_status <- function(db, label, replaced_parents=character(), stored=stored_group_labels(db)) {
+  matches <- stored$label == label_keys(label)
+  if (!any(matches)) return("available")
+  active <- stored$id[matches & stored$status == "active"]
   if (length(active) == 1L && active %in% replaced_parents) return("reusable")
   "taken"
 }
 
 check_labels <- function(db, rows, replaced_parents=character()) {
   labels <- vapply(rows, `[[`, "", "label")
-  if (anyDuplicated(tolower(labels))) invalid("label","Destination labels must be distinct.")
+  if (anyDuplicated(label_keys(labels))) invalid("label","Destination labels must be distinct.")
+  stored <- stored_group_labels(db)
   for (label in labels) {
-    if (group_label_status(db, label, replaced_parents) == "taken")
+    if (group_label_status(db, label, replaced_parents, stored) == "taken")
       cultr_error("CONFLICT","That label is already used. A passage can reuse the label of a fully harvested parent.","label")
   }
 }

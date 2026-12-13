@@ -44,6 +44,9 @@ test_plans <- function() {
     length(unique(plans(shared)))==1L,nrow(query(db,"SELECT * FROM culture_groups"))==0L,
     nrow(query(db,"SELECT * FROM events"))==0L)
   reject(create(task("  ")))
+  reject(create(task("\u3000")))
+  reject(create(task("Line one\r\nLine two")))
+  stopifnot(plan_text("\u00a0A\r\nB\u3000","Notes")=="A\nB")
   reject(create(list(kind="observe",time="10:00")))
   reject(create(task("Bad date",day="2026-02-29")))
   reject(create(task("Bad time",day="2026-12-12",time="25:00")))
@@ -51,6 +54,7 @@ test_plans <- function() {
   reject(create(task("First",planned_key="draft:1",planned_label="Repeated"),
                 task("Second",planned_key="draft:2",planned_label=" repeated ")))
   reject(create(task("Taken",planned_label="FUTURE")))
+  reject(create(task("Taken",planned_label="Future\u3000")))
   same <- create(task("First",planned_key="draft:1",planned_label="Repeated"),
                  task("Third",planned_key="draft:1",planned_label="Repeated"))
   stopifnot(item(same[1])$planned_id==item(same[2])$planned_id)

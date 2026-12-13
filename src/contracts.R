@@ -8,8 +8,8 @@ string_field <- function(max = 120L, description = NULL, values = NULL, pattern 
 int_field <- function(min = 1L, max = 1000000L) list(type = "integer", minimum = min, maximum = max)
 id_field <- string_field(32L, pattern = "^[a-f0-9]{32}$")
 request_field <- string_field(96L, pattern = "^[A-Za-z0-9._:-]+$")
-instant_field <- string_field(25L, "ISO 8601 timestamp to the second with Z or a numeric offset.")
-performed_field <- string_field(25L, "Local calendar date YYYY-MM-DD, or an ISO 8601 timestamp to the second with Z or a numeric offset.")
+instant_field <- string_field(25L, "ISO 8601 date and time with Z or a numeric offset. Optional seconds are discarded.")
+performed_field <- string_field(25L, paste("Local date YYYY-MM-DD, or", instant_field$description))
 date_field <- string_field(10L, "Calendar date, YYYY-MM-DD.")
 note_fields <- list(note = string_field(2000L), performed_by = string_field())
 operation_schema <- function(kind, fields, required) {
@@ -151,6 +151,22 @@ catalog <- list(
 )
 
 invalid <- function(field, message) cultr_error("VALIDATION_ERROR", message, field)
+normalize_text <- function(x) {
+  trimws(gsub("\r\n?", "\n", enc2utf8(x)), whitespace = "[\\h\\v]")
+}
+
+single_line_separators <- "[[:cntrl:]\u2028\u2029]"
+
+checked_text <- function(x, field, max_length) {
+  if (!scalar_text(x)) invalid(field, "Expected text.")
+  x <- normalize_text(x)
+  if (nchar(x) > max_length) invalid(field, paste("Use at most", max_length, "characters."))
+  if (tolower(field) %in% c("note", "notes", "replacement_note")) {
+    if (grepl("[[:cntrl:]]", gsub("[\n\t]", "", x))) invalid(field, "Invalid text.")
+  } else if (grepl(single_line_separators, x)) invalid(field, "Use a single line without tabs.")
+  x
+}
+
 validate_fields <- function(value, schema) {
   if (!is_object(value)) invalid("arguments", "Expected a JSON object with unique keys.")
   extra <- setdiff(names(value), names(schema$properties))
@@ -173,11 +189,9 @@ validate_fields <- function(value, schema) {
     } else if (identical(spec$type,"boolean")) {
       if (!is.logical(x) || length(x)!=1L || is.na(x)) invalid(key,"Expected true or false.")
     } else if (identical(spec$type, "string")) {
-      if (!scalar_text(x)) invalid(key, "Expected text.")
-      x <- trimws(enc2utf8(x))
+      x <- checked_text(x, key, spec$maxLength)
       if (!nzchar(x) && identical(spec$minLength,0L)) next
-      if (!nzchar(x) || nchar(x) > spec$maxLength || grepl("[[:cntrl:]]", gsub("[\n\t]", "", x)))
-        invalid(key, "Invalid text or length.")
+      if (!nzchar(x)) invalid(key, "Enter a value.")
       if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) invalid(key, "Unsupported value.")
       if (!is.null(spec$pattern) && !grepl(spec$pattern, x)) invalid(key, "Invalid identifier.")
     } else {
@@ -201,13 +215,13 @@ calendar_date <- function(x, field) {
   x
 }
 utc_instant <- function(x, field) {
-  pattern <- "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
-  if (!grepl(pattern, x)) invalid(field, "Use YYYY-MM-DDTHH:MM:SSZ or a numeric UTC offset.")
+  pattern <- "^[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"
+  if (!grepl(pattern, x)) invalid(field, "Use YYYY-MM-DDTHH:MMZ or a numeric UTC offset.")
   calendar_date(substr(x, 1, 10), field)
   # Apply the explicit offset without relying on platform-specific %z parsing.
-  offset <- substr(x, 20, nchar(x))
+  offset <- if (endsWith(x, "Z")) "Z" else substring(x, nchar(x) - 5L)
   seconds <- if (offset == "Z") 0 else
     (if (substr(offset, 1, 1) == "-") -1 else 1) *
     (as.integer(substr(offset, 2, 3)) * 3600 + as.integer(substr(offset, 5, 6)) * 60)
-  utc_now(as.POSIXct(substr(x, 1, 19), format = "%Y-%m-%dT%H:%M:%S", tz = "UTC") - seconds)
+  utc_now(as.POSIXct(substr(x, 1, 16), format = "%Y-%m-%dT%H:%M", tz = "UTC") - seconds)
 }

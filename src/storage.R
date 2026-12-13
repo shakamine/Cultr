@@ -24,6 +24,8 @@ write_transaction <- function(db, expr) {
   value
 }
 
+migration_hash <- function(sql) digest::digest(charToRaw(sql), algo = "sha256", serialize = FALSE)
+
 migrate <- function(db, directory) {
   files <- sort(list.files(directory, pattern = "^[0-9]{3}_[A-Za-z0-9_]+[.]sql$", full.names = TRUE))
   if (!length(files)) stop("Migration files are missing.")
@@ -40,12 +42,17 @@ migrate <- function(db, directory) {
         nrow(applied) > length(files)) stop("Unsupported database migration history.")
     upgrading <- nrow(applied) < length(files)
     for (i in seq_along(files)) {
-      hash <- digest::digest(file = files[i], algo = "sha256")
+      # Keep the final newline significant. Older checkouts hashed either LF or CRLF.
+      bytes <- readBin(files[i], "raw", n = file.size(files[i]))
+      if (any(bytes == 0L)) stop("Migration contains a NUL byte.")
+      sql <- gsub("\r\n", "\n", rawToChar(bytes), fixed = TRUE)
+      hash <- migration_hash(sql)
       if (i <= nrow(applied)) {
-        if (applied$sha256[i] != hash) stop("Previously applied migration has changed.")
+        if (applied$sha256[i] != hash &&
+            applied$sha256[i] != migration_hash(gsub("\n", "\r\n", sql, fixed = TRUE)))
+          stop("Previously applied migration has changed.")
       } else {
         # A semicolon at the end of a line terminates each top-level migration statement.
-        sql <- paste(readLines(files[i], warn = FALSE), collapse = "\n")
         statements <- trimws(strsplit(sql, ";[[:blank:]]*(\n|$)", perl = TRUE)[[1]])
         for (statement in statements[nzchar(statements)]) execute(db, statement)
         execute(db, "INSERT INTO schema_migrations VALUES (?, ?, ?)", i, hash, utc_now())

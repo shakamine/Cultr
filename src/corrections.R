@@ -29,9 +29,10 @@ replacement_key <- function(field) {
 edit_target <- function(db, id, group, child_passage=FALSE) {
   rows <- records(query(db, "SELECT e.id,e.kind,e.occurred_at,e.event_order,e.effective_note AS note,
     e.performed_by,e.medium,e.target_quantity,o.effective_pct AS confluence_pct,o.method,o.value_basis,
-    o.sampled_quantity,o.scope,d.detail_json
+    o.sampled_quantity,o.scope,d.detail_json,s.storage_location
     FROM effective_events e LEFT JOIN effective_observations o ON o.event_id=e.id
-    LEFT JOIN event_details d ON d.event_id=e.id WHERE e.id=? AND
+    LEFT JOIN event_details d ON d.event_id=e.id
+    LEFT JOIN frozen_stocks s ON s.freeze_event_id=e.id WHERE e.id=? AND
       (e.group_id=? OR (? AND EXISTS (SELECT 1 FROM group_relations r
         WHERE r.event_id=e.id AND r.child_id=?)))",id,group$id,child_passage,group$id))
   if (!length(rows)) invalid("event_id","Choose a record belonging to this group.")
@@ -66,7 +67,7 @@ check_edit_time <- function(db, group, event, at) {
     WHERE e.kind IN ('split_group','passage','identify','thaw','freeze','harvest_cells','end')
     AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id
       AND (r.child_id=? OR (r.parent_id=? AND r.relation!='thaw'))))",group$id,group$id,group$id)
-  lower <- c(group$started_at,earliest_at(group$started_on),earliest_at(group$identified_at),
+  lower <- c(earliest_at(group$started_at %||% group$started_on),earliest_at(group$identified_at),
              bounds$sort_at[bounds$position < event$event_order])
   upper <- vapply(bounds$occurred_at[bounds$position > event$event_order],latest_at,"")
   if (any(latest_at(at) < lower) || any(earliest_at(at) > upper))
@@ -102,6 +103,7 @@ plan_correction <- function(db, op, group) {
   }
   if (field=="occurred_at") {
     after <- performed_date(after,"replacement_at")
+    if (after==utc_minute(before)) invalid("field","Replacement matches the current value.")
     check_edit_time(db,group,target,after)
     op$replacement_at <- after
   }

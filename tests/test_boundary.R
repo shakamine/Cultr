@@ -1,4 +1,6 @@
 source("src/load.R")
+stopifnot(identical(decode('{"items":[1,2]}'), list(items = list(1L, 2L))),
+          inherits(try(decode("tests/fixtures/culture.json"), silent = TRUE), "try-error"))
 settings <- list(hosts = "127.0.0.1:4317", origins = "http://127.0.0.1:4317")
 good <- list(REQUEST_METHOD = "POST", HTTP_HOST = settings$hosts, HTTP_ORIGIN = settings$origins)
 ticket <- function(req) ticket_response(req, settings, function() "test-ticket")
