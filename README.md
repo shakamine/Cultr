@@ -19,7 +19,7 @@ Use **Reference data** to register a cell line and vessel. Select **Edit** besid
 
 Choose **Dish**, **Plate** or **Flask** as the vessel's **Culture unit**. For example, use **Plate** for a 96-well plate. **Register group** then asks for **Number of plates**. The quantity counts whole plates. Older groups recorded in individual wells retain their original quantities and units.
 
-**Performed at** defaults to **Now**, the time of preview. Choose **Date only** when you know the day but have no time to record. With **Date and time**, type a local time such as `9:37` or `0937`, or use the arrow to choose a 15-minute interval. The lab time zone applies even if the browser uses a different zone. During a repeated hour, include the displayed zone abbreviation or select the desired occurrence. The entry timestamp is recorded separately.
+**Performed at** defaults to **Date only**, using the lab date when you open the form. Choose **Date and time** to add a local time such as `9:37` or `0937`, or use the arrow to choose a 15-minute interval. **Now** uses the minute when you preview the record. The lab time zone applies even if the browser uses a different zone. During a repeated hour, include the displayed zone abbreviation or select the desired occurrence. The entry timestamp is recorded separately.
 
 | Setting | Default and purpose |
 | --- | --- |
@@ -27,7 +27,7 @@ Choose **Dish**, **Plate** or **Flask** as the vessel's **Culture unit**. For ex
 | `CULTR_LIBRARY` | Isolated library below `.local/library` in the checkout. Set an absolute alternate path for both setup and launch when needed. |
 | `CULTR_PORT` | Local loopback port 4317. |
 | `CULTR_ORIGINS` | Exact comma-separated browser origins. Defaults to http://127.0.0.1 and http://localhost with the configured port. These origins also define the Host allowlist. |
-| `CULTR_TZ` | America/New_York. The IANA time zone controls display and calendar-day boundaries. Storage preserves exact UTC instants and calendar dates. |
+| `CULTR_TZ` | America/New_York. The IANA time zone controls display and calendar-day boundaries. Calendar dates stay dates. Timed entries use UTC. |
 
 SQLite, its journal files, backups and local configuration stay outside version control. Keep the database off shared or synchronized drives.
 
@@ -122,7 +122,7 @@ A destination's passage summary shows its source, number of vessels and live cel
 
 ## Frozen stock, collection and corrections
 
-- Select an active culture and choose **More actions → Freeze**. Enter source vessels and frozen vials separately. **Contents per vial** accepts an optional cell count or well equivalents together with confluence. The storage location and stock label are optional. Preview warns about an empty label. **Inventory → Frozen stock** shows each unnamed lot as `Unlabeled YYYY-MM-DD HH:MM` using the local freeze time. Matching display names also include a short unique ID. The inventory shows the contents, original and remaining vial counts and a link to the source culture.
+- Select an active culture and choose **More actions → Freeze**. Enter source vessels and frozen vials separately. **Contents per vial** accepts an optional cell count or well equivalents together with confluence. The storage location and stock label are optional. Preview warns about an empty label. **Inventory → Frozen stock** shows each unnamed lot as `Unlabeled YYYY-MM-DD` with the local time appended when recorded. Matching display names also include a short unique ID. The inventory shows the contents, original and remaining vial counts and a link to the source culture.
 - Use **Thaw** on the stock row. Enter the vials used and the occupied destination units separately. Preview the remaining stock. The new culture starts at the thaw time with the passage recorded at freezing. Enter current destination conditions as needed.
 - For vials kept outside Cultr, choose **Inventory → Frozen stock → Thaw external vials**. Enter the cell line and number thawed. Add the vial label, lot or source if known. Enter passage if known, then the destination vessel and quantity. This creates a culture with an external-source thaw event. The managed vial ledger is unchanged.
 - **Harvest cells** consumes the selected source vessels. **Collect supernatant** keeps them active. Both accept optional sample labels and volumes in mL (default) or μL. **End or dispose** records the disposition and affected count. The reason is optional. When the last vessel is used, find the group under **Ended cultures**.
@@ -138,6 +138,8 @@ Add the matching `[mcp_servers.cultr]` entry to the client configuration, or run
 ```sh
 codex mcp add cultr --url http://127.0.0.1:4317/mcp
 ```
+
+Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at` and `counted_at`. New inputs with seconds are truncated to minutes. Existing timestamps are preserved. Events in the same minute use entry order.
 
 Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `preview_operation` accepts one `operation`. The operation kinds are `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel`, `register_group`, `observe`, `feed`, `passage`, `seed_more`, `split_group`, `treat`, `identify`, `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end` and `correct`. Read frozen stock IDs and balances through `get_reference_data`. Pass `status="ended"` to `list_cultures` for the archive. Check the returned changes. Call `commit_operation` with the returned draft ID and a new request ID. After a lost response, call `get_operation_result` or resend the same draft and request ID. For a managed thaw, pass `stock_id`. For an external thaw, pass `external_source` and `cell_line_id`, plus `passage` if known. Both use `vials` for vials consumed and `quantity` for destination vessels. The built-in tool schemas describe all arguments. One example preview follows.
 
@@ -256,7 +258,7 @@ python3 tests/server_acceptance.py my-server --live-read-only
 Run from the project directory. Unit/service tests require R packages from setup. Codex tests need the real CLI with app-server tool calls. Browser acceptance also needs Python 3, Node 20+ and Chrome. Set `CULTR_CHROME` to the executable on other installations.
 
 ```sh
-Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
+Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); options(warnPartialMatchDollar=TRUE); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
 node tests/compare_match.mjs
 node tests/compare_chart.mjs
 python3 tests/probe.py

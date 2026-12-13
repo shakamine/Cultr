@@ -266,4 +266,11 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   .collection-section, .destination-editor { padding: 8px; }
   .modal-body { padding: 8px; }
   .modal-body .radio-inline { padding: 4px 6px; }
+  .passage-steps button { font-size: 13px; }
+  .collection-section > .field-grid { row-gap: 5px; }
+  .collection-section .control-label { display: block; margin-bottom: 2px; }
+  /* Pair the mode with the date and keep the full row for an optional clock. */
+  .collection-section:has(#performed_mode option[value=day]:checked) .wide-field:has(#performed_day) { grid-column: auto; }
+  .collection-section:has(#performed_mode option[value=day]:checked) #performed_day { grid-column: 1 / -1; }
+  .collection-section .extra-fields:has(#destination_passage):not([open]) { grid-column: auto; align-self: center; }
 }

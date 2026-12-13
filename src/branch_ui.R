@@ -3,7 +3,7 @@ harvest_quantity_input <- function(row,pooled=FALSE) {
   limit <- paste0(id,"-limit")
   label <- paste("Harvested",unit_name(row$quantity_unit %||% "vessel",TRUE))
   if (pooled) label <- paste(label,"from",row$label)
-  div(class="form-group shiny-input-container",
+  div(id=if (pooled) paste0(id,"_row"),class="form-group shiny-input-container",
     tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
     div(class="harvest-quantity",
       tags$input(type="number",class="form-control",id=id,value=1,min=1,max=row$quantity,

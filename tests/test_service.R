@@ -14,8 +14,18 @@ code_is <- function(code, expr) {
 }
 lines <- save(pre("register_cell_line", fixture$cell_line))
 vessel <- save(pre("register_vessel", fixture$vessel))
+for (source_only in c("1234567", "memo"))
+  code_is("VALIDATION_ERROR", pre("register_group", c(fixture$group,
+    list(cell_line_id=lines$entity_id, vessel_id=vessel$entity_id, passage_source=source_only))))
+for (bad_name in c("\u3000", "\u00a0", "Two\nlines", "Two\tcolumns"))
+  code_is("VALIDATION_ERROR", pre("register_cell_line", list(name=bad_name)))
+text <- pre("register_cell_line", list(name="\u3000Example\u00a0", source="\u00a0",
+                                       note=" One\r\nTwo\rThree "))$operation
+stopifnot(text$name=="Example", is.null(text$source), text$note=="One\nTwo\nThree")
 group <- save(pre("register_group", c(fixture$group, list(cell_line_id = lines$entity_id,
                                                           vessel_id = vessel$entity_id))))
+code_is("CONFLICT", pre("register_group", list(label=paste0(fixture$group$label,"\u3000"),
+  cell_line_id=lines$entity_id,vessel_id=vessel$entity_id,quantity=1L)))
 id <- group$entity_id
 criteria <- list(group_id = id)
 group_inputs <- c(fixture$observation, criteria)

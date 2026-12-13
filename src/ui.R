@@ -31,7 +31,7 @@ local_time <- function(x, zone, compact = FALSE) {
          ifelse(date,"",paste0(", ",substr(shown,12,16))))
 }
 local_input_time <- function(zone) {
-  sub("([+-][0-9]{2})([0-9]{2})$", "\\1:\\2", format(Sys.time(), "%Y-%m-%dT%H:%M:%S%z", tz = zone))
+  sub("([+-][0-9]{2})([0-9]{2})$", "\\1:\\2", format(Sys.time(), "%Y-%m-%dT%H:%M%z", tz = zone))
 }
 elapsed_time <- function(row, zone) {
   if (row$start_precision == "unknown") return("Unknown")
@@ -44,17 +44,14 @@ elapsed_time <- function(row, zone) {
 }
 
 app_page <- function(zone=display_zone()) {
+  styles <- c("style","lineage","culture_grid","compare","compare_chart","plans","plans_views",
+              "plans_editor","plans_dates","plans_print","plans_amounts")
+  scripts <- c("compare_match","compare_chart","compare","plans_views","plans_dates","plans_amounts",
+               "plans_editor","plans_templates","plans_print","plan_record","plans","forms","lineage")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
-      tags$style(HTML(paste(readLines("src/style.css"), collapse = "\n"))),
-      tags$style(HTML(paste(readLines("src/lineage.css"), collapse = "\n"))),
-      tags$style(HTML(paste(readLines("src/culture_grid.css"), collapse = "\n"))),
-      lapply(c("compare","compare_chart","plans","plans_views","plans_editor","plans_dates","plans_print","plans_amounts"),function(asset)
-        tags$style(HTML(paste(readLines(paste0("src/",asset,".css")),collapse="\n")))),
-      lapply(c("compare_match","compare_chart","compare","plans_views","plans_dates","plans_amounts","plans_editor","plans_templates","plans_print","plan_record","plans"),function(asset)
-        tags$script(HTML(paste(readLines(paste0("src/",asset,".js")),collapse="\n")))),
-      tags$script(HTML(paste(readLines("src/forms.js"), collapse="\n"))),
-      tags$script(HTML(paste(readLines("src/lineage.js"), collapse="\n"))),
+      lapply(paste0("src/",styles,".css"), shiny::includeCSS),
+      lapply(paste0("src/",scripts,".js"), shiny::includeScript),
       tags$script(HTML("$(document).on('shiny:connected', async function() {
         try {
           const response = await fetch('session-ticket', {method:'POST', cache:'no-store', mode:'same-origin'});
@@ -141,7 +138,7 @@ record_modal <- function(title, ..., wide=FALSE, steps=FALSE) {
 }
 info <- function(message, error = FALSE) showNotification(message, type = if (error) "error" else "message",
                                                           duration = if (error) 10 else 4)
-blank <- function(x) is.null(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(trimws(x)))))
+blank <- function(x) is.null(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
 field_pairs <- function(x) tags$dl(class = "pairs", lapply(names(x), function(name) {
   value <- x[[name]]
   count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration") || grepl("^(total|live|dead)_cells(_ml)?$",name)
@@ -174,6 +171,67 @@ edit_record_button <- function(event, group_id) {
   if (event$kind=="correct") return(NULL)
   tags$button(type="button", class="group-link", `data-correct-id`=event$id,
     if (event$group_id==group_id) "Edit record" else "Edit linked record")
+}
+
+# Build the same operation from a Shiny input object or a plain list of form values.
+form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character()) {
+  kind <- f$kind
+  keys <- setdiff(names(operation_schemas[[kind]]$properties),
+                  c("kind","group_id","stock_id","event_id","reference_id"))
+  op <- list(kind=kind)
+  if (!is.null(f$group)) op$group_id <- f$group$id
+  if (kind %in% reference_edits) op$reference_id <- f$reference_id
+  if (kind=="thaw" && !isTRUE(f$external)) {
+    op$stock_id <- f$stock_id
+    keys <- setdiff(keys,c("external_source","cell_line_id","passage"))
+  }
+  if (kind=="correct") {
+    op$event_id <- f$event_id
+    op$field <- if (isTRUE(f$passage_only)) "passage" else req(input$field)
+    if (!isTRUE(f$passage_only) && !op$field %in% f$target$fields)
+      invalid("field","Use Edit passage on the group you want to correct.")
+    op <- c(op,edit_values(input,zone,f$target,op$field))
+    keys <- c("reason","performed_by")
+  }
+  if (kind=="passage") {
+    if (!is.null(f$group[["passage"]])) keys <- setdiff(keys,"destination_passage")
+    if (blank(input$count_mode))
+      keys <- setdiff(keys,c("concentration","uncorrected_dilution","viability_pct","instrument","counted_at"))
+    if (length(pool_ids)) op$additional_pooled_sources <- lapply(pool_ids,function(id)
+      list(group_id=id,harvested=input[[paste0("harvest_",id)]]))
+    if (!blank(input$consumed_ul)) op$consumed_ml <- microliters_to_ml(input$consumed_ul)
+  }
+  if (kind=="freeze") {
+    keys <- setdiff(keys,names(vial_fields))
+    op <- c(op,vial_values(input))
+  }
+  if (kind %in% c("split_group","passage","seed_more")) {
+    fields <- if (kind=="split_group") split_destination$properties else destination$properties
+    op$outputs <- lapply(dest_ids,function(i) {
+      prefix <- paste0("dest_",i,"_")
+      vals <- lapply(names(fields),function(k) {
+        if (k=="dose") k <- if (identical(input[[paste0(prefix,"mode")]],"live_cells")) "cells" else "ratio"
+        input[[paste0(prefix,k)]]
+      })
+      Filter(function(x) !blank(x),stats::setNames(vals,names(fields)))
+    })
+  }
+  for (key in setdiff(keys,c("outputs","additional_pooled_sources","occurred_at","consumed_ml"))) {
+    if (key=="started_at" && !identical(input$precision,"second")) next
+    if (key=="started_on" && !identical(input$precision,"date")) next
+    input_key <- if (key=="name") switch(kind,edit_cell_line=,register_cell_line="line_name",
+      edit_vessel=,register_vessel="vessel_name") else key
+    value <- input[[input_key]]
+    if (!blank(value)) op[[key]] <- if (key=="started_on") as.character(value) else value
+  }
+  if (kind %in% harvest_kinds && !is.null(op$volume_ml)) {
+    op$display_volume_unit <- req(input$volume_unit)
+    op$volume_ml <- volume_in_ml(op$volume_ml,op$display_volume_unit)
+  }
+  if (kind=="observe" && is.null(op$confluence_pct))
+    invalid("confluence_pct","Choose a confluence value on the slider.")
+  if ("occurred_at" %in% keys) op$occurred_at <- performed_value(input,zone)
+  op
 }
 
 mount_workspace <- function(input, output, session, db, zone) {
@@ -425,7 +483,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       group_label_input(base=if (nrow(latest)) latest$label),
       selectInput("cell_line_id", "Cell line", choices(m$cell_lines, function(x) paste(c(x$name, x$clone), collapse = " / "))),
       vessel_picker("vessel_id",m$vessels), vessel_quantity("quantity", unit, 5L),
-      selectInput("precision", "Culture start", c("Unknown" = "unknown", "Date only" = "date", "Exact time" = "second")),
+      selectInput("precision", "Culture start", c("Unknown" = "unknown", "Date only" = "date", "Date and time" = "second")),
       numericInput("passage", "Passage (optional)", NA, min = 0, step = 1),
       conditionalPanel("input.precision === 'date'",dateInput("started_on", "Start date",value=format(Sys.time(),"%Y-%m-%d",tz=zone))),
       conditionalPanel("input.precision === 'second'", textInput("started_at", "Start time with UTC offset", placeholder = local_input_time(zone))),
@@ -533,6 +591,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   dest_ids <- reactiveVal(integer())
   next_row <- reactiveVal(1L)
   pool_options <- reactiveVal(list())
+  pool_ids <- reactiveVal(character())
   preset_choices <- function() {
     c("Choose a preset…"="", query(db,"SELECT name FROM counter_presets ORDER BY name")$name)
   }
@@ -578,7 +637,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     kind <- form_kind(f)
     ids <- label_inputs(kind)
     if (!length(ids)) return()
-    labels <- vapply(ids, function(id) trimws(input[[id]] %||% ""), "")
+    labels <- vapply(ids, function(id) normalize_text(input[[id]] %||% ""), "")
     repeated <- duplicated(tolower(labels)) | duplicated(tolower(labels), fromLast=TRUE)
     replaced <- character()
     if (f$kind == "passage") {
@@ -619,7 +678,9 @@ mount_workspace <- function(input, output, session, db, zone) {
         parents <- c(parents,batch)
         if (length(batch)<100L) break
       }
-      pool_options(Filter(function(x) x$id!=row$id,parents))
+      parents <- Filter(function(x) x$id!=row$id,parents)
+      pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
+      pool_ids(character())
     }
     unit <- row$quantity_unit %||% "vessel"
     matching <- Filter(function(v) identical(v$name,row$vessel), m$vessels)
@@ -657,11 +718,11 @@ mount_workspace <- function(input, output, session, db, zone) {
                   textInput("preset_name","New preset name"),
                   actionButton("save_preset","Save preset")),
                 wide_field(tags$small(class="field-hint","Saves the counting volume, multiplier and counter or method.")),
-                wide_field(textInput("counted_at","Count time, if different (with UTC offset)"))))),
+                wide_field(textInput("counted_at","Count time, if different (with UTC offset)",placeholder=local_input_time(zone)))))),
           if (length(pool_options())) extra_fields("Pool additional groups",
             wide_field(selectizeInput("extra_parents","Other groups collected into this suspension",
-              choices=stats::setNames(vapply(pool_options(),`[[`,"","id"),vapply(pool_options(),`[[`,"","label")),multiple=TRUE)),
-            wide_field(uiOutput("pool_counts"))))
+              choices=stats::setNames(names(pool_options()),vapply(pool_options(),`[[`,"","label")),multiple=TRUE)),
+            wide_field(div(id="pool_counts",class="field-grid"))))
       )
       operation_modal(title, scheduled=scheduled, div(class="passage-sheet wide-field", `data-stage`="collection",
         div(class="passage-steps",role="group",`aria-label`="Passage form sections",
@@ -694,10 +755,15 @@ mount_workspace <- function(input, output, session, db, zone) {
     paste(row$label,"·",remaining,"of",row$quantity,unit_name(f$source_unit,TRUE),
           if (remaining) "remain" else "remain · source group ends")
   })
-  output$pool_counts <- renderUI(field_grid(lapply(input$extra_parents,function(id) {
-    match <- Filter(function(r) r$id==id,pool_options())
-    if (length(match)) harvest_quantity_input(match[[1]],pooled=TRUE)
-  })))
+  # Leave existing inputs mounted, including empty or partially typed numbers.
+  observeEvent(input$extra_parents, {
+    req(form()$kind=="passage")
+    ids <- intersect(input$extra_parents, names(pool_options()))
+    for (id in setdiff(pool_ids(),ids)) removeUI(paste0("#harvest_",id,"_row"))
+    for (id in setdiff(ids,pool_ids()))
+      insertUI("#pool_counts",ui=harvest_quantity_input(pool_options()[[id]],pooled=TRUE))
+    pool_ids(ids)
+  }, ignoreNULL=FALSE, priority=1)
   add_destination <- function(label=NULL,amounts=NULL,select=TRUE) {
     f <- req(form())
     if (length(dest_ids()) >= 50L) {info("Up to 50 destinations per operation."); return()}
@@ -750,71 +816,18 @@ mount_workspace <- function(input, output, session, db, zone) {
     f <- req(form())
     f$kind <- form_kind(f)
     req(is.null(pending()))
-    keys <- setdiff(names(operation_schemas[[f$kind]]$properties), c("kind", "group_id"))
-    op <- list(kind = f$kind)
-    if (!is.null(f$group)) op$group_id <- f$group$id
-    if (f$kind == "thaw" && !isTRUE(f$external)) {
-      op$stock_id <- f$stock_id
-      keys <- setdiff(keys, c("external_source","cell_line_id","passage"))
-    }
-    if (f$kind == "correct") {
-      op$event_id <- f$event_id
-      if (isTRUE(f$passage_only)) op$field <- "passage"
-      keys <- c(if (!isTRUE(f$passage_only)) "field","reason","performed_by")
-    }
-    keys <- setdiff(keys, c("stock_id", "event_id","reference_id"))
-    if (f$kind=="passage" && !is.null(f$group$passage)) keys <- setdiff(keys,"destination_passage")
-    if (f$kind == "freeze") keys <- setdiff(keys,names(vial_fields))
-    if (f$kind %in% c("split_group","passage","seed_more")) {
-      fields <- if(f$kind=="split_group") split_destination$properties else destination$properties
-      op$outputs <- lapply(dest_ids(),function(i) {
-        prefix <- paste0("dest_",i,"_")
-        vals <- lapply(names(fields), function(k) {
-          if (k == "dose") k <- if (identical(input[[paste0(prefix,"mode")]],"live_cells")) "cells" else "ratio"
-          input[[paste0(prefix,k)]]
-        })
-        Filter(function(x) !blank(x), stats::setNames(vals,names(fields)))
-      })
-    }
-    if (f$kind=="passage" && length(pool_options()) && length(input$extra_parents))
-      op$additional_pooled_sources <- lapply(input$extra_parents,function(id) list(group_id=id,harvested=input[[paste0("harvest_",id)]]))
-    for (key in setdiff(keys,c("outputs","additional_pooled_sources","occurred_at","consumed_ml"))) {
-      if (f$kind=="passage" && blank(input$count_mode) && key %in% c("concentration","uncorrected_dilution","viability_pct","instrument","counted_at")) next
-      if (key == "started_at" && input$precision != "second") next
-      if (key == "started_on" && input$precision != "date") next
-      input_key <- if (key == "name") switch(f$kind, edit_cell_line=,register_cell_line="line_name",edit_vessel=,register_vessel="vessel_name") else key
-      value <- input[[input_key]]
-      if (!blank(value)) op[[key]] <- if (key=="started_on") as.character(value) else value
-    }
     tryCatch({
-      if (f$kind == "correct") {
-        if (require_group(db,f$group$id)$revision != f$group$revision ||
-            (op$field %in% inventory_fields && change_version(db)!=f$version))
-          invalid("record","Records changed. Reopen the record to review the latest values.")
-        if (!isTRUE(f$passage_only) && !op$field %in% f$target$fields)
-          invalid("field","Use Edit passage on the group you want to correct.")
-        op <- c(op, edit_values(input,zone,f$target,op$field))
-      }
-      if (f$kind %in% reference_edits) {
-        op$reference_id <- f$reference_id
-        if (!identical(f$original,reference_row(db,f$kind,f$reference_id)))
-          invalid("record","Reference data changed. Reopen the record to see the latest values.")
-      }
-      if (f$kind == "freeze") op <- c(op, vial_values(input))
-      if (f$kind %in% harvest_kinds && !is.null(op$volume_ml)) {
-        op$display_volume_unit <- req(input$volume_unit)
-        op$volume_ml <- volume_in_ml(op$volume_ml,op$display_volume_unit)
-      }
-      if (f$kind=="observe" && is.null(op$confluence_pct))
-        invalid("confluence_pct","Choose a confluence value on the slider.")
-      if ("occurred_at" %in% keys) op$occurred_at <- performed_value(input,zone)
-      if (f$kind == "passage" && !blank(input$consumed_ul))
-        op$consumed_ml <- microliters_to_ml(input$consumed_ul)
+      op <- form_operation(f,input,zone,dest_ids(),pool_ids())
+      if (f$kind=="correct" && (require_group(db,f$group$id)$revision != f$group$revision ||
+          (op$field %in% inventory_fields && change_version(db)!=f$version)))
+        invalid("record","Records changed. Reopen the record to review the latest values.")
+      if (f$kind %in% reference_edits && !identical(f$original,reference_row(db,f$kind,f$reference_id)))
+        invalid("record","Reference data changed. Reopen the record to see the latest values.")
       if (!is.null(f$plan_revision))
         plan_validate_revision(plan_item(db,f$plan_item),f$plan_revision)
       draft <- call("preview_operation", list(operation = op))
       links <- plan_link_preview(db,draft,f$plan_item)
-      pending(list(id = draft$draft_id, key = new_id(db), label = op$label, links=links))
+      pending(list(id = draft$draft_id, key = new_id(db), label = draft$operation$label, links=links))
       values <- draft$operation[setdiff(names(draft$operation), c("kind", "group_id", "cell_line_id", "vessel_id"))]
       if (f$kind %in% harvest_kinds) {
         values$collected_volume <- collection_volume(values)
@@ -830,6 +843,8 @@ mount_workspace <- function(input, output, session, db, zone) {
         values$performed_at <- local_time(values$occurred_at,zone)
         values$occurred_at <- NULL
       }
+      for (key in intersect(c("started_at","counted_at"),names(values)))
+        values[[key]] <- local_time(values[[key]],zone)
       entered <- field_pairs(values[setdiff(names(values),c("outputs","additional_pooled_sources","suspension_id","stock_id","event_id","consumed_ml","replacement_quantities","reference_id"))])
       show_review(paste("Preview ·", title_for[[f$kind]]),
         if (!is.null(f$group)) p(paste(f$group$label, "· revision", draft$expected_revision)),

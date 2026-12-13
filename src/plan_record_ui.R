@@ -66,7 +66,7 @@ apply_record_amounts <- function(session,input,item,ids,add_destination) {
   # Reuse named tabs first. A user may have removed one of the original
   # destinations, or entered the labels in a different order in Cultures.
   if (length(item$destinations)) {
-    actual <- vapply(ids,function(id) trimws(input[[paste0("dest_",id,"_label")]] %||% ""),"")
+    actual <- vapply(ids,function(id) normalize_text(input[[paste0("dest_",id,"_label")]] %||% ""),"")
     labels <- vapply(item$destinations,`[[`,"","label")
     mapped <- ids[match(tolower(labels),tolower(actual))]
     free <- setdiff(ids,mapped)

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-export async function exercisePlans({send,session,click,fill,until,evaluate}) {
+export async function exercisePlans({send,session,click,fill,until,evaluate,openTab,useTab}) {
   const el = s => 'document.querySelector('+JSON.stringify(s)+')';
   const all = s => 'Array.from(document.querySelectorAll('+JSON.stringify(s)+'))';
   const visible = s => '!!'+el(s)+'?.getClientRects().length';
@@ -314,4 +314,50 @@ export async function exercisePlans({send,session,click,fill,until,evaluate}) {
   await tap('.pe-kind-toggle');
   assert.equal(await evaluate(el(row(1,'kind'))+'.value'),'treat');
   await click('pe-cancel');
+
+  // Renaming the plan revises both siblings, including the completed task.
+  // Wait for the background view to refresh while its original dialog stays open.
+  const second=await openTab();
+  useTab(second);
+  await until(visible('#details [data-schedule]'),'second tab ready');
+  await click('tab_plans');
+  for (const [id,action,where,status] of [[other,'Complete task','.plan-tools','pending'],
+      [first,'Reopen task','.plan-actions','completed']]) {
+    useTab(session);
+    await tap(item(id)+' .pv-open');
+    useTab(second);
+    await tap(item(other)+' .pv-open');
+    await press('.plan-actions','Edit');
+    await fill('pe-name','Changed '+status);
+    await commit(11);
+    useTab(session);
+    await until(el(item(id)+' .pv-open')+'.title.includes("Changed '+status+'")','plan change from second tab');
+    await press(where,action);
+    await until(visible('#plan_error'),'stale task action rejected');
+    assert.match(await evaluate(el('#plan_error')+'.textContent'),/Item changed/);
+    await press('.plan-head','Close');
+    assert.ok(await evaluate(visible(item(id)+'.pv-'+status)));
+  }
+
+  // Advance the lab clock without changing the browser's clock or the database.
+  await tap('[data-plan-print=today]');
+  const result=await send('Runtime.evaluate',{returnByValue:true,awaitPromise:true,expression:`(async()=>{
+    const tick=(today,now)=>Shiny.shinyapp.dispatchMessage(JSON.stringify({custom:{'cultr-plan-clock':{today,now}}}));
+    const late=()=>!!${el(item(other)+' .pv-late')};
+    await tick('${today}','23:59');
+    const dateOnly=!!${el(item(single)+' .pv-late')};
+    await tick('${b}','12:30');
+    const due=late(), printed=!!${el('.pp-row[data-id="'+other+'"]')};
+    const badge=${el('#plans_count')}.textContent===${all(day(b)+' .pv-pending')}.length+' today';
+    const rollover=!!${el(item(single)+' .pv-late')} && !!${el(day(b)+'[aria-current=date]')};
+    await tick('${b}','12:31');
+    const overdue=late(), card=${el(item(other))};
+    await tick('${b}','12:32');
+    const unchanged=card===${el(item(other))};
+    await tick('${b}','12:29');
+    return {dateOnly,rollover,printed,badge,due,overdue,unchanged,rewound:late()};
+  })()`},session);
+  assert.deepEqual(result.result.value,{dateOnly:false,rollover:true,printed:true,badge:true,
+    due:false,overdue:true,unchanged:true,rewound:false});
+  await click('pp-close');
 }

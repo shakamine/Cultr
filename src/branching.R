@@ -14,7 +14,7 @@ group_snapshot <- function(db, id) {
 check_time <- function(db, g, at, structural = TRUE) {
   birth <- query(db,"SELECT max(e.sort_at) AS t FROM group_relations r
     JOIN ordered_events e ON e.id=r.event_id WHERE r.child_id=?",g$id)$t
-  bounds <- c(g$started_at, earliest_at(g$started_on), earliest_at(g$identified_at), birth)
+  bounds <- c(earliest_at(g$started_at %||% g$started_on), earliest_at(g$identified_at), birth)
   bounds <- c(bounds,query(db,"SELECT max(e.sort_at) AS t FROM ordered_events e JOIN group_relations r ON r.event_id=e.id
     WHERE r.parent_id=? AND e.kind IN ('passage','identify','split_group')",g$id)$t)
   bounds <- c(bounds, query(db, "SELECT max(sort_at) AS t FROM ordered_events
