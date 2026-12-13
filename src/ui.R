@@ -21,10 +21,11 @@ zone_offset_label <- function(zone, at = Sys.time()) {
   paste0("TZ: UTC", substr(offset, 1, 1), as.integer(substr(offset, 2, 3)),
          if (minutes != "00") paste0(":", minutes))
 }
-local_time <- function(x, zone, compact = FALSE) {
+local_time <- function(x, zone, compact = FALSE, show_zone = FALSE) {
   if (is.null(x)) return("Unknown")
   date <- nchar(x)==10L
-  shown <- format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d %H:%M",tz=zone)
+  pattern <- if (show_zone) "%Y-%m-%d %H:%M %Z" else "%Y-%m-%d %H:%M"
+  shown <- format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),pattern,tz=zone)
   shown[date] <- x[date]
   if (!compact) return(shown)
   paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
@@ -839,12 +840,9 @@ mount_workspace <- function(input, output, session, db, zone) {
         vessel <- Filter(function(x) x$id == op$vessel_id, m$vessels)[[1]]
         values <- c(list(cell_line = paste(c(line$name, line$clone), collapse = " / "), vessel = vessel$name), values)
       }
-      if (!is.null(values$occurred_at)) {
-        values$performed_at <- local_time(values$occurred_at,zone)
-        values$occurred_at <- NULL
-      }
-      for (key in intersect(c("started_at","counted_at"),names(values)))
-        values[[key]] <- local_time(values[[key]],zone)
+      names(values)[names(values)=="occurred_at"] <- "performed_at"
+      for (key in intersect(c("performed_at","started_at","counted_at"),names(values)))
+        values[[key]] <- local_time(values[[key]],zone,show_zone=TRUE)
       entered <- field_pairs(values[setdiff(names(values),c("outputs","additional_pooled_sources","suspension_id","stock_id","event_id","consumed_ml","replacement_quantities","reference_id"))])
       show_review(paste("Preview ·", title_for[[f$kind]]),
         if (!is.null(f$group)) p(paste(f$group$label, "· revision", draft$expected_revision)),

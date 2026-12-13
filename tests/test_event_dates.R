@@ -126,6 +126,13 @@ test_event_dates <- function() {
   newer <- save("feed",group_id=timed,occurred_at="2026-12-10T15:15:49Z",medium="New")
   stopifnot(entry(timed)$medium=="New",at()==old_time,entry(timed)$started_at==old_time,
             match(event$event_id,ids(timed))<match(newer$event_id,ids(timed)))
+  # The two charts must not plot a new entry before a start in the same minute.
+  scale <- lineage_scale(lineage_data(db,timed)$groups,zone)
+  chart <- compare_data(db,timed,zone)
+  start <- Filter(function(g) g$id==timed,chart$groups)[[1]]$started_at
+  points <- Filter(function(e) e$group_id==timed,chart$events)
+  stopifnot(scale$starts==scale$at(start),length(points)==2L,
+            all(vapply(points,function(e) e$occurred_at==start && e$sort_at==start,TRUE)))
   commit(change("2026-12-10T15:16:47Z"))
   stopifnot(at()=="2026-12-10T15:16:00Z",entry(timed)$medium=="Old")
   cat("PASS: calendar dates across records, ordering, revisions, inventory, lineage and restart.\n")

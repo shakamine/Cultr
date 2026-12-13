@@ -44,6 +44,8 @@ compare_data <- function(db,group_id,zone) {
   DBI::dbWithTransaction(db,{
     groups <- compare_groups(db,group_id)
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
+    # Elapsed and calendar axes must agree even for legacy sub-minute times.
+    groups$started_at <- utc_minute(groups$started_at)
     groups$start_label <- compare_labels(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
     rows <- records(groups)
     conditions <- inventory_conditions(db,rows)
@@ -67,6 +69,7 @@ compare_data <- function(db,group_id,zone) {
         AND (p.cutoff IS NULL OR CASE WHEN e.kind IN ('split_group','identify')
           THEN e.rowid=p.cutoff ELSE e.rowid<p.cutoff END)"),ids)
   })
+  events$occurred_at <- utc_minute(events$occurred_at)
   events$time_label <- compare_labels(events$occurred_at,zone)
   index <- if (nrow(links)) split(match(links$id,events$id),links$root_id) else list()
   combined <- function(values) {

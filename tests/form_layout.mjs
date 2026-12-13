@@ -196,7 +196,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await evaluate('document.querySelector("#dest_1_label").value'), 'First plates');
   await openPreview();
-  assert.equal(await previewTime(),'2026-12-10 10:15');
+  assert.equal(await previewTime(),'2026-12-10 10:15 EST');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
@@ -213,7 +213,7 @@ export async function exerciseForms({send, session, click, fill, until, evaluate
     await fill('performed_clock',typed);
     await tap('.step-next');
     await openPreview();
-    assert.equal(await previewTime(),'2026-12-10 ' + expected);
+    assert.equal(await previewTime(),'2026-12-10 ' + expected + ' EST');
     await tap('#edit_record');
     await until(visible('#dest_1_cells'),'return from preview');
     assert.equal(await clockValue(),expected);
