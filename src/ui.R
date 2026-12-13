@@ -286,7 +286,9 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (inventory() == "frozen") return(list())
     version()
     a <- list(limit = 21L, offset = page(), status = inventory(),sort=input$culture_sort %||% culture_sorts[[1]])
-    if (!blank(input$search)) a$search <- substr(input$search, 1, 120)
+    # A pasted spreadsheet row is a filter. Keep stored fields strictly validated.
+    search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
+    if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
     call("list_cultures", a)$cultures
   })
   visible <- reactive(head(groups(), 20L))
@@ -623,6 +625,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       register_group=, thaw=, identify="label",
       passage=, split_group=, seed_more=paste0("dest_", dest_ids(), "_label"))
   }
+  # Read historical names once per database revision while the user types.
+  stored_labels <- reactive({ version(); stored_group_labels(db) })
   observeEvent(input$auto_label, {
     f <- req(form())
     request <- input$auto_label
@@ -652,7 +656,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     checks <- lapply(seq_along(ids), function(i) {
       label <- labels[[i]]
       status <- if (nchar(label) < 3L) "short" else if (nchar(label) > 120L) "long" else
-        if (repeated[i]) "duplicate" else group_label_status(db, label, replaced)
+        if (repeated[i]) "duplicate" else group_label_status(db, label, replaced, stored_labels())
       if (kind == "identify" && status == "available" &&
           nrow(query(db,"SELECT 1 FROM identified_units WHERE unit_label=?",label))) status <- "taken"
       message <- switch(status, short="", long="Use at most 120 characters.", taken="Label already in use.",

@@ -219,8 +219,8 @@ plan_save <- function(db,a,zone,reason) {
   rename <- edit && length(sources)==1L && "name" %in% names(a) &&
     !identical(name,Filter(Negate(is.null),previous)[[1]]$plan_name)
   created <- new.env(parent=emptyenv())
-  created$reserved <- tolower(normalize_text(c(query(db,"SELECT label FROM culture_groups")$label,
-                                      query(db,plan_placeholders)$label)))
+  created$reserved <- label_keys(c(query(db,"SELECT label FROM culture_groups")$label,
+                                   query(db,plan_placeholders)$label))
   copies <- list()
   fresh <- NULL
   ids <- character()
