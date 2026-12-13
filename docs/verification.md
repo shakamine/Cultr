@@ -280,3 +280,11 @@ All 32 R test files, both Node tests and all 16 local Shiny scenarios in `tests/
 The Help scenario verified contextual navigation, glossary links, History filters, scroll position and return to an incomplete multi-destination Passage and a three-item schedule without saving. A brief hover showed no hint. A pause displayed one hint, Escape dismissed it and Compare markers still displayed record details immediately.
 
 On a separate copy of the demo database, Chrome opened all 43 topics in nine chapters at 1366 px and with touch emulation at 320 px. Each target heading was in view and the articles fit horizontally. An unsaved registration label survived the round trip in both layouts. No private LAN deployment or physical mobile device was tested.
+
+## M11 on macOS and a Shiny Server instance · December 13, 2026
+
+Application commit `74c73c8` ran on Apple Silicon with macOS 26.7.3 and R 4.6.1. All 32 R test files, both Node comparison tests and all 16 Chrome scenarios in `tests/forms_acceptance.py` passed. The Codex MCP probe, acceptance and review suites passed, as did the branch, lifecycle, operational and browser backup suites. These exercised writes and reads across worker restarts, paged review, draft preservation, concurrent edits and restore using disposable databases.
+
+The installer backed up the database and verified the upgrade separately.
+
+Read-only checks covered tool discovery, inventory and reference data.
