@@ -1,0 +1,195 @@
+// Only the temporary app and data created by tests/backup_acceptance.py.
+import assert from 'node:assert/strict';
+import { buffer, text } from 'node:stream/consumers';
+
+const original = 'Example medium';
+const changed = 'Saved after backup';
+const table = (page, medium) => page.locator('#current_table').filter({hasText:medium}).waitFor();
+
+async function openBackups(page) {
+  await page.locator('details.display-options > summary').click();
+  await page.locator('#backup_open').click();
+  await page.locator('#backup_page').waitFor();
+  assert.ok(!await page.locator('#current_table').isVisible());
+}
+
+async function saveFeed({page,click,fill,save}) {
+  await click('feed');
+  await fill('medium',changed);
+  await save();
+  await table(page,changed);
+}
+
+export async function exerciseBackupFailure(tab) {
+  const {page,tap,screenshot} = tab;
+  const warning = page.locator('details.display-options > summary #backup_warning');
+  await warning.waitFor();
+  await saveFeed(tab);
+  assert.ok(await warning.isVisible(),'saving a record must not clear the backup warning');
+  await page.reload();
+  await table(page,changed);
+  await warning.waitFor();
+  await screenshot('backup-warning');
+  await openBackups(page);
+  await page.locator('#backup_retry').waitFor();
+  // Only the Python runner owns the temporary file blocking backup storage.
+  process.stdout.write('READY\n');
+  assert.equal((await text(process.stdin)).trim(),'RETRY');
+  await tap('#backup_retry');
+  await page.locator('#backup_history').getByText('Automatic',{exact:true}).waitFor();
+  await tap('#backup_back');
+  await table(page,changed);
+  await warning.waitFor({state:'hidden'});
+}
+
+export async function exerciseBackup(tab) {
+  const {page,tap,set,screenshot} = tab;
+  const rows = page.locator('#backup_history [data-backup-id]');
+  const generation = type => rows.filter({has:page.getByText(type,{exact:true})});
+  const action = (row,name) => row.getByRole('button',{name,exact:true}).click();
+  const enabled = page.locator('#backup_enabled');
+  const message = page.locator('#backup_message');
+  const dialog = page.locator('#backup_dialog');
+  const upload = page.locator('#backup_upload');
+  const note = 'Fixture <A> & notes';
+  async function settings(on,interval,unit,keep) {
+    assert.equal(await enabled.isChecked(),on);
+    for (const [id,value] of Object.entries({interval,unit,keep}))
+      assert.equal(await page.locator('#backup_'+id).inputValue(),value,id);
+  }
+  async function saveSettings() {
+    await tap('#backup_save');
+    await message.filter({hasText:'Backup settings saved.'}).waitFor();
+  }
+  async function preview(current,target) {
+    await dialog.getByText('Current',{exact:true}).waitFor();
+    await dialog.getByText('Restore target',{exact:true}).waitFor();
+    const comparison = await dialog.locator('tr:has(td)').evaluateAll(rows => Object.fromEntries(rows.map(row=>{
+      const [label,...values] = Array.from(row.cells,cell=>cell.textContent.trim());
+      return [label,values];
+    })));
+    assert.deepEqual(comparison['Active cultures'],['1','1']);
+    assert.deepEqual(comparison['Total groups'],['1','1']);
+    assert.deepEqual(comparison.Records,[current,target]);
+    assert.deepEqual(comparison['Frozen vials'],['0','0']);
+    assert.ok(comparison['Latest record'].every(value=>/\d/.test(value)));
+    assert.match(await dialog.innerText(),/unsaved/i);
+    assert.match(await dialog.innerText(),/tabs/i);
+  }
+  async function cancel() {
+    await tap('#backup_cancel');
+    await dialog.waitFor({state:'hidden'});
+  }
+  async function reloadAfter(browser,selector,medium) {
+    await Promise.all([browser.page.waitForEvent('domcontentloaded'),browser.tap(selector)]);
+    await table(browser.page,medium);
+    assert.ok(!await browser.page.locator('#commit').isVisible());
+  }
+  async function phone(selector,name) {
+    await page.setViewportSize({width:320,height:720});
+    assert.ok(await page.locator(selector).evaluate(el => innerWidth===320 &&
+      [document.documentElement,el].every(n=>n.scrollWidth<=n.clientWidth+1)),name+' fits');
+    await screenshot(name);
+    await page.setViewportSize({width:1280,height:800});
+  }
+
+  await openBackups(page);
+  await generation('Automatic').waitFor();
+  assert.equal(await rows.count(),1);
+  await settings(true,'7','days','10');
+  for (const id of ['last','next','size'])
+    assert.match(await page.locator('#backup_'+id).innerText(),/\d/,id);
+  await set('#backup_interval','2');
+  await set('#backup_unit','weeks');
+  await set('#backup_keep','1');
+  await enabled.uncheck();
+  await saveSettings();
+  await page.reload();
+  await table(page,original);
+  await openBackups(page);
+  await generation('Automatic').waitFor();
+  await settings(false,'2','weeks','1');
+  await enabled.check();
+  await saveSettings();
+
+  await set('#backup_note',note);
+  await tap('#backup_now');
+  await message.filter({hasText:'Manual backup saved.'}).waitFor();
+  const manual = generation('Manual').filter({hasText:note});
+  await manual.waitFor();
+  assert.equal(await rows.count(),2);
+  assert.equal(await rows.first().getAttribute('data-backup-id'),await manual.getAttribute('data-backup-id'));
+  await screenshot('desktop-backup');
+  await phone('#backup_page','phone-backup');
+  const [download] = await Promise.all([page.waitForEvent('download'),action(manual,'Download')]);
+  const name = download.suggestedFilename();
+  assert.match(name,/\.sqlite$/);
+  const data = await buffer(await download.createReadStream());
+  assert.equal(data.subarray(0,16).toString(),'SQLite format 3\0');
+
+  // A save in another tab invalidates the displayed comparison. A rejected
+  // restore must leave both the new record and the backup history intact.
+  const other = await tab.openTab();
+  await table(other.page,original);
+  await action(manual,'Restore');
+  await preview('2','2');
+  await saveFeed(other);
+  await tap('#backup_confirm');
+  await message.filter({hasText:'changed'}).waitFor();
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await rows.count(),2);
+  await tap('#backup_back');
+  await table(page,changed);
+
+  await other.click('feed');
+  await other.fill('medium','Uncommitted draft');
+  await other.click('preview');
+  await other.page.locator('#commit').waitFor();
+
+  await openBackups(page);
+  await upload.setInputFiles({name:'invalid.sqlite',mimeType:'application/octet-stream',buffer:Buffer.from('Invalid')});
+  await message.filter({hasText:/invalid|not a|could not|incompatible|failed|cannot/i}).waitFor();
+  assert.ok(!await dialog.isVisible());
+  await action(manual,'Restore');
+  await preview('3','2');
+  await cancel();
+  await tap('#backup_back');
+  await table(page,changed);
+
+  await openBackups(page);
+  await upload.setInputFiles({name,mimeType:'application/octet-stream',buffer:data});
+  await preview('3','2');
+  await screenshot('desktop-backup-preview');
+  await phone('#backup_dialog','phone-backup-preview');
+  await reloadAfter(tab,'#backup_confirm',original);
+  await other.page.locator('#backup_reload').waitFor();
+  await reloadAfter(other,'#backup_reload_now',original);
+  for (const browser of [tab,other]) {
+    const history = browser.page.locator('#details .history-list');
+    await history.filter({hasText:'60% confluence'}).waitFor();
+    assert.ok(!(await history.innerText()).includes(changed));
+  }
+  await other.page.close();
+
+  // Restore the safety copy itself. Both generations must survive with keep=1.
+  await openBackups(page);
+  const before = generation('Before restore');
+  await before.waitFor();
+  const id = await before.getAttribute('data-backup-id');
+  assert.equal(await rows.first().getAttribute('data-backup-id'),id);
+  await action(before,'Restore');
+  await preview('2','3');
+  await reloadAfter(tab,'#backup_confirm',changed);
+  await openBackups(page);
+  await before.nth(1).waitFor();
+  assert.equal(await before.nth(1).getAttribute('data-backup-id'),id);
+  await settings(true,'2','weeks','1');
+  await action(manual,'Delete');
+  await cancel();
+  await action(manual,'Delete');
+  await tap('#backup_confirm');
+  await manual.waitFor({state:'detached'});
+  assert.equal(await rows.count(),3);
+  assert.equal(await before.count(),2);
+  assert.equal(await generation('Automatic').count(),1);
+}

@@ -57,6 +57,7 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
       list(today=format(at,"%Y-%m-%d",tz=zone),now=format(at,"%H:%M",tz=zone)))
   })
   observeEvent(input$plan_request,{
+    require_current_session(session)
     reply <- tryCatch({
       a <- decode(input$plan_request)
       if (!is_object(a) || !scalar_text(a$op)) invalid("schedule","Invalid request.")
