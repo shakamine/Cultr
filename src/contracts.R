@@ -155,14 +155,15 @@ normalize_text <- function(x) {
   trimws(gsub("\r\n?", "\n", enc2utf8(x)), whitespace = "[\\h\\v]")
 }
 
+single_line_separators <- "[[:cntrl:]\u2028\u2029]"
+
 checked_text <- function(x, field, max_length) {
   if (!scalar_text(x)) invalid(field, "Expected text.")
   x <- normalize_text(x)
   if (nchar(x) > max_length) invalid(field, paste("Use at most", max_length, "characters."))
-  multiline <- tolower(field) %in% c("note", "notes", "replacement_note")
-  check <- if (multiline) gsub("[\n\t]", "", x) else x
-  if (grepl("[[:cntrl:]]", check) || (!multiline && grepl("[\u2028\u2029]", x)))
-    invalid(field, if (multiline) "Invalid text." else "Use a single line without tabs.")
+  if (tolower(field) %in% c("note", "notes", "replacement_note")) {
+    if (grepl("[[:cntrl:]]", gsub("[\n\t]", "", x))) invalid(field, "Invalid text.")
+  } else if (grepl(single_line_separators, x)) invalid(field, "Use a single line without tabs.")
   x
 }
 
