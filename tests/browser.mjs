@@ -4,6 +4,7 @@ import { runBrowser } from './browser_session.mjs';
 import { exerciseForms } from './form_layout.mjs';
 import { exerciseLineage } from './lineage.mjs';
 import { exerciseGrid } from './grid.mjs';
+import { exerciseCompare } from './compare.mjs';
 import { exercisePlans } from './plans.mjs';
 import { exercisePlanLinks } from './plan_links.mjs';
 import { exercisePlanShift } from './plan_shift.mjs';
@@ -27,6 +28,7 @@ const result = {
   'split-sort': 'partial split, identification, inventory sorting, destination number and optional disposal reason',
   lineage: 'timeline and tree switching, branch selection, filters, History and responsive layout',
   grid: 'Options, culture grid and list, selection, preferences, sorting and Lineage navigation',
+  compare: 'Compare filtering, mobile layout, shared record edits and History navigation',
   plans: 'Plans workspace, scheduling, editing, duplication and view preferences',
   'plan-links': 'scheduled records, manual links and group transitions',
   'plan-shift': 'preview and postpone remaining items in a plan',
@@ -101,7 +103,7 @@ await runBrowser(url, mode, async controls => {
     await until(text('Browser feed'), 'saved browser feed');
   }
   const scenarios = {
-    forms:exerciseForms, lineage:exerciseLineage, grid:exerciseGrid, plans:exercisePlans,
+    forms:exerciseForms, lineage:exerciseLineage, grid:exerciseGrid, compare:exerciseCompare, plans:exercisePlans,
     'plan-links':exercisePlanLinks, 'plan-shift':exercisePlanShift, 'plan-templates':exercisePlanTemplates,
     'plan-print':exercisePlanPrint, 'plan-amounts':exercisePlanAmounts, 'two-tabs':raceTwoTabs
   };

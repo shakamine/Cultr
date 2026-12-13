@@ -78,8 +78,8 @@ export async function runBrowser(url, mode, exercise) {
   const browser = await chromium.launch(process.env.CULTR_CHROME
     ? {executablePath:process.env.CULTR_CHROME} : {channel:'chrome'});
   try {
-    // Exercise the viewport meta tag as well as CSS breakpoints in the phone forms.
-    const context = await browser.newContext({timezoneId:browserZone(mode), isMobile:mode === 'forms'});
+    // Exercise the viewport meta tag as well as CSS breakpoints.
+    const context = await browser.newContext({timezoneId:browserZone(mode), isMobile:mode === 'forms' || mode === 'compare'});
     context.setDefaultTimeout(20000);
     const trace = mode !== 'read-only' && process.env.CULTR_TRACES;
     if (trace) await context.tracing.start({screenshots:true, snapshots:true});
