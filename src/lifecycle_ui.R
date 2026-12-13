@@ -149,11 +149,7 @@ correction_line <- function(ch,zone) {
     if (ch$field %in% c("source_quantities","destination_quantities"))
       return(paste(vapply(seq_along(value),function(i) paste(ch$labels[[i]],value[[i]]$quantity),""),collapse=", "))
     if (ch$field=="vial_contents") return(vial_description(value) %||% "Unknown")
-    if (ch$field=="occurred_at") {
-      if (day_only(value)) return(value)
-      instant <- as.POSIXct(value,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
-      return(format(instant,"%Y-%m-%d %H:%M %Z",tz=zone))
-    }
+    if (ch$field=="occurred_at") return(local_time(value,zone,show_zone=TRUE))
     value %||% "(empty)"
   }
   tagList(edit_labels[[ch$field]], " · ", show_value(ch$previous,ch$previous_unit), " → ",
