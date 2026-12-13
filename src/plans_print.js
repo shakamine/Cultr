@@ -57,7 +57,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
     zoom.textContent=actual?'Fit width':'Actual size';
     fit();
   },'group-link');
-  const head=node('plan-head',text('h2','Print preview'),close);
+  const head=node('plan-head',text('h2','Print preview'),close,api.helpButton('print'));
   const actions=node('pp-actions',count,zoom,print);
   const main=node('pp-main',settings,viewport);
   root.append(node('pp-dialog',head,main,actions));

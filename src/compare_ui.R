@@ -52,7 +52,7 @@ mount_compare <- function(input,session,db,zone,version,view,focus) {
     }
     if (!is.null(target$performed_by)) values$Performed_by <- target$performed_by
     if (!is.null(target$note)) values$Note <- target$note
-    showModal(modalDialog(title=lineage_kind(e$kind),fade=FALSE,easyClose=TRUE,
+    showModal(modalDialog(title=help_title(lineage_kind(e$kind),"chart"),fade=FALSE,easyClose=TRUE,
       field_pairs(values),footer=div(class="compare-record",
         modalButton("Close"),tags$button(type="button",class="btn btn-primary",
           `data-correct-id`=e$id,"Edit record"))))

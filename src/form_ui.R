@@ -5,7 +5,7 @@ group_label_input <- function(id="label", title="Group label", base=NULL, reuse=
   div(class="group-label-field form-group shiny-input-container", `data-source-label`=base,
     div(class="label-heading",
       tags$label(class="control-label", id=paste0(id,"-label"), `for`=id, title),
-      tags$button(type="button", class="group-link auto-label", title="Increment the final number or append -1", "Auto")),
+      tags$button(type="button", class="group-link auto-label", "Auto")),
     tags$input(type="text", class="form-control", id=id, value=value, maxlength=120, `aria-describedby`=status),
     tags$small(id=status, class="label-status", role="status", `aria-live`="polite"),
     if (!is.null(reuse)) conditionalPanel(sprintf("input.harvested === %d",reuse$quantity),
@@ -24,7 +24,7 @@ confluence_slider <- function(id, label, recorded=NULL) {
 show_review <- function(title, ...) {
   insertUI(selector="#shiny-modal .modal-content", where="afterBegin",
     ui=div(id="record-review", role="region", `aria-labelledby`="review-title",
-      div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",title)),
+      div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",help_title(title,"preview"))),
       div(class="modal-body", ...),
       div(class="modal-footer", modalButton("Cancel"), actionButton("edit_record","Back to edit"),
           actionButton("commit","Save record",class="btn-primary"))))

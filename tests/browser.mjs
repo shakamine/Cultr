@@ -13,6 +13,7 @@ import { exercisePlanTemplates } from './plan_templates.mjs';
 import { exercisePlanPrint } from './plan_print.mjs';
 import { exercisePlanAmounts } from './plan_amounts.mjs';
 import { exerciseBackup, exerciseBackupFailure } from './backup.mjs';
+import { exerciseHelp } from './help.mjs';
 
 const [url, mode] = process.argv.slice(2);
 const text = value => 'document.body?.innerText.includes(' + JSON.stringify(value) + ')';
@@ -39,6 +40,7 @@ const result = {
   'plan-print': 'schedule print scopes, filters and multipage Letter and A4 checklists',
   'plan-amounts': 'selected quantity, optional schedule amounts, record drafts and independent actuals',
   backup: 'automatic and manual backups, download, upload, two-tab restore and rollback',
+  help: 'contextual Help, glossary, tooltips and intact Passage and schedule drafts',
   'backup-failure': 'persistent backup warning, continued entry and successful retry'
 };
 
@@ -114,7 +116,7 @@ await runBrowser(url, mode, async controls => {
     plans:exercisePlans,
     'plan-links':exercisePlanLinks, 'plan-shift':exercisePlanShift, 'plan-templates':exercisePlanTemplates,
     'plan-print':exercisePlanPrint, 'plan-amounts':exercisePlanAmounts, 'two-tabs':raceTwoTabs,
-    backup:exerciseBackup, 'backup-failure':exerciseBackupFailure
+    backup:exerciseBackup, 'backup-failure':exerciseBackupFailure, help:exerciseHelp
   };
   if (scenarios[mode]) await scenarios[mode](controls);
   async function openEdit(title, field) {
