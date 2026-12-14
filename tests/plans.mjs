@@ -199,6 +199,19 @@ export async function exercisePlans(controls) {
   await click('tab_plans');
   await page.locator(view('list')+'[aria-pressed=true]').waitFor();
   await page.locator('[data-plan-grouping=date][aria-pressed=true]').waitFor();
+  // Bulk preview should identify the same unnamed destination as the editor.
+  await tap(item(single)+' .pv-open');
+  await press('.plan-actions','Edit');
+  await set(row(1,'kind'),'passage');
+  await click('pe-another');
+  await set(row(2,'kind'),'feed');
+  const target=await page.locator(row(2,'group')+' option:checked').textContent();
+  assert.equal(target,'Destination 1 · G01 · '+today+' · planned');
+  await click('pe-preview');
+  assert.equal(await page.locator('.pe-compare').nth(1).locator('.pe-summary strong').textContent(),
+    'Medium change · '+target);
+  await click('pe-cancel');
+
   // One pending item, updated, canceled and restored without creating History.
   await tap(item(single)+' .pv-open');
   await press('.plan-actions','Edit');

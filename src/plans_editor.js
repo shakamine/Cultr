@@ -120,6 +120,7 @@
       updateActions();
     }
     let newGroups = new Map();
+    const destinationLabels = new Map();
     const byId = id => data.groups.find(g => g.id === id);
     const groupText = g => g.label + (g.status === 'ended' ? ' · ended · ' + g.id.slice(0,6) : '');
     let sequence = 0;
@@ -231,10 +232,10 @@
         }
       }
       newGroups=names;
-      const display=new Map();
+      destinationLabels.clear();
       for (const r of draft) if (r.kind.value==='passage') r.outputs.forEach((t,j)=>{
         const source=r.target.group.selectedOptions[0]?.textContent || 'Unassigned';
-        if (t.group.value==='new') display.set(t.key,'Destination '+(j+1)+' · '+source+' · '+(r.day.value || 'Unscheduled'));
+        if (t.group.value==='new') destinationLabels.set(t.key,'Destination '+(j+1)+' · '+source+' · '+(r.day.value || 'Unscheduled'));
       });
       const labels=[...names.values()].map(normalized);
       for (const t of active) {
@@ -242,7 +243,7 @@
         const value=group.value;
         shared.replaceChildren();
         for (const [key,name] of names) if (key!==t.key)
-          shared.append(new Option((name || display.get(key) || 'Unnamed')+' · planned',key));
+          shared.append(new Option((name || destinationLabels.get(key) || 'Unnamed')+' · planned',key));
         shared.hidden=shared.disabled=!shared.childElementCount;
         group.value=value;
         if (group.selectedIndex<0) group.value=t.destination?'new':'';
@@ -438,7 +439,7 @@
     function describe(i) {
       const group = byId(i.group_id);
       const linked=data.planned.find(g=>g.id===i.planned_id);
-      const planned = i.planned_label || linked?.label || linked?.display_label;
+      const planned = i.planned_label || destinationLabels.get(i.planned_key) || linked?.label || linked?.display_label;
       const target = planned ? planned+' · planned' : group ? groupText(group) : 'Unassigned';
       const detail=div('pe-summary',el('strong','',i.title+' · '+target),el('span','',stamp(i)));
       if (i.destinations?.length) detail.append(el('span','','→ '+i.destinations.map((d,j)=>

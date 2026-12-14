@@ -54,6 +54,7 @@ test_edit_batches <- function() {
   stopifnot(inherits(error,"cultr_error"),draft(record)$target$performed_by=="Original",
             length(record_changes(db,record$event_id))==1L)
   # Only the medium at each split is inherited. Child feeds stay independent.
+  save("feed",group_id=id,occurred_at="2026-02-01",medium="Earlier")
   feed <- save("feed",group_id=id,occurred_at="2026-02-02",medium="Old")
   split <- function(group,name,n) save("split_group",group_id=group,occurred_at="2026-02-05",
     outputs=list(list(label=name,quantity=n)))$children[[1]]$group_id
@@ -71,6 +72,50 @@ test_edit_batches <- function() {
             group_snapshot(db,third)$medium=="Local")
   commit_edit(db,draft(feed),list(fields=list(list(field="performed_by",replacement_text="A name"))),ctx)
   stopifnot(draft(feed)$target$performed_by=="A name")
+
+  # Editing time and medium together must not propagate an intermediate value.
+  revision <- group_snapshot(db,first)$revision
+  together <- list(fields=list(list(field="medium",replacement_text="Other"),
+                               list(field="occurred_at",replacement_at="2026-01-31")))
+  proposal <- review_edit(db,draft(feed),together)
+  stopifnot(length(proposal$impact)==2L,group_snapshot(db,first)$revision==revision,
+            all(vapply(proposal$impact,function(i) i$previous=="Revised" && i$replacement=="Earlier",TRUE)))
+  saved <- commit_edit(db,draft(feed),together,ctx)
+  stopifnot(identical(proposal$impact,saved$impact),group_snapshot(db,first)$revision==revision+1L)
+  # Moving it back with the same final medium should leave both children alone.
+  together <- list(fields=list(list(field="occurred_at",replacement_at="2026-02-02"),
+                               list(field="medium",replacement_text="Earlier")))
+  stopifnot(!review_edit(db,draft(feed),together)$required)
+  saved <- commit_edit(db,draft(feed),together,ctx)
+  stopifnot(!length(saved$impact),group_snapshot(db,first)$revision==revision+1L)
+
+  # Unit changes must be intelligible both before and after saving a batch.
+  check_units <- function(receipt,values,before,after) {
+    form <- draft(receipt)
+    preview <- review_edit(db,form,values)
+    saved <- commit_edit(db,form,values,ctx)
+    history <- history_changes(list(edits=record_changes(db,receipt$event_id)),"UTC","test")
+    stopifnot(identical(preview$impact,saved$impact))
+    for (ui in list(review_edit_ui(preview,"UTC"),history)) {
+      html <- as.character(ui)
+      stopifnot(grepl(before,html,fixed=TRUE),grepl(after,html,fixed=TRUE))
+    }
+    preview
+  }
+  plate <- save("register_vessel",name="Other vessel",unit="plate")$entity_id
+  registration <- save("register_group",label="E",cell_line_id=line,vessel_id=vessel,quantity=4L)
+  id <- registration$entity_id
+  save("feed",group_id=id,occurred_at="2026-03-01",medium="Test")
+  save("end",group_id=id,occurred_at="2026-03-02",quantity=1L)
+  change <- list(birth=list(vessel_id=plate),fields=list(list(field="note",replacement_note="Checked")))
+  preview <- check_units(registration,change,"Test (dish)","Other vessel (plate)")
+  stopifnot(preview$required,length(preview$impact)==2L,
+            grepl("Feed",preview$impact[[1]]$metric),grepl("End",preview$impact[[2]]$metric))
+  sample <- save("harvest_supernatant",group_id=id,quantity=1L,occurred_at="2026-03-03",volume_ml=0.5)
+  change <- list(fields=list(list(field="sample_label",replacement_text="New label"),
+                             list(field="volume_ml",replacement_volume_ml=0.5,replacement_volume_unit="uL")))
+  preview <- check_units(sample,change,"0.5 mL","500 μL")
+  stopifnot(draft(sample)$target$volume_ml==0.5,draft(sample)$target$display_volume_unit=="uL")
   cat("PASS: grouped changes, blank fields, inherited media, impact review, conflicts and rollback.\n")
 }
 test_edit_batches()

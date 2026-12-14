@@ -1,10 +1,11 @@
 # A Shiny edit can change several fields together. Keep one audit row per field
 # so exports can omit excluded fields, and group rows by save in History.
 record_changes <- function(db,id,visible=NULL) {
-  rows <- records(query(db,"SELECT c.*, e.recorded_at,e.performed_by AS editor,
+  rows <- records(query(db,"SELECT c.*, e.recorded_at,e.performed_by AS editor,d.detail_json,
     COALESCE(b.batch_id,e.id) AS batch FROM event_corrections c
     JOIN events e ON e.id=c.correction_event_id
     LEFT JOIN edit_batches b ON b.correction_event_id=e.id
+    LEFT JOIN event_details d ON d.event_id=e.id AND c.field IN ('volume_ml','vessel_id')
     WHERE c.target_event_id=? ORDER BY c.seq",id))
   result <- list()
   for (row in rows) {
@@ -12,8 +13,14 @@ record_changes <- function(db,id,visible=NULL) {
     batch <- row$batch
     if (is.null(result[[batch]])) result[[batch]] <- row[c("recorded_at","editor","reason")]
     fields <- result[[batch]]$fields
-    fields[[length(fields)+1L]] <- list(field=row$field,previous=decode(row$before_json),
-                                        replacement=decode(row$after_json))
+    field <- list(field=row$field,previous=decode(row$before_json),replacement=decode(row$after_json))
+    if (!is.null(row$detail_json)) {
+      # Preserve the units and vessel names as they appeared at the time of the edit.
+      ch <- decode(row$detail_json)$changes
+      keys <- c("previous_unit","replacement_unit","previous_name","replacement_name")
+      field <- c(field,ch[intersect(keys,names(ch))])
+    }
+    fields[[length(fields)+1L]] <- field
     result[[batch]]$fields <- fields
   }
   unname(result)
@@ -101,14 +108,25 @@ edit_birth <- function(db,f,after) {
       detail <- detail %||% object()
       detail$seed_live_per_unit <- value
     } else if (field=="initial_treatment") {
-      impact <- update_initial_treatment(db,g$id,value)
-      if (length(impact)) fields[[i]]$impact <- impact
+      fields[[i]]$impact <- update_initial_treatment(db,g$id,value)
       if (target$kind=="thaw") detail$operation$treatment <- value
     } else {
       if (nrow(children) || nrow(query(db,"SELECT 1 FROM events WHERE group_id=? AND kind='freeze'",g$id)))
         invalid(field,"Later groups or frozen stock depend on this cell line and vessel type.")
       if (field=="vessel_id") {
+        old <- destination_vessel(db,g$vessel_id)
         vessel <- destination_vessel(db,value)
+        fields[[i]]$previous_name <- old$name
+        fields[[i]]$previous_unit <- old$unit
+        fields[[i]]$replacement_name <- vessel$name
+        fields[[i]]$replacement_unit <- vessel$unit
+        if (old$unit!=vessel$unit) {
+          later <- later_inventory_records(db,g$id,target$event_order)
+          fields[[i]]$impact <- lapply(later,function(e)
+            list(group_id=g$id,label=after$group_label %||% g$label,
+                 metric=paste("Unit",inventory_record_label(e),sep=" · "),
+                 previous=old$unit,replacement=vessel$unit))
+        }
         execute(db,"UPDATE culture_groups SET vessel_id=? WHERE id=?",value,g$id)
         if (target$kind=="thaw") {
           detail$operation$vessel_id <- value
@@ -120,6 +138,7 @@ edit_birth <- function(db,f,after) {
         if (target$kind=="thaw") detail$operation$cell_line_id <- detail$changes$cell_line_id <- value
       }
     }
+    impact <- c(impact,fields[[i]]$impact)
   }
   if (!is.null(detail)) execute(db,"INSERT INTO event_details VALUES (?,?)
     ON CONFLICT(event_id) DO UPDATE SET detail_json=excluded.detail_json",f$event_id,json(detail))
@@ -131,11 +150,17 @@ apply_edit_fields <- function(db,f,values) {
   result <- if (is.null(values$branch)) list() else
     apply_branch_edit(db,f,values$branch,values$dest_ids)
   if (!is.null(values$birth)) result <- edit_birth(db,f,values$birth)
-  for (replacement in values$fields) {
+  # A Feed's time and medium jointly determine what its split children inherit.
+  # Propagate only the final result, independent of the order of the form fields.
+  keys <- vapply(values$fields,`[[`,"","field")
+  deferred <- head(which(keys %in% c("medium","occurred_at")),-1L)
+  for (i in seq_along(values$fields)) {
+    replacement <- values$fields[[i]]
     op <- validate_fields(c(list(kind="correct",event_id=f$event_id,group_id=f$group$id),replacement),
                           operation_schemas$correct)
     ch <- prepare_correction(db,op,group_snapshot(db,f$group$id))$changes
-    ch$impact <- apply_correction(db,ch,f$group$id)
+    defer <- ch$target_kind=="feed" && i %in% deferred
+    ch$impact <- apply_correction(db,ch,f$group$id,defer_medium=defer)
     result$fields <- c(result$fields,list(ch))
     result$impact <- c(result$impact,ch$impact)
   }

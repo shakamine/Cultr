@@ -172,7 +172,7 @@ plan_correction <- function(db,op,group) {
 
 # Update the current values and their read models in the same transaction as the audit entry.
 # Saved request payloads and all earlier correction entries remain immutable.
-apply_correction <- function(db, changes, group_id, preview=FALSE) {
+apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=FALSE) {
   if (preview) {
     execute(db,"SAVEPOINT correction_review")
     on.exit({
@@ -196,7 +196,8 @@ apply_correction <- function(db, changes, group_id, preview=FALSE) {
     if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)
   }
   impact <- NULL
-  if (field=="medium" || (field=="occurred_at" && kind=="feed") || "feed" %in% moved) {
+  affects_medium <- field=="medium" || (field=="occurred_at" && kind=="feed") || "feed" %in% moved
+  if (affects_medium && !defer_medium) {
     impact <- changes$impact %||% lapply(split_medium_changes(db,group_id),function(row)
       list(group_id=row$id,label=row$label,metric="Initial medium",
            previous=row$previous,replacement=row$replacement))

@@ -22,16 +22,6 @@ zone_offset_label <- function(zone, at = Sys.time()) {
   paste0("TZ: UTC", substr(offset, 1, 1), as.integer(substr(offset, 2, 3)),
          if (minutes != "00") paste0(":", minutes))
 }
-local_time <- function(x, zone, compact = FALSE, show_zone = FALSE) {
-  if (is.null(x)) return("Unknown")
-  date <- nchar(x)==10L
-  pattern <- if (show_zone) "%Y-%m-%d %H:%M %Z" else "%Y-%m-%d %H:%M"
-  shown <- format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),pattern,tz=zone)
-  shown[date] <- x[date]
-  if (!compact) return(shown)
-  paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
-         ifelse(date,"",paste0(", ",substr(shown,12,16))))
-}
 local_input_time <- function(zone) {
   sub("([+-][0-9]{2})([0-9]{2})$", "\\1:\\2", format(Sys.time(), "%Y-%m-%dT%H:%M%z", tz = zone))
 }
@@ -304,12 +294,6 @@ mount_workspace <- function(input, output, session, db, zone) {
   inventory <- reactive(input$inventory %||% "active")
   output$inventory_title <- renderUI(tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures")))
   observeEvent(input$inventory, {page(0L); selected_id(NULL)}, ignoreInit = TRUE, priority=20)
-  show_saved_group <- function(id,label,status="active") {
-    saved_group(list(id=id,label=label,status=status))
-    page(0L)
-    if (inventory()!=status) updateSelectInput(session,"inventory",selected=status)
-    updateTextInput(session,"search",value=label)
-  }
   stocks <- reactive({
     version()
     reference_stocks(db, limit=21L, offset=page())
@@ -324,6 +308,18 @@ mount_workspace <- function(input, output, session, db, zone) {
     call("list_cultures", a)$cultures
   })
   visible <- reactive(head(groups(), 20L))
+  on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
+  show_saved_group <- function(id,search,status="active") {
+    saved_group(list(id=id,search=search,status=status))
+    if (inventory()!=status || !identical(input$search,search) || !on_page(id)) page(0L)
+    if (inventory()!=status) updateSelectInput(session,"inventory",selected=status)
+    if (!identical(input$search,search)) updateTextInput(session,"search",value=search)
+  }
+  # An observation can move the displayed group to a different page, even
+  # when the reading belongs to a split ancestor. Keep the existing filters.
+  keep_observation_selection <- function(shown) {
+    if (!is.null(shown)) show_saved_group(shown$id,input$search,inventory())
+  }
   # Filtering the inventory can leave the selected row unchanged, including
   # when a newly saved group's label arrives in the search box a moment later.
   selected <- reactiveVal(NULL)
@@ -332,8 +328,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     # Wait for both browser inputs before choosing by ID. A label search can
     # also match unrelated rows, even a full page of them.
     target <- saved_group()
-    if (!is.null(target) && inventory()==target$status && identical(input$search,target$label)) {
-      if (length(groups())>20L && !any(vapply(rows,function(r) r$id==target$id,TRUE))) {
+    if (!is.null(target) && inventory()==target$status && identical(input$search,target$search)) {
+      if (length(groups())>20L && !on_page(target$id)) {
         page(page()+20L)
         return()
       }
@@ -654,9 +650,11 @@ mount_workspace <- function(input, output, session, db, zone) {
     f <- req(form())
     req(f$kind=="void")
     tryCatch({
+      shown <- selected()
       result <- commit_void(db,f$preview,edit_text(input$editor_name,"performed_by"),edit_text(input$reason,"reason",2000L))
       if (isTRUE(selected_id() %in% result$removed_groups)) selected_id(NULL)
       refresh_versions()
+      if (result$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
       form(NULL)
       removeModal()
       info("Record voided.")
@@ -994,20 +992,22 @@ mount_workspace <- function(input, output, session, db, zone) {
     draft <- req(pending())
     tryCatch({
       choices <- plan_link_inputs(draft$links,input)
+      shown <- selected()
       if (!is.null(draft$edit)) {
         f <- req(form())
-        shown <- selected()
         result <- commit_edit(db,f,draft$edit,ctx,choices$routes)
         removed <- vapply(result$removed,`[[`,"","group_id")
         if (isTRUE(selected_id() %in% removed)) selected_id(NULL)
-        if (!is.null(shown) && !shown$id %in% removed &&
+        refresh_versions()
+        if (f$target$kind %in% c("observe","feed","treat")) {
+          keep_observation_selection(shown)
+        } else if (!is.null(shown) && !shown$id %in% removed &&
             shown$id %in% c(f$group$id,f$destination_ids) &&
             identical(label_keys(input$search %||% ""),label_keys(shown$label))) {
           updated <- group_snapshot(db,shown$id)
           if (!identical(updated$label,shown$label))
             show_saved_group(updated$id,updated$label,updated$status)
         }
-        refresh_versions()
         pending(NULL)
         form(NULL)
         removeModal()
@@ -1017,6 +1017,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       saved <- dispatch_tool(db,"commit_operation",list(draft_id=draft$id,request_id=draft$key),
                              c(ctx,list(plan_links=choices)))
       refresh_versions()
+      if (saved$kind=="observe" || !is.null(saved$observation_event_id))
+        keep_observation_selection(shown)
       if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)
       if (length(saved$children)) {
         first <- saved$children[[1]]

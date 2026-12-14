@@ -91,6 +91,41 @@ test_view_scope <- function() {
   stopifnot(identical(reasons(parent),"Shared edit"),identical(reasons(right),"Shared edit"),
             identical(reasons(left),c("Left only","Shared edit")),identical(reasons(later),reasons(left)),
             length(record_changes(db,shared$event_id))==2L)
+
+  # Renaming a parent changes the visible source on both a Split and a pooled
+  # Passage. The old label may now identify an unrelated group.
+  origin <- register("Original")
+  contributor <- register("Contributor")
+  fork <- split(origin$entity_id,row("Branch"))
+  pool <- save("passage",group_id=contributor$entity_id,occurred_at=day,harvested=1L,
+    additional_pooled_sources=list(list(group_id=origin$entity_id,harvested=1L)),
+    outputs=list(list(label="Destination",quantity=1L,vessel_id=vessel,mode="ratio")))
+  stock <- save("freeze",group_id=origin$entity_id,occurred_at=day,quantity=1L,vials=1L)
+  thaw <- save("thaw",stock_id=stock$stock_id,occurred_at=day,label="Thawed",
+               quantity=1L,vials=1L,vessel_id=vessel)
+  group <- group_snapshot(db,origin$entity_id)
+  form <- list(group=group,event_id=origin$event_id,target=edit_target(db,origin$event_id,group),
+               version=change_version(db))
+  commit_edit(db,form,list(birth=list(group_label="Renamed")),ctx)
+  register("Original")
+  transfer_html <- function(transfer) {
+    id <- child(transfer)
+    rows <- group_history(db,id)$events
+    event <- Filter(function(e) e$id==transfer$event_id,rows)[[1]]
+    as.character(history_event(event,list(id=id,quantity_unit="dish"),"UTC"))
+  }
+  branch <- transfer_html(fork)
+  pooled <- transfer_html(pool)
+  thawed <- group_history(db,thaw$entity_id)$events[[1]]
+  stopifnot(grepl("From Renamed",branch),grepl("Renamed · 4 of 5",branch),
+            grepl("From Contributor + Renamed",pooled,fixed=TRUE),
+            grepl('data-column="Parent group">Renamed</td>',pooled,fixed=TRUE),
+            !grepl("Original",branch),!grepl("Original",pooled),
+            thawed$details$changes$source=="Renamed",
+            read_detail(db,fork$event_id)$changes$source=="Original",
+            read_detail(db,pool$event_id)$changes$sources[[2]]$label=="Original",
+            read_detail(db,thaw$event_id)$changes$source=="Original",
+            record_changes(db,origin$event_id)[[1]]$fields[[1]]$previous=="Original")
   cat("PASS: removed Compare and Lineage references, History navigation and branch-specific edits.\n")
 }
 test_view_scope()

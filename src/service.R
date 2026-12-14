@@ -215,8 +215,34 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
   })
 }
 
+# A registration or thaw can be renamed after a transfer. Use current names
+# in History without rewriting the original details or archived records.
+history_source_labels <- function(db,events) {
+  ids <- unlist(lapply(events,function(e) {
+    if (e$kind=="passage") vapply(e$details$changes$sources,`[[`,"","group_id")
+    else if (e$kind=="thaw") e$details$changes$source_group_id
+  }))
+  if (length(ids)) {
+    sources <- query(db,"SELECT id,label FROM culture_groups WHERE id IN (SELECT value FROM json_each(?))",
+                     json(as.list(unique(ids))))
+    labels <- stats::setNames(sources$label,sources$id)
+  }
+  lapply(events,function(e) {
+    if (e$kind=="passage") {
+      e$details$changes$sources <- lapply(e$details$changes$sources,function(s) {
+        s$label <- labels[[s$group_id]]
+        s
+      })
+    } else if (e$kind=="thaw" && !is.null(e$details$changes$source_group_id)) {
+      e$details$changes$source <- labels[[e$details$changes$source_group_id]]
+    } else if (e$kind %in% c("split_group","freeze",harvest_kinds,"end"))
+      e$details$changes$source <- e$owner_label
+    e
+  })
+}
+
 culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
-  events <- history_events(db,a,inline,with_edits)
+  events <- history_source_labels(db,history_events(db,a,inline,with_edits))
   parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
     WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
   list(parents=parents,events=events)

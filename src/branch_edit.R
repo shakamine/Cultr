@@ -55,19 +55,8 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     impacts[[length(impacts)+1L]] <<- list(group_id=g$id,label=g$label,metric=metric,
                                           previous=old,replacement=new)
   }
-  adjust <- function(id,delta) {
-    later <- function(e,g) {
-      quantity <- e$target_quantity
-      if (e$group_id!=g$id) {
-        sources <- decode(e$detail_json)$changes$sources
-        source <- Filter(function(s) s$group_id==g$id,sources)[[1]]
-        quantity <- source$harvested+source$remaining
-      }
-      label <- plan_kinds[[e$kind]] %||% tools::toTitleCase(e$kind)
-      impact(g,paste(label,e$occurred_at,substr(e$id,1,8),sep=" · "),quantity,quantity+delta)
-    }
-    adjust_group_inventory(db,id,delta,target$pos,impact,allow_split_change=TRUE,record_later=later)
-  }
+  adjust <- function(id,delta)
+    adjust_group_inventory(db,id,delta,target$pos,impact,allow_split_change=TRUE)
   record("destinations",previous,replacement)
   labels <- vapply(op$outputs,`[[`,"","label")
   if (anyDuplicated(label_keys(labels))) invalid("label","Destination labels must be distinct.")
@@ -114,6 +103,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     stored$status[stored$id %in% exhausted] <- "active"
     check_labels(db,op$outputs[changed],exhausted,parents,stored)
     if (is.null(original$count_mode) && is.null(op$count_mode)) op$consumed_ml <- original$consumed_ml
+    prior_allocations <- ch$allocations
     amounts <- passage_amounts(db,op,sources)
     record("measurement",measurement_input(original),amounts$measurement$input)
     ch[names(amounts)] <- amounts
@@ -149,7 +139,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
         execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$id)
         impact(child,"Initial medium",child$previous,child$replacement)
       }
-      update_allocation(db,ids[i],a)
+      revise_allocation(db,ids[i],prior_allocations[[index[i]]],a,impact)
     }
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })

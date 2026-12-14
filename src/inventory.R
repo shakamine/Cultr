@@ -79,22 +79,27 @@ correct_passages <- function(db,group_id,value,impact) {
   }
 }
 
-# A Passage has one destination list. Use the same validation for an edited
-# list and a new one, then update the recorded per-destination amounts.
+# Compare the saved allocation with the final result of all edits to this
+# destination. A changed input need not change every calculated amount.
+revise_allocation <- function(db,id,before,after,impact) {
+  group <- list(id=id,label=after$label)
+  compare <- function(key,metric) {
+    if (json(before[[key]])!=json(after[[key]]))
+      impact(group,metric,before[[key]],after[[key]])
+  }
+  compare("live_per_unit","Live cells per unit")
+  compare("ml_per_unit","mL per unit")
+  compare("live_per_cm2","Live cells per cm²")
+  if (is.null(after$live_per_unit) && is.null(after$ml_per_unit))
+    compare("fraction_per_unit","Fraction per unit")
+  update_allocation(db,id,after)
+}
+
 reconcile_passage_amounts <- function(db,detail,impact) {
   amounts <- passage_amounts(db,detail$operation,detail$changes$sources)
   for (i in seq_along(amounts$allocations)) {
-    before <- detail$changes$allocations[[i]]
-    after <- amounts$allocations[[i]]
-    group <- list(id=detail$children[[i]]$group_id,label=after$label)
-    if (json(before$live_per_unit)!=json(after$live_per_unit))
-      impact(group,"Live cells per unit",before$live_per_unit,after$live_per_unit)
-    if (json(before$ml_per_unit)!=json(after$ml_per_unit))
-      impact(group,"mL per unit",before$ml_per_unit,after$ml_per_unit)
-    if (is.null(after$live_per_unit) && is.null(after$ml_per_unit) &&
-        json(before$fraction_per_unit)!=json(after$fraction_per_unit))
-      impact(group,"Fraction per unit",before$fraction_per_unit,after$fraction_per_unit)
-    update_allocation(db,group$id,after)
+    revise_allocation(db,detail$children[[i]]$group_id,detail$changes$allocations[[i]],
+                      amounts$allocations[[i]],impact)
   }
   if (amounts$parents!=detail$changes$parents)
     execute(db,"UPDATE suspensions SET parents=? WHERE id=?",amounts$parents,detail$suspension_id)
@@ -103,44 +108,61 @@ reconcile_passage_amounts <- function(db,detail,impact) {
 }
 
 # Membership changes follow insertion order even for backdated observations.
-adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_change=FALSE,record_later=NULL) {
-  if (!delta) return()
-  g <- group_snapshot(db,gid)
-  later <- records(query(db,"SELECT e.id,e.group_id,e.kind,e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
+later_inventory_records <- function(db,gid,position) {
+  records(query(db,"SELECT e.id,e.group_id,e.kind,e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
     FROM events e LEFT JOIN observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     WHERE e.rowid>? AND e.kind!='correct' AND (e.group_id=? OR
     (e.kind='passage' AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
     ORDER BY e.rowid",position,gid,gid))
-  for (e in later) {
-    if (!is.null(record_later)) record_later(e,g)
+}
+
+inventory_record_label <- function(e) {
+  label <- if (e$kind=="feed") "Feed" else plan_kinds[[e$kind]] %||% tools::toTitleCase(e$kind)
+  paste(label,local_time(e$occurred_at,display_zone()),substr(e$id,1,8),sep=" · ")
+}
+
+adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_change=FALSE,record_later=NULL) {
+  if (!delta) return()
+  g <- group_snapshot(db,gid)
+  impact(g,"Active vessels",g$quantity,g$quantity+delta)
+  for (e in later_inventory_records(db,gid,position)) {
     conflict <- function() invalid("quantity",paste("Insufficient vessels for",g$label,e$kind,e$occurred_at,substr(e$id,1,8)))
     primary <- e$group_id==gid
+    qty <- if (primary) e$target_quantity+delta
     if (primary) {
-      qty <- e$target_quantity+delta
       if (qty<1 || qty<(e$sampled_quantity %||% 0L)) conflict()
       if (qty>1000000) invalid("quantity","A later quantity would exceed 1,000,000.")
       execute(db,"UPDATE events SET target_quantity=? WHERE id=?",qty,e$id)
     }
-    if (is.null(e$detail_json)) next
-    record <- decode(e$detail_json)
+    record <- if (!is.null(e$detail_json)) decode(e$detail_json)
     ch <- record$changes
+    remaining <- NULL
     if (primary && !is.null(ch$quantity_before)) ch$quantity_before <- qty
     if (e$kind=="split_group") {
       if (!allow_split_change && !ch$remaining)
         invalid("quantity",paste("The full split of",g$label,"must equal its inventory. Edit the split destinations together."))
-      ch$remaining <- ch$remaining+delta
-      if (ch$remaining<0L || (!ch$remaining && (!allow_split_change || length(record$children)<2L))) conflict()
+      remaining <- ch$remaining <- ch$remaining+delta
+      if (remaining<0L || (!remaining && (!allow_split_change || length(record$children)<2L))) conflict()
     } else if (e$kind=="passage") {
       i <- which(vapply(ch$sources,function(s) s$group_id==gid,logical(1)))
-      ch$sources[[i]]$remaining <- ch$sources[[i]]$remaining+delta
-      if (ch$sources[[i]]$remaining<0) conflict()
+      remaining <- ch$sources[[i]]$remaining <- ch$sources[[i]]$remaining+delta
+      if (remaining<0) conflict()
     } else if (!is.null(ch$affected_units)) {
       if (ch$affected_units>qty) conflict()
-      ch$quantity_after <- ch$quantity_after+delta
-      ch$status_after <- if (ch$quantity_after) "active" else "ended"
+      remaining <- ch$quantity_after <- ch$quantity_after+delta
+      ch$status_after <- if (remaining) "active" else "ended"
     }
-    record$changes <- ch
-    write_detail(db,e$id,record)
+    # Void lists affected records separately. Edits show each changed balance
+    # or, for an observation or other non-withdrawal, its group size at entry.
+    if (is.null(record_later)) {
+      metric <- if (is.null(remaining)) "Vessels at" else "Remaining after"
+      new <- remaining %||% qty
+      impact(g,paste(metric,inventory_record_label(e)),new-delta,new)
+    } else record_later(e,g)
+    if (!is.null(record)) {
+      record$changes <- ch
+      write_detail(db,e$id,record)
+    }
   }
   qty <- g$quantity+delta
   if (qty<0) invalid("quantity",paste("The correction would overdraw",g$label))
@@ -149,7 +171,6 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
     if (nrow(clash)) invalid("quantity",paste("Reopening",g$label,"would duplicate the active group",substr(clash$id,1,8)))
   }
   execute(db,"UPDATE culture_groups SET quantity=?,status=? WHERE id=?",qty,if (qty) "active" else "ended",gid)
-  impact(g,"Active vessels",g$quantity,qty)
 }
 
 replay_stock_draws <- function(db,stock,initial,impact,id=NULL,value=NULL,record_later=NULL) {

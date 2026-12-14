@@ -54,7 +54,15 @@ change_label <- function(field) {
     initial_treatment="Initial treatment",tools::toTitleCase(gsub("_"," ",field)))
 }
 
-change_value <- function(value,field,zone) {
+change_display <- function(change,side,zone) {
+  value <- change[[side]]
+  unit <- change[[paste0(side,"_unit")]]
+  if (change$field=="vessel_id" && !is.null(unit))
+    return(paste0(change[[paste0(side,"_name")]]," (",unit,")"))
+  change_value(value,change$field,zone,unit)
+}
+
+change_value <- function(value,field,zone,unit=NULL) {
   if (!length(value)) return("(empty)")
   if (is.list(value)) {
     # Each destination has a stable ID, even if its position or label changed.
@@ -69,9 +77,9 @@ change_value <- function(value,field,zone) {
   if (field %in% c("occurred_at","started_at","counted_at","culture_start"))
     return(local_time(value,zone,show_zone=TRUE))
   if (field=="confluence_pct") return(paste0(value,"%"))
+  if (field=="volume_ml") return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
   if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial")) return(cell_count(value))
   if (field %in% c("vessel_id","cell_line_id","group_id")) return(tags$span(title=value,substr(value,1,8)))
-  if (field=="volume_ml") return(paste(value,"mL"))
   as.character(value)
 }
 
@@ -83,8 +91,8 @@ history_changes <- function(e,zone,id) {
                 paste(" ·",local_time(change$recorded_at,zone,show_zone=TRUE))),
       lapply(change$fields,function(x) {
         label <- change_label(x$field)
-        p(tags$span(class="change-field",label),change_value(x$previous,x$field,zone),
-          tags$span(class="change-arrow","→"),change_value(x$replacement,x$field,zone))
+        p(tags$span(class="change-field",label),change_display(x,"previous",zone),
+          tags$span(class="change-arrow","→"),change_display(x,"replacement",zone))
       }),
       if (!blank(change$reason)) p(change$reason))
   }
