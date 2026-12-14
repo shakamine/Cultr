@@ -262,7 +262,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
     op$volume_ml <- volume_in_ml(op$volume_ml,op$display_volume_unit)
   }
   if (kind=="observe" && is.null(op$confluence_pct))
-    invalid("confluence_pct","Choose a confluence value on the slider.")
+    invalid("confluence_pct","Choose or enter a confluence value.")
   if ("occurred_at" %in% keys)
     op$occurred_at <- if (!is.null(f$target) && kind %in% branch_kinds) f$target$occurred_at else performed_value(input,zone)
   op
@@ -480,7 +480,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     reference_row_ui <- function(x,kind) div(class="reference-row",
       tags$span(paste(c(x$name,x$clone,x$unit),collapse=" · ")),
       tags$button(type="button",class="group-link",`data-reference-id`=x$id,`data-kind`=kind,"Edit"))
-    showModal(modalDialog(title = help_title("Reference data","reference"), fade = FALSE, footer = modalButton("Close"),
+    showModal(modalDialog(title = help_title("Reference data","reference"), fade = FALSE, easyClose = TRUE, footer = modalButton("Close"),
       tags$h3("Cell lines"), if (length(m$cell_lines)) lapply(m$cell_lines,reference_row_ui,"edit_cell_line") else p("No cell lines registered."),
       actionButton("add_line", "Register cell line"), tags$h3("Vessels"),
       if (length(m$vessels)) lapply(m$vessels,reference_row_ui,"edit_vessel")
@@ -540,7 +540,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   event_form <- function(kind, r=req(selected()),scheduled=NULL) {
     begin_form(kind, r)
     operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
-      performed_input(zone),
+      performed_input(zone,observation=kind=="observe"),
       if (kind=="treat") textInput("treatment","Treatment"),
       if (kind=="feed") textInput("medium","Medium used (optional)",r$medium %||% ""),
       if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=kind!="observe"),
@@ -920,7 +920,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     else if (kind %in% branch_kinds) branch_form(kind,row,item)
     else if (kind %in% lifecycle_kinds) lifecycle_form(kind,row,item)
     else event_form(kind,row,item)
-    if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision)))
+    if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision,from_plan=TRUE)))
   })
 
   prepare_record <- function(preview) {
@@ -946,13 +946,13 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(f$plan_revision))
         plan_validate_revision(plan_item(db,f$plan_item),f$plan_revision)
       draft <- call("preview_operation", list(operation = op))
-      links <- plan_link_preview(db,draft,f$plan_item)
+      links <- plan_link_preview(db,draft,f$plan_item,isTRUE(f$from_plan))
       omission <- important_omission(draft$operation)
       pending(list(id=draft$draft_id,key=new_id(db),label=draft$operation$label,links=links,
                    return_to=if (preview) "preview" else "save_record"))
       required <- f$kind %in% reference_edits || (f$kind=="correct" && length(draft$changes$impact)>0L)
       if (!preview && !required) {
-        if (is.null(links) && is.null(omission)) return(commit_record())
+        if ((is.null(links) || !is.null(links$fixed)) && is.null(omission)) return(commit_record())
         return(show_review(paste("Confirm ·",title_for[[f$kind]]),plan_link_controls(links),omission=omission))
       }
       values <- draft$operation[setdiff(names(draft$operation), c("kind", "group_id", "cell_line_id", "vessel_id"))]

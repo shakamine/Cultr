@@ -16,7 +16,7 @@ backup_page <- function() {
           backup_button("retry","Retry now")),
       div(id="backup_message",role="status",tabindex="-1"),
       tags$dl(class="backup-stats panel-box",'aria-label'="Backup status",
-        stat("last","Last successful backup"),stat("next","Next eligible backup"),stat("size","Storage used")),
+        stat("last","Last successful backup"),stat("next","Next eligible backup"),stat("size","Storage used for backups")),
       div(class="backup-tools",
         tags$section(class="panel-box",
           div(class="section-head",tags$h2("Automatic backup"),

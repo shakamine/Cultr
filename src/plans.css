@@ -34,6 +34,8 @@
 .plan-transfer-detail { flex: 1; min-width: 0; }
 .plan-transfer .shiny-input-container { margin: 0 0 4px; }
 .plan-transfer .plan-transfer-summary { font-size: 13px; overflow-wrap: anywhere; }
+.plan-link-today { display: inline-block; margin-left: 7px; padding: 1px 8px; border-radius: 12px;
+  background: var(--selected); color: var(--teal); font-size: 13px; font-weight: 600; white-space: nowrap; }
 @media(max-width: 490px) {
   .plan-transfer { flex-direction: column; align-items: start; }
   .plan-transfer-detail { width: 100%; }

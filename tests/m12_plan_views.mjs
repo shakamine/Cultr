@@ -25,11 +25,12 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   const item=(id,opts={})=>({id,day:today,kind:'feed',title:id,plan_id:'p',plan_name:'One',
     group_id:'a',group_label:'Same',group_status:'active',status:'pending',revision:1,...opts});
   const none={group_id:null,group_label:null,group_status:null,plan_id:'other',plan_name:null};
+  const notes='Review <file> before saving.\n'+'Check the previous entry. '.repeat(12)+'Keep this final line.';
   const rows=[
     item('early',{day:past,overdue:true}),
     item('done',{day:past,status:'completed'}),
     item('canceled',{day:past,status:'canceled'}),
-    item('timed',{time:'08:00',overdue:true}),
+    item('timed',{time:'08:00',overdue:true,notes}),
     item('later',{day:'2027-03-01',kind:'passage',destinations:[{planned_id:'c',label:'Branch'},
       {planned_id:'anon',label:'',display_label:'Destination 2'}]}),
     item('no-day',{day:null}),
@@ -38,7 +39,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     item('unassigned',none),
     item('external',{...none,kind:'thaw'}),
     item('creation',{...none,kind:'register_group'}),
-    item('task',{...none,kind:'task'}),
+    item('task',{...none,kind:'task',notes:'Bring notebook'}),
     item('finished',{...none,kind:'task',status:'completed'})
   ];
   const render=(items,groups=base.groups)=>page.evaluate(snapshot=>Shiny.shinyapp.dispatchMessage(
@@ -67,6 +68,50 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     });
   });
   await render(rows);
+  // Keep the same scan line for operations and tasks, with and without badges.
+  await fits(1920);
+  const listWidth=(await find('#plans_view').boundingBox()).width;
+  assert.ok(listWidth>1200,'Use the full desktop workspace');
+  const columns=()=>find('.pv-list .pv-open').evaluateAll(buttons=>buttons.map(b=>
+    ['.pv-time','.pv-group','.pv-content'].map(s=>b.querySelector(s).getBoundingClientRect().x)));
+  async function checkColumns() {
+    const positions=await columns();
+    assert.ok(positions.every(row=>row.every((x,i)=>Math.abs(x-positions[0][i])<1)));
+    assert.ok(positions[0][2]-positions[0][0]<listWidth/3,'Keep related fields close on a wide screen');
+    return positions[0];
+  }
+  const dateColumns=await checkColumns();
+  const row=find(card('timed'));
+  const preview=row.locator('.pv-notes');
+  async function checkNotes() {
+    assert.ok(await preview.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return css.textOverflow==='ellipsis' && css.whiteSpace==='nowrap' && el.clientWidth>0 &&
+        el.scrollWidth>el.clientWidth && el.clientHeight<parseFloat(css.lineHeight)*1.5;
+    }),'Long notes fit on one line and show an ellipsis');
+    assert.ok((await row.locator('.pv-open').getAttribute('title')).includes(notes));
+  }
+  await checkNotes();
+  assert.equal(await find('.pv-list .pv-notes').count(),2);
+  assert.equal(await find(card('task')+' .pv-notes').innerText(),'Bring notebook');
+  const title=await row.locator('.pv-content').boundingBox();
+  const plan=await row.locator('.pv-plan-name').boundingBox();
+  const noteBox=await preview.boundingBox();
+  assert.ok(plan.x-title.x-title.width>30 && Math.abs(plan.y-title.y)<3);
+  assert.ok(noteBox.x>plan.x+plan.width && Math.abs(noteBox.y-plan.y)<3);
+  assert.ok(Math.abs((await find(card('task')+' .pv-notes').boundingBox()).x-noteBox.x)<1);
+  await screenshot('plan-list-date-wide');
+  // A longer task sets the shared title width, even on a different day.
+  await render(rows.map(i=>i.id==='task'?{...i,day:'2026-12-09',title:'Check the weekly review with the team'}:i));
+  assert.ok((await row.locator('.pv-plan-name').boundingBox()).x>plan.x);
+  await render(rows);
+  // The full-width row must leave the task checkbox independently clickable.
+  const checkbox=find(card('task')+' [data-plan-task]');
+  await checkbox.click({trial:true});
+  await checkbox.press('Tab');
+  assert.ok(await find(card('task')+' .pv-open:focus').isVisible());
+  await page.keyboard.press('Enter');
+  await press('.plan-head','Close');
   const visible=await ids('#plans_view');
   assert.equal(new Set(visible).size,rows.length-2);
   assert.equal(visible[0],'early');
@@ -80,6 +125,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await tap('[data-plan-status=canceled]');
   assert.equal(await find('.pv-past').innerText(),'Past items (2)');
   await tap('[data-plan-select]');
+  assert.deepEqual(await checkColumns(),dateColumns);
   await find('[data-plan-range=from]').fill(past);
   await find('[data-plan-range=to]').fill(past);
   await press('.pv-bulk','Select range');
@@ -88,12 +134,17 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await press('.pv-bulk','Select range');
   assert.equal(await find('.pv-count').innerText(),'3 selected');
   await groupBy('plan');
+  const planColumns=await checkColumns();
+  assert.ok(planColumns[1]>dateColumns[1]);
+  assert.equal(await find('.pv-list .pv-plan-name').count(),0);
+  await checkNotes();
   const progress=find('.pv-block:has('+card('early')+') .pv-progress');
   const measured=await progress.innerText();
   await tap('.pv-past');
   assert.equal(await progress.innerText(),measured);
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   await groupBy('culture');
+  assert.deepEqual(await checkColumns(),planColumns);
   const section=key=>'[data-plan-culture="'+key+'"]';
   assert.equal(await find('[data-plan-culture]').count(),4);
   assert.deepEqual(await ids(section('group:a')),['early','timed','later','no-day']);
@@ -101,18 +152,33 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.match(await find(section('planned:c')+' h3').innerText(),/Planned/);
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   await tap('[data-plan-view=calendar]');
+  assert.ok(Math.abs((await find('#plans_view').boundingBox()).width-listWidth)<1);
+  assert.equal(await find('#plans_view .pv-notes').count(),0);
   assert.ok(await find(card('creation')+' .pv-title .operation-icon').isVisible());
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   assert.equal(await find('[data-plan-status=canceled]').isChecked(),true);
   await tap('[data-plan-view=list]');
   await tap('[data-plan-select]');
+  const long='Example'.repeat(12);
+  await render([...rows,item('long',{group_label:long,plan_name:long,title:long,notes,overdue:true,needs_review:true})]);
+  for (const width of [320,840,918,919,930,950,1024,1366]) {
+    await fits(width);
+    await checkNotes();
+    assert.ok(await find('.pv-list, .pv-list .pv-open').evaluateAll(nodes=>
+      nodes.every(n=>n.scrollWidth<=n.clientWidth+1)),'Lists and buttons fit at '+width+' px');
+  }
+  await render(rows);
   await fits(320);
+  const mobileTitle=await row.locator('.pv-content').boundingBox();
+  assert.ok((await preview.boundingBox()).y>=mobileTitle.y+mobileTitle.height);
+  await screenshot('plan-list-culture-phone');
   await fits(840);
   await fits(1366);
   await screenshot('plan-list-culture');
   for (const [id,primary] of Object.entries({timed:'Record now',ended:'Change group',planned:'Link planned group',
     unassigned:'Assign group',external:'Record now',creation:'Record now',task:'Complete task',finished:'Reopen task'})) {
     await open(id);
+    if (id==='timed') assert.equal(await find('#plan_dialog .plan-notes').textContent(),notes);
     assert.equal(await find('.plan-head .operation-icon').isVisible(),!['task','finished'].includes(id));
     const footer=await find('.plan-actions button').allInnerTexts();
     assert.deepEqual(footer,id==='finished'?['Duplicate','⋯',primary]:['Edit','Duplicate','⋯',primary]);
@@ -240,5 +306,5 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await page.keyboard.press('Escape');
   assert.equal(await find('#pv-filter-panel').isVisible(),false);
   assert.deepEqual(errors,[]);
-  console.log('PASS: Calendar and List, grouping, filters, selections, print scope, responsive actions and keyboard dismissal.');
+  console.log('PASS: Calendar and List, aligned columns, clipped notes, grouping, filters, selections, print scope and keyboard actions.');
 });

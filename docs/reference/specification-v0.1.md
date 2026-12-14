@@ -8,7 +8,7 @@ Use [M12](#m12-simplification-and-refinement) for the current workflows where ea
 
 **Repository language.** Write all repository deliverables in English, including documentation, code and comments, UI text, logs, tests, fixtures and test output. Accept UTF-8 labels and notes entered by users.
 
-**Performed date and time.** Offer Now, Date only and Date and time on operation forms. Accept typed local minutes and 15-minute presets. Preserve date precision in previews, records, corrections, linked plans, inventory and both Lineage views. Keep the exact audit timestamp independent of the performed date. A date-only start uses calendar days for elapsed time.
+**Performed date and time.** Offer a date with optional **+ Time** for observations. Other operation forms offer Now, Date only and Date and time. Accept typed local minutes and 15-minute presets. Preserve date precision in previews, records, corrections, linked plans, inventory and both Lineage views. Keep the exact audit timestamp independent of the performed date. A date-only start uses calendar days for elapsed time.
 
 **Passage recording clarification, December 11, 2026.** Record each distribution, including an entered live-cell target when the count is unknown. Missing measurements produce a warning for an unverified target and leave unsupported quantities unknown. Tube volume is optional. The operator-facing forms omit liquid balances. A fully harvested parent can pass its display label to one successor with a separate ID and episode. The current storage and calculation rules are documented in the [data dictionary](../data_dictionary.md).
 
@@ -132,7 +132,7 @@ Generate both views from typed relations. A graph database is unnecessary for th
 **Plans views.** On the first visit to Plans, open **Calendar** with two weeks visible. Remember the last Plans view, Calendar span and List grouping in this browser for this site. Restoring these preferences leaves Cultures as the initial workspace. Both views share the same scheduled items.
 
 - **Calendar** shows two or four weeks with weekday headings. A previous one-week preference falls back to two weeks. Drag an item to another day to reschedule it, or edit its date with the date picker. A day change preserves the local time if supplied and leaves date-only items without a time. Record the change in the item's schedule history.
-- **List** offers [grouping by Date, Plan or Culture](#m12-3c-calendar-and-list). Date is the initial grouping.
+- **List** offers [grouping by Date, Plan or Culture](#m12-3c-calendar-and-list). Date is the initial grouping. Use the full workspace width. On wide screens, size the time, group, operation and plan columns to their contents and align them across sections. Show notes in the remaining space as one muted line with an ellipsis for overflow. On narrow screens, move the line below the item. Keep the full notes available on hover and in item details.
 
 **Visibility and dismissal.** Show pending items in every view. Start each page load with Completed checked and Canceled unchecked. Share the checkbox settings across views. Remove hidden items from selections and exclude them from range selection and duplication. Calculate progress from all active and completed items. An outside click closes an item detail, its schedule history or the More actions menu. Keep drafts and confirmation steps open on an outside click.
 
@@ -168,11 +168,11 @@ Once the actual group is registered, the user can link an unassigned item indivi
 
 **Linking scheduled operations to actual records.** Support three entry points.
 
-- From a scheduled item, open the usual record form and show the proposed link in Preview.
-- From Cultures, offer matching scheduled items in Preview. The user can select a candidate or save the record without a link.
+- From a scheduled observation, **Record now** identifies the exact item. **Save** completes it without another confirmation. Recheck the item ID, revision, status and group before linking. For other operations, show the proposed link for confirmation.
+- From Cultures, offer matching scheduled items. Show the number due **Today** in the lab time zone and list those matches first. The user can select a candidate or save the record without a link.
 - For an existing record, allow the user to confirm a link later, including when the performed date differs from the planned date. Reuse the saved record and preserve both dates.
 
-A suggested match alone never completes an item. Apply the link and mark the item complete only after the user confirms the link and the save succeeds. Canceling Preview or saving without a link leaves the scheduled item unchanged.
+A suggested match alone never completes an item. Saving an observation opened with **Record now** confirms its link. Apply the link and mark the item complete in the same transaction as the record. Canceling Preview or saving without a link leaves the scheduled item unchanged.
 
 **Pending items when groups change.** When a group branches or ends, show its pending operations and linked tasks in Preview. Exclude any operation the user has chosen to complete with the current record. Identify groups by stable ID, including when a successor reuses a label.
 
@@ -210,7 +210,7 @@ Compare displays confluence and live cell density and opens the original records
 
 **Chart.** Plot recorded confluence against time since start by default, with a calendar axis available. Preserve date-only precision. Groups without a known start can use the calendar axis. Start a new curve at passage. Split groups retain the original start and earlier observations. Show shared observations once, branch at separation and include that shared segment when a child is viewed alone. Deduplicate by record ID. A graphical junction at a split has no observation value or editable record of its own.
 
-Use color for groups and a thicker stroke for the reference. Connect observations with straight lines. Use filled circles for measured values and open circles for estimates. Hover for details including time, value, basis and scope. Open the source record for review or editing on click. Display Treat and Feed icons below the plot, with independent controls enabled by default.
+Use color for groups and a thicker stroke for the reference. One **Opacity** control applies to all curves, points and legend swatches and defaults to 100%. Connect observations with straight lines. Use filled circles for measured values and open circles for estimates. Hover for details including time, value, basis and scope. Open the source record for review or editing on click. Display Treat and Feed icons below the plot, with independent controls enabled by default.
 
 **Selection and preferences.** Update the chart immediately without a group limit. Hover over a legend entry to emphasize its curve and dim the others. Click to pin or release emphasis. Provide individual removal and **Clear all**, always retaining the reference group. Store match field selections, tolerances, axis, event visibility and sort order in browser local storage with **Reset to defaults**. Keep selected groups and temporary filters within the session.
 
@@ -377,7 +377,9 @@ Whenever Preview is available, place it at the far right and give it the primary
 
 **History.** Each group created by Split keeps the source episode, passage, start date and relevant earlier history. Preserve the scope, target group size and sampled quantity of earlier observations. A change in group size never reclassifies earlier readings. Keep plan links attached to their original group IDs.
 
-**Observe.** Show the date, an optional time control, the required **Confluence** slider and an optional **Note** on the main form. Use the current lab date by default. Keep **Note** visible even when **More options** is closed.
+**Observe.** Show the date, **+ Time**, required **Confluence** and an optional **Note** on the main form. Default to the current lab date. Expand the time for an existing timed observation. **Remove time** retains the date. Keep **Note** visible even when **More options** is closed.
+
+**Confluence input.** Start with a slider in 5% steps. **Enter number** accepts percentages from 0 to 100 including decimals. **Use slider** keeps the exact number until the operator selects a new value. Use the same controls when editing an observation or adding one to Feed or Treat.
 
 Under **More options**, keep **Observation scope**, **Vessels observed**, **Value basis** and **Performed by**. Offer **Representative** (default) and **Group estimate** for new observations. Allow a blank sampled count. Default **Value basis** to **Estimate** and retain **Measured** so Compare can distinguish the two. Use the browser's operator name as the editable performer default.
 

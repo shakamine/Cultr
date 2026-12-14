@@ -124,6 +124,7 @@ export async function exerciseBackup(tab) {
   }
 
   await openBackups(page);
+  await page.getByText('Storage used for backups',{exact:true}).waitFor();
   await generation('Automatic').waitFor();
   assert.equal(await rows.count(),1);
   await settings(true,'7','days','10');

@@ -138,8 +138,17 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 #clear-search { position: absolute; bottom: 1px; right: 1px; width: 34px; height: 32px;
   border: 0; border-radius: 4px; background: transparent; color: var(--teal); font-size: 22px; line-height: 1; }
 .culture-search:has(input:placeholder-shown) #clear-search { visibility: hidden; }
-.confluence-field output { display: inline; padding: 0; margin-left: 6px; color: var(--teal); font-size: 13px; }
+.confluence-field { margin: 0; }
+.confluence-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.confluence-heading output { padding: 0; color: var(--teal); font-size: 13px; font-variant-numeric: tabular-nums; }
+.confluence-heading button { font-size: 13px; min-height: 25px; }
+.confluence-heading button:disabled { color: var(--muted); text-decoration: none; opacity: .65; }
+.confluence-toggle { margin-left: auto; }
 .confluence-field input[type=range] { width: 100%; min-height: 30px; accent-color: var(--teal); }
+@media (max-width: 600px) {
+  .confluence-field { grid-column: 1 / -1; }
+  .confluence-heading button { min-height: 32px; }
+}
 #record-review { display: contents; }
 .modal-content:has(> #record-review) > :not(#record-review) { display: none; }
 .record-warning { padding: 7px 10px; background: var(--notice); color: var(--warn); border-radius: 4px; }
@@ -207,6 +216,14 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 .modal-body .control-label { font-size: 13px; line-height: 1.25; font-weight: 600; margin: 0 0 4px; }
 .selectize-control { margin-bottom: 0; }
 .modal-body .form-control, .modal-body .selectize-input { min-width: 0; }
+.observation-time { align-self: end; position: relative; }
+.observation-time summary { list-style: none; color: var(--teal); font-size: 13px; font-weight: 600; cursor: pointer; }
+.observation-time summary::-webkit-details-marker { display: none; }
+.observation-time:not([open]) summary { display: inline-flex; align-items: center; min-height: 34px;
+  padding: 0 12px; border-radius: 5px; background: var(--tint); }
+.observation-time[open] summary { position: absolute; right: 0; top: 0; }
+.observation-time[open] .add-time, .observation-time:not([open]) .remove-time { display: none; }
+.observation-time summary:hover { text-decoration: underline; }
 .performed-clock { display: flex; position: relative; }
 #performed_clock { border-radius: 5px 0 0 5px; font-variant-numeric: tabular-nums; padding-inline: 8px; }
 #performed_slot { flex: 0 0 36px; appearance: none; cursor: pointer; color: transparent; padding: 0;
@@ -277,6 +294,7 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   .modal-body { padding: 10px 12px; }
   .modal-title { font-size: 19px; }
   .modal-body input.form-control, .modal-body select, .modal-body textarea, .modal-body .selectize-input { font-size: 16px; min-height: 40px; }
+  .observation-time:not([open]) summary { min-height: 40px; }
   .modal-body .radio-inline { min-height: 38px; }
   .btn { min-height: 38px; }
   .field-grid { gap: 9px 10px; }

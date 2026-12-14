@@ -77,14 +77,17 @@ export async function exerciseDensity({page, tap, fill, click, screenshot}) {
 
   await button('Calendar').click();
   assert.equal(await x(child),await x(passage),'Calendar aligns readings from the same record');
-  const opacity = compare.getByRole('combobox',{name:'Line opacity for G02'});
+  const opacity = compare.getByRole('combobox',{name:'Line opacity',exact:true});
   await opacity.selectOption({label:'50%'});
+  assert.deepEqual(await seeds.evaluateAll(marks=>marks.map(m=>getComputedStyle(m).opacity)),['0.5','0.5']);
+  assert.equal(await passage.evaluate(m=>getComputedStyle(m).opacity),'0.5');
   await button('Confluence').click();
   await observation.waitFor();
   assert.equal(await seeds.count(),0);
   assert.equal(await passage.count(),0);
   assert.ok(await candidate('G02').isChecked() && await candidate('G03').isChecked());
   assert.equal(await opacity.inputValue(),'0.5');
+  assert.equal(await observation.evaluate(m=>getComputedStyle(m).opacity),'0.5');
   await button('Cell density').click();
   assert.equal(await button('Calendar').getAttribute('aria-pressed'),'true');
   assert.equal(await segment.evaluate(line=>getComputedStyle(line).opacity),'0.5');
