@@ -381,3 +381,11 @@ Application commit `8e832e1` passed all 44 R test files, both Node comparison su
 The hosted UI passed the theme selection and cross-tab checks.
 
 The before and after checks agreed. No record changes were detected.
+
+## Refreshed demo and application icon on macOS and a test server
+
+Application commit `523fedb` passed all 44 R test files, both Node comparison suites and all 27 Chrome scenarios on the Mac. A disposable copy of the bundled demo opened on port 4317. Chrome and Codex read the inventory, and the MCP branch and probe suites verified receipt replay and persistence across worker restarts.
+
+Browser and MCP checks agreed on the generated demo inventory.
+
+Chrome loaded the same icon in the tab and both app headers and showed Light on first use with a dark system preference. On the live MCP endpoint, Codex found the four active groups C02, H11, H13 and U01. The documented HEK999 (Demo) filter returned H11 and H13. The ancestor review for H13 returned ten records across H10, H11 and H13.
