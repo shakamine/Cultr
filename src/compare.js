@@ -399,11 +399,13 @@ $(function () {
       if (selected || g.reference) tr.style.setProperty('--series',g.color);
     }
   }
-  const palette=['#096959','#3463bf','#ba5321','#7e51be','#af376d','#027e98','#917006','#43832c'];
+  // Keep the SVG, legend and candidate rows in sync when the theme changes.
+  const palette=['teal','blue','orange','purple','pink','cyan','gold','green'].map(name=>'var(--series-'+name+')');
   function choose(g,checked) {
     if (checked) {
       const used=new Set(session.selected.values());
-      const color=palette.slice(1).find(c=>!used.has(c)) || 'hsl('+((++session.next*137.508)%360)+' 60% 38%)';
+      const color=palette.slice(1).find(c=>!used.has(c)) ||
+        'hsl('+((++session.next*137.508)%360)+' 60% var(--series-lightness))';
       session.selected.set(g.id,color);
     } else {
       session.selected.delete(g.id);

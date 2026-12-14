@@ -11,9 +11,12 @@
 .pp-check { display: flex; align-items: center; gap: 8px; font-weight: 400; min-height: 29px; cursor: pointer; }
 .pp-check input[type=checkbox] { margin: 0; width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
 .pp-viewport { overflow: auto; background: #e5ece8; padding: 20px; min-height: 0; overscroll-behavior: contain; }
+@media screen {
+  html[data-theme="dark"] .pp-viewport { background: var(--canvas); }
+}
 .pp-empty { margin: 90px auto; max-width: 32ch; text-align: center; color: var(--muted); }
 .pp-pages { display: grid; grid-template-columns: minmax(0,1fr); justify-items: center; gap: 16px; }
-.pp-frame { width: var(--pp-width); height: var(--pp-height); overflow: hidden; box-shadow: 0 2px 9px #17363324; }
+.pp-frame { width: var(--pp-width); height: var(--pp-height); overflow: hidden; box-shadow: 0 2px 9px var(--shadow); }
 .pp-frame .pp-page { transform-origin: top left; transform: scale(var(--pp-scale,1)); }
 .pp-actual .pp-pages { justify-items: start; }
 .pp-actions { display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-top: 1px solid var(--line); }

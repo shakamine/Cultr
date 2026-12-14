@@ -36,9 +36,9 @@ elapsed_time <- function(row, zone) {
 }
 
 app_page <- function(zone=display_zone()) {
-  styles <- c("style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
+  styles <- c("theme","style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan")
-  scripts <- c("compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
+  scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
                "help","tooltips","operator","history_plan","history","edit")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
@@ -90,6 +90,10 @@ app_page <- function(zone=display_zone()) {
         tags$span(id="backup_warning",hidden="hidden",role="img",'aria-label'="Backup failed",title="Backup failed","!")),
         div(class="option-menu",
           tags$span(class="mast-zone shiny-text-output",id="zone_offset",title=zone,zone_offset_label(zone)),
+          tags$span(id="theme_label","Theme"),
+          div(id="theme_choice",role="group",`aria-labelledby`="theme_label",
+            lapply(c("Light","Dark","Auto"),function(mode)
+              tags$button(type="button",`data-mode`=tolower(mode),mode))),
           tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
             tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
             tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M"))),

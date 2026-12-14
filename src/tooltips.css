@@ -9,11 +9,15 @@
   border-radius: 7px;
   background: #173d36;
   color: white;
-  box-shadow: 0 4px 15px #143a3130;
+  box-shadow: 0 4px 15px var(--shadow);
   font-size: 13px;
   line-height: 1.45;
   text-align: left;
   overflow-wrap: anywhere;
+}
+html[data-theme="dark"] #cultr_tooltip {
+  background: var(--ink);
+  color: var(--surface);
 }
 
 @media print {

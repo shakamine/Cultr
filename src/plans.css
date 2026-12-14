@@ -6,20 +6,20 @@
 .workspace-nav button:focus-visible { outline: 2px solid #c8f4dc; outline-offset: -3px; }
 #plans_count { padding: 1px 7px; background: #c1e4d0; color: #163f34; font-size: 12px; border-radius: 12px; }
 #plans_view[hidden], #culture_workspace[hidden], #plan_notice[hidden], #plan_dialog [hidden] { display: none !important; }
-.plan-strip { display: flex; align-items: center; justify-content: space-between; background: #f2f8f4;
+.plan-strip { display: flex; align-items: center; justify-content: space-between; background: var(--tint);
   padding: 4px 14px; gap: 12px; border-bottom: 1px solid var(--line); }
 .plan-upcoming { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: 13px; }
 .plan-upcoming .group-link { text-align: left; text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
 .plan-schedule { flex: none; background: transparent; padding: 5px 0; color: var(--teal); font-weight: 600; border: 0; font-size: 14px; }
 .plan-upcoming .group-link:hover, .plan-schedule:hover { text-decoration: underline; }
 #plan_dialog { width: min(540px,calc(100% - 20px)); padding: 0; max-height: calc(100dvh - 32px);
-  border: none; border-radius: 11px; color: var(--ink); background: white;
-  box-shadow: 0 16px 48px #102e2740; overscroll-behavior: contain; overflow-wrap: anywhere; }
+  border: none; border-radius: 11px; color: var(--ink); background: var(--surface);
+  box-shadow: 0 16px 48px var(--shadow); overscroll-behavior: contain; overflow-wrap: anywhere; }
 #plan_dialog::backdrop { background: #112d2a65; }
 #plan_dialog.plan-wide { width: min(920px,calc(100% - 20px)); }
 #plan_dialog[aria-busy] { cursor: progress; }
 #plan_dialog[aria-busy] button { pointer-events: none; opacity: .62; }
-#plan_error { color: #852d14; background: #ffebdf; padding: 9px 18px; }
+#plan_error { color: var(--danger); background: var(--danger-bg); padding: 9px 18px; }
 .plan-head,.plan-actions,.plan-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .plan-head { justify-content: space-between; padding: 15px 18px; border-bottom: 1px solid var(--line); }
 .plan-head h2 { font-size: 21px; }
@@ -39,20 +39,20 @@
   .plan-transfer-detail { width: 100%; }
 }
 .plan-tools { padding-top: 6px; }
-.plan-actions { border-top: 1px solid var(--line); padding: 12px 18px; background: white; position: sticky; bottom: 0; }
+.plan-actions { border-top: 1px solid var(--line); padding: 12px 18px; background: var(--surface); position: sticky; bottom: 0; }
 .plan-actions:empty { display: none; }
 .plan-actions .group-link { font-size: 13px; margin-left: auto; }
 .plan-item-actions .btn-primary { margin-left: auto; }
 #plan_more { font-size: 22px; font-weight: 700; line-height: 1; min-width: 40px; padding: 5px 9px; }
 #plan_more[aria-expanded=true] { background: var(--tint); color: var(--teal); border-color: var(--teal); }
-.plan-item-menu { display: grid; padding: 4px; background: #f5f9f7; border: 1px solid var(--line);
+.plan-item-menu { display: grid; padding: 4px; background: var(--subtle); border: 1px solid var(--line);
   border-radius: 8px; scroll-margin-bottom: 70px; }
 .plan-item-menu .btn { text-align: left; color: var(--teal); background: transparent; border: none;
   min-height: 36px; white-space: normal; box-shadow: none; }
-.plan-item-menu .btn:hover, .plan-item-menu .btn:focus-visible { background: #e4efe9; }
-.plan-item-menu .plan-cancel-item { margin-top: 4px; padding-top: 10px; color: #9a341d;
-  border-top: 1px solid #d5ded9; border-radius: 0; }
-.plan-item-menu .plan-cancel-item:hover, .plan-item-menu .plan-cancel-item:focus-visible { background: #ffebe4; }
+.plan-item-menu .btn:hover, .plan-item-menu .btn:focus-visible { background: var(--hover); }
+.plan-item-menu .plan-cancel-item { margin-top: 4px; padding-top: 10px; color: var(--danger);
+  border-top: 1px solid var(--line); border-radius: 0; }
+.plan-item-menu .plan-cancel-item:hover, .plan-item-menu .plan-cancel-item:focus-visible { background: var(--danger-bg); }
 .plan-field { display: block; font-size: 14px; }
 .plan-field .form-control { width: 100%; margin-top: 5px; font-weight: 400; }
 .plan-summary { display: grid; padding: 10px; background: var(--tint); border-radius: 8px; font-size: 14px; }
@@ -73,7 +73,7 @@
 }
 #plan_notice { position: fixed; z-index: 1010; bottom: 16px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 15px; align-items: center; width: max-content; max-width: calc(100% - 24px);
-  padding: 10px 16px; color: white; background: #173d36; box-shadow: 0 2px 15px #19352c35;
+  padding: 10px 16px; color: white; background: #173d36; box-shadow: 0 2px 15px var(--shadow);
   font-size: 14px; border-radius: 9px; overflow-wrap: anywhere; }
 #plan_notice button { padding: 3px 8px; }
 @media(max-width:610px) {
