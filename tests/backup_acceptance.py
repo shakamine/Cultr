@@ -24,7 +24,7 @@ def round_trip(base, store, browser):
         else:
             raise AssertionError("An uncommitted draft survived restoration.")
         commit(client, preview(client, "register_cell_line", fields), "fresh-after-rollback")
-        assert len(list(store.glob("*.sqlite"))) == 3, "Expected one automatic and two safety copies."
+        assert len(list(store.glob("*.sqlite"))) == 6, "Expected one automatic and five safety copies."
     print("PASS: MCP read the restored data and required a fresh preview.", flush=True)
 
 

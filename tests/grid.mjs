@@ -67,9 +67,23 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   }
 
   await until(pressed('grid') + ' && ' + visible(cards) + ' && ' + detail,'default grid');
+  const historyIcon = page.locator('#details .history-kind .operation-icon').first();
+  assert.ok(await historyIcon.isVisible());
+  assert.ok(await page.locator('#inline_icons').isChecked());
+  await tap('.display-options > summary');
+  await click('inline_icons');
+  assert.ok(!await historyIcon.isVisible());
+  await tap('.display-options > summary');
   await view('list');
   await page.reload();
   await until(pressed('list') + ' && ' + visible('#current_table tbody tr') + ' && ' + detail,'saved list preference');
+  assert.ok(!await page.locator('#inline_icons').isChecked());
+  assert.ok(!await historyIcon.isVisible());
+  assert.ok(await page.locator('#action_passage svg').isVisible(),'action buttons keep their icons');
+  await tap('.display-options > summary');
+  await click('inline_icons');
+  await tap('.display-options > summary');
+  assert.ok(await historyIcon.isVisible());
   const searchFill = 'getComputedStyle(document.getElementById("search")).backgroundColor';
   const idleFill = await evaluate(searchFill);
   const highlighted = searchFill + '!==' + JSON.stringify(idleFill);

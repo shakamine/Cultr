@@ -14,10 +14,10 @@ plan_matching_events <- function(db,item,event_id=NULL) {
 
 plan_link_candidates <- function(db,id) {
   item <- plan_item(db,id)
-  zone <- Sys.getenv("CULTR_TZ","America/New_York")
+  zone <- display_zone()
   lapply(plan_matching_events(db,item),function(e) {
-    when <- if (day_only(e$occurred_at)) format(as.Date(e$occurred_at),"%Y-%m-%d (%a)") else
-      format(as.POSIXct(e$occurred_at,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d (%a) %H:%M",tz=zone)
+    local <- local_time(e$occurred_at,zone)
+    when <- paste0(date_with_weekday(substr(local,1,10)),substring(local,11))
     list(id=e$id,label=paste(when,
       e$label,plan_kinds[[e$kind]],substr(e$id,1,8),sep=" · "))
   })
@@ -111,7 +111,7 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
 }
 
 plan_link_label <- function(i) {
-  day <- if (is.null(i$day)) "Unscheduled" else format(as.Date(i$day),"%Y-%m-%d (%a)")
+  day <- if (is.null(i$day)) "Unscheduled" else date_with_weekday(i$day)
   what <- i$title %||% plan_kinds[[i$kind]] %||% i$kind
   group <- i$group_label %||% "Unassigned"
   if (length(i$destinations))

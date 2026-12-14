@@ -353,3 +353,11 @@ The format reset was also checked on a separate server instance.
 On temporary routes with separate databases, the deployed Linux worker saved registrations, splits, passages, edits and withdrawals. Codex read the saved records. The recovery drill verified a concurrent edit conflict, replay of a single write and recovery of inventory, history and receipts at the backup point. Narrow layouts used Chrome viewport emulation.
 
 The form checks exposed two interaction issues. The transparent margin of a Shiny notification could intercept a click on Preview. Also, after typing a new group label, the previous suggestion could still be chosen while the browser waited for a server response. The notification margin now passes clicks through, and the New suggestion is disabled while its source label differs from the input.
+
+## Compare cell density · December 14, 2026
+
+Verified on Windows with R 4.6.2, local Shiny and Chrome at desktop and phone widths. All checks used synthetic data or disposable copies of the bundled demo.
+
+- The R comparison tests covered split inheritance, partial passages, pooled counts, missing inputs, zero, date precision, reference edits, corrections and voids. Both Node comparison suites passed.
+- The Chrome density scenario opened a destination seed, edited the source passage and checked that the source point moved while the destination target stayed fixed. The Compare, match fields, Help, export and backup scenarios also passed.
+- In the updated demo, A02 and A03 have paired readings. A04 shares A02's seeding point. Confirmed both time axes, all four count formats, selection, emphasis and chart expansion across metric changes. No LAN deployment was involved.

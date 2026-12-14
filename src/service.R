@@ -133,7 +133,18 @@ reference_cell_lines <- function(db, limit = -1L, offset = 0L) {
 }
 
 reference_vessels <- function(db, limit = -1L, offset = 0L) {
-  records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset))
+  # Use entry order even when recording earlier work. A passage records the
+  # choice on each destination, while a split just inherits the source type.
+  records(query(db, "WITH choices(group_id, position) AS (
+      SELECT group_id, rowid FROM events WHERE kind IN ('register_group','thaw')
+      UNION ALL
+      SELECT a.child_id, e.rowid FROM allocations a JOIN events e ON e.id=a.event_id
+    ), last_use AS (
+      SELECT g.vessel_id, max(c.position) AS position
+      FROM choices c JOIN culture_groups g ON g.id=c.group_id GROUP BY g.vessel_id
+    )
+    SELECT v.* FROM vessels v LEFT JOIN last_use u ON u.vessel_id=v.id
+    ORDER BY u.position DESC NULLS LAST, v.name, v.id LIMIT ? OFFSET ?", limit, offset))
 }
 
 reference_stocks <- function(db, limit, offset) {

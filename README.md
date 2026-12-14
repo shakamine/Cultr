@@ -11,7 +11,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 ## From records to plans
 
 - **Cultures and History** — Track vessel counts, passage numbers and frozen stock. Log observations, medium changes, treatments and collections. Preview how corrections affect later entries.
-- **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare confluence trends across similar groups.
+- **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare confluence or live cell density over time across similar groups.
 - **Plans** — Build tasks from past records, shift dates, print checklists and link planned work to actual results.
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.
 
@@ -37,10 +37,9 @@ The Model Context Protocol (MCP) server starts with Shiny. [Set up Codex](docs/r
 
 ## Demo
 
-Download [demo.sqlite](docs/demo/demo.sqlite) to explore fictional records and schedules.
+In a test instance, choose **Options → Backup & restore → Load demo data**. Both confirmations are required. **This replaces the entire database for all users.** Cultr saves a **Before reset** backup first.
 
-- Set `CULTR_DB` to the absolute path of a writable copy before starting Cultr.
-- Or, in an empty demo instance, choose **Options → Backup & restore → Restore from file**. **Confirming replaces the entire database for all users.**
+To keep demo data separate, point `CULTR_DB` to a writable copy of [demo.sqlite](docs/demo/demo.sqlite) before starting Cultr.
 
 ## Setup
 

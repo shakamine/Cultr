@@ -19,19 +19,9 @@ window.cultrPlanViews = function (root, api) {
     } catch { /* Session only. */ }
   }
 
-  // These are civil dates in the lab zone. Use UTC arithmetic to avoid
-  // shifting columns when the browser crosses a daylight saving boundary.
-  const date = day => new Date(day + 'T00:00:00Z');
-  function add(day, days) {
-    const value = date(day);
-    value.setUTCDate(value.getUTCDate() + days);
-    return value.toISOString().slice(0,10);
-  }
-  const monday = day => add(day, -((date(day).getUTCDay() + 6) % 7));
-  const weekday = new Intl.DateTimeFormat('en-US',{weekday:'short', timeZone:'UTC'});
-  const stamp = new Intl.DateTimeFormat('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+  const {asDate,add,weekStart,weekday,dayText} = window.cultrDates;
   const range = new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
-  const dayText = day => day ? stamp.format(date(day)) : 'Unscheduled';
+
   const compare = (a,b) => Number(!a.day)-Number(!b.day) ||
     (a.day || '').localeCompare(b.day || '') || (a.time || '').localeCompare(b.time || '') ||
     a.title.localeCompare(b.title);
@@ -42,6 +32,10 @@ window.cultrPlanViews = function (root, api) {
   let savedIds;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
+  let filtersOpen = false, planRows;
+  const plans = {key:'plan', title:'Plans', ids:new Set(), search:''};
+  const activeGroups = {key:'group', title:'Active groups', ids:new Set(), search:''};
+  const filters = [plans,activeGroups];
   const isPending = i => i.status === 'pending';
   const isEarlier = i => i.day && i.day<data.today;
   const isPast = i => isEarlier(i) && !isPending(i);
@@ -83,9 +77,117 @@ window.cultrPlanViews = function (root, api) {
     return holder;
   }
 
+  // Build both pickers from the whole snapshot so one choice never hides
+  // another. Labels can change or repeat. Only IDs determine membership.
+  function setChoices(filter,choices) {
+    const key = name=>name.trim().toLowerCase();
+    const names = Map.groupBy(choices,([,name])=>key(name));
+    choices.sort(([a,x],[b,y])=>x.localeCompare(y) || a.localeCompare(b));
+    filter.choices = new Map(choices.map(([id,name])=>[
+      id,names.get(key(name)).length>1 ? name+' · '+id.slice(0,8) : name
+    ]));
+    for (const id of filter.ids) if (!filter.choices.has(id)) filter.ids.delete(id);
+  }
+  function updateChoices() {
+    planRows = Map.groupBy(allItems,planKey);
+    setChoices(plans,Array.from(planRows,([id,rows])=>{
+      const first = rows[0];
+      const name = first.plan_name || (rows.length===1 ? label(first) : dayText(first.day)+' · '+rows.length+' items');
+      return [id,name];
+    }));
+    setChoices(activeGroups,data.groups.filter(g=>g.status==='active').map(g=>[g.id,g.label]));
+  }
+  const filterCount = ()=>plans.ids.size+activeGroups.ids.size;
+  const itemFilter = (planIds,groupIds)=>i=>
+    (!planIds.size || planIds.has(i.plan_id)) && (!groupIds.size || groupIds.has(i.group_id));
+  const matchesFilters = itemFilter(plans.ids,activeGroups.ids);
+  function clearFilters() {
+    for (const filter of filters) {
+      filter.ids.clear();
+      filter.search = '';
+    }
+  }
+  function toggleFilters() {
+    filtersOpen = !filtersOpen;
+    for (const filter of filters) filter.search = '';
+    paint();
+    root.querySelector('[data-plan-filters]').focus({preventScroll:true});
+  }
+  function dismissFilters(e) {
+    // The first Escape clears a nonempty search field in the browser.
+    if (filtersOpen && e.key==='Escape' && (e.target.type!=='search' || !e.target.value)) toggleFilters();
+  }
+  function filterButton() {
+    const n = filterCount();
+    const toggle = button(n?'Filters ('+n+')':'Filters',toggleFilters,
+      'btn pv-filter-button '+(n?'btn-primary':'btn-default'));
+    toggle.dataset.planFilters = '';
+    toggle.addEventListener('keydown',dismissFilters);
+    toggle.setAttribute('aria-expanded',String(filtersOpen));
+    toggle.setAttribute('aria-controls','pv-filter-panel');
+    return toggle;
+  }
+  function picker(filter) {
+    const search = node('input','form-control');
+    search.type = 'search';
+    search.dataset.planSearch = filter.key;
+    search.placeholder = 'Search '+filter.title.toLowerCase();
+    search.value = filter.search;
+    const list = div('pv-choices');
+    list.setAttribute('role','group');
+    list.setAttribute('aria-label',filter.title);
+    function showChoices() {
+      filter.search = search.value;
+      const query = search.value.trim().toLowerCase();
+      list.replaceChildren();
+      list.scrollTop = 0;
+      for (const [id,name] of filter.choices) {
+        if (!name.toLowerCase().includes(query)) continue;
+        const check = node('input');
+        check.type = 'checkbox';
+        check.checked = filter.ids.has(id);
+        check.dataset.planFilter = filter.key+':'+id;
+        check.addEventListener('change',()=>{
+          if (check.checked) filter.ids.add(id);
+          else filter.ids.delete(id);
+          paint();
+        });
+        list.append(node('label','',check,name));
+      }
+      if (!list.childElementCount) list.append(query?'No matches.':'No '+filter.title.toLowerCase()+'.');
+    }
+    search.addEventListener('input',showChoices);
+    showChoices();
+    return div('pv-picker',node('label','',filter.title,search),list);
+  }
+  function filterPanel() {
+    const panel = div('pv-pickers panel-box');
+    panel.id = 'pv-filter-panel';
+    panel.hidden = !filtersOpen;
+    if (filtersOpen) {
+      panel.append(...filters.map(picker));
+      panel.addEventListener('keydown',dismissFilters);
+    }
+    if (!filterCount()) return panel;
+    const summary = div('pv-applied');
+    for (const filter of filters) {
+      if (!filter.ids.size) continue;
+      const names = Array.from(filter.ids,id=>filter.choices.get(id)).join(', ');
+      const text = span('',node('strong','',filter.title+' · '),names);
+      text.title = names;
+      summary.append(text);
+    }
+    summary.append(button('Clear filters',()=>{
+      clearFilters();
+      paint();
+      root.querySelector('[data-plan-filters]').focus({preventScroll:true});
+    },'pv-link'));
+    return div('pv-filter-panel',panel,summary);
+  }
+
   // A hidden item must not be copied or edited via a range or a stale selection.
   function filterItems() {
-    const allowed = allItems.filter(i=>isPending(i) || showStatus[i.status]);
+    const allowed = allItems.filter(i=>matchesFilters(i) && (isPending(i) || showStatus[i.status]));
     pastCount = allowed.filter(isPast).length;
     items = view==='list' && !showPast ? allowed.filter(i=>!isPast(i)) : allowed;
     const ids = new Set(items.map(i=>i.id));
@@ -111,7 +213,8 @@ window.cultrPlanViews = function (root, api) {
   }
   function printButton(scope,planId) {
     const label = scope==='selected' ? 'Print selected' : 'Print';
-    const open = ()=>api.print({scope,ids:[...selected],...(planId && {planId})});
+    const open = ()=>api.print({scope,ids:[...selected],planId,
+      matches:filterCount() ? itemFilter(new Set(plans.ids),new Set(activeGroups.ids)) : null});
     const b = button(label,open,scope==='today'?'pv-link':'btn btn-default',
       scope==='plan'?'Print plan':label);
     b.setAttribute('aria-haspopup','dialog');
@@ -234,14 +337,15 @@ window.cultrPlanViews = function (root, api) {
     if (selecting) open.setAttribute('aria-pressed',String(selected.has(i.id)));
     const amounts=api.amountText(i);
     open.title = [label(i),dayText(i.day),i.time,i.plan_name,amounts,i.notes].filter(Boolean).join(' · ');
+    const title = span('pv-title',api.icon(i),i.title);
     if (compact) {
       if (i.time || group(i)) open.append(span('pv-meta',i.time,group(i)&&span('pv-group',group(i))));
-      open.append(span('pv-title',i.title));
+      open.append(title);
     } else {
       const timing = (view==='list' && grouping!=='date') || (view==='calendar' && i.day) ?
         [dayText(i.day),i.time].filter(Boolean).join(' · ') :
         (i.time || (i.day?'Any time':''));
-      const content = span('pv-content',span('pv-title',i.title));
+      const content = span('pv-content',title);
       if (amounts) content.append(span('pv-plan-label',amounts));
       if ((view!=='list' || grouping!=='plan') && i.plan_name) content.append(span('pv-plan-label',i.plan_name));
       open.append(span('pv-time',timing),span('pv-group',group(i)||'Unassigned'),content);
@@ -294,36 +398,38 @@ window.cultrPlanViews = function (root, api) {
     const shift = n=>{start=add(start,n);paint();};
     const calendar = div('pv-calendar panel-box');
     calendar.dataset.weeks = weeks;
-    const title = node('h2','',range.formatRange(date(start),date(end())));
+    const title = node('h2','',range.formatRange(asDate(start),asDate(end())));
     title.setAttribute('aria-live','polite');
     const move = div('pv-pager',
       button('‹',()=>shift(-7),'btn btn-default','Previous week'),
       button('Today',()=>{
-        start=monday(data.today);
+        start=weekStart(data.today);
         paint();
         root.querySelector('.pv-day[aria-current=date] .pv-day-head').scrollIntoView({block:'center'});
       }),
       button('›',()=>shift(7),'btn btn-default','Next week'));
     Array.from(move.children).forEach((b,n)=>{ b.dataset.planNav = n; });
-    const navigation = div('pv-navigation',move,title,
+    const controls = div('pv-calendar-controls',filterButton(),
       switcher('Calendar span',{2:'2 weeks',4:'4 weeks'},weeks,'planWeeks',w=>{weeks=Number(w);}));
-    const result = div('pv-section',navigation);
+    const result = div('pv-section',div('pv-navigation',move,title,controls),filterPanel());
     for (let j=0;j<7*weeks;j++) {
       const day = add(start,j);
       const entries = days.get(day) || [];
-      const box = node('section','pv-day'+(j%7>4?' pv-weekend':''));
+      const box = node('section','pv-day'+(j%7===0 || j%7===6?' pv-weekend':''));
       box.dataset.planDay = day;
       box.setAttribute('aria-label',dayText(day));
       if (day===data.today) box.setAttribute('aria-current','date');
       const header = button([
-        span('pv-weekday',weekday.format(date(day))),span('pv-num',Number(day.slice(8))),span('pv-plus','+')
+        span('pv-num',Number(day.slice(8))),span('pv-weekday',weekday(day)),span('pv-plus','+')
       ],()=>api.newItem({day}),'pv-day-head','Schedule on '+dayText(day));
       box.append(header,div('pv-slots',entries.map(i=>item(i,true))));
       calendar.append(dropZone(box,day));
     }
-    result.append(calendar);
-    if (!items.length) result.append(emptyMessage());
     const last = end();
+    if (filterCount() && !items.some(i=>i.day && i.day>=start && i.day<=last))
+      result.append(items.length ? div('pv-empty','No matching items on these dates.') : emptyMessage());
+    result.append(calendar);
+    if (!filterCount() && !items.length) result.append(emptyMessage());
     const other = items.filter(i=>i.day && (i.day<start || i.day>last) &&
       isPending(i) && (i.needs_review || i.overdue));
     if (other.length) {
@@ -357,23 +463,14 @@ window.cultrPlanViews = function (root, api) {
     return result;
   }
   function byPlan() {
-    const plans = Map.groupBy(items,planKey);
-    const totals = Map.groupBy(allItems,planKey);
-    const names = new Map();
-    for (const [first] of plans.values()) {
-      if (first.plan_name) names.set(first.plan_name,(names.get(first.plan_name)||0)+1);
-    }
-    return div('pv-section',Array.from(plans,([id,entries])=>{
+    return div('pv-section',Array.from(Map.groupBy(items,planKey),([id,entries])=>{
       // Hiding completed rows must not make a plan appear less complete.
-      const full = totals.get(id);
+      const full = planRows.get(id);
       const active = full.filter(i=>i.status!=='canceled');
       const pending = entries.filter(isPending);
       const done = active.filter(i=>i.status==='completed').length;
       const progress = active.length ? done+' of '+active.length+' completed' : 'Canceled';
-      const first = entries[0];
-      const title = first.plan_name ?
-        first.plan_name+(names.get(first.plan_name)>1?' · '+id.slice(0,6):'') :
-        (full.length===1 ? label(first) : [dayText(full[0].day),full.length+' items'].join(' · '));
+      const title = plans.choices.get(id);
       const tools = div('actions',
         button('+ Add item',()=>api.newItem({plan_id:id,day:data.today}),'pv-link'),
         pending.length>0 && button('Edit',()=>api.edit(pending.map(i=>i.id))),
@@ -401,7 +498,8 @@ window.cultrPlanViews = function (root, api) {
   }
   function list() {
     const result = div('pv-section',
-      div('pv-grouping',span('','Group by'),switcher('Group by',groups,grouping,'planGrouping',g=>{grouping=g;})));
+      div('pv-grouping',span('','Group by'),switcher('Group by',groups,grouping,'planGrouping',g=>{grouping=g;}),
+        filterButton()),filterPanel());
     if (pastCount) {
       const past = button('Past items ('+pastCount+')',()=>{showPast=!showPast;paint();},'pv-link pv-past');
       past.dataset.planPast = '';
@@ -415,6 +513,7 @@ window.cultrPlanViews = function (root, api) {
 
   function emptyMessage() {
     return div(view==='calendar'?'pv-empty':'pv-empty panel-box',
+      filterCount() ? 'No items match the selected filters and statuses.' :
       allItems.length ? 'All items are hidden. Change the status filters to see them.' :
       view==='calendar' ? 'Choose a day to add your first item, or use Schedule to start a plan.' :
       'No plans yet. Choose Schedule to add an item.');
@@ -424,9 +523,11 @@ window.cultrPlanViews = function (root, api) {
     // The save receipt can arrive before the snapshot. Dates sort first, then unscheduled items.
     if (root.hidden) savedIds=null;
     const saved=savedIds && allItems.find(i=>savedIds.has(i.id));
-    if (saved?.day) start=monday(saved.day);
+    if (saved?.day) start=weekStart(saved.day);
+    if (saved && !matchesFilters(saved)) clearFilters();
     const focused = document.activeElement;
     const key = root.contains(focused) ? Object.keys(focused.dataset).find(k=>k.startsWith('plan')) : null;
+    const scroll = Array.from(root.querySelectorAll('.pv-choices'),list=>list.scrollTop);
     filterItems();
     const page = view==='calendar' ? calendar() : list();
     const fragment = document.createDocumentFragment();
@@ -434,6 +535,7 @@ window.cultrPlanViews = function (root, api) {
     if (selecting) fragment.append(selectionBar());
     fragment.append(page);
     root.replaceChildren(fragment);
+    root.querySelectorAll('.pv-choices').forEach((list,n)=>{list.scrollTop=scroll[n] || 0;});
     if (saved) {
       savedIds=null;
       const target=root.querySelector('[data-plan-open="'+saved.id+'"]');
@@ -450,9 +552,10 @@ window.cultrPlanViews = function (root, api) {
       paint();
     },
     render(snapshot) {
-      if (!start || (data && data.today!==snapshot.today && start===monday(data.today))) start=monday(snapshot.today);
+      if (!start || (data && data.today!==snapshot.today && start===weekStart(data.today))) start=weekStart(snapshot.today);
       data = snapshot;
       allItems = data.items.slice().sort(compare);
+      updateChoices();
       finishDrop();
       paint();
     }

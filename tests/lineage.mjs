@@ -63,6 +63,8 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
     assert.equal(await page.locator('#lineage_mode input:checked').inputValue(),mode);
     assert.equal(await page.locator('#lineage_scope input:checked').inputValue(),scope);
     assert.equal(await page.locator(lanes+'[aria-current=true]').count(),1);
+    const marker = mode === 'tree' ? '.tree-operation' : '.lineage-life';
+    assert.equal(await page.locator(lanes+' '+marker+' .operation-icon').count(),(await groupIds()).length);
     await checkEvents(observe, feed);
   }
   async function switchMode(mode, ...state) {

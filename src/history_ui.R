@@ -117,7 +117,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
     tags$details(class="history-event",
       tags$summary(
         tags$time(class="history-time",datetime=e$occurred_at,local_time(e$occurred_at,zone)),
-        tags$strong(class="history-kind",operation),
+        tags$strong(class="history-kind",culture_icon(e$kind,inline=TRUE),operation),
         tags$span(class="history-text",
           tags$span(class=if (e$kind=="note") "history-headline standalone-note" else "history-headline",
             if (archive) tags$span(class="history-origin",paste(e$owner_label,"·",substr(e$group_id,1,8)))
@@ -141,9 +141,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
       if (void && edited) tags$span("Voided"),
       if (edited || void) tags$button(type="button",class="group-link history-edited",
         `aria-controls`=changes_id,`aria-expanded`="false",title="Change history",if (edited) "Edited" else "Voided"),
-      if (!void) tagList(
-        tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit"),
-        tags$button(type="button",class="group-link",`data-void-id`=e$id,"Void"))),
+      if (!void) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
     if (edited || void) history_changes(e,zone,changes_id))
 }
 
@@ -155,7 +153,7 @@ history_days <- function(events,group,zone,prefix,archive=FALSE) {
     rows <- days[[day]]
     tags$section(class="history-day",`data-day`=day,
       hidden=if (!archive && all(vapply(rows,function(e) !is.null(e$voided),TRUE))) NA,
-      tags$h4(class="history-date",tags$time(datetime=day,format(as.Date(day),"%a · %Y-%m-%d"))),
+      tags$h4(class="history-date",tags$time(datetime=day,date_with_weekday(day))),
       lapply(rows,function(e) history_event(e,if (archive) e else group,zone,prefix,archive)))
   })
 }
@@ -179,7 +177,7 @@ history_list <- function(events,group,zone,source=FALSE,order="asc") {
     div(class="history-head",
     tags$h3(if (source) group$label else "History"),
     group_views(group),export_button(group),
-    tags$span(class="history-number",paste("Passage",group$passage %||% "unknown")),
+    tags$span(class="history-number",paste("Current passage",group$passage %||% "unknown")),
     tags$button(type="button",class="group-link",`data-passage-group`=group$id,"Edit passage"),
     history_plan_controls()),
     div(class="history-tools",

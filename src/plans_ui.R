@@ -6,7 +6,9 @@ plans_nav <- function() {
                 tags$span(id="plans_count",hidden="hidden")))
 }
 plans_page <- function() {
-  tagList(tags$section(id="plans_view",hidden="hidden",`aria-label`="Plans"),
+  tagList(lapply(setdiff(names(plan_kinds),"task"),function(kind)
+      tags$template(id=paste0("plan-icon-",kind),culture_icon(kind,inline=TRUE))),
+    tags$section(id="plans_view",hidden="hidden",`aria-label`="Plans"),
     tags$dialog(id="plan_dialog",`aria-label`="Schedule",
       div(id="plan_error",role="alert",hidden="hidden"),div(id="plan_content")),
     div(id="plan_notice",role="status",hidden="hidden"))

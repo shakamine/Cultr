@@ -94,7 +94,7 @@ lineage_tree <- function(groups,edges,id,zone) {
       style=sprintf("left:%.6f%%;top:%dpx;height:%dpx",x[i]/layout$width,top[level[i]],heights[level[i]]),
       tags$span(class="tree-heading",tags$strong(g$label),
         tags$span(class="tree-passage",paste0("P",g$passage %||% "?"))),
-      tags$span(class="tree-operation",g$entry),
+      tags$span(class="tree-operation",culture_icon(g$entry_kind,inline=TRUE),g$entry),
       tags$span(class="tree-meta",if (date=="Unknown") "Start unknown" else substr(date,1,10),
         if (!is.null(g$short_id)) tags$span(g$short_id)),
       tree_event_marks(g$markers))

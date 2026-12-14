@@ -17,6 +17,16 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await candidate.check();
   assert.equal(await compare.locator('#cm-name').innerText(),'G02');
   const id = await point(60).getAttribute('data-event-id');
+  const opacity = name => compare.getByRole('combobox',{name:'Line opacity for '+name});
+  const sharedOpacity = () => point(60).evaluate(mark=>getComputedStyle(mark).opacity);
+  assert.equal(await sharedOpacity(),'1');
+  await opacity('G02').selectOption({label:'75%'});
+  await opacity('G01').selectOption({label:'50%'});
+  assert.equal(await sharedOpacity(),'0.75');
+  await pin.click();
+  assert.equal(await sharedOpacity(),'0.5');
+  await pin.click();
+  assert.equal(await sharedOpacity(),'0.75');
 
   // Hiding a selected row must leave its curve and selection intact.
   const search = compare.getByRole('searchbox');
@@ -32,6 +42,10 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await compare.locator('.cm-settings').getByRole('button',{name:'Clear filters'}).click();
   assert.ok(await candidate.isChecked());
   await filters.click();
+  await compare.getByLabel('Sort candidates').selectOption('name');
+  await compare.getByRole('button',{name:'Calendar',exact:true}).click();
+  assert.equal(await opacity('G01').inputValue(),'0.5');
+  assert.equal(await sharedOpacity(),'0.75');
 
   await page.setViewportSize({width:320,height:568});
   await page.waitForFunction(() => {
@@ -39,6 +53,9 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
     return chart.querySelector('svg')?.width.baseVal.value === chart.clientWidth;
   });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 320));
+  await compare.locator('.cm-legend').scrollIntoViewIfNeeded();
+  await opacity('G02').selectOption({label:'25%'});
+  assert.equal(await sharedOpacity(),'0.25');
   if (process.env.CULTR_SCREENSHOTS) await page.locator('.shiny-notification').first().waitFor({state:'hidden'});
   await screenshot('compare-phone');
   const plotY = percent => point(percent).evaluate(mark => mark.getCTM().f);
@@ -64,6 +81,11 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await point(65).waitFor();
   assert.equal(await compare.locator('#cm-name').innerText(),'G02');
   assert.ok(await candidate.isChecked());
+  assert.equal(await opacity('G02').inputValue(),'0.25');
+  assert.equal(await opacity('G01').inputValue(),'0.5');
+  await compare.getByRole('button',{name:'Reset to defaults'}).click();
+  assert.equal(await opacity('G02').inputValue(),'1');
+  assert.equal(await opacity('G01').inputValue(),'1');
 
   // Removing the reference through its own split must return to a usable inventory.
   await page.setViewportSize({width:1200,height:800});

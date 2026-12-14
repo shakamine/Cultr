@@ -263,6 +263,10 @@ export async function exercisePlans(controls) {
   assert.match(await page.locator('.pe-label-status').textContent(),/Cultures/);
   await set(row(1,'planned_label'),'Shared draft');
   await tap('.pe-dates-toggle');
+  assert.deepEqual(await page.locator('.pe-month-grid > span').allTextContents(),['Su','Mo','Tu','We','Th','Fr','Sa']);
+  const firstDay=page.locator('.pe-month-grid [data-pe-date]').first();
+  const firstDate=await firstDay.getAttribute('data-pe-date');
+  assert.equal(await firstDay.evaluate(b=>b.style.gridColumnStart),String(new Date(firstDate).getUTCDay()+1));
   if (a.slice(0,7)!==b.slice(0,7)) await tap('.pe-month-next');
   await tap('[data-pe-date="'+b+'"]');
   assert.equal(await page.locator('#pe-save').textContent(),'Save 2 items');

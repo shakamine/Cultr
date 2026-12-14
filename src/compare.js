@@ -83,8 +83,18 @@ $(function () {
     return label;
   }
   const plot=el('section','panel-box cm-plot');
-  plot.setAttribute('aria-label','Observed confluence');
   const plotTools=el('div','cm-plot-tools');
+  const metric=el('div','cm-metric');
+  metric.setAttribute('role','group');
+  metric.setAttribute('aria-label','Chart metric');
+  function setDensity(value) {
+    session.density=value;
+    renderChart();
+    renderTable(false);
+  }
+  const confluence=button('Confluence',()=>setDensity(false));
+  const density=button('Cell density',()=>setDensity(true));
+  metric.append(confluence,density);
   const axis=el('div','cm-axis');
   axis.setAttribute('role','group');
   axis.setAttribute('aria-label','Time axis');
@@ -95,8 +105,7 @@ $(function () {
   const treats=toggle('treat','Treat'), feeds=toggle('feed','Feed');
   const expand=button('',()=>{session.expanded=!session.expanded;layout();},'cm-btn cm-expand');
   const key=el('div','cm-key');
-  key.append(el('span','cm-measured','Measured'),el('span','cm-estimate','Estimate'));
-  plotTools.append(axis,treats,feeds,key,expand);
+  plotTools.append(metric,axis,treats,feeds,key,expand);
   const chartHost=el('div','cm-chart');
   const legend=el('div','cm-legend');
   const message=el('div','cm-message');
@@ -153,6 +162,8 @@ $(function () {
   const hint=el('div','cm-hint');
   hint.append(el('span','cm-different-key','Different from reference'),
     button('Reset to defaults',()=>{
+      session.density=false;
+      session.opacity.clear();
       settings=defaults(); save(); renderChart(); renderTable(); renderPanel();
     },'group-link'));
   candidates.append(tools,settingsPanel,tableScroll,hint);
@@ -334,10 +345,17 @@ $(function () {
       if (k==='initial' && value!=null) cell.append(el('small','',basis[g.basis] || g.basis));
       mark(cell,k);
     }
-    tr.insertCell().textContent=g.observations;
+    const readings=tr.insertCell();
+    if (session.density) {
+      const seed=g.density.some(p=>p.kind==='seeding');
+      const end=g.density.some(p=>p.kind==='passage');
+      readings.textContent=seed && end?'Both':seed?'Seeding':end?'Passage':'—';
+    } else readings.textContent=g.observations;
     return tr;
   }
   function renderTable(reset=true) {
+    header.lastElementChild.textContent=session.density?'Density':'Obs.';
+    header.lastElementChild.title=session.density?'Available density points':'Observation count';
     const needle=session.search.trim().toLowerCase();
     const results=[];
     for (const g of groups.values()) {
@@ -397,7 +415,8 @@ $(function () {
   const hasStart=g=>!!(g.started_at||g.started_on);
   function emphasize(id) {
     // Keep visible curves readable when the pinned group needs Calendar.
-    const visible=!id || !hasStart(ref) || settings.axis==='calendar' || hasStart(groups.get(id));
+    const visible=!id || ((!hasStart(ref) || settings.axis==='calendar' || hasStart(groups.get(id))) &&
+      (!session.density || groups.get(id).density.length));
     chart.highlight(visible?id:null);
     for (const item of legend.querySelectorAll('[data-series]')) {
       item.classList.toggle('cm-dim',!!id && item.dataset.series!==id);
@@ -412,15 +431,25 @@ $(function () {
       pinned=pinned===g.id?null:g.id;
       emphasize(pinned);
     },'cm-pin');
-    pin.title=(g.reference?'Reference · ':'')+g.display+' · '+g.observations+
-      (g.observations===1?' observation':' observations')+' · Click to pin or release';
+    const count=session.density?g.density.length:g.observations;
+    pin.title=(g.reference?'Reference · ':'')+g.display+' · '+count+
+      (session.density?' density point':' observation')+(count===1?'':'s')+' · Click to pin or release';
     pin.setAttribute('aria-label','Highlight '+g.display);
     if (g.reference) item.classList.add('cm-primary');
-    item.append(pin);
-    item.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch') emphasize(g.id);});
-    item.addEventListener('pointerleave',()=>emphasize(pinned));
+    pin.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch') emphasize(g.id);});
+    pin.addEventListener('pointerleave',()=>emphasize(pinned));
     pin.addEventListener('focus',()=>{if(pin.matches(':focus-visible')) emphasize(g.id);});
     pin.addEventListener('blur',()=>emphasize(pinned));
+    const label=el('label','cm-opacity','Opacity');
+    const opacity=select('Line opacity for '+g.display,{1:'100%',0.75:'75%',0.5:'50%',0.25:'25%'},value=>{
+      session.opacity.set(g.id,Number(value));
+      item.style.setProperty('--line-opacity',value);
+      emphasize(pinned);
+    });
+    opacity.value=session.opacity.get(g.id)??1;
+    item.style.setProperty('--line-opacity',opacity.value);
+    label.append(opacity);
+    item.append(pin,label);
     if (!g.reference) {
       const remove=button('×',()=>choose(g,false),'cm-remove');
       remove.setAttribute('aria-label','Remove '+g.display);
@@ -437,6 +466,11 @@ $(function () {
       series.push(group);
     }
     const axis=hasStart(ref)?settings.axis:'calendar';
+    plot.setAttribute('aria-label',session.density?'Live cell density':'Observed confluence');
+    confluence.setAttribute('aria-pressed',String(!session.density));
+    density.setAttribute('aria-pressed',String(session.density));
+    if (session.density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));
+    else key.replaceChildren(el('span','cm-measured','Measured'),el('span','cm-estimate','Estimate'));
     elapsed.disabled=!hasStart(ref);
     elapsed.setAttribute('aria-pressed',String(axis==='elapsed'));
     calendar.setAttribute('aria-pressed',String(axis==='calendar'));
@@ -444,24 +478,35 @@ $(function () {
     feeds.querySelector('input').checked=settings.feed;
     const included=axis==='calendar'?series:series.filter(hasStart);
     const hidden=axis==='calendar'?[]:series.filter(g=>!hasStart(g));
-    message.hidden=hasStart(ref)&&hidden.length===0;
+    message.replaceChildren();
     if (!hasStart(ref)) message.textContent='Calendar view · The reference has no recorded start.';
     else if (hidden.length) {
       message.textContent='Start unknown · '+hidden.map(g=>g.display).join(', ')+'.';
       message.append(button('Show on calendar',()=>setAxis('calendar'),'group-link'));
     }
+    if (session.density) {
+      const missing=included.filter(g=>!g.density.length);
+      if (missing.length && missing.length<included.length) {
+        message.append(el('div','','No density data · '+missing.map(g=>g.display).join(', ')));
+      }
+    }
+    message.hidden=!message.childNodes.length;
     const offset=legend.scrollLeft;
     legend.replaceChildren(...series.map(legendEntry));
     if (session.selected.size) legend.append(button('Clear all',()=>{
       session.selected.clear();pinned=null;renderChart();paintRows();
     },'group-link'));
     legend.scrollLeft=offset;
-    chart.update({series:included,events,axis,zone,treat:settings.treat,feed:settings.feed,
+    chart.update({series:included,events,axis,zone,density:session.density,opacity:session.opacity,treat:settings.treat,feed:settings.feed,
       onOpen:id=>Shiny.setInputValue('compare_record',id,{priority:'event'})});
     emphasize(pinned);
   }
 
-  document.addEventListener('cultr-count-format',()=>{if(ref) renderTable(false);});
+  document.addEventListener('cultr-count-format',()=>{
+    if (!ref) return;
+    renderTable(false);
+    if (session.density) renderChart();
+  });
   Shiny.addCustomMessageHandler('cultr-compare',snapshot=>{
     const changed=ref?.id!==snapshot.reference;
     zone=snapshot.zone;
@@ -479,7 +524,7 @@ $(function () {
     }
     for (const e of events.values()) e.group_label=groups.get(e.group_id)?.display || e.group_label;
     if (!sessions.has(ref.id)) sessions.set(ref.id,{
-      selected:new Map(),next:0,search:'',filters:{},expanded:false,collapsed:false
+      selected:new Map(),opacity:new Map(),next:0,search:'',filters:{},expanded:false,collapsed:false,density:false
     });
     session=sessions.get(ref.id);
     for (const id of session.selected.keys()) if (!groups.has(id)) session.selected.delete(id);

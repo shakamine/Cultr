@@ -33,6 +33,7 @@ SCENARIOS = {
     "plan-print": ("browser.mjs", "fixtures/browser.R"),
     "plan-amounts": ("browser.mjs", "fixtures/browser.R"),
     "compare": ("browser.mjs", "fixtures/browser.R"),
+    "density": ("browser.mjs", "fixtures/density.R"),
     "match-fields": ("m12_compare.mjs", "fixtures/browser.R"),
     "export": ("browser.mjs", "fixtures/browser.R"),
     "help": ("browser.mjs", "fixtures/browser.R"),

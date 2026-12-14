@@ -3,6 +3,11 @@
 window.cultrPlanPrint = function (root,data,options,api) {
   const {text,button,primary,dateLabel,group}=api;
   const selected=new Set(options.ids);
+  // Honor the plan and group choices that were active when preview opened.
+  // Date and completion choices belong to the print controls.
+  const filtered=snapshot=>options.matches ?
+    {...snapshot,items:snapshot.items.filter(options.matches)} : snapshot;
+  data=filtered(data);
   const node=(cls,...children)=>{
     const box=text('div','',cls);
     box.append(...children);
@@ -41,6 +46,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
   const completed=checkbox('completed','Completed');
   const today=text('span',dateLabel(data.today),'pp-today');
   const fields=node('pp-fields',field('Print scope',scope),today,dates,planField);
+  if (options.matches) fields.append(text('span','Using filters from Plans.','pp-today'));
   const appearance=node('pp-include',text('strong','Include'),names.control,notes.control,completed.control);
   const settings=node('pp-settings',fields,field('Paper size',paper),appearance);
   const pages=node('pp-pages');
@@ -231,6 +237,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
   resize.observe(pages);
   return {
     update(latest) {
+      latest=filtered(latest);
       if (latest.today===data.today && JSON.stringify(latest.items)===JSON.stringify(data.items)) return;
       data=latest;
       planOptions(plan.value);

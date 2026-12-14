@@ -1,14 +1,14 @@
 // Shiny owns the data. Modal actions retain the revision the user opened.
 $(function () {
   const el = id => document.getElementById(id);
+  const icon = window.cultrPlanIcon = i => el('plan-icon-'+i.kind)?.content.cloneNode(true) ?? '';
   const panel = el('plans_view'), cultures = el('culture_workspace');
   const dialog = el('plan_dialog'), body = el('plan_content'), alert = el('plan_error');
   const notice = el('plan_notice');
   let data, waiting, noticeTimer, refreshEditor, printPreview;
   const get = id => data.items.find(i=>i.id===id);
   const amountText=i=>i?.amounts?window.cultrAmountText(i,data):'';
-  const dateLabel = day => day ? new Date(day+'T12:00:00Z').toLocaleDateString('en-US',
-    {timeZone:'UTC',weekday:'short',year:'numeric',month:'short',day:'numeric'}) : 'Unscheduled';
+  const dateLabel = window.cultrDates.dayText;
   const when = i => [dateLabel(i.day),i.time].filter(Boolean).join(' ');
   const destinations = i => i.destinations?.length
     ? ' → '+i.destinations.map((d,j)=>d.label || d.display_label || 'Destination '+(j+1)).join(', ') : '';
@@ -22,8 +22,9 @@ $(function () {
   function timestamp(utc) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(utc)) return dateLabel(utc);
     const date = new Date(utc);
-    return date.toLocaleString('en-US',{timeZone:data.zone,weekday:'short',month:'short',day:'numeric',
-      year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const day = date.toLocaleDateString('sv-SE',{timeZone:data.zone});
+    const time = date.toLocaleTimeString('en-GB',{timeZone:data.zone,hour:'2-digit',minute:'2-digit'});
+    return dateLabel(day)+' '+time;
   }
   function button(label, action, cls='btn btn-default') {
     const b = text('button',label,cls);
@@ -165,15 +166,19 @@ $(function () {
   }
   function summary(i) {
     const box=text('div','','plan-summary');
-    box.append(text('strong',i.title),text('span',group(i)+' · '+when(i)));
+    const title=text('strong',i.title);
+    title.prepend(icon(i));
+    box.append(title,text('span',group(i)+' · '+when(i)));
     if (i.amounts) box.append(text('span',amountText(i)));
     return box;
   }
-  function section(title,{back,allowBackdrop=false,topic='plans'}={}) {
+  function section(title,{back,allowBackdrop=false,topic='plans',item}={}) {
     prepare();
     dismissible=allowBackdrop;
     const head=text('div','','plan-head');
-    head.append(text('h2',title),button('Close',close,'group-link'),helpButton(topic));
+    const heading=text('h2',title);
+    if (item) heading.prepend(icon(item));
+    head.append(heading,button('Close',close,'group-link'),helpButton(topic));
     body.append(head);
     const content=text('div','','plan-body');
     const footer=text('div','','plan-actions');
@@ -328,7 +333,7 @@ $(function () {
   }
   function open(i) {
     if (!i) return;
-    const {content,footer}=section(i.title,{allowBackdrop:true});
+    const {content,footer}=section(i.title,{allowBackdrop:true,item:i});
     const status = i.status==='pending' && i.overdue ? 'Overdue' : i.status;
     content.append(text('div',group(i)+' · '+when(i),'plan-focus'));
     if (i.plan_name) content.append(text('div',i.plan_name,'plan-muted'));
@@ -379,7 +384,7 @@ $(function () {
     show();
   }
   const views=window.cultrPlanViews(panel,{
-    amountText,
+    amountText,icon,
     print:options=>{
       prepare(true);
       printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group,helpButton});
@@ -396,9 +401,10 @@ $(function () {
     const next=items.find(i=>!i.overdue) || items.at(-1);
     const slot=strip.querySelector('.plan-upcoming');
     slot.replaceChildren();
-    if (next) slot.append(text('strong',next.overdue?'Overdue':'Next'),
-      button([when(next),next.title+destinations(next),amountText(next)].filter(Boolean).join(' · '),()=>open(next),'group-link'));
-    else slot.append('No upcoming items');
+    if (!next) return slot.append('No upcoming items');
+    const link=button([when(next),next.title+destinations(next),amountText(next)].filter(Boolean).join(' · '),()=>open(next),'group-link');
+    link.prepend(icon(next));
+    slot.append(text('strong',next.overdue?'Overdue':'Next'),link);
   }
   el('details').addEventListener('click',e=>{
     const b=e.target.closest('[data-schedule]');

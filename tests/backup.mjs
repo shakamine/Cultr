@@ -33,6 +33,13 @@ export async function exerciseBackupFailure(tab) {
   await screenshot('backup-warning');
   await openBackups(page);
   await page.locator('#backup_retry').waitFor();
+  await tap('#backup_reset_empty');
+  await tap('#backup_confirm');
+  await page.getByRole('button',{name:'Reset to empty',exact:true}).click();
+  await page.locator('#backup_message').filter({hasText:'safety backup'}).waitFor();
+  await tap('#backup_back');
+  await table(page,changed);
+  await openBackups(page);
   // Only the Python runner owns the temporary file blocking backup storage.
   process.stdout.write('READY\n');
   assert.equal((await text(process.stdin)).trim(),'RETRY');
@@ -80,6 +87,22 @@ export async function exerciseBackup(tab) {
   async function cancel() {
     await tap('#backup_cancel');
     await dialog.waitFor({state:'hidden'});
+  }
+  async function reviewReset(target) {
+    await tap('#backup_reset_'+target);
+    await dialog.getByText('Review reset (1 of 2)').waitFor();
+    await dialog.getByText('After reset',{exact:true}).waitFor();
+    assert.match(await dialog.innerText(),/Before reset/);
+    assert.match(await dialog.innerText(),/pending previews/);
+    const groups=dialog.getByRole('row',{name:/Total groups/}).locator('td').last();
+    if (target==='empty') assert.equal(await groups.innerText(),'0');
+    else assert.ok(Number(await groups.innerText())>0);
+  }
+  async function confirmChoice(target) {
+    await dialog.getByRole('button',{name:'Confirm choice'}).click();
+    await dialog.getByText(/\(2 of 2\)/).waitFor();
+    assert.equal(await page.locator('#backup_confirm').innerText(),target);
+    assert.ok(await page.locator('#backup_cancel').evaluate(el=>el===document.activeElement));
   }
   async function reloadAfter(browser,selector,medium) {
     await Promise.all([browser.page.waitForEvent('domcontentloaded'),browser.tap(selector)]);
@@ -186,12 +209,56 @@ export async function exerciseBackup(tab) {
   await before.nth(1).waitFor();
   assert.equal(await before.nth(1).getAttribute('data-backup-id'),id);
   await settings(true,'2','weeks','1');
+
+  // Neither choosing a target nor accepting the comparison changes the data.
+  await reviewReset('empty');
+  await cancel();
+  await reviewReset('demo');
+  await phone('#backup_dialog','phone-reset-review');
+  await confirmChoice('Reset to demo data');
+  await phone('#backup_dialog','phone-reset-confirm');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await tap('#backup_back');
+  await table(page,changed);
+  const observer=await tab.openTab();
+  await table(observer.page,changed);
+  await openBackups(page);
+  await manual.waitFor();
+  assert.equal(await rows.count(),4);
+
+  // Both resets require a second confirmation and retain all older backups.
+  const safety=generation('Before reset');
+  await reviewReset('demo');
+  await confirmChoice('Reset to demo data');
+  await reloadAfter(tab,'#backup_confirm','Aster');
+  await observer.page.locator('#backup_reload_title').filter({hasText:'Demo data loaded'}).waitFor();
+  await reloadAfter(observer,'#backup_reload_now','Aster');
+  await observer.page.close();
+  await openBackups(page);
+  await safety.waitFor();
+  const recovery=await safety.getAttribute('data-backup-id');
+  await reviewReset('empty');
+  await confirmChoice('Reset to empty');
+  await Promise.all([page.waitForEvent('domcontentloaded'),tap('#backup_confirm')]);
+  await page.locator('#current_table .empty').waitFor();
+  await openBackups(page);
+  await safety.nth(1).waitFor();
+  assert.equal(await rows.count(),6);
+  assert.equal(await safety.nth(1).getAttribute('data-backup-id'),recovery);
+  await settings(true,'2','weeks','1');
+  await action(safety.nth(1),'Restore');
+  await dialog.getByText('Restore target').waitFor();
+  await reloadAfter(tab,'#backup_confirm',changed);
+  await openBackups(page);
+  await manual.waitFor();
   await action(manual,'Delete');
   await cancel();
   await action(manual,'Delete');
   await tap('#backup_confirm');
   await manual.waitFor({state:'detached'});
-  assert.equal(await rows.count(),3);
-  assert.equal(await before.count(),2);
+  assert.equal(await rows.count(),6);
+  assert.equal(await before.count(),3);
+  assert.equal(await safety.count(),2);
   assert.equal(await generation('Automatic').count(),1);
 }

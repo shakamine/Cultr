@@ -1,5 +1,7 @@
 .cp-plot { position: relative; min-width: 0; font-variant-numeric: tabular-nums; }
 .cp-plot-svg { display: block; position: absolute; inset: 0; }
+.cp-end-label { font-size: 12px; font-weight: 600; fill: currentColor; pointer-events: none;
+  stroke: white; stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
 .cp-axes text { fill: var(--muted); font-size: 12px; }
 .cp-axes .cp-y-label { fill: var(--ink); font-weight: 600; }
 .cp-grid, .cp-base { stroke: #e1e9e5; shape-rendering: crispEdges; }

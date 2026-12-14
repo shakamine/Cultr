@@ -2,7 +2,7 @@ $(function () {
   const el = name => document.getElementById('backup_' + name);
   const page = el('page'), dialog = el('dialog'), menu = el('open').closest('details');
   const nav = document.querySelector('.workspace-nav');
-  const types = {automatic:'Automatic',manual:'Manual',before_restore:'Before restore'};
+  const types = {automatic:'Automatic',manual:'Manual',before_restore:'Before restore',before_reset:'Before reset'};
   const units = ['B','KB','MB','GB','TB'];
   const bytes = n => {
     let i = 0;
@@ -78,6 +78,8 @@ $(function () {
   });
   el('now').addEventListener('click',()=>action('create',{note:el('note').value}));
   el('retry').addEventListener('click',()=>action('retry'));
+  for (const target of ['demo','empty'])
+    el('reset_'+target).addEventListener('click',()=>action('reset',{target}));
   el('upload').addEventListener('change',event=>{
     const file=event.target.files[0];
     if (!file) return;
@@ -134,14 +136,29 @@ $(function () {
   }
   function offer(data) {
     previewKey=data.key;
-    const restore=data.kind==='restore';
-    el('action').textContent=restore?'Review restore':'Delete backup?';
     const compare=el('comparison');
-    compare.replaceChildren(node('p',data.title));
-    if (restore) {
+    let description=data.title;
+    if (data.reset) {
+      const final=data.kind==='reset_final';
+      el('action').textContent=final?data.title+'? (2 of 2)':'Review reset (1 of 2)';
+      const target=data.reset==='demo'?'fictional demo data with fixed dates':'an empty database';
+      description='Everyone will see '+target+'. This replaces all cultures, history, frozen stock, samples, plans, reference data and counter presets.';
+      el('notice').textContent='Cultr will save and verify a “Before reset” backup. Existing backups and backup settings stay in place. All tabs must reload. Unsaved input and pending previews will be lost.';
+      el('confirm').textContent=final?data.title:'Confirm choice';
+    } else if (data.kind==='restore') {
+      el('action').textContent='Review restore';
+      el('notice').textContent='This will replace the current database. Cultr will save a Before restore backup first. All tabs must reload and unsaved input will be lost.';
+      el('confirm').textContent='Restore database';
+    } else {
+      el('action').textContent='Delete backup?';
+      el('notice').textContent='This permanently deletes the selected backup. Your current records will stay unchanged.';
+      el('confirm').textContent='Delete backup';
+    }
+    compare.replaceChildren(node('p',description));
+    if (data.kind==='restore' || data.kind==='reset') {
       const table=node('table','');
       const header=table.createTHead().insertRow();
-      for (const label of ['','Current','Restore target']) header.append(node('th',label));
+      for (const label of ['','Current',data.reset?'After reset':'Restore target']) header.append(node('th',label));
       const body=table.createTBody();
       const labels={active:'Active cultures',groups:'Total groups',records:'Records',vials:'Frozen vials',latest:'Latest record'};
       for (const [key,label] of Object.entries(labels)) {
@@ -151,10 +168,6 @@ $(function () {
       }
       compare.append(table);
     }
-    el('notice').textContent=restore?
-      'This will replace the current database. Cultr will save a Before restore backup first. All tabs must reload and unsaved input will be lost.':
-      'This permanently deletes the selected backup. Your current records will stay unchanged.';
-    el('confirm').textContent=restore?'Restore database':'Delete backup';
     dialog.showModal();
     el('cancel').focus();
   }
@@ -176,6 +189,7 @@ $(function () {
       return;
     }
     document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+    if (state.reset) el('reload_title').textContent=state.reset==='demo'?'Demo data loaded':'Database reset to empty';
     el('reload').showModal();
     el('reload_now').focus();
   });

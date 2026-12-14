@@ -28,14 +28,14 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
   try {
     await page.locator('[data-culture-id]').filter({hasText:/^Group$/}).first().click();
     await kind('feed').waitFor();
-    const actions=kind('feed').locator('[data-correct-id]:visible, [data-void-id]:visible');
-    assert.equal(await actions.count(),2);
+    const actions=kind('feed').locator('[data-correct-id]:visible');
+    assert.equal(await actions.count(),1);
     await tap('#details .history-plan-toggle');
     assert.ok(await panel.locator('.history-create-schedule').isDisabled());
     assert.ok(await review.isHidden());
     assert.equal(await actions.count(),0);
     await kind('feed').locator('.history-event > summary').press('Enter');
-    assert.equal(await actions.count(),2);
+    assert.equal(await actions.count(),1);
     await kind('feed').locator('.history-event > summary').press('Enter');
     assert.equal(await panel.locator('.history-voided .history-select').count(),0);
     await pick(kind('note').filter({hasText:'First line'}));

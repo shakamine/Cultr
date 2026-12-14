@@ -159,7 +159,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
         tags$span(class="lineage-number",short_passage(current),
           tags$button(type="button",class="group-link",`data-passage-group`=id,"Edit passage"))),
       record(records[[current$entry_event_id]],
-        p(paste(c(current$entry,local_time(current$entry_at,zone),
+        p(culture_icon(current$entry_kind,inline=TRUE),paste(c(current$entry,local_time(current$entry_at,zone),
                   paste(current$entry_quantity,unit_name(current$quantity_unit,current$entry_quantity!=1L),"at entry"),
                   if (!identical(current$started_at %||% current$started_on,current$entry_at))
                     paste("Episode start",lineage_start(current,zone))),collapse=" · ")),
@@ -167,7 +167,8 @@ lineage_view <- function(data,id,zone,mode="timeline") {
       lapply(current$markers,function(e) record(e,p(class=paste("lineage-event",e$kind),
         e$description,if (identical(e$id,current$exit_event_id)) " · Ended"))),
       if (!is.null(current$exit_event_id) && current$exit_kind!="freeze")
-        record(records[[current$exit_event_id]],p(paste("Ended",local_time(current$exit_at,zone),
+        record(records[[current$exit_event_id]],p(culture_icon(current$exit_kind,inline=TRUE),
+                                                   paste("Ended",local_time(current$exit_at,zone),
                                                         "·",lineage_kind(current$exit_kind))))))
 }
 
@@ -195,7 +196,8 @@ lineage_timeline <- function(groups,edges,id,zone) {
       tags$span(class="lineage-track",
         tags$span(class=paste("lineage-life",if (active) "ongoing" else if (g$truncated) "cutoff",
                               if (g$entry_kind=="register_group" && g$start_precision=="unknown") "unknown"),
-          style=sprintf("left:%.7f%%;width:%.7f%%",scale$starts[i],max(0,scale$ends[i]-scale$starts[i]))),
+          style=sprintf("left:%.7f%%;width:%.7f%%",scale$starts[i],max(0,scale$ends[i]-scale$starts[i])),
+          culture_icon(g$entry_kind,inline=TRUE)),
         lapply(g$markers,function(e) {
           label <- e$description
           pos <- scale$at(e$sort_at)

@@ -41,8 +41,8 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     item('task',{...none,kind:'task'}),
     item('finished',{...none,kind:'task',status:'completed'})
   ];
-  const render=items=>page.evaluate(snapshot=>Shiny.shinyapp.dispatchMessage(
-    JSON.stringify({custom:{'cultr-plans':snapshot}})),{...base,items});
+  const render=(items,groups=base.groups)=>page.evaluate(snapshot=>Shiny.shinyapp.dispatchMessage(
+    JSON.stringify({custom:{'cultr-plans':snapshot}})),{...base,items,groups});
   async function fits(width) {
     await page.setViewportSize({width,height:680});
     assert.ok(await page.evaluate(()=>{
@@ -59,6 +59,13 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     await plans();
     assert.equal(await find('[data-plan-grouping][aria-pressed=true]').getAttribute('data-plan-grouping'),group);
   }
+  // Keep the fixture's Sunday when the server sends its next real minute tick.
+  // The live clock and rollover are exercised separately in plans.mjs.
+  await page.evaluate(()=>{
+    $(document).on('shiny:message',event=>{
+      if (event.message.custom?.['cultr-plan-clock']) event.preventDefault();
+    });
+  });
   await render(rows);
   const visible=await ids('#plans_view');
   assert.equal(new Set(visible).size,rows.length-2);
@@ -67,6 +74,8 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.equal(await find(card('timed')+' .pv-late').count(),1);
   assert.match(await find('.pv-block:has('+card('timed')+') h3').innerText(),/Today/);
   assert.match(await find(card('later')).innerText(),/Same → Branch, Destination 2/);
+  assert.ok(await find(card('later')+' .pv-title .operation-icon').isVisible());
+  assert.equal(await find(card('task')+' .operation-icon').count(),0);
   assert.equal(await find('.pv-past').innerText(),'Past items (1)');
   await tap('[data-plan-status=canceled]');
   assert.equal(await find('.pv-past').innerText(),'Past items (2)');
@@ -92,6 +101,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.match(await find(section('planned:c')+' h3').innerText(),/Planned/);
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   await tap('[data-plan-view=calendar]');
+  assert.ok(await find(card('creation')+' .pv-title .operation-icon').isVisible());
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   assert.equal(await find('[data-plan-status=canceled]').isChecked(),true);
   await tap('[data-plan-view=list]');
@@ -103,6 +113,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   for (const [id,primary] of Object.entries({timed:'Record now',ended:'Change group',planned:'Link planned group',
     unassigned:'Assign group',external:'Record now',creation:'Record now',task:'Complete task',finished:'Reopen task'})) {
     await open(id);
+    assert.equal(await find('.plan-head .operation-icon').isVisible(),!['task','finished'].includes(id));
     const footer=await find('.plan-actions button').allInnerTexts();
     assert.deepEqual(footer,id==='finished'?['Duplicate','⋯',primary]:['Edit','Duplicate','⋯',primary]);
     await more();
@@ -130,17 +141,104 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await tap('[data-plan-status=canceled]');
   assert.equal(await find('.pv-past').count(),0);
 
-  // Today falls on Sunday, below the fold in the stacked phone calendar.
+  // Sunday starts the current week even on a phone in a different time zone.
   await page.setViewportSize({width:320,height:480});
   await tap('[data-plan-view=calendar]');
   await press('.pv-pager','Next week');
   await press('.pv-pager','Today');
   const current=find('.pv-day[aria-current=date]');
   assert.equal(await current.getAttribute('data-plan-day'),today);
+  assert.equal(await find('.pv-day').first().getAttribute('data-plan-day'),today);
+  assert.equal(await find('.pv-day').first().getAttribute('aria-label'),'2026-12-06 Sun');
+  assert.deepEqual(await find('.pv-weekend .pv-weekday').allTextContents(),['Sun','Sat','Sun','Sat']);
   assert.ok(await current.locator('.pv-day-head').evaluate(n=>{
     const box=n.getBoundingClientRect();
     return box.top>=0 && box.bottom<=innerHeight;
   }),'Today brings the date heading into view');
+
+  // Same names, different IDs. Changing one set must leave all choices in the other.
+  const groups=[...base.groups,{...base.groups[0],id:'d'},{...base.groups[0],id:'e',label:'Empty'}];
+  const schedules=[...rows,item('second',{plan_id:'q',group_id:'d'}),item('third',{plan_id:'q'}),
+    item('fourth',{group_id:'d'}),item('solo',{plan_id:'solo',plan_name:null})];
+  const filter=key=>'[data-plan-filter="'+key+'"]';
+  const picker='[data-plan-filters]';
+  const todayIds=async()=>(await ids('.pv-day[aria-current=date]')).sort();
+  await render(schedules,groups);
+  await tap(picker);
+  assert.equal(await find('[data-plan-filter^="group:"]').count(),3);
+  assert.deepEqual(await find('.pv-choices').last().locator('label').allTextContents(),['Empty','Same · a','Same · d']);
+  const titles=await find('.pv-choices').first().locator('label').allTextContents();
+  assert.ok(titles.includes('One · p') && titles.includes('One · q') && titles.includes('Same · solo'));
+  assert.ok(titles.some(name=>name.includes('6 items')));
+  const search=find('[data-plan-search=plan]');
+  await search.fill('ONE');
+  assert.equal(await find('[data-plan-filter^="plan:"]').count(),2);
+  await tap(filter('plan:p'));
+  assert.equal(await search.inputValue(),'ONE');
+  await tap(filter('group:a'));
+  assert.deepEqual(await todayIds(),['timed']);
+  assert.ok(await find(card('no-day')).isVisible());
+  assert.deepEqual(await ids('.pv-outside'),['early']);
+  await tap(filter('plan:q'));
+  assert.deepEqual(await todayIds(),['third','timed']);
+  await tap(filter('group:d'));
+  assert.deepEqual(await todayIds(),['fourth','second','third','timed']);
+  await fits(320);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await screenshot('plan-filters-phone');
+  await fits(840);
+  await fits(1366);
+  await screenshot('plan-filters');
+  await page.keyboard.press('Escape');
+  assert.equal(await find(picker).getAttribute('aria-expanded'),'false');
+  assert.match(await find('.pv-applied').innerText(),/One · q/);
+  await tap('[data-plan-select]');
+  await press('.pv-bulk','Select range');
+  assert.equal(await find('.pv-count').innerText(),'4 selected');
+  await tap('[data-plan-view=list]');
+  await groupBy('plan');
+  await tap(picker);
+  await tap(filter('group:d'));
+  assert.equal(await find('.pv-count').innerText(),'2 selected');
+  assert.equal(await find('.pv-past').innerText(),'Past items (1)');
+  assert.equal(await find('.pv-block:has('+card('timed')+') .pv-progress').innerText(),'1 of 7 completed');
+  await tap(filter('plan:q'));
+  assert.equal(await find('.pv-count').innerText(),'1 selected');
+  await tap('[data-plan-print=selected]');
+  const printed=()=>find('.pp-row').evaluateAll(nodes=>nodes.map(n=>n.dataset.id));
+  assert.deepEqual(await printed(),['timed']);
+  await click('pp-close');
+  await tap('[data-plan-select]');
+  await tap('[data-plan-print=today]');
+  assert.deepEqual(await printed(),['timed']);
+  await render([...schedules,item('new'),item('hidden',{group_id:'d'})],groups);
+  assert.deepEqual(await printed(),['timed','new']);
+  await click('pp-close');
+  await tap('[data-plan-print=plan]');
+  assert.deepEqual(await printed(),['early','timed','new','later']);
+  await click('pp-close');
+  await tap(filter('group:e'));
+  await tap(filter('group:a'));
+  assert.match(await find('.pv-empty').innerText(),/No items match/);
+  assert.ok(await find('[data-plan-select]').isDisabled());
+  await fits(320);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await screenshot('plan-list-filters-phone');
+  await tap('[data-plan-view=calendar]');
+  assert.equal(await find('.pv-day').count(),14);
+  assert.match(await find('.pv-empty').innerText(),/No items match/);
+  await press('.pv-applied','Clear filters');
+  assert.ok(await find(card('ended')).isVisible());
+  assert.equal(await find('[data-plan-status=canceled]').isChecked(),false);
+  await tap(filter('group:d'));
+  await render(schedules,groups.map(g=>g.id==='d'?{...g,status:'ended'}:g));
+  assert.equal(await find(filter('group:d')).count(),0);
+  assert.equal(await find('.pv-applied').count(),0);
+  assert.ok(await find(card('task')).isVisible());
+  await tap(picker);
+  await tap(picker);
+  await page.keyboard.press('Escape');
+  assert.equal(await find('#pv-filter-panel').isVisible(),false);
   assert.deepEqual(errors,[]);
-  console.log('PASS: Calendar and List, grouping, past status changes, selections, responsive actions and keyboard dismissal.');
+  console.log('PASS: Calendar and List, grouping, filters, selections, print scope, responsive actions and keyboard dismissal.');
 });

@@ -6,6 +6,9 @@ compare_groups <- function(db,group_id) {
   query(db,paste0(membership_path(roots),"
     SELECT g.id,g.label,g.status,g.quantity,l.name AS cell_line,l.clone,ep.passage,
       ep.started_at,ep.started_on,v.name AS vessel,v.unit,origin.medium,g.treatment,
+      origin.id AS seed_origin,entry.id AS seed_event,entry.kind AS seed_kind,entry.group_id AS seed_owner,
+      coalesce(a.quantity,entry.target_quantity) AS seed_quantity,v.area_cm2 AS seed_area,
+      CASE WHEN entry.kind='passage' THEN entry.sort_at ELSE ep.started_at END AS seed_sort_at,
       CASE entry.kind WHEN 'register_group' THEN 'Registration'
         WHEN 'passage' THEN 'Passage'
         WHEN 'thaw' THEN 'Thaw' END AS start_type,
@@ -20,7 +23,7 @@ compare_groups <- function(db,group_id) {
     JOIN cell_lines l ON l.id=ep.cell_line_id JOIN vessels v ON v.id=g.vessel_id
     JOIN culture_groups origin ON origin.id=p.gid
     LEFT JOIN allocations a ON a.child_id=p.gid
-    LEFT JOIN events entry ON entry.id=coalesce(a.event_id,(
+    LEFT JOIN ordered_events entry ON entry.id=coalesce(a.event_id,(
       SELECT id FROM events WHERE group_id=p.gid AND kind IN ('register_group','thaw')))
     LEFT JOIN event_details d ON d.event_id=entry.id AND entry.kind='register_group'
     WHERE NOT EXISTS (SELECT 1 FROM group_relations r WHERE r.child_id=p.gid
@@ -38,6 +41,51 @@ compare_labels <- function(values,zone) {
   values
 }
 
+# A split inherits the original entry, including its quantity. Each destination
+# has its own seed point even when a single passage created several groups.
+compare_seeds <- function(groups,zone) {
+  seeds <- groups[groups$id==groups$seed_origin & !is.na(groups$start_label) &
+    is.finite(groups$initial) & is.finite(groups$seed_area),]
+  if (!nrow(seeds)) return(list())
+  # A date-only registration has no event ordering key for the culture start.
+  # Anchor it to the local date for layout only, keeping the supplied precision.
+  dated <- is.na(seeds$seed_sort_at)
+  if (any(dated)) {
+    days <- unique(seeds$started_on[dated])
+    starts <- vapply(days,function(day) day_bounds(day,zone)[1],"")
+    seeds$seed_sort_at[dated] <- starts[seeds$started_on[dated]]
+  }
+  points <- data.frame(id=seeds$seed_event,kind="seeding",key=paste0("seeding:",seeds$id),
+    event_kind=seeds$seed_kind,group_id=seeds$seed_owner,group_label=seeds$label,
+    occurred_at=ifelse(is.na(seeds$started_at),seeds$started_on,seeds$started_at),
+    sort_at=seeds$seed_sort_at,time_label=seeds$start_label,basis=seeds$basis,
+    live_cells=seeds$initial*seeds$seed_quantity,quantity=seeds$seed_quantity,
+    unit=seeds$unit,area_cm2=seeds$seed_area,density=seeds$initial/seeds$seed_area)
+  valid <- is.finite(points$live_cells) & is.finite(points$density)
+  split(records(points[valid,]),seeds$id[valid])
+}
+
+# A passage count belongs to the vessels taken from its source. A pooled
+# measurement cannot be attributed to any one group, even the event owner.
+compare_passages <- function(db,ids,zone) {
+  points <- query(db,"SELECT e.id,e.kind,e.kind AS event_kind,'passage:'||e.id AS key,
+      e.group_id,g.label AS group_label,
+      e.occurred_at,e.sort_at,src.harvested AS quantity,v.unit,v.area_cm2,
+      CAST(json_extract(d.detail_json,'$.changes.measurement.counts.live_cells') AS REAL) AS live_cells
+    FROM ordered_events e JOIN event_details d ON d.event_id=e.id
+    JOIN suspensions s ON s.event_id=e.id
+    JOIN suspension_sources src ON src.suspension_id=s.id AND src.group_id=e.group_id
+    JOIN culture_groups g ON g.id=src.group_id JOIN vessels v ON v.id=g.vessel_id
+    WHERE e.kind='passage' AND e.group_id IN (SELECT value FROM json_each(?))
+      AND v.area_cm2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM suspension_sources other
+        WHERE other.suspension_id=s.id AND other.group_id!=src.group_id)
+    ORDER BY e.sort_at,e.rowid",ids)
+  points$time_label <- compare_labels(points$occurred_at,zone)
+  points$density <- points$live_cells/points$quantity/points$area_cm2
+  points <- points[is.finite(points$density),]
+  split(records(points),points$group_id)
+}
+
 compare_data <- function(db,group_id,zone) {
   # One read transaction prevents a correction from appearing halfway through
   # the projection. Project each source record once, even with many branches.
@@ -45,8 +93,8 @@ compare_data <- function(db,group_id,zone) {
     groups <- compare_groups(db,group_id)
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
     groups$start_label <- compare_labels(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
-    rows <- records(groups)
     ids <- json(as.list(groups$id))
+    passages <- compare_passages(db,ids,zone)
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
         ordered.sort_at,e.target_quantity,e.effective_note AS note,e.medium,
         json_extract(d.detail_json,'$.operation.treatment') AS treatment,
@@ -66,6 +114,8 @@ compare_data <- function(db,group_id,zone) {
         AND (p.cutoff IS NULL OR CASE WHEN e.kind='split_group'
           THEN e.rowid=p.cutoff ELSE e.rowid<p.cutoff END)"),ids)
   })
+  seeds <- compare_seeds(groups,zone)
+  rows <- records(groups[!startsWith(names(groups),"seed_")])
   events$time_label <- compare_labels(events$occurred_at,zone)
   index <- if (nrow(links)) split(match(links$id,events$id),links$root_id) else list()
   combined <- function(values) {
@@ -81,6 +131,7 @@ compare_data <- function(db,group_id,zone) {
     row["treatment"] <- list(combined(c(row$treatment,events$treatment[at])))
     row$observations <- sum(events$kind[at]=="observe")
     row$event_ids <- as.list(events$id[at])
+    row$density <- c(seeds[[groups$seed_origin[i]]],passages[[row$id]]) %||% list()
     row
   })
   list(reference=group_id,zone=zone,groups=groups,events=records(events))

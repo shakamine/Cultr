@@ -29,7 +29,7 @@ backup_page <- function() {
                   tags$option(value="days","Days"),tags$option(value="weeks","Weeks")))),
             div(tags$label('for'="backup_keep","Keep latest"),number("keep",10,"Keep latest")),
             backup_button("save","Save settings")),
-          tags$p("Checks for changes when you open Cultr. Manual and pre-restore backups are kept until deleted.")),
+          tags$p("Checks for changes when you open Cultr. Manual and safety backups are kept until deleted.")),
         tags$section(class="panel-box",
           tags$h2("Manual backup"),
           div(class="backup-manual",
@@ -41,13 +41,18 @@ backup_page <- function() {
         div(class="section-head",tags$h2("Backup history ",tags$span(id="backup_count")),
             fileInput("backup_upload",NULL,accept=".sqlite",buttonLabel="Restore from file")),
         div(id="backup_history")),
+      tags$section(class="panel-box backup-reset",
+        div(tags$h2("Reset current data"),
+          tags$p("Replace the entire database for everyone. Existing backups and backup settings stay in place.")),
+        div(class="actions",backup_button("reset_demo","Load demo data"),
+            backup_button("reset_empty","Start empty"))),
       tags$dialog(id="backup_dialog",'aria-labelledby'="backup_action",
         tags$h2(id="backup_action"),div(id="backup_comparison"),
         tags$p(id="backup_notice"),
         tags$footer(backup_button("cancel","Cancel"),backup_button("confirm","Confirm",TRUE)))),
     tags$dialog(id="backup_reload",'aria-labelledby'="backup_reload_title",
       tags$h2(id="backup_reload_title","Database restored"),
-      tags$p("Another tab restored a backup. Reload to continue with the restored records. Unsaved input will be lost."),
+      tags$p("Another tab replaced the current data. Reload to continue. Unsaved input will be lost."),
       backup_button("reload_now","Reload Cultr",TRUE)))
 }
 
@@ -65,11 +70,11 @@ require_current_session <- function(session) {
   if (!is.null(current)) req(current())
 }
 
-backup_finish_restore <- function(runtime,initiator) {
+backup_finish_restore <- function(runtime,initiator,reset=NULL) {
   clients <- runtime$clients
   runtime$clients <- list()
   for (client in clients) {
-    try(client$sendCustomMessage("cultr-restored",list(reload=identical(client$token,initiator$token))),
+    try(client$sendCustomMessage("cultr-restored",list(reload=identical(client$token,initiator$token),reset=reset)),
         silent=TRUE)
     try(client$close(),silent=TRUE)
   }
@@ -119,12 +124,13 @@ mount_backups <- function(input,session,db,zone,runtime) {
   # The browser can confirm only the exact preview held by this session.
   offer <- function(kind,title,id=NULL,preview=NULL) {
     key <- new_id(db)
-    pending <<- list(key=key,kind=kind,id=id,preview=preview)
+    pending <<- list(key=key,kind=kind,title=title,id=id,preview=preview)
     describe <- function(x) {
-      x$latest <- local_time(x$latest,zone)
+      x$latest <- if (is.null(x$latest)) "None" else local_time(x$latest,zone)
       x
     }
-    send(offer=list(kind=kind,title=title,key=key,current=if (!is.null(preview)) describe(preview$current),
+    send(offer=list(kind=kind,title=title,key=key,reset=preview$reset,
+                    current=if (!is.null(preview)) describe(preview$current),
                     target=if (!is.null(preview)) describe(preview$target)))
   }
   run <- function(expr) {
@@ -159,6 +165,13 @@ mount_backups <- function(input,session,db,zone,runtime) {
         pending <<- NULL
         return()
       }
+      if (a$op=="reset") {
+        pending <<- NULL
+        preview <- backup_preview(store,reset=a$target)
+        title <- if (preview$reset=="demo") "Reset to demo data" else "Reset to empty"
+        offer("reset",title,preview=preview)
+        return()
+      }
       if (a$op %in% c("download","restore","delete")) {
         id <- a$id
         if (!scalar_text(id)) invalid("backup","Select a backup.")
@@ -174,7 +187,8 @@ mount_backups <- function(input,session,db,zone,runtime) {
             })
           send(download=url)
         } else {
-          type <- switch(row$kind,manual="Manual",automatic="Automatic",before_restore="Before restore")
+          type <- switch(row$kind,manual="Manual",automatic="Automatic",
+                         before_restore="Before restore",before_reset="Before reset")
           title <- paste(c(type,local_time(row$created_at,zone),row$note),collapse=" · ")
           offer(a$op,title,id,if (a$op=="restore") backup_preview(store,path))
         }
@@ -197,12 +211,18 @@ mount_backups <- function(input,session,db,zone,runtime) {
           choice <- pending
           pending <<- NULL
           if (is.null(choice) || !identical(a$key,choice$key))
-            invalid("backup","The preview expired. Select the backup again.")
-          if (choice$kind=="restore") {
+            invalid("backup","The preview expired. Review your choice again.")
+          if (choice$kind=="reset") {
+            # Issue a new, single-use key for the same comparison. Repeating
+            # the first confirmation can never authorize the replacement.
+            offer("reset_final",choice$title,preview=choice$preview)
+            return()
+          }
+          if (choice$kind %in% c("restore","reset_final")) {
             runtime$restoring <- TRUE
             tryCatch({
               backup_restore(store,choice$preview)
-              backup_finish_restore(runtime,session)
+              backup_finish_restore(runtime,session,choice$preview$reset)
             },finally=runtime$restoring <- FALSE)
             return()
           }

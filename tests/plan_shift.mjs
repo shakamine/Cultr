@@ -1,4 +1,4 @@
-// The fixture supplies a lab-local Monday. All test items are free-text tasks.
+// All test items are free-text tasks. The displayed week begins on Sunday.
 import assert from 'node:assert/strict';
 
 export async function exercisePlanShift({page,click,fill,until,tap,press,set,screenshot}) {
@@ -8,8 +8,8 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   const row = (n,name) => '.pe-row:nth-child('+n+') [name="'+name+'"]';
   const card = title => '.pv-open[title*="'+title+'"]';
   const day = index => '[data-plan-day="'+dates[index]+'"]';
-  const stamp = index => new Date(dates[index]+'T12:00:00Z').toLocaleDateString('en-US',
-    {weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+  const stamp = index => dates[index]+' '+new Date(dates[index]+'T12:00:00Z').toLocaleDateString('en-US',
+    {weekday:'short',timeZone:'UTC'});
   async function schedule(entries,total) {
     await tap('#details [data-schedule]');
     await fill('pe-name','Weekly review');
@@ -46,7 +46,7 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   const dates=await page.locator('[data-plan-day]').evaluateAll(days=>days.map(n=>n.dataset.planDay));
   const history=await page.locator('#details .history-list').innerText();
   const tasks=[
-    ['Earlier date',3],['Any time Friday',4],['Morning review',4,'08:00'],
+    ['Earlier date',3],['Any time Thursday',4],['Morning review',4,'08:00'],
     ['Review notes',4,'14:30'],['Send reminder',4,'17:00'],['Follow up',7],
     ['Already done',8],['Unscheduled task',null]
   ];
@@ -60,10 +60,10 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   const original=await page.locator(card('Review notes')).getAttribute('data-plan-open');
 
   // Date-only anchors include the full day. Closing the preview changes nothing.
-  await preview('Any time Friday',1);
+  await preview('Any time Thursday',1);
   assert.equal(await previewRows.count(),5);
   await tap('.plan-head button');
-  assert.ok(await page.locator(day(4)+' '+card('Any time Friday')).isVisible());
+  assert.ok(await page.locator(day(4)+' '+card('Any time Thursday')).isVisible());
   assert.ok(await page.locator(day(7)+' '+card('Follow up')).isVisible());
 
   // A timed anchor excludes earlier times and date-only tasks on that day.

@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+
+export async function exerciseDensity({page, tap, fill, click, screenshot}) {
+  await fill('cell_format','grouped');
+  await tap('#details .history-head [data-compare-id]');
+  const compare = page.locator('#compare_page');
+  const button = name => compare.getByRole('button',{name,exact:true});
+  const candidate = name => compare.getByRole('checkbox',{name:'Compare '+name,exact:true});
+  const chart = compare.locator('.cm-chart');
+  const observation = chart.locator('.cp-mark[data-kind=observe]');
+  const seeds = chart.locator('.cp-mark[data-kind=seeding]');
+  const passage = chart.locator('.cp-mark[data-kind=passage]');
+  const segment = chart.locator('.cp-segment');
+  const x = point => point.evaluate(mark=>mark.getCTM().e);
+
+  await observation.waitFor();
+  assert.equal(await button('Confluence').getAttribute('aria-pressed'),'true');
+  await button('Cell density').click();
+  await chart.locator('.cp-plot-empty').waitFor();
+  assert.equal(await chart.locator('.cp-mark').count(),0);
+  await candidate('G03').check();
+  const id = await seeds.getAttribute('data-event-id');
+  assert.ok(id);
+  assert.equal(await segment.count(),0,'A lone start has no endpoint');
+
+  // G03 starts at the same instant that G02 ends, with a different reading.
+  await candidate('G02').check();
+  assert.equal(await passage.getAttribute('data-event-id'),id);
+  assert.equal(await seeds.count(),2);
+  const child = chart.locator('.cp-mark[data-kind=seeding][data-event-id="'+id+'"]');
+  assert.ok(await x(child) < await x(passage),'Elapsed days align starts at day zero');
+  assert.equal(await segment.count(),1);
+  assert.notEqual(await segment.evaluate(line=>getComputedStyle(line).strokeDasharray),'none');
+  await passage.hover();
+  const tooltip = await chart.getByRole('tooltip').innerText();
+  assert.match(tooltip,/G02/);
+  assert.match(tooltip,/\b80\b/);
+  assert.match(tooltip,/cm²/);
+  assert.match(tooltip,/2026-12-04 22:00/);
+  assert.match(tooltip,/Day 2\.5\b/);
+  await passage.click();
+  const modal = page.locator('#shiny-modal');
+  const edit = modal.getByRole('button',{name:'Edit record'});
+  assert.equal(await edit.getAttribute('data-correct-id'),id);
+  assert.match(await modal.innerText(),/Stored reading/);
+  await modal.locator('.modal-footer').getByRole('button',{name:'Close'}).click();
+  await modal.waitFor({state:'detached'});
+
+  // The destination point has its own value but editing it must open G02's
+  // passage. A correction to the count changes only the source endpoint.
+  await child.click();
+  await edit.waitFor();
+  assert.match(await modal.innerText(),/G03/);
+  assert.match(await modal.innerText(),/Passage from G02/);
+  assert.match(await modal.innerText(),/2,200/);
+  await edit.click();
+  await fill('concentration','3300');
+  await click('save_record');
+  await modal.getByText('Preview edit · G02',{exact:true}).waitFor();
+  await click('commit');
+  await modal.waitFor({state:'detached'});
+  await chart.locator('[data-kind=passage][aria-label*="120 cells/cm²"]').waitFor();
+  assert.match(await child.getAttribute('aria-label'),/40 cells\/cm²/);
+  await fill('cell_format','scientific');
+  assert.match(await passage.getAttribute('aria-label'),/1\.2E2 cells\/cm²/);
+  await fill('cell_format','grouped');
+
+  await button('Calendar').click();
+  assert.equal(await x(child),await x(passage),'Calendar aligns readings from the same record');
+  const opacity = compare.getByRole('combobox',{name:'Line opacity for G02'});
+  await opacity.selectOption({label:'50%'});
+  await button('Confluence').click();
+  await observation.waitFor();
+  assert.equal(await seeds.count(),0);
+  assert.equal(await passage.count(),0);
+  assert.ok(await candidate('G02').isChecked() && await candidate('G03').isChecked());
+  assert.equal(await opacity.inputValue(),'0.5');
+  await button('Cell density').click();
+  assert.equal(await button('Calendar').getAttribute('aria-pressed'),'true');
+  assert.equal(await segment.evaluate(line=>getComputedStyle(line).opacity),'0.5');
+
+  await page.setViewportSize({width:320,height:568});
+  await page.waitForFunction(()=>{
+    const chart = document.querySelector('.cm-chart');
+    return chart.querySelector('svg')?.width.baseVal.value === chart.clientWidth;
+  });
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=320));
+  await chart.scrollIntoViewIfNeeded();
+  await screenshot('compare-density-phone');
+}

@@ -33,10 +33,10 @@ important_omission <- function(op) {
   NULL
 }
 
-show_review <- function(title, ..., omission=NULL,save_label="Save record") {
+show_review <- function(title, ..., omission=NULL,confirm=NULL,topic="preview") {
   insertUI(selector="#shiny-modal .modal-content", where="afterBegin",
     ui=div(id="record-review", role="region", `aria-labelledby`="review-title",
-      div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",help_title(title,"preview"))),
+      div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",help_title(title,topic))),
       div(class="modal-body",
         if (!is.null(omission)) div(class="important-omission",role="alert",
           tags$strong(icon("triangle-exclamation"),omission$title),
@@ -44,7 +44,8 @@ show_review <- function(title, ..., omission=NULL,save_label="Save record") {
         ...),
       div(class="modal-footer",if (is.null(omission)) modalButton("Cancel"),
           actionButton("edit_record","Back to edit",class=if (!is.null(omission)) "btn-primary"),
-          actionButton("commit",omission$save %||% save_label,class=if (is.null(omission)) "btn-primary" else "btn-warning"))))
+          confirm %||% actionButton("commit",omission$save %||% "Save record",
+                                   class=if (is.null(omission)) "btn-primary" else "btn-warning"))))
 }
 field_grid <- function(...) div(class="field-grid", ...)
 wide_field <- function(...) div(class="wide-field", ...)

@@ -6,6 +6,7 @@ import { exerciseInputValidation } from './input_validation.mjs';
 import { exerciseLineage } from './lineage.mjs';
 import { exerciseGrid } from './grid.mjs';
 import { exerciseCompare } from './compare.mjs';
+import { exerciseDensity } from './density.mjs';
 import { exerciseExport } from './export.mjs';
 import { exercisePlans } from './plans.mjs';
 import { exercisePlanLinks } from './plan_links.mjs';
@@ -33,15 +34,16 @@ const result = {
   lineage: 'timeline and tree switching, branch selection, filters, History and responsive layout',
   grid: 'Options, culture grid and list, selection, preferences, sorting and Lineage navigation',
   compare: 'Compare filtering, mobile layout, shared record edits and History navigation',
+  density: 'Compare cell density, elapsed and calendar axes, missing readings and original records',
   export: 'History and Compare export settings, previews and JSON and Markdown downloads',
   plans: 'Plans workspace, scheduling, editing, duplication and view preferences',
   'plan-links': 'scheduled records, manual links and group transitions',
   'plan-shift': 'preview and postpone remaining items in a plan',
   'plan-print': 'schedule print scopes, filters and multipage Letter and A4 checklists',
   'plan-amounts': 'selected quantity, optional schedule amounts, record drafts and independent actuals',
-  backup: 'automatic and manual backups, download, upload, two-tab restore and rollback',
+  backup: 'automatic and manual backups, download, upload, two-tab restore, double-confirmed resets and rollback',
   help: 'contextual Help, glossary, tooltips and intact Passage and schedule drafts',
-  'backup-failure': 'persistent backup warning, continued entry and successful retry'
+  'backup-failure': 'persistent backup warning, blocked reset without a safety backup, continued entry and retry'
 };
 
 if (!url || !Object.hasOwn(result, mode))
@@ -143,7 +145,7 @@ await runBrowser(url, mode, async controls => {
   const scenarios = {
     'input-validation': exerciseInputValidation,
     forms:exerciseForms, lineage:exerciseLineage, grid:exerciseGrid, compare:exerciseCompare, export:exerciseExport,
-    plans:exercisePlans,
+    density:exerciseDensity, plans:exercisePlans,
     'plan-links':exercisePlanLinks, 'plan-shift':exercisePlanShift,
     'plan-print':exercisePlanPrint, 'plan-amounts':exercisePlanAmounts, 'two-tabs':raceTwoTabs,
     backup:exerciseBackup, 'backup-failure':exerciseBackupFailure, help:exerciseHelp
@@ -377,7 +379,7 @@ await runBrowser(url, mode, async controls => {
     await fill('destination_passage','8'); await fill('dest_1_label','Z01');
     await fill('dest_1_quantity','2'); await fill('dest_1_ratio','4');
     await review('Destination passage · 8');
-    await until(text('Passage 8'),'reported destination number');
+    await until(text('Current passage 8'),'reported destination number');
     await fill('search','');
     await fill('culture_sort','time_since_start_asc');
     await until(order+'==="Z01,A01,G01"','shortest duration first with label tie-break');

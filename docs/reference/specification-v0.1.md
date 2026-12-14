@@ -186,7 +186,7 @@ Apply the choices only when the record saves successfully. Record changes in sch
 
 **Overdue.** Keep an overdue item pending and show **Overdue** when its scheduled time has passed. A date-only item remains due throughout that day in the lab time zone and becomes overdue the next day. Undated, completed and canceled items never show this label. Reevaluate the label after rescheduling or restoring an item.
 
-**Weekdays.** Show weekday headings in the date picker and display the weekday alongside each chosen date while composing or rescheduling a plan. Update it immediately when the date changes, including for each row of a multi-day plan. Include the weekday in Plans, the next item in Cultures and schedule change history. Derive it from the scheduled calendar date in the lab time zone, even when the browser uses another zone. Keep weekends selectable.
+**Weekdays.** Start calendar weeks on Sunday. Show the weekday after the date, for example `2026-12-18 Fri`, with the optional time last. Use the day number and weekday in compact calendar cells. Include the weekday in History date headings, Plans, the next item in Cultures and schedule change history. Update it immediately as dates change. Use the lab calendar date regardless of the browser time zone and keep weekends selectable.
 
 **Manual planning.** The first release excludes recurring schedules. Users typically plan one or two weeks at a time, creating items from scratch or copying previous items and adjusting them individually. A plan can still be a single item or span other dates. Advancing to another week never creates items automatically.
 
@@ -198,7 +198,7 @@ Apply the choices only when the record saves successfully. Record changes in sch
 
 ### M7 historical comparisons
 
-Compare displays recorded observations and opens their original records for review or correction. It reads existing history without adding a separate copy of the data.
+Compare displays confluence and live cell density and opens the original records for review or correction. It reads existing history without adding a separate copy of the data.
 
 **Navigation and layout.** Open Compare from History or either culture layout. Keep the reference group and comparison selections when moving between History, Lineage and Compare. Show the chart above a collapsible table of candidates. Keep it visible while scrolling the table. Retain the axis and event controls in the expanded chart.
 
@@ -213,6 +213,10 @@ Compare displays recorded observations and opens their original records for revi
 Use color for groups and a thicker stroke for the reference. Connect observations with straight lines. Use filled circles for measured values and open circles for estimates. Hover for details including time, value, basis and scope. Open the source record for review or editing on click. Display Treat and Feed icons below the plot, with independent controls enabled by default.
 
 **Selection and preferences.** Update the chart immediately without a group limit. Hover over a legend entry to emphasize its curve and dim the others. Click to pin or release emphasis. Provide individual removal and **Clear all**, always retaining the reference group. Store match field selections, tolerances, axis, event visibility and sort order in browser local storage with **Reset to defaults**. Keep selected groups and temporary filters within the session.
+
+**Cell density.** Default to **Confluence**. Switching metrics preserves selected groups, time axis, event visibility, emphasis and opacity. Replace the candidate observation count with density availability. Show live cells per cm² using each vessel's area. An open circle at the original start uses the initial live cells per vessel and identifies targets. Splits inherit that point. A filled circle at each passage uses its live count divided by the area of the harvested source vessels. Omit pooled source counts and points with missing inputs. Keep explicit zero values.
+
+Connect each passage directly to its own seeding point with a dashed line. Leave unpaired points unconnected. A passage and each of its destinations have separate points with the same underlying record ID. Open the original record for edits. Recompute points from current records and reference data.
 
 ### M8 In-app growth prediction
 
@@ -282,7 +286,8 @@ Use inclusive lower and upper bounds and allow either bound on its own. A group 
 
 - **Backup status** shows the last successful backup time, the next date an automatic backup is eligible on a user visit and the total storage used by backups.
 - **Automatic backup** lets the user enable or disable automatic backups, choose the interval and set the maximum number of automatic generations.
-- **Backup history** lists the newest backups first. Show the timestamp, type, optional note and file size. Distinguish **Automatic**, **Manual** and **Before restore** with colored text labels. Offer download, restore and delete actions for each backup.
+- **Backup history** lists the newest backups first. Show the timestamp, type, optional note and file size. Distinguish **Automatic**, **Manual**, **Before restore** and **Before reset**. Offer download, restore and delete actions for each backup.
+- **Reset current data** offers **Load demo data** and **Start empty** in Shiny only. Compare the current database with the bundled demo or a fresh database. Require two separate confirmations of the same target. Cancel if either side changes or if a verified **Before reset** backup cannot be saved. Apply the same transaction, session and draft safeguards as a restore. Keep existing backups and settings.
 - **Back up now** creates a manual backup with an optional note.
 - **Restore from file** opens the upload and restore preview workflow.
 
@@ -292,7 +297,7 @@ Create at most one backup on a visit, even if multiple intervals have elapsed. O
 
 **Backup failures.** Keep normal data entry available. Flag **Options** until a backup succeeds and show the problem with **Retry now** on the backup page. Retry a failed automatic backup on the next eligible visit.
 
-**Retention.** After a new automatic backup passes verification, remove the oldest automatic backups for that database until the configured limit is met. A failed or skipped backup leaves every existing generation intact. Manual, pre-restore and deployment backups are outside the automatic retention limit.
+**Retention.** After a new automatic backup passes verification, remove the oldest automatic backups for that database until the configured limit is met. A failed or skipped backup leaves every existing generation intact. Manual, pre-restore, pre-reset and deployment backups are outside the automatic retention limit.
 
 **Manual backups.** Let the user create a backup on demand with an optional note. Keep each manual backup until the user explicitly deletes it through the Shiny UI.
 
@@ -451,6 +456,8 @@ Show the note as its own History entry in performed order. Saving or editing a n
 
 ##### M12-2c Record cancellation
 
+**Location.** Show **Void** at the lower left of the record editor. Disable it when cancellation would break a dependency or a balance. Explain why on hover or keyboard focus. The preview uses the saved record. Returning to the editor keeps unsaved changes.
+
 **Void a record.** Allow an operator to void an erroneous or duplicate operation when all remaining records can stay consistent. Always require **Preview** and explicit confirmation. Show the selected record and the effects on inventory, later records and linked plans. Recheck dependencies before committing. If another record would become invalid, identify it and leave everything unchanged. Never cascade cancellation to dependent records.
 
 **Effects.** Recalculate the affected state using the remaining valid records. Voiding an observation updates **Last observation**, sorting and Compare. Voiding Feed, Treat or Note removes that entry and its effects. For Passage and Split, apply the destination removal rules, withdraw the created groups from inventory and Lineage and restore the affected source counts. For Freeze and Thaw, reconcile both culture and stock balances. Restore counts for Harvest cells and End. Collect supernatant leaves the active count unchanged.
@@ -485,6 +492,8 @@ Recheck the link and item revision before saving. Commit the record cancellation
 
 ##### M12-3a Schedule entry
 
+**Optional calendar preview.** Show each Sunday-to-Saturday week containing a draft item. Expand multi-date rows into individual occurrences, distinguish draft items from pending saved items and list undated drafts separately. Return to the draft without losing edits. Allow direct saving without a preview.
+
 **One editor.** Start with one item. Keep the item type, group, date, weekday and **Add dates** visible. Show a task title when needed. Allow the draft to grow with **Add another** and **Duplicate item**. A plan name stays optional.
 
 **Planned quantities.** Keep this section outside **More options**. All quantities remain optional. Show existing values when editing, duplicating or planning from History, including for operations that normally start collapsed.
@@ -512,6 +521,8 @@ Accept typed local times and 15-minute presets. A blank time leaves the item dat
 **Validation.** Validate every item, including collapsed rows. Expand all rows with errors, reveal the affected fields and focus the first error. Preserve the rest of the draft.
 
 ##### M12-3c Calendar and List
+
+**Filters.** Offer searchable multi-select lists for plans and active groups. Match any selected ID within each list and require both lists to match when both have selections. Share filters across Calendar, List, bulk selection and print. Clearing these choices leaves the status filters unchanged.
 
 **Navigation.** Offer **Calendar** and **List** in the Plans header. Show **Group by** only in List. Keep **Completed** and **Canceled** filters and eligible selections when switching views or grouping. Keep the two-week and four-week Calendar options.
 

@@ -79,10 +79,6 @@ $(function () {
       block.hidden = !block.hidden;
       changes.setAttribute('aria-expanded', String(!block.hidden));
     }
-    const cancel = e.target.closest('[data-void-id]');
-    if (cancel) Shiny.setInputValue('pick_void', {
-      id: cancel.dataset.voidId, source: !!cancel.closest('#source_records')
-    }, {priority: 'event'});
   });
   // Observe Shiny output replacements, including a source dialog opened later.
   new MutationObserver(records => {

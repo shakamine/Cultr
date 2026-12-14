@@ -25,7 +25,7 @@
     position: sticky; top: 0; z-index: 4;
   }
 }
-.cm-plot-tools, .cm-tools, .cm-tools-right, .cm-key, .cm-axis, .cm-hint, .cm-check,
+.cm-plot-tools, .cm-tools, .cm-tools-right, .cm-key, .cm-axis, .cm-metric, .cm-hint, .cm-check,
 .cm-legend, .cm-chip, .cm-settings, .cm-row-label { display: flex; align-items: center; }
 .cm-plot-tools { padding: 11px 16px 0; flex-wrap: wrap; gap: 9px 18px; }
 .cm-btn, .cm-control, .cm-collapse, .cm-pin, .cm-remove {
@@ -39,9 +39,9 @@
 .cm-btn:hover, .cm-btn[aria-expanded=true], .cm-filtered, .cm-btn[aria-pressed=true] {
   background: #e6f2ec; color: var(--teal); border-color: #77a99a;
 }
-.cm-axis { background: var(--tint); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
-.cm-axis button { min-height: 27px; padding: 4px 11px; background: transparent; border: 0; }
-.cm-axis button[aria-pressed=true] { color: white; background: var(--teal); border-radius: 5px; }
+:is(.cm-axis,.cm-metric) { background: var(--tint); border: 1px solid var(--line); border-radius: 7px; padding: 2px; }
+:is(.cm-axis,.cm-metric) button { min-height: 27px; padding: 4px 11px; background: transparent; border: 0; }
+:is(.cm-axis,.cm-metric) button[aria-pressed=true] { color: white; background: var(--teal); border-radius: 5px; }
 .cm-axis button:disabled { color: #7a8d86; cursor: default; }
 .cm-check { gap: 7px; font-size: 13px; font-weight: 500; margin: 0; cursor: pointer; }
 #compare_page input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--teal);
@@ -49,7 +49,7 @@
 .cm-key { font-size: 12px; gap: 13px; color: var(--cm-muted); margin-left: auto; }
 .cm-key span::before { content: ''; display: inline-block; border: 1.7px solid currentColor;
   border-radius: 50%; margin: 0 6px 1px 0; width: 9px; height: 9px; }
-.cm-measured::before { background: currentColor; }
+.cm-measured::before, .cm-passage::before { background: currentColor; }
 .cm-expand::before { content: '⤢'; font-size: 17px; line-height: 12px; margin-right: 6px; vertical-align: -1px; }
 .cm-expand[aria-pressed=true]::before { content: '↙'; }
 .cm-chart { margin: 6px 15px 10px; height: clamp(232px,33dvh,368px); }
@@ -66,8 +66,13 @@
   border: none; min-height: 27px; padding: 4px 7px; }
 .cm-pin { max-width: min(320px,60vw); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .cm-pin::before { content: ''; display: inline-block; vertical-align: middle; height: 3px;
-  border-radius: 3px; width: 18px; margin: 0 7px 2px 2px; background: var(--series); }
+  border-radius: 3px; width: 18px; margin: 0 7px 2px 2px; background: var(--series); opacity: var(--line-opacity); }
 .cm-primary .cm-pin::before { height: 4px; }
+.cm-opacity { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0 3px 0 7px;
+  border-left: 1px solid var(--line); font-size: 12px; font-weight: 400; color: var(--cm-muted); }
+.cm-opacity .cm-control { color: inherit; padding: 3px 0; min-height: 28px;
+  font-size: 12px; font-weight: 600; background: transparent; border: 0; cursor: pointer; }
+.cm-opacity .cm-control:hover { background: white; }
 .cm-chip:has([aria-pressed=true]) { border-color: var(--series); box-shadow: inset 0 0 0 1px var(--series); }
 .cm-chip.cm-dim { opacity: .55; }
 .cm-chip .cm-remove { font-size: 18px; font-weight: 400; color: var(--muted); }
@@ -164,8 +169,15 @@
   .cm-plot-tools .cm-check { order: 2; }
   .cm-plot-tools .cm-key { order: 3; margin-left: auto; gap: 8px; font-size: 11px; }
   .cm-plot-tools .cm-btn { font-size: 12px; padding-inline: 7px; }
-  .cm-axis button { font-size: 12px; padding-inline: 8px; }
+  .cm-metric { order: -2; }
+  .cm-expand { order: -1; }
+  .cm-axis { margin-right: auto; }
+  :is(.cm-axis,.cm-metric) button { font-size: 12px; padding-inline: 8px; }
   .cm-legend { padding: 8px; }
+  .cm-chip .cm-pin { max-width: 44vw; }
+  .cm-chip :is(.cm-pin,.cm-remove) { min-height: 40px; }
+  .cm-opacity { flex-direction: column; gap: 0; padding: 2px 3px; font-size: 11px; }
+  .cm-opacity .cm-control { min-height: 24px; padding: 0; }
   .cm-hint { padding: 7px 9px; flex-wrap: wrap; }
   .cm-hint .group-link { font-size: 12px; }
   .cm-table th:first-child { min-width: 118px; max-width: 126px; }

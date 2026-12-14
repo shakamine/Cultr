@@ -4,7 +4,7 @@
 .history-selection-count { color: var(--muted); font-variant-numeric: tabular-nums; }
 .history-browser:not(.history-planning) :is(.history-plan-actions,.history-select),
 .history-planning .history-plan-toggle,
-.history-planning .history-event:not([open]) + .history-actions :is([data-correct-id],[data-void-id]),
+.history-planning .history-event:not([open]) + .history-actions [data-correct-id],
 .history-selected-only :is(.history-filters,.history-filter-controls) { display: none; }
 .history-planning input.history-select { position: absolute; left: 14px; top: 13px; width: 17px;
   height: 17px; margin: 0; accent-color: var(--teal); cursor: pointer; }
