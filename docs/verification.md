@@ -361,3 +361,11 @@ Verified on Windows with R 4.6.2, local Shiny and Chrome at desktop and phone wi
 - The R comparison tests covered split inheritance, partial passages, pooled counts, missing inputs, zero, date precision, reference edits, corrections and voids. Both Node comparison suites passed.
 - The Chrome density scenario opened a destination seed, edited the source passage and checked that the source point moved while the destination target stayed fixed. The Compare, match fields, Help, export and backup scenarios also passed.
 - In the updated demo, A02 and A03 have paired readings. A04 shares A02's seeding point. Confirmed both time axes, all four count formats, selection, emphasis and chart expansion across metric changes. No LAN deployment was involved.
+
+## Cell density, schedule previews and resets on macOS and a test server · December 14, 2026
+
+On macOS, all 44 R test files, both Node comparison suites and all 26 Chrome scenarios passed. Chrome opened the default installation on port 4317. The installed Codex client verified receipt replay and reads after a worker restart.
+
+The original shared deployment layout omitted the packaged demo database, which prevented **Load demo data** from opening its review dialog. Release `c64f17c` includes the file in each shared app directory. On isolated routes using the deployed release, Chrome verified the two-step demo reset, a density correction and schedule previews. The reset review matched the ten groups in the bundled demo, and Codex read back its six active groups.
+
+The before and after checks agreed. No record changes were detected.
