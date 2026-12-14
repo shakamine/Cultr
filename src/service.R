@@ -142,11 +142,14 @@ require_group <- function(db, id) {
   rows[[1L]]
 }
 
-culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
+history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
   require_group(db, a$group_id)
   # Inherited records include an ancestor's own arrival, but skip transfers
   # to other branches. Evaluate edits against the original event boundary.
   direction <- if (identical(a$order,"desc")) "DESC" else "ASC"
+  # Restrict the result only after establishing branch visibility for edits.
+  filters <- c(if (inline) "e.kind!='correct'",
+               if (!is.null(ids)) "v.id IN (SELECT value FROM json_each(?))")
   sql <- paste0(membership_path("?"),", candidates(id,depth) AS (
     SELECT e.id,p.depth FROM path p JOIN events e ON e.group_id=p.gid
       LEFT JOIN event_corrections c ON c.correction_event_id=e.id
@@ -179,12 +182,13 @@ culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
     JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     JOIN ordered_events ordered ON ordered.id=e.id ",
-    if (inline) "WHERE e.kind!='correct'" else "","
+    if (length(filters)) paste("WHERE",paste(filters,collapse=" AND ")),"
     ORDER BY ordered.sort_at ",direction,", e.event_order ",direction," LIMIT ? OFFSET ?")
-  events <- records(query(db,sql,a$group_id,a$group_id,if (inline) -1L else a$limit %||% 50L,a$offset %||% 0L))
-  parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
-    WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
-  list(parents=parents,events=lapply(events,function(e) {
+  args <- c(list(db,sql,a$group_id,a$group_id),
+            if (!is.null(ids)) list(json(as.list(ids))),
+            list(if (inline) -1L else a$limit %||% 50L,a$offset %||% 0L))
+  events <- records(do.call(query,args))
+  lapply(events,function(e) {
     if (with_edits) {
       if (e$edit_ids!="[]") e$edits <- record_changes(db,e$id,decode(e$edit_ids))
       e$edit_ids <- NULL
@@ -195,7 +199,14 @@ culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
     e$effective_note <- NULL
     if (!is.null(e$detail_json)) {e$details <- decode(e$detail_json); e$detail_json <- NULL}
     e
-  }))
+  })
+}
+
+culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
+  events <- history_events(db,a,inline,with_edits)
+  parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
+    WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
+  list(parents=parents,events=events)
 }
 
 # A cancellation keeps the original entry position, including ties between

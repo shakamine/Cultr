@@ -35,17 +35,11 @@ window.cultrPlanViews = function (root, api) {
   const compare = (a,b) => Number(!a.day)-Number(!b.day) ||
     (a.day || '').localeCompare(b.day || '') || (a.time || '').localeCompare(b.time || '') ||
     a.title.localeCompare(b.title);
-  function buckets(items, by) {
-    const result = new Map();
-    for (const item of items) {
-      const key = typeof by==='function' ? by(item) : (item[by] ?? null);
-      if (!result.has(key)) result.set(key,[]);
-      result.get(key).push(item);
-    }
-    return result;
-  }
+  const dayKey = item => item.day ?? null;
+  const planKey = item => item.plan_id ?? null;
 
   let data, allItems, items, start, dragged, selecting = false, from, to;
+  let savedIds;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
   const isPending = i => i.status === 'pending';
@@ -296,7 +290,7 @@ window.cultrPlanViews = function (root, api) {
   }
 
   function calendar() {
-    const days = buckets(items,'day');
+    const days = Map.groupBy(items,dayKey);
     const shift = n=>{start=add(start,n);paint();};
     const calendar = div('pv-calendar panel-box');
     calendar.dataset.weeks = weeks;
@@ -304,7 +298,11 @@ window.cultrPlanViews = function (root, api) {
     title.setAttribute('aria-live','polite');
     const move = div('pv-pager',
       button('‹',()=>shift(-7),'btn btn-default','Previous week'),
-      button('Today',()=>{start=monday(data.today);paint();}),
+      button('Today',()=>{
+        start=monday(data.today);
+        paint();
+        root.querySelector('.pv-day[aria-current=date] .pv-day-head').scrollIntoView({block:'center'});
+      }),
       button('›',()=>shift(7),'btn btn-default','Next week'));
     Array.from(move.children).forEach((b,n)=>{ b.dataset.planNav = n; });
     const navigation = div('pv-navigation',move,title,
@@ -344,7 +342,7 @@ window.cultrPlanViews = function (root, api) {
     return node('section','pv-block',header,div('pv-list panel-box',entries.map(i=>item(i))));
   }
   function dateSections(rows) {
-    return Array.from(buckets(rows,'day'),([day,entries])=>{
+    return Array.from(Map.groupBy(rows,dayKey),([day,entries])=>{
       const title = (day===data.today?'Today · ':'')+dayText(day);
       const plus = button('+ Schedule',()=>api.newItem({day}),'pv-link','Schedule on '+dayText(day));
       return itemList(title,entries,plus);
@@ -359,8 +357,8 @@ window.cultrPlanViews = function (root, api) {
     return result;
   }
   function byPlan() {
-    const plans = buckets(items,'plan_id');
-    const totals = buckets(allItems,'plan_id');
+    const plans = Map.groupBy(items,planKey);
+    const totals = Map.groupBy(allItems,planKey);
     const names = new Map();
     for (const [first] of plans.values()) {
       if (first.plan_name) names.set(first.plan_name,(names.get(first.plan_name)||0)+1);
@@ -386,11 +384,11 @@ window.cultrPlanViews = function (root, api) {
   }
 
   function byCulture() {
-    const cultures = buckets(items,i=>i.group_id ? 'group:'+i.group_id : i.planned_id ? 'planned:'+i.planned_id : '');
+    const cultures = Map.groupBy(items,i=>i.group_id ? 'group:'+i.group_id : i.planned_id ? 'planned:'+i.planned_id : '');
     const sections = Array.from(cultures,([key,entries])=>({
       key,entries,name:entries[0].group_label || 'Unassigned'
     }));
-    const labels = buckets(sections,s=>s.name.trim().toLowerCase());
+    const labels = Map.groupBy(sections,s=>s.name.trim().toLowerCase());
     sections.sort((a,b)=>Number(!a.key)-Number(!b.key) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
     return div('pv-section',sections.map(({key,name,entries})=>{
       const repeated = labels.get(name.trim().toLowerCase()).length>1;
@@ -423,6 +421,10 @@ window.cultrPlanViews = function (root, api) {
   }
   function paint() {
     if (!data) return;
+    // The save receipt can arrive before the snapshot. Dates sort first, then unscheduled items.
+    if (root.hidden) savedIds=null;
+    const saved=savedIds && allItems.find(i=>savedIds.has(i.id));
+    if (saved?.day) start=monday(saved.day);
     const focused = document.activeElement;
     const key = root.contains(focused) ? Object.keys(focused.dataset).find(k=>k.startsWith('plan')) : null;
     filterItems();
@@ -432,12 +434,21 @@ window.cultrPlanViews = function (root, api) {
     if (selecting) fragment.append(selectionBar());
     fragment.append(page);
     root.replaceChildren(fragment);
-    if (key) {
+    if (saved) {
+      savedIds=null;
+      const target=root.querySelector('[data-plan-open="'+saved.id+'"]');
+      target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:'center'});
+    } else if (key) {
       const match = Array.from(root.querySelectorAll('button,input')).find(b=>b.dataset[key]===focused.dataset[key]);
       if (match) match.focus({preventScroll:true});
     }
   }
   return {
+    showSaved(ids) {
+      savedIds=new Set(ids);
+      paint();
+    },
     render(snapshot) {
       if (!start || (data && data.today!==snapshot.today && start===monday(data.today))) start=monday(snapshot.today);
       data = snapshot;

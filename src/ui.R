@@ -90,8 +90,6 @@ app_page <- function(zone=display_zone()) {
         if (order) Shiny.setInputValue('order_history', {
           order: order.dataset.historyOrder, source: !!order.closest('#source_records')
         }, {priority:'event'});
-        const b = e.target.closest('button') || e.target.closest('.culture-card')?.querySelector('[data-culture-id]');
-        if (b?.dataset.cultureId) Shiny.setInputValue('pick_group', b.dataset.cultureId, {priority:'event'});
       });"))),
     tags$header(class = "mast", div(class = "mast-inner", tags$span(class = "brand", "Cultr"),
       plans_nav(),
@@ -162,7 +160,7 @@ record_modal <- function(title, ..., topic, wide=FALSE, steps=FALSE,kind="correc
 }
 info <- function(message, error = FALSE) showNotification(message, type = if (error) "error" else "message",
                                                           duration = if (error) 10 else 4)
-blank <- function(x) is.null(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
+blank <- function(x) !length(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
 field_pairs <- function(x) tags$dl(class = "pairs", lapply(names(x), function(name) {
   value <- x[[name]]
   count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration") || grepl("^(total|live|dead)_cells(_ml)?$",name)
@@ -218,7 +216,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
     op$event_id <- f$event_id
     # Only the dedicated passage form uses a single-field correction.
     op$field <- "passage"
-    op <- c(op,edit_values(input,zone,NULL,op$field))
+    op <- c(op,edit_values(input,zone,op$field))
     keys <- c("reason","performed_by")
   }
   if (kind=="passage") {
@@ -235,13 +233,18 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
   }
   if (kind %in% c("split_group","passage")) {
     fields <- if (kind=="split_group") split_destination$properties else destination$properties
+    # Only new destinations inherit omitted conditions. Edits already have resolved values.
+    keep_blank <- if (kind=="passage" && is.null(f$target)) inherited_destination_fields
     op$outputs <- lapply(dest_ids,function(i) {
       prefix <- paste0("dest_",i,"_")
-      vals <- lapply(names(fields),function(k) {
-        if (k=="dose") k <- if (identical(input[[paste0(prefix,"mode")]],"live_cells")) "cells" else "ratio"
-        input[[paste0(prefix,k)]]
-      })
-      Filter(function(x) !blank(x),stats::setNames(vals,names(fields)))
+      row <- object()
+      for (key in names(fields)) {
+        k <- key
+        if (key=="dose") k <- if (identical(input[[paste0(prefix,"mode")]],"live_cells")) "cells" else "ratio"
+        value <- input[[paste0(prefix,k)]]
+        if (!blank(value) || (key %in% keep_blank && scalar_text(value))) row[[key]] <- value
+      }
+      row
     })
   }
   for (key in setdiff(keys,c("outputs","additional_pooled_sources","occurred_at","consumed_ml"))) {
@@ -284,6 +287,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   form <- reactiveVal(NULL)
   pending <- reactiveVal(NULL)
   observeEvent(input$performed_day, {
+    req(!blank(input$performed_day))
     choices <- quarter_hours(input$performed_day, zone)
     updateSelectInput(session,"performed_slot",choices=time_choices(choices))
   })
@@ -339,7 +343,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
-    if (inventory()=="active" && identical(input$culture_view,"grid"))
+    if (inventory()=="active" && !identical(input$culture_view,"list"))
       return(culture_grid(rows,selected()$id,zone))
     data_table(c("Group / cell line", "Passage", "Quantity", "Conditions / location", "Time since start", "Last observation","View"),
       lapply(rows, function(r) tags$tr(class = if (r$id == selected()$id) "chosen" else "",
@@ -366,8 +370,9 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (is.null(r)) return(NULL)
     events <- history()$events
     tags$section(class = "panel-box detail",`data-group-id`=r$id,
-      div(class = "detail-head", div(tags$h2(r$label),
+      div(class = "detail-head", div(tags$h2(r$label,tabindex="-1"),
           tags$p(paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "))),
+          tags$button(type="button",id="back_to_cultures",class="group-link","↑ Cultures"),
           if (r$status == "active") div(class = "actions culture-actions",
             culture_action("observe","Observe",class="btn-primary"), culture_action("feed","Feed"),
             culture_action("passage"),culture_action("note"),

@@ -4,7 +4,7 @@ $(function () {
   const filters = new Map();
   const normalize = text => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
   function mount(panel) {
-    window.cultrHistoryPlan(panel);
+    const plan = window.cultrHistoryPlan(panel, update);
     const key = panel.dataset.historyKey;
     const filter = panel.querySelector('.history-filter');
     const drawer = panel.querySelector('.history-filters');
@@ -22,6 +22,8 @@ $(function () {
       showVoided.checked = state.voided;
     }
     function update() {
+      const selectedOnly = plan.reviewedIds();
+      panel.classList.toggle('history-selected-only', !!selectedOnly);
       const text = normalize(search.value);
       const kind = operation.value;
       filters.set(key, {text: search.value, kind, open: !drawer.hidden, voided: showVoided.checked,
@@ -33,7 +35,8 @@ $(function () {
       for (const day of list.querySelectorAll('.history-day')) {
         const before = count;
         for (const row of day.querySelectorAll('.history-item')) {
-          row.hidden = (row.classList.contains('history-voided') && !showVoided.checked)
+          row.hidden = selectedOnly ? !selectedOnly.has(row.dataset.eventId)
+            : (row.classList.contains('history-voided') && !showVoided.checked)
             || (!!kind && row.dataset.eventKind !== kind)
             || (!!text && !normalize(row.querySelector('.history-event').textContent).includes(text));
           if (!row.hidden) count++;
@@ -42,6 +45,7 @@ $(function () {
       }
       panel.querySelector('.history-empty').hidden = count !== 0;
       for (const button of jumps) button.disabled = count === 0;
+      plan.updateCount();
     }
     update();
     if (state?.order === panel.dataset.order) list.scrollTop = state.scrollTop;

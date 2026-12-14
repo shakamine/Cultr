@@ -50,8 +50,7 @@ read_history_record <- function(db,id) {
     JOIN culture_groups g ON g.id=e.group_id JOIN vessels v ON v.id=g.vessel_id
     WHERE e.id=? AND e.kind!='correct'",id)
   if (!nrow(owner)) invalid("record","Record unavailable. Refresh History.")
-  rows <- culture_history(db,list(group_id=owner$group_id),inline=TRUE)$events
-  record <- Filter(function(e) e$id==id,rows)[[1]]
+  record <- history_events(db,list(group_id=owner$group_id),inline=TRUE,ids=id)[[1]]
   record$vessel <- owner$vessel
   record$quantity_unit <- owner$unit
   # The group and episode are withdrawn with the registration. Keep their
@@ -213,9 +212,8 @@ apply_void <- function(db,context) {
     if (!identical(before,after)) impact(group_snapshot(db,gid),
       switch(kind,observe="Last observation",feed="Medium",treat="Most recent treatment"),before,after)
   }
-  changed <- unique(c(context$affected,vapply(impacts,`[[`,"","group_id")))
-  for (group_id in setdiff(changed,context$removed_groups))
-    execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",group_id)
+  changed <- setdiff(c(context$affected,vapply(impacts,`[[`,"","group_id")),context$removed_groups)
+  if (length(changed)) execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",changed)
   c(context[c("record","linked","unassigned","version","removed_groups")],
     list(impact=impacts,later=unname(later),changes=changes))
 }

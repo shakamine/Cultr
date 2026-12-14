@@ -1,15 +1,4 @@
-# Reuse the same reconciliation for review and commit. The outer transaction holds
-# the write lock. Roll back even a successful preview before saving its draft.
 inventory_fields <- c("quantity","source_quantities","destination_quantities","vials","passage","sampled_quantity")
-
-preview_inventory <- function(db,changes,group_id) {
-  execute(db,"SAVEPOINT inventory_review")
-  on.exit({
-    execute(db,"ROLLBACK TO inventory_review")
-    execute(db,"RELEASE inventory_review")
-  })
-  reconcile_inventory(db,changes,group_id)
-}
 
 read_detail <- function(db,id) {
   row <- query(db,"SELECT detail_json FROM event_details WHERE event_id=?",id)

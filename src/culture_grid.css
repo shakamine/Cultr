@@ -12,7 +12,7 @@
   outline: 2px solid var(--teal); outline-offset: 2px;
 }
 
-#current_table:has(> .culture-grid) { max-height: clamp(300px, 52dvh, 640px); overflow: auto; }
+#current_table:has(> .culture-grid) { max-height: clamp(300px, 52dvh, 640px); }
 .culture-grid { display: grid; gap: 12px; padding: 5px 15px 15px;
   grid-template-columns: repeat(auto-fill, minmax(max(218px, (100% - 36px) / 4), 1fr)); }
 .culture-card { cursor: pointer; display: flex; flex-direction: column; min-width: 0;

@@ -342,4 +342,35 @@ export async function exercisePlans(controls) {
   assert.deepEqual(result,{dateOnly:false,rollover:true,printed:true,badge:true,
     due:false,overdue:true,unchanged:true,rewound:false});
   await click('pp-close');
+
+  // View plans should find the saved item even when it is many weeks away.
+  const future=new Date(Date.parse(dates[6])+56*86400000).toISOString().slice(0,10);
+  await page.setViewportSize({width:360,height:560});
+  async function scheduleTask(title,date) {
+    await click('tab_cultures');
+    await tap('#details [data-schedule]');
+    await set(row(1,'kind'),'task');
+    await set(row(1,'title'),title);
+    if (date) await set(row(1,'day'),date);
+    else await tap('.pe-clear');
+    await click('pe-save');
+    await press('#plan_notice','View plans');
+    const focus=page.locator('[data-plan-open]:focus');
+    assert.match(await focus.innerText(),new RegExp(title));
+    assert.ok(await focus.evaluate(n=>{
+      const box=n.getBoundingClientRect();
+      return box.top>=0 && box.bottom<=innerHeight;
+    }),'Saved item is in the viewport');
+  }
+  await scheduleTask('Future review',future);
+  const savedWeek=await planDays();
+  assert.equal(savedWeek[6],future);
+  await click('tab_cultures');
+  await click('tab_plans');
+  assert.deepEqual(await planDays(),savedWeek);
+  await list('culture');
+  await scheduleTask('Unscheduled review');
+  assert.ok(await page.locator('[data-plan-grouping=culture][aria-pressed=true]').isVisible());
+  await tap(view('calendar'));
+  assert.deepEqual(await planDays(),savedWeek);
 }

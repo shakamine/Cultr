@@ -25,7 +25,7 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus) {
     read_focus(compare_data(db,focus(),zone))
   })
   observe({
-    session$sendCustomMessage("cultr-compare",json(snapshot()))
+    session$sendCustomMessage("cultr-compare",snapshot())
   })
   event_at <- function(id) {
     req(scalar_text(id))

@@ -55,6 +55,11 @@ array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItem
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
   mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, medium = string_field(),
   treatment = string_field(), location = string_field()), c("label","vessel_id","quantity","mode"))
+inherited_destination_fields <- c("medium","location")
+for (field in inherited_destination_fields) {
+  destination$properties[[field]]$minLength <- 0L
+  destination$properties[[field]]$description <- "Omit to inherit from the source. Use an empty string to clear."
+}
 split_destination <- schema_object(list(label = string_field(), quantity = int_field()), c("label","quantity"))
 source_fields <- list(group_id = id_field, occurred_at = performed_field)
 operation_schemas$register_group$properties$seed_live_per_unit <- nonnegative_field
@@ -117,7 +122,7 @@ operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_fi
   clear_value=list(type="boolean",description="Set true to remove an optional value instead of supplying a replacement."),
   performed_by = string_field()),vial_fields), c("group_id", "event_id", "field"))
 
-# A cleared optional text field is equivalent to omitting it in either client.
+# A cleared top-level optional text field is equivalent to omitting it in either client.
 operation_schemas <- lapply(operation_schemas,function(schema) {
   optional <- setdiff(names(schema$properties),unlist(schema$required))
   text_fields <- c("reason","medium","label","storage_location","area_source","external_source",
@@ -226,6 +231,8 @@ validate_fields <- function(value, schema) {
       if (!is.logical(x) || length(x)!=1L || is.na(x)) invalid(key,"Expected true or false.")
     } else if (identical(spec$type, "string")) {
       x <- validate_string(x, key, spec)
+      # Preserve an explicit clear in the draft until source defaults are resolved.
+      if (is.null(x) && key %in% inherited_destination_fields && identical(schema,destination)) x <- ""
       if (is.null(x)) next
     } else {
       if (!is.numeric(x) || length(x) != 1L || !is.finite(x)) invalid(key, "Expected a finite number.")
@@ -242,6 +249,7 @@ validate_fields <- function(value, schema) {
 }
 
 calendar_date <- function(x, field) {
+  if (!scalar_text(x)) invalid(field, "Expected a valid calendar date.")
   date <- suppressWarnings(as.Date(x, "%Y-%m-%d"))
   if (!grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", x) || is.na(date) || format(date, "%Y-%m-%d") != x)
     invalid(field, "Expected a valid calendar date.")

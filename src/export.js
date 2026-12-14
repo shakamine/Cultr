@@ -192,8 +192,7 @@ $(function () {
     request('discard');
     stage(false);
   });
-  Shiny.addCustomMessageHandler('cultr-export',raw=>{
-    const data=JSON.parse(raw);
+  Shiny.addCustomMessageHandler('cultr-export',data=>{
     if (!dialog.open || data.token!==String(sequence)) return;
     loading(false);
     if (data.error) return error(data.error);

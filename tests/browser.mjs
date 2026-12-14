@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 import { exerciseForms } from './form_layout.mjs';
+import { exerciseInputValidation } from './input_validation.mjs';
 import { exerciseLineage } from './lineage.mjs';
 import { exerciseGrid } from './grid.mjs';
 import { exerciseCompare } from './compare.mjs';
@@ -24,6 +25,7 @@ const result = {
   lifecycle: 'freeze, partial thaw, live balance refresh, harvests, end and corrections',
   'two-tabs': 'one committed concurrent edit, one stale draft and a successful fresh entry',
   forms: 'responsive input, time selection, dose switching and external thaw',
+  'input-validation': 'strict calendar entries and incomplete numeric edits',
   edits: 'label conflicts, history edits and unlabeled frozen stock',
   inventory: 'reference, quantity, passage, duplicate frozen names and count format edits',
   collections: 'optional sample labels and collection volume editing in both units',
@@ -45,7 +47,7 @@ const result = {
 if (!url || !Object.hasOwn(result, mode))
   throw new Error('Expected a URL and a test mode from ' + Object.keys(result).join(', '));
 if (mode.startsWith('backup') && (url !== process.env.CULTR_BACKUP_FIXTURE || new URL(url).hostname !== '127.0.0.1'))
-  throw new Error('Run restore checks only on the disposable loopback app in tests/backup_acceptance.py.');
+  throw new Error('Run restore checks only on a disposable loopback app from the Python test runners.');
 
 async function raceTwoTabs(first) {
   // Feed saves directly. Open the same saved entry for editing in both tabs
@@ -102,7 +104,7 @@ await runBrowser(url, mode, async controls => {
     return (await row.locator('.history-changes').innerText()).replace(/\s+/g,' ');
   }
   if (mode === 'read-only') {
-    await until('!!document.querySelector("#current_table .empty, #current_table tbody tr")', 'the live inventory');
+    await until('!!document.querySelector("#current_table .empty, #current_table [data-culture-id]")', 'the live inventory');
     await fill('inventory', 'frozen');
     await until(text('No frozen stock on this page.') + ' || ' + text('Remaining / frozen'), 'the live frozen inventory');
     await until('!!document.querySelector("#external_thaw")?.getClientRects().length', 'external vial action');
@@ -139,6 +141,7 @@ await runBrowser(url, mode, async controls => {
     await history('feed').filter({hasText:'Browser feed'}).waitFor();
   }
   const scenarios = {
+    'input-validation': exerciseInputValidation,
     forms:exerciseForms, lineage:exerciseLineage, grid:exerciseGrid, compare:exerciseCompare, export:exerciseExport,
     plans:exercisePlans,
     'plan-links':exercisePlanLinks, 'plan-shift':exercisePlanShift,
@@ -147,6 +150,8 @@ await runBrowser(url, mode, async controls => {
   };
   if (scenarios[mode]) await scenarios[mode](controls);
   if (mode === 'inventory') {
+    await tap('#culture_view [data-view=list]');
+    await page.locator('#current_table tbody tr').first().waitFor();
     async function reference(kind) {
       await click('masters');
       await tap('[data-kind=' + kind + ']');
@@ -337,6 +342,8 @@ await runBrowser(url, mode, async controls => {
     assert.match(await changes('passage','#source_records'),/Checked shared history/);
   }
   if (mode === 'split-sort') {
+    await tap('#culture_view [data-view=list]');
+    await page.locator('#current_table tbody tr').first().waitFor();
     const order = 'Array.from(document.querySelectorAll("#current_table [data-culture-id]"),b=>b.textContent).join(",")';
     const review = async message => {
       await click('preview');
@@ -413,6 +420,11 @@ await runBrowser(url, mode, async controls => {
     await fill('viability_pct','80'); await fill('dest_1_label','Child plates'); await fill('dest_1_quantity','3');
     await page.locator('#dest_1_vessel_id').selectOption({label:'Example plate'});
     await fill('dest_1_ratio','10');
+    await tap('.destination details:has(#dest_1_medium) > summary');
+    for (const id of ['dest_1_medium','dest_1_location']) {
+      assert.ok(await page.locator('#'+id).inputValue());
+      await fill(id,'');
+    }
     await click('add_output');
     await fill('dest_2_label','Extra plate');
     await page.locator('#dest_2_vessel_id').selectOption({label:'Example plate'});
@@ -422,6 +434,7 @@ await runBrowser(url, mode, async controls => {
     // A save first filters to the new child. Wait for that round-trip before
     // changing the search, otherwise the pending refresh closes More actions.
     await selected('Child plates');
+    assert.doesNotMatch(await page.locator('.culture-card.chosen').innerText(), /Example medium|Example incubator/);
     await fill('search','G01');
     await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).click();
     await selected('G01');

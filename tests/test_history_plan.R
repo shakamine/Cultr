@@ -1,7 +1,6 @@
-source("src/load.R")
-source("src/ui.R")
-
 test_history_plan <- function() {
+  source("src/load.R",local=TRUE)
+  source("src/ui.R",local=TRUE)
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   zone <- "America/New_York"
@@ -41,8 +40,21 @@ test_history_plan <- function() {
   end <- save("end",group_id=subset,occurred_at="2026-03-11",quantity=1L)
   reject(pick(subset,origin$event_id))
   reject(pick(subset,correction$event_id))
+  # Count rows at the database boundary, before any filtering in R.
+  read <- query
+  fetched <- list()
+  query <- function(db,sql,...) {
+    rows <- read(db,sql,...)
+    if ("detail_json" %in% names(rows)) fetched[[length(fetched)+1L]] <<- rows$id
+    stopifnot(!"relation" %in% names(rows))  # Neither read needs the parent list.
+    rows
+  }
   item <- pick(subset,note$event_id,pair$observation_event_id,pair$event_id,
                transfer$event_id,pair$event_id,end$event_id)
+  record <- read_history_record(db,pair$event_id)
+  query <- read
+  stopifnot(record$note=="Latest",
+            identical(fetched,list(vapply(item$events,`[[`,"","id"),pair$event_id)))
   before <- change_version(db)
   defaults <- history_plan_rows(item,start)
   stopifnot(length(defaults)==5L,
@@ -77,6 +89,7 @@ test_history_plan <- function() {
   all <- history_plan_rows(pick(root,transfer$event_id),start)
   stopifnot(length(all[[1]]$destinations)==2L,change_version(db)==before,plan_version(db)==0L)
   expired <- event("note",day,note="Void")
+  reject(pick(subset,pair$event_id,expired$event_id))
   commit_void(db,preview_void(db,expired$event_id))
   reject(pick(child,expired$event_id))
   fresh <- register("New")
@@ -113,10 +126,10 @@ test_history_plan <- function() {
   ids <- rev(plan_write(db,list(op="save",mode="new",rows=rev(expanded)))$ids)
   saved <- lapply(ids,function(id) plan_item(db,id))
   passage <- saved[[1]]
-  destination <- passage$destinations[[2]]
-  override <- stats::setNames(paste0("planned:",destination$planned_id),child)
+  planned_destination <- passage$destinations[[2]]
+  override <- stats::setNames(paste0("planned:",planned_destination$planned_id),child)
   linked_draft <- history_plan_rows(pick(child,pair$event_id),start,override)
-  stopifnot(identical(linked_draft[[1]]$planned_id,destination$planned_id))
+  stopifnot(identical(linked_draft[[1]]$planned_id,planned_destination$planned_id))
   reject(history_plan_rows(pick(child,pair$event_id),start,stats::setNames(root,child)))
   stopifnot(identical(snapshot,query(db,"SELECT * FROM events ORDER BY rowid")),
             all(vapply(saved,function(row) row$status=="pending" && is.null(row$event_id),TRUE)),
@@ -142,7 +155,7 @@ test_history_plan <- function() {
   choices <- list(plan_link=passage$id)
   stopifnot(grepl("Follow-ups for Destination 2",html),grepl("Keep planned group",html),
             is.null(plan_link_inputs(links,choices)$link$assignments))
-  choices[[plan_assignment_key(passage,destination)]] <- "1"
+  choices[[plan_assignment_key(passage,planned_destination)]] <- "1"
   linked <- dispatch_tool(db,"commit_operation",object(draft_id=d$draft_id,request_id=new_id(db)),
     c(ctx,list(plan_links=plan_link_inputs(links,choices))))
   for (id in ids[2:4]) {

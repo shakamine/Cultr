@@ -83,10 +83,9 @@ plan_audit <- function(db,id,action,before,reason,source_id=NULL) {
 }
 plan_set_destinations <- function(db,id,destinations) {
   execute(db,"DELETE FROM plan_destinations WHERE item_id=?",id)
-  for (j in seq_along(destinations)) {
+  if (length(destinations))
     execute(db,"INSERT INTO plan_destinations(item_id,position,planned_id) VALUES (?,?,?)",
-            id,j,destinations[[j]]$planned_id)
-  }
+            rep(id,length(destinations)),seq_along(destinations),vapply(destinations,`[[`,"","planned_id"))
 }
 
 # Caller owns the transaction, including any related actual record.
@@ -372,7 +371,7 @@ plan_mutate <- function(db,a,zone) {
   i <- plan_item(db,a$id)
   plan_validate_revision(i,a$revision)
   change <- function(fields,action) {
-    plan_change(db,i$id,i$revision,fields,action,reason)
+    plan_change(db,i$id,i$revision,fields,action,reason,before=i)
     list(id=i$id,revision=i$revision+1L)
   }
   if (a$op=="restore" && i$status=="canceled")
@@ -397,14 +396,13 @@ plan_mutate <- function(db,a,zone) {
     return(change(decode(last$before_json)[c("day","time")],"Undid move"))
   }
   if (a$op=="link") {
-    plan_link_saved(db,i$id,i$revision,a$event_id)
+    plan_link_saved(db,i,a$revision,a$event_id)
     return(list(id=i$id))
   }
   if (a$op=="assign") {
     if (!is.null(i$planned_id))
       return(list(count=plan_assign_pending(db,i$planned_id,a$group_id,a$versions,reason)))
-    plan_change(db,i$id,i$revision,list(group_id=plan_group(db,a$group_id),needs_review=0L),
-                "Assigned group",reason)
+    change(list(group_id=plan_group(db,a$group_id),needs_review=0L),"Assigned group")
     return(list(count=1L))
   }
   invalid("schedule","This change is unavailable for the selected item.")

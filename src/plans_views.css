@@ -103,7 +103,7 @@
 .pv-completed .pv-title, .pv-canceled .pv-title { color: var(--muted); font-weight: 400; }
 .pv-item.pv-selected { box-shadow: inset 0 0 0 2px var(--teal); }
 .pv-item.pv-dragging { opacity: .5; }
-#plans_view button:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+#plans_view button:focus-visible, #plans_view .pv-open:focus { outline: 2px solid var(--teal); outline-offset: -2px; }
 
 .pv-slots .pv-item {
   background: #e4f1e9; border-left: 3px solid #479179; border-radius: 5px;

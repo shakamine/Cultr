@@ -5,8 +5,8 @@ history_plan_kinds <- c(setdiff(names(plan_kinds),"task"),"note")
 history_plan_context <- function(db,group_id,ids,zone) {
   ids <- unique(ids)
   if (!is.character(ids) || !length(ids) || anyNA(ids)) invalid("history","Select one or more records.")
-  rows <- culture_history(db,list(group_id=group_id),inline=TRUE)$events
-  rows <- Filter(function(e) e$id %in% ids && e$kind %in% history_plan_kinds,rows)
+  rows <- history_events(db,list(group_id=group_id),inline=TRUE,ids=ids)
+  rows <- Filter(function(e) e$kind %in% history_plan_kinds,rows)
   if (length(rows)!=length(ids)) invalid("history","The selection changed. Check the records in History.")
   owners <- unique(vapply(rows,`[[`,"","group_id"))
   groups <- query(db,"SELECT g.id,g.label,g.status,g.vessel_id FROM culture_groups g

@@ -91,14 +91,7 @@ check_later_times <- function(db,id,key,field) {
     conflict$kind,conflict$occurred_at,substr(conflict$id,1,8)))
 }
 
-revise_event_time <- function(db,changes,preview=FALSE) {
-  if (preview) {
-    execute(db,"SAVEPOINT time_review")
-    on.exit({
-      execute(db,"ROLLBACK TO time_review")
-      execute(db,"RELEASE time_review")
-    })
-  }
+revise_event_time <- function(db,changes) {
   id <- changes$target_event_id
   value <- changes$replacement
   execute(db,"UPDATE events SET occurred_at=? WHERE id=?",value,id)

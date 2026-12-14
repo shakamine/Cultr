@@ -82,6 +82,33 @@ test_branch_forms <- function() {
   successor <- commit(keep())$children[[1]]
   stopifnot(successor$label=="A-3",successor$group_id!=child$id,
             plan_item(db,planned)$event_id==saved$event_id)
-  cat("PASS: branch suggestions, plan reservations, mixed known and blank destination amounts and corrections.\n")
+
+  # Clearing either prefilled field is independent of the other destinations.
+  form <- list(kind="passage",group=source)
+  input <- list(performed_mode="day",performed_day=as.Date(day),harvested=1L,
+    dest_1_label="D",dest_1_vessel_id=vessel,dest_1_quantity=1L,dest_1_mode="ratio",
+    dest_1_medium="",dest_1_location="  ",
+    dest_2_label="E",dest_2_vessel_id=vessel,dest_2_quantity=1L,dest_2_mode="ratio",
+    dest_2_medium="Current",dest_2_location="",
+    dest_3_label="F",dest_3_vessel_id=vessel,dest_3_quantity=1L,dest_3_mode="ratio",
+    dest_3_medium="",dest_3_location="Room 3")
+  preview <- call("preview_operation",operation=form_operation(form,input,"UTC",1:3))
+  check_conditions <- function(rows) stopifnot(
+    is.null(rows[[1]]$medium),is.null(rows[[1]]$location),
+    identical(rows[[2]]$medium,"Current"),is.null(rows[[2]]$location),
+    is.null(rows[[3]]$medium),identical(rows[[3]]$location,"Room 3"))
+  check_conditions(preview$changes$allocations)
+  result <- commit(preview)
+  check_conditions(lapply(result$children,function(child) group_snapshot(db,child$group_id)))
+  record <- call("get_culture_history",group_id=result$children[[1]]$group_id)$events[[1]]$details
+  check_conditions(record$operation$outputs)
+  check_conditions(record$changes$allocations)
+  form$target <- list(occurred_at=day)
+  check_conditions(form_operation(form,input,"UTC",1:3)$outputs)
+  # Service callers may still omit one field while explicitly clearing the other.
+  mixed <- passage(output("G",medium=""),output("H",location=""))$changes$allocations
+  stopifnot(is.null(mixed[[1]]$medium),identical(mixed[[1]]$location,"Room 1"),
+    identical(mixed[[2]]$medium,"Current"),is.null(mixed[[2]]$location))
+  cat("PASS: branch suggestions, plan reservations, destination amounts, cleared conditions and corrections.\n")
 }
 test_branch_forms()

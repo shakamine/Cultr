@@ -1,4 +1,4 @@
-// Only the temporary app and data created by tests/backup_acceptance.py.
+// Only the temporary app and data created by the local Python runners.
 import assert from 'node:assert/strict';
 import { buffer, text } from 'node:stream/consumers';
 
@@ -13,10 +13,11 @@ async function openBackups(page) {
   assert.ok(!await page.locator('#current_table').isVisible());
 }
 
-async function saveFeed({page,click,fill,save}) {
+async function saveFeed({page,click,fill}) {
   await click('feed');
   await fill('medium',changed);
-  await save();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await table(page,changed);
 }
 
@@ -141,8 +142,9 @@ export async function exerciseBackup(tab) {
   await tap('#backup_back');
   await table(page,changed);
 
-  await other.click('feed');
-  await other.fill('medium','Uncommitted draft');
+  // Keep a preview open in the second tab while the first restores the DB.
+  await other.click('action_end');
+  await other.fill('quantity','1');
   await other.click('preview');
   await other.page.locator('#commit').waitFor();
 

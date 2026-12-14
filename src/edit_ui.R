@@ -17,8 +17,6 @@ record_edit_inputs <- function(target,zone) {
       occurred_at=performed_input(zone,value),
       quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
-      destination_quantities=wide_field(field_grid(lapply(seq_along(value),function(i)
-        numericInput(paste0(id,"_",i),target$destination_labels[[i]],value[[i]]$quantity,min=1,step=1)))),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
       value_basis=selectInput(id,label,c("Estimate"="estimate","Measured"="measured"),selected=value,selectize=FALSE),
       scope=selectInput(id,label,c("Representative"="representative","Group estimate"="group_estimate"),
@@ -82,7 +80,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
     replacement <- if (field %in% c("note","performed_by")) {
       value <- edit_text(input[[field]],field,if (field=="note") 2000L else 120L)
       if (is.null(value)) list(clear_value=TRUE) else stats::setNames(list(value),replacement_key(field))
-    } else edit_values(input,zone,target,field)
+    } else edit_values(input,zone,field)
     after <- if (!isTRUE(replacement$clear_value)) {
       if (field=="vial_contents") replacement else replacement[[replacement_key(field)]]
     }

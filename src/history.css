@@ -1,8 +1,10 @@
+.history-browser { container-type: inline-size; }
 .history-browser [hidden] { display: none !important; }
 .history-archive > summary { padding: 12px 15px; cursor: pointer; color: var(--teal); font-weight: 600; }
 .history-browser .history-head { align-items: center; }
 .history-tools, .history-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px;
   padding: 0 15px 9px; font-size: 13px; }
+.history-filter-controls { display: flex; align-items: center; flex-wrap: wrap; gap: inherit; }
 .history-tools label { display: inline-flex; align-items: center; gap: 6px; margin: 0;
   font-weight: 500; cursor: pointer; }
 .history-tools input[type=checkbox] { margin: 0; accent-color: var(--teal); }
@@ -44,6 +46,10 @@
   .history-event > summary { grid-template-columns: 8px 126px minmax(0,1fr) 132px; }
 }
 @container (max-width: 580px) {
+  .history-browser .history-head, .history-tools, .history-filters { gap: 4px 10px; padding-inline: 10px; }
+  .history-tools { gap: 3px 8px; font-size: 12px; }
+  .history-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .history-filters .form-control { padding-inline: 6px; font-size: 13px; }
   .history-event > summary { grid-template-columns: 8px minmax(0,1fr); }
   .history-item .history-actions { gap: 10px; right: 10px; font-size: 12px; }
   .history-actions button { padding: 9px 0; }

@@ -27,7 +27,7 @@ test_void <- function() {
   add <- function(kind,g=NULL) plan_insert(db,list(plan_id=plan,kind=kind,group_id=g,notes="Original",
     day=at,time="09:20",amounts=if (kind=="end") list(quantity=2L)))
   item <- function(id) plan_item(db,id)
-  link <- function(i,e) plan_link_saved(db,i,item(i)$revision,e$event_id)
+  link <- function(i,e) plan_write(db,list(op="link",id=i,revision=item(i)$revision,event_id=e$event_id))
   g <- register("Source")$entity_id
   first <- save("observe",group_id=g,occurred_at=at,confluence_pct=25)
   combined <- save("feed",group_id=g,occurred_at=at,medium="New",confluence_pct=60)

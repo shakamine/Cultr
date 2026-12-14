@@ -49,10 +49,10 @@ $(function () {
     if (waiting) return;
     waiting=done;
     dialog.setAttribute('aria-busy','true');
-    Shiny.setInputValue('plan_request', JSON.stringify(payload), {priority:'event'});
+    Shiny.setInputValue('plan_request', payload, {priority:'event'});
   }
-  Shiny.addCustomMessageHandler('cultr-plan-result', raw=>{
-    const response=JSON.parse(raw), done=waiting;
+  Shiny.addCustomMessageHandler('cultr-plan-result', response=>{
+    const done=waiting;
     waiting=null;
     dialog.removeAttribute('aria-busy');
     if (response.ok) done?.(response.result);
@@ -120,14 +120,17 @@ $(function () {
       save:payload=>request({op:'save',...payload},result=>{
         close();
         toast(result.ids.length===1?'Item saved.':result.ids.length+' items saved.',
-          panel.hidden ? button('View plans',()=>switchPage(true)) : null);
+          panel.hidden ? button('View plans',()=>{
+            switchPage(true);
+            views.showSaved(result.ids);
+          }) : null);
       })
     });
     body.querySelector('.pe-header').append(helpButton('schedule'));
     show();
   }
-  Shiny.addCustomMessageHandler('cultr-plan-from-history',raw=>{
-    openEditor({mode:'history',rows:JSON.parse(raw)});
+  Shiny.addCustomMessageHandler('cultr-plan-from-history',rows=>{
+    openEditor({mode:'history',rows});
   });
   function switchPage(plans) {
     notice.hidden=true;
@@ -423,8 +426,8 @@ $(function () {
     views.render(data);
     refreshNext();
   }
-  Shiny.addCustomMessageHandler('cultr-plans',raw=>{
-    data=JSON.parse(raw);
+  Shiny.addCustomMessageHandler('cultr-plans',snapshot=>{
+    data=snapshot;
     transferSummary();
     refreshEditor?.(data);
     printPreview?.update(data);
