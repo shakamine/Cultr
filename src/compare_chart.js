@@ -68,9 +68,9 @@ window.cultrCompareChart = function(host) {
         if (!density || e.kind==='seeding') previous=mark;
       }
     }
-    // A whole-day mark can share a day with an exact reading. Preserve the
-    // stored order instead of drawing backwards to that day's integer tick.
-    if (!density && axis==='elapsed' && [...marks.values()].some(p=>p.wholeDay)) {
+    // Keep date-only points in order with timed events on both charts.
+    // Adjust only the position, leaving elapsed labels at calendar precision.
+    if (axis==='elapsed' && [...marks.values()].some(p=>p.wholeDay)) {
       const key=p=>p.e.sort_at || p.e.occurred_at;
       const ordered=[...marks.values()].sort((a,b)=>key(a).localeCompare(key(b)));
       const previous=new Map();

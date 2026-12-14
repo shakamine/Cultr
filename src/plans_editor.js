@@ -31,7 +31,7 @@
   // UTC here is only a calendar day index. Avoid converting through the browser zone.
   const dayNumber = day => Date.parse(day + 'T00:00:00Z') / 86400000;
   const {weekday,dayText,weekStart,add:addDays} = window.cultrDates;
-  const stamp = row => [dayText(row.day),row.time].filter(Boolean).join(' ');
+  const stamp = row => [dayText(row.day),row.day && row.time].filter(Boolean).join(' ');
   const groupKey = item => item.planned_id ? 'planned:' + item.planned_id : item.group_id || '';
   const planLabel = item => item.plan_name || 'Unnamed plan · ' + item.plan_id.slice(0,6);
 
