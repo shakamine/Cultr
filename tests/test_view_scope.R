@@ -54,6 +54,23 @@ test_view_scope <- function() {
     stopifnot(!session$isClosed(),output$group_view=="inventory")
   })
 
+  # A stale Edit click can arrive after another tab voided the record but
+  # before the next poll. Both edit entry points should keep the session alive.
+  race <- register("Race A")
+  obs <- save("observe",group_id=race$entity_id,occurred_at=day,confluence_pct=90)
+  testServer(server,{
+    session$setInputs(inventory="active",search="",lineage_scope="ancestors",lineage_mode="timeline")
+    session$setInputs(pick_group=race$entity_id)
+    edit <- paste0('data-correct-id="',obs$event_id,'"')
+    stopifnot(grepl(edit,output$details$html,fixed=TRUE))
+    commit_void(db,preview_void(db,obs$event_id))
+    session$setInputs(pick_correction=list(id=obs$event_id,source=FALSE))
+    stopifnot(!session$isClosed(),!grepl(edit,output$details$html,fixed=TRUE))
+    commit_void(db,preview_void(db,race$event_id))
+    session$setInputs(pick_passage=list(id=race$entity_id,source=FALSE))
+    stopifnot(!session$isClosed(),is.null(output$details))
+  })
+
   # A passage edit uses the shared creation event but belongs to one branch.
   # Include it on that branch and its subsequent splits, alongside common edits.
   parent <- register("Parent")$entity_id

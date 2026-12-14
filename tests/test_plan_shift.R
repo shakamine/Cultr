@@ -48,12 +48,24 @@ test_plan_shift <- function() {
   reject(plan_write(db,c(a,list(op="shift")),zone))
   commit <- confirm(a,p$entries)
   before <- item(anchor)
+  untitled <- item(ids[6])
   actual_version <- change_version(db)
-  result <- plan_write(db,decode(json(commit)),zone)
+  # The locked batch supplies each original. Only the audit rereads each saved row.
+  tracked <- new.env(parent=environment(plan_write))
+  sys.source("src/load.R",envir=tracked)
+  reads <- integer()
+  tracked$plan_item <- function(db,id) {
+    row <- plan_item(db,id)
+    reads <<- c(reads,row$revision)
+    row
+  }
+  result <- tracked$plan_write(db,decode(json(commit)),zone)
+  stopifnot(identical(reads,rep(2L,4L)))
   entry <- plan_log(db,anchor)[[1]]
   stopifnot(result$count==4L,identical(lapply(outside,item),unchanged),change_version(db)==actual_version,
     plan_version(db)==original$version+4L,entry$action=="Postponed by 1 day",entry$reason==commit$reason,
     entry$before$day==day,entry$after$day=="2026-03-08",entry$after$time=="11:00",
+    is.null(untitled$title),identical(plan_log(db,ids[6])[[1]]$before,untitled),
     item(anchor)$planned_id==before$planned_id,item(anchor)$notes==before$notes,
     item(ids[7])$day=="2026-03-10",is.null(item(ids[7])$time))
   reject(plan_write(db,commit,zone))

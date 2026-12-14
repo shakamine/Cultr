@@ -25,13 +25,13 @@ test_history_browser <- function() {
   split <- source("split_group",occurred_at="2026-12-05",outputs=list(list(label="Child",quantity=1L)))
   child <- split$children[[1]]$group_id
   unrelated <- source("note",occurred_at="2026-12-06",note="Source only")
-  history <- function(direction="asc") group_history(db,child,direction)$events
+  history <- function() group_history(db,child)$events
   ids <- function(rows) vapply(rows,`[[`,"","id")
   row <- function(rows,id) rows[[match(id,ids(rows))]]
   before <- history()
   stopifnot(length(before)==55L,!unrelated$event_id %in% ids(before),
     length(call("get_culture_history",group_id=child)$events)==50L,
-    identical(ids(before),rev(ids(history("desc")))))
+    identical(ids(call("get_culture_history",group_id=child,order="desc")$events),head(rev(ids(before)),50L)))
 
   f <- list(group=group_snapshot(db,root),event_id=feed$event_id,
     version=change_version(db),target=list(kind="feed",occurred_at=timed))
@@ -44,7 +44,8 @@ test_history_browser <- function() {
     length(edited$edits)==1L,length(edited$edits[[1]]$fields)==2L,
     edited$edits[[1]]$editor=="Editor",edited$edits[[1]]$reason=="Checked both")
   group <- Filter(function(g) g$id==child,call("list_cultures")$cultures)[[1]]
-  markup <- function(rows,source=FALSE) as.character(history_list(rows,group,zone,source=source))
+  markup <- function(rows,source=FALSE,order="asc")
+    as.character(history_list(rows,group,zone,source=source,order=order))
   html <- markup(history())
   stopifnot(grepl("history-edited",html),grepl("Checked both",html),
     grepl("Initial note",html),grepl("Attached note",html),grepl("Memo 51",html),
@@ -56,7 +57,10 @@ test_history_browser <- function() {
   shown <- history()
   archived <- row(shown,feed$event_id)
   archived_html <- as.character(history_event(archived,group,zone))
-  stopifnot(identical(ids(shown),ids(before)),identical(ids(shown),rev(ids(history("desc")))),
+  newest <- markup(shown,order="desc")
+  event_tags <- paste0('data-event-id="',rev(ids(shown)),'"')
+  positions <- vapply(event_tags,function(tag) regexpr(tag,newest,fixed=TRUE)[[1L]],1L)
+  stopifnot(identical(ids(shown),ids(before)),all(positions>0L),all(diff(positions)>0L),
     !feed$event_id %in% ids(call("get_culture_history",group_id=child)$events),
     length(archived$edits[[1]]$fields)==2L,archived$voided$reason=="Duplicate",
     grepl("Voided",archived_html),grepl("Reviewer",archived_html),grepl("Duplicate",archived_html),

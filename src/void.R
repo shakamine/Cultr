@@ -142,18 +142,6 @@ reopen_void_plan <- function(db,linked,unassigned) {
   plan_change(db,linked$id,linked$revision,fields,"Reopened after record voided")
 }
 
-# A date-only entry can have borrowed its ordering key from this event.
-# Recompute later keys on the same calendar day without changing precision.
-refresh_day_order <- function(db,record) {
-  day <- record$occurred_at
-  if (!day_only(day)) day <- format(as.POSIXct(day,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),
-                                   "%Y-%m-%d",tz=display_zone())
-  ids <- query(db,"SELECT id FROM events WHERE rowid>? AND occurred_at=? ORDER BY rowid",record$event_order,day)$id
-  if (!length(ids)) return()
-  bounds <- day_bounds(day)
-  for (id in ids) execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",day_order_key(db,id,bounds),id)
-}
-
 # Both preview and commit execute the same writes. Preview is enclosed in a
 # rollback-only savepoint, including the changes to plans and stock balances.
 apply_void <- function(db,context) {
@@ -201,8 +189,8 @@ apply_void <- function(db,context) {
     for (s in detail$changes$sources) restore(s$group_id,s$harvested)
   if (kind=="split_group") restore(gid,record$target_quantity-detail$changes$remaining)
   if (kind %in% c("freeze","harvest_cells","end")) restore(gid,detail$changes$affected_units)
-  refresh_day_order(db,record)
-  if (kind=="feed") for (child in split_medium_changes(db,gid)) {
+  moved <- refresh_day_order(db,record$event_order,record$occurred_at,"record")
+  if (kind=="feed" || "feed" %in% moved) for (child in split_medium_changes(db,gid)) {
     execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$id)
     impact(child,"Initial medium",child$previous,child$replacement)
     record_later(list(id=child$event_id,kind=child$kind,occurred_at=child$occurred_at),child)

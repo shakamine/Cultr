@@ -36,18 +36,10 @@ plan_record_group <- function(db,item) {
   g
 }
 
-mount_plans <- function(input,session,db,zone,version,start_record) {
-  # Plan-only changes have a separate revision to avoid resetting the inventory
-  # and open History entries in other sessions.
-  last <- reactiveVal(plan_version(db))
-  session$userData$plan_revision <- last
-  observe({
-    invalidateLater(1100,session)
-    last(plan_version(db))
-  })
+mount_plans <- function(input,session,db,zone,version,plan_revision,start_record) {
   observe({
     version()
-    last()
+    plan_revision()
     data <- DBI::dbWithTransaction(db,plan_snapshot(db,zone))
     session$sendCustomMessage("cultr-plans",data)
   })
@@ -80,7 +72,7 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
         message("Plan request failed: ",conditionMessage(e))
         list(ok=FALSE,error="Could not process this change. Check the item and try again.")
       })
-    last(plan_version(db))
+    plan_revision(plan_version(db))
     session$sendCustomMessage("cultr-plan-result",reply)
   })
 }

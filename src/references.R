@@ -32,6 +32,42 @@ plan_reference <- function(db,op) {
        changes=list(previous=old,replacement=new,groups=query(db,sql,op$reference_id)$n))
 }
 
+refresh_vessel_history <- function(db,op,old) {
+  id <- op$reference_id
+  name_changed <- old$name!=op$name
+  unit_changed <- old$unit!=op$unit
+  # SQLite stores a real number even when JSON supplied an integer.
+  area_changed <- !identical(as.numeric(old$area_cm2),as.numeric(op$area_cm2))
+  if (!name_changed && !unit_changed && !area_changed) return()
+
+  for (event in query(db,"SELECT DISTINCT a.event_id FROM allocations a JOIN culture_groups g ON g.id=a.child_id
+      WHERE g.vessel_id=?",id)$event_id) {
+    d <- read_detail(db,event)
+    for (i in seq_along(d$changes$allocations)) {
+      a <- d$changes$allocations[[i]]
+      if (a$vessel_id!=id) next
+      if (name_changed) a$vessel <- op$name
+      if (unit_changed) a$unit <- op$unit
+      if (area_changed) {
+        density <- if (!is.null(op$area_cm2) && !is.null(a$live_per_unit)) a$live_per_unit/op$area_cm2
+        if (isTRUE(is.infinite(density))) invalid("area_cm2","Density exceeds the numeric range.")
+        a["live_per_cm2"] <- list(density)
+        execute(db,"UPDATE allocations SET live_per_cm2=? WHERE child_id=?",density,d$children[[i]]$group_id)
+      }
+      d$changes$allocations[[i]] <- a
+    }
+    write_detail(db,event,d)
+  }
+  if (unit_changed) {
+    for (event in query(db,"SELECT e.id FROM events e JOIN culture_groups g ON g.id=e.group_id
+        WHERE e.kind='thaw' AND g.vessel_id=?",id)$id) {
+      d <- read_detail(db,event)
+      d$changes$quantity_unit <- op$unit
+      write_detail(db,event,d)
+    }
+  }
+}
+
 apply_reference <- function(db,plan,ctx,now) {
   op <- plan$operation
   id <- op$reference_id
@@ -41,29 +77,7 @@ apply_reference <- function(db,plan,ctx,now) {
   } else {
     execute(db,"UPDATE vessels SET name=?,unit=?,area_cm2=?,area_source=? WHERE id=?",op$name,op$unit,op$area_cm2,op$area_source,id)
     execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE vessel_id=?",id)
-    # History also materializes the vessel name, unit, and density.
-    for (event in query(db,"SELECT DISTINCT a.event_id FROM allocations a JOIN culture_groups g ON g.id=a.child_id
-        WHERE g.vessel_id=?",id)$event_id) {
-      d <- read_detail(db,event)
-      for (i in seq_along(d$changes$allocations)) {
-        a <- d$changes$allocations[[i]]
-        if (a$vessel_id!=id) next
-        a$vessel <- op$name
-        a$unit <- op$unit
-        density <- if (!is.null(op$area_cm2) && !is.null(a$live_per_unit)) a$live_per_unit/op$area_cm2
-        if (isTRUE(is.infinite(density))) invalid("area_cm2","Density exceeds the numeric range.")
-        a["live_per_cm2"] <- list(density)
-        d$changes$allocations[[i]] <- a
-        execute(db,"UPDATE allocations SET live_per_cm2=? WHERE child_id=?",density,d$children[[i]]$group_id)
-      }
-      write_detail(db,event,d)
-    }
-    for (event in query(db,"SELECT e.id FROM events e JOIN culture_groups g ON g.id=e.group_id
-        WHERE e.kind='thaw' AND g.vessel_id=?",id)$id) {
-      d <- read_detail(db,event)
-      d$changes$quantity_unit <- op$unit
-      write_detail(db,event,d)
-    }
+    refresh_vessel_history(db,op,plan$changes$previous)
   }
   execute(db,"INSERT INTO reference_edits(kind,reference_id,before_json,after_json,reason,recorded_at,channel,client)
     VALUES (?,?,?,?,?,?,?,?)",op$kind,id,json(plan$changes$previous),json(plan$changes$replacement),op$reason,now,ctx$channel,ctx$client)

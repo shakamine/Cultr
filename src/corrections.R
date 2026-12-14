@@ -186,7 +186,7 @@ apply_correction <- function(db, changes, group_id, preview=FALSE) {
   value <- changes$replacement
   if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
   if (field %in% c("note","confluence_pct")) return() # Supplied by the effective_* views.
-  if (field=="occurred_at") revise_event_time(db,changes)
+  moved <- if (field=="occurred_at") revise_event_time(db,changes)
   if (field=="performed_by") execute(db,"UPDATE events SET performed_by=? WHERE id=?",value,id)
   if (field=="value_basis") execute(db,"UPDATE observations SET value_basis=? WHERE event_id=?",value,id)
   if (field=="scope") execute(db,"UPDATE observations SET scope=? WHERE event_id=?",value,id)
@@ -196,7 +196,7 @@ apply_correction <- function(db, changes, group_id, preview=FALSE) {
     if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)
   }
   impact <- NULL
-  if (field=="medium" || (field=="occurred_at" && kind=="feed")) {
+  if (field=="medium" || (field=="occurred_at" && kind=="feed") || "feed" %in% moved) {
     impact <- changes$impact %||% lapply(split_medium_changes(db,group_id),function(row)
       list(group_id=row$id,label=row$label,metric="Initial medium",
            previous=row$previous,replacement=row$replacement))

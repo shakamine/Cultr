@@ -94,25 +94,24 @@ check_later_times <- function(db,id,key,field) {
 revise_event_time <- function(db,changes) {
   id <- changes$target_event_id
   value <- changes$replacement
-  execute(db,"UPDATE events SET occurred_at=? WHERE id=?",value,id)
+  position <- query(db,"UPDATE events SET occurred_at=? WHERE id=? RETURNING rowid AS position",value,id)$position
   if (day_only(value)) save_day_order(db,id,value) else if (day_only(changes$previous))
     execute(db,"DELETE FROM event_day_order WHERE event_id=?",id)
-  refresh_edit_order(db,id,c(changes$previous,value),"replacement_at")
+  refresh_day_order(db,position,c(changes$previous,value),"replacement_at")
 }
 
-# A start or count edit can change the earliest possible time of an operation
-# without changing its performed date. Include the edited operation itself and
-# rebuild in entry order so each successor sees its updated predecessors.
-refresh_edit_order <- function(db,id,times,field) {
+# Rebuild from the edited or withdrawn record in entry order. Return the kinds
+# that moved, since an untimed Feed can move when another record changes.
+refresh_day_order <- function(db,position,times,field) {
   zone <- display_zone()
-  moved <- FALSE
+  moved <- character()
   dates <- unique(vapply(times,function(x) {
     if (day_only(x)) x else format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d",tz=zone)
   },"",USE.NAMES=FALSE))
   for (day in dates) {
     later <- records(query(db,"SELECT e.id,e.kind,d.sort_at FROM event_day_order d
       JOIN events e ON e.id=d.event_id WHERE e.occurred_at=?
-      AND e.rowid>=(SELECT rowid FROM events WHERE id=?) ORDER BY e.rowid",day,id))
+      AND e.rowid>=? ORDER BY e.rowid",day,position))
     if (!length(later)) next
     bounds <- day_bounds(day,zone)
     for (e in later) {
@@ -122,7 +121,7 @@ refresh_edit_order <- function(db,id,times,field) {
                                        "freeze","thaw","harvest_cells","end"))
         check_later_times(db,e$id,key,field)
       execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)
-      moved <- TRUE
+      moved <- union(moved,e$kind)
     }
   }
   moved

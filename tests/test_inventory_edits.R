@@ -181,6 +181,24 @@ test_inventory_edits <- function() {
      query(db,"SELECT count(*) AS n FROM reference_edits")$n==2L,
      query(db,"SELECT live_per_cm2 FROM allocations WHERE child_id=?",first)$live_per_cm2==200,
      !nrow(query(db,"PRAGMA foreign_key_check")),query(db,"PRAGMA integrity_check")[[1]]=="ok")
+
+  # Track actual updates, including writes that leave a value unchanged.
+  execute(db,"CREATE TEMP TABLE touched(kind TEXT)")
+  execute(db,"CREATE TEMP TRIGGER track_density AFTER UPDATE ON allocations
+    BEGIN INSERT INTO touched VALUES ('density'); END")
+  execute(db,"CREATE TEMP TRIGGER track_details AFTER UPDATE ON event_details
+    BEGIN INSERT INTO touched SELECT kind FROM events WHERE id=NEW.event_id; END")
+  check_writes <- function(name,unit,area,expected) {
+    execute(db,"DELETE FROM touched")
+    save("edit_vessel",reference_id=vessel,name=name,unit=unit,area_cm2=area,area_source="C")
+    stopifnot(setequal(query(db,"SELECT kind FROM touched")$kind,expected))
+  }
+  revision <- group(first)$revision
+  check_writes("Plate","plate",5L,character())
+  stopifnot(group(first)$revision==revision+1L,query(db,"SELECT count(*) AS n FROM reference_edits")$n==3L)
+  check_writes("Renamed","plate",5L,"passage")
+  check_writes("Renamed","dish",5L,c("passage","thaw"))
+  check_writes("Renamed","dish",10L,c("passage","density"))
   cat("PASS: inventory replay, pooled lineage, linked audit, stale reviews, reference edits and reopen.\n")
 }
 test_inventory_edits()
