@@ -61,6 +61,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#label_status','available'),'incremented label');
   assert.equal(await inputValue('label'),'g02');
   await fill('label','Sample');
+  assert.equal(await page.locator('.auto-label:enabled:not([data-label="Sample-1"])').count(),0,
+    'a suggestion for the previous label must not be selectable');
   await tap('.auto-label');
   await until('document.getElementById("label").value === "Sample-1"', 'suffix for a text label');
   await fill('label','g00');

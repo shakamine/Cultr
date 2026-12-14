@@ -343,3 +343,13 @@ Ran all 40 R test files and the 25 scenarios in `tests/m12_acceptance.py` on Win
 - Cleared inherited destination values in the browser and checked that omitted service fields still inherit. Verified independent changes to multiple destinations.
 - Checked Grid as the initial view, a saved List preference, inventory scroll position and phone navigation. Reviewed filtered selections in group and source History. Followed View plans to dated and undated items and checked Today in the mobile calendar.
 - Exercised Shiny messages for Plans, History, Compare, export and backup, including restoration across two tabs. Checked vector-bound writes and transaction rollback in edit, withdrawal and scheduling workflows.
+
+## M12 database reset on macOS and a Shiny Server instance · December 14, 2026
+
+The local checks used a fresh database.
+
+The format reset was also checked on a separate server instance.
+
+On temporary routes with separate databases, the deployed Linux worker saved registrations, splits, passages, edits and withdrawals. Codex read the saved records. The recovery drill verified a concurrent edit conflict, replay of a single write and recovery of inventory, history and receipts at the backup point. Narrow layouts used Chrome viewport emulation.
+
+The form checks exposed two interaction issues. The transparent margin of a Shiny notification could intercept a click on Preview. Also, after typing a new group label, the previous suggestion could still be chosen while the browser waited for a server response. The notification margin now passes clicks through, and the New suggestion is disabled while its source label differs from the input.
