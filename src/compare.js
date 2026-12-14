@@ -462,8 +462,7 @@ $(function () {
   }
 
   document.addEventListener('cultr-count-format',()=>{if(ref) renderTable(false);});
-  Shiny.addCustomMessageHandler('cultr-compare',raw=>{
-    const snapshot=JSON.parse(raw);
+  Shiny.addCustomMessageHandler('cultr-compare',snapshot=>{
     const changed=ref?.id!==snapshot.reference;
     zone=snapshot.zone;
     groups=new Map(snapshot.groups.map(g=>[g.id,g]));

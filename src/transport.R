@@ -1,6 +1,5 @@
 # Stateless, JSON-response Streamable HTTP on the Shiny worker's listener.
 object <- function(...) structure(list(...), names = names(list(...)) %||% character())
-`%||%` <- function(x, y) if (is.null(x)) y else x
 is_object <- function(x) is.list(x) && !is.null(names(x)) && !anyDuplicated(names(x))
 scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
@@ -26,9 +25,8 @@ trusted_request <- function(req, settings) {
 }
 
 http_reply <- function(status, body = "", mime = "text/plain; charset=utf-8", headers = list()) {
-  structure(list(status = as.integer(status), content_type = mime, content = body,
-                 headers = c(list(`Cache-Control` = "no-store", `X-Content-Type-Options` = "nosniff"),
-                             headers)), class = "httpResponse")
+  shiny::httpResponse(status=as.integer(status),content_type=mime,content=body,
+                      headers=c(list(`Cache-Control`="no-store"),headers))
 }
 
 rpc_reply <- function(id, result = NULL, code = NULL, message = NULL, status = 200L) {

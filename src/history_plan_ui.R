@@ -2,9 +2,12 @@ history_plan_controls <- function() {
   tagList(
     tags$button(type="button",class="group-link history-plan-toggle",`aria-pressed`="false","Plan from history"),
     div(class="history-plan-actions",
-      tags$span(class="history-selection-count",role="status","0 selected"),
-      tags$button(type="button",class="btn btn-primary history-create-schedule",disabled=NA,"Create schedule"),
-      tags$button(type="button",class="group-link history-plan-close","Cancel")))
+      div(class="history-selection",
+        tags$span(class="history-selection-count",role="status","0 selected"),
+        tags$button(type="button",class="group-link history-show-selected",hidden=NA,"Show selected")),
+      div(class="history-plan-buttons",
+        tags$button(type="button",class="btn btn-primary history-create-schedule",disabled=NA,"Create schedule"),
+        tags$button(type="button",class="group-link history-plan-close","Cancel"))))
 }
 
 history_plan_checkbox <- function(e,zone) {
@@ -21,7 +24,7 @@ history_plan_settings <- function(context,start) {
     stats::setNames(paste0("planned:",context$planned$id),
                     paste(context$planned$display_label,substr(context$planned$id,1,8),sep=" · "))
   div(class="history-plan-settings",
-    dateInput("history_plan_start","Start date",value=start,format="yyyy-mm-dd",autoclose=TRUE),
+    calendar_input("history_plan_start","Start date",start),
     div(class="history-plan-options",
       checkboxInput("history_plan_amounts","Include quantities",TRUE),
       checkboxInput("history_plan_time","Include time",FALSE),
@@ -81,7 +84,7 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
       selection(NULL)
       removeModal()
       session$sendCustomMessage("cultr-history-planned",list(id=pick$group,source=!is.null(pick$source)))
-      session$sendCustomMessage("cultr-plan-from-history",json(rows))
+      session$sendCustomMessage("cultr-plan-from-history",rows)
     },cultr_error=function(e) info(e$message,TRUE))
   })
 }

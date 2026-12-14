@@ -146,6 +146,13 @@ performed_clock <- function(day, zone, initial) {
           selected=if (isTRUE(names(choices)[i]==text)) "selected",names(choices)[i])))))
 }
 
+calendar_input <- function(id,label,day) {
+  # Keep the typed text on blur so it can be checked against the picked date.
+  field <- dateInput(id,label,value=day,format="yyyy-mm-dd",autoclose=TRUE)
+  htmltools::tagQuery(field)$find("input")$addAttrs(
+    `data-date-force-parse`="false",required=NA,placeholder="YYYY-MM-DD")$allTags()
+}
+
 performed_input <- function(zone, initial=NULL,registration=FALSE) {
   unknown <- registration && is.null(initial)
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
@@ -158,7 +165,7 @@ performed_input <- function(zone, initial=NULL,registration=FALSE) {
     c(if (registration) c("Unknown"="unknown"),"Date only"="day","Date and time"="pick","Now"="now"),
     selected=if (unknown) "unknown" else mode,selectize=FALSE),
     conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
-      field_grid(dateInput("performed_day","Date",value=day,format="yyyy-mm-dd",autoclose=TRUE),
+      field_grid(calendar_input("performed_day","Date",day),
         conditionalPanel("input.performed_mode === 'pick'",performed_clock(day,zone,if (mode=="pick") initial)))))
 }
 

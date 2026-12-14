@@ -101,19 +101,7 @@ split_medium_changes <- function(db,id) {
     WHERE g.medium IS NOT c.medium ORDER BY e.rowid,g.rowid",id))
 }
 
-preview_medium_change <- function(db,changes,group_id) {
-  execute(db,"SAVEPOINT medium_review")
-  on.exit({
-    execute(db,"ROLLBACK TO medium_review")
-    execute(db,"RELEASE medium_review")
-  })
-  apply_correction(db,changes,group_id)
-  lapply(split_medium_changes(db,group_id),function(row)
-    list(group_id=row$id,label=row$label,metric="Initial medium",
-         previous=row$previous,replacement=row$replacement))
-}
-
-plan_correction <- function(db, op, group) {
+prepare_correction <- function(db, op, group) {
   field <- op$field
   target <- edit_target(db,op$event_id,group,child_passage=field=="passage")
   if (!field %in% target$fields) invalid("field","This field cannot be changed on this record.")
@@ -160,30 +148,38 @@ plan_correction <- function(db, op, group) {
   }
   changes <- list(target_event_id=target$id, target_kind=target$kind, target_at=target$occurred_at,
                   field=field, previous=before, replacement=after, reason=op$reason)
-  if (field=="medium" || (field=="occurred_at" && target$kind=="feed")) {
-    changes$impact <- preview_medium_change(db,changes,group$id)
-  } else if (field=="occurred_at") revise_event_time(db,changes,preview=TRUE)
   if (field=="volume_ml") {
     changes$previous_unit <- target$display_volume_unit
     changes$replacement_unit <- op$replacement_volume_unit
   }
-  if (field %in% inventory_fields) {
-    changes$impact <- preview_inventory(db,changes,group$id)
-    if (field=="source_quantities") changes$labels <- target$source_labels
-    if (field=="destination_quantities") changes$labels <- target$destination_labels
-  }
+  if (field=="source_quantities") changes$labels <- target$source_labels
+  if (field=="destination_quantities") changes$labels <- target$destination_labels
+  if (field=="passage") changes$anchor <- group$label
   warnings <- if (field=="stock_label" && clear) list("Missing stock label")
-  if (field=="passage") {
-    changes$anchor <- group$label
-    if (has_external_pool_source(db,changes$impact))
-      warnings <- list("A downstream pool also has sources outside this branch. Its destinations follow the corrected branch. Other sources keep their recorded passage.")
-  }
   list(operation=op,expected_revision=group$revision,changes=changes,warnings=warnings)
+}
+
+# Standalone drafts must leave the stored values untouched. Shiny batches
+# already have a transaction for the entire sequence of fields.
+plan_correction <- function(db,op,group) {
+  plan <- prepare_correction(db,op,group)
+  if (op$field %in% c(inventory_fields,"medium","occurred_at"))
+    plan$changes$impact <- apply_correction(db,plan$changes,group$id,preview=TRUE)
+  if (op$field=="passage" && has_external_pool_source(db,plan$changes$impact))
+    plan$warnings <- list("A downstream pool also has sources outside this branch. Its destinations follow the corrected branch. Other sources keep their recorded passage.")
+  plan
 }
 
 # Update the current values and their read models in the same transaction as the audit entry.
 # Saved request payloads and all earlier correction entries remain immutable.
-apply_correction <- function(db, changes, group_id) {
+apply_correction <- function(db, changes, group_id, preview=FALSE) {
+  if (preview) {
+    execute(db,"SAVEPOINT correction_review")
+    on.exit({
+      execute(db,"ROLLBACK TO correction_review")
+      execute(db,"RELEASE correction_review")
+    })
+  }
   id <- changes$target_event_id
   field <- changes$field
   kind <- changes$target_kind
@@ -199,9 +195,15 @@ apply_correction <- function(db, changes, group_id) {
     execute(db,"UPDATE events SET medium=? WHERE id=?",value,id)
     if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)
   }
-  if (field=="medium" || (field=="occurred_at" && kind=="feed"))
-    for (child in changes$impact)
-      execute(db,"UPDATE culture_groups SET medium=?,revision=revision+1 WHERE id=?",child$replacement,child$group_id)
+  impact <- NULL
+  if (field=="medium" || (field=="occurred_at" && kind=="feed")) {
+    impact <- changes$impact %||% lapply(split_medium_changes(db,group_id),function(row)
+      list(group_id=row$id,label=row$label,metric="Initial medium",
+           previous=row$previous,replacement=row$replacement))
+  }
+  if (preview) return(impact)
+  for (child in impact)
+    execute(db,"UPDATE culture_groups SET medium=?,revision=revision+1 WHERE id=?",child$replacement,child$group_id)
   if (field=="volume_ml") execute(db,"UPDATE harvest_samples SET volume_ml=? WHERE event_id=?",value,id)
   if (field=="sample_label") execute(db,"UPDATE harvest_samples SET label=? WHERE event_id=?",value,id)
   if (field=="stock_label") execute(db,"UPDATE frozen_stocks SET label=?,revision=revision+1 WHERE freeze_event_id=?",value,id)
@@ -211,7 +213,7 @@ apply_correction <- function(db, changes, group_id) {
       WHERE freeze_event_id=?",value$cells_per_vial,value$wells_per_vial,value$confluence_pct,id)
 
   row <- query(db,"SELECT detail_json FROM event_details WHERE event_id=?",id)
-  if (!nrow(row) || kind=="register_group") return()
+  if (!nrow(row) || kind=="register_group") return(impact)
   detail <- decode(row$detail_json)
   if (field=="vial_contents") {
     for (key in names(vial_fields)) {
@@ -232,4 +234,5 @@ apply_correction <- function(db, changes, group_id) {
     if (field=="instrument") detail$changes$measurement$input$instrument <- value
   }
   execute(db,"UPDATE event_details SET detail_json=? WHERE event_id=?",json(detail),id)
+  impact
 }

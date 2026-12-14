@@ -42,7 +42,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     item('finished',{...none,kind:'task',status:'completed'})
   ];
   const render=items=>page.evaluate(snapshot=>Shiny.shinyapp.dispatchMessage(
-    JSON.stringify({custom:{'cultr-plans':JSON.stringify(snapshot)}})),{...base,items});
+    JSON.stringify({custom:{'cultr-plans':snapshot}})),{...base,items});
   async function fits(width) {
     await page.setViewportSize({width,height:680});
     assert.ok(await page.evaluate(()=>{
@@ -129,6 +129,18 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.ok(await find(card('done')).isVisible());
   await tap('[data-plan-status=canceled]');
   assert.equal(await find('.pv-past').count(),0);
+
+  // Today falls on Sunday, below the fold in the stacked phone calendar.
+  await page.setViewportSize({width:320,height:480});
+  await tap('[data-plan-view=calendar]');
+  await press('.pv-pager','Next week');
+  await press('.pv-pager','Today');
+  const current=find('.pv-day[aria-current=date]');
+  assert.equal(await current.getAttribute('data-plan-day'),today);
+  assert.ok(await current.locator('.pv-day-head').evaluate(n=>{
+    const box=n.getBoundingClientRect();
+    return box.top>=0 && box.bottom<=innerHeight;
+  }),'Today brings the date heading into view');
   assert.deepEqual(errors,[]);
   console.log('PASS: Calendar and List, grouping, past status changes, selections, responsive actions and keyboard dismissal.');
 });

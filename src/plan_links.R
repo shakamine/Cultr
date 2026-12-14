@@ -23,15 +23,14 @@ plan_link_candidates <- function(db,id) {
   })
 }
 
-# Called inside the caller's write transaction, including the late-link path.
-plan_link_saved <- function(db,id,revision,event_id) {
+# The caller reads the item in this write transaction, never from a preview.
+plan_link_saved <- function(db,item,revision,event_id) {
   if (!scalar_text(event_id)) invalid("schedule","Choose a record to link.")
-  item <- plan_item(db,id)
   plan_validate_revision(item,revision)
   events <- plan_matching_events(db,item,event_id)
   if (!length(events)) invalid("schedule","The record does not match this item or is already linked.")
-  plan_change(db,id,revision,list(status="completed",needs_review=0L,event_id=event_id,
-    completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record")
+  plan_change(db,item$id,revision,list(status="completed",needs_review=0L,event_id=event_id,
+    completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record",before=item)
 }
 
 ended_by_edit <- function(impact) {
@@ -222,10 +221,10 @@ plan_link_inputs <- function(links,input) {
 apply_plan_links <- function(db,plan,change,choices) {
   if (!is.null(choices$link)) {
     linked <- choices$link
-    plan_link_saved(db,linked$id,linked$revision,change$event_id)
+    item <- plan_item(db,linked$id)
+    plan_link_saved(db,item,linked$revision,change$event_id)
     if (length(linked$assignments)) {
-      destinations <- plan_item(db,linked$id)$destinations
-      allowed <- vapply(destinations,`[[`,"","planned_id")
+      allowed <- vapply(item$destinations,`[[`,"","planned_id")
       for (planned in names(linked$assignments)) {
         choice <- linked$assignments[[planned]]
         if (change$kind!="passage" || !planned %in% allowed ||
@@ -237,7 +236,7 @@ apply_plan_links <- function(db,plan,change,choices) {
   }
   if (!is.null(choices$observation)) {
     linked <- choices$observation
-    plan_link_saved(db,linked$id,linked$revision,change$observation_event_id)
+    plan_link_saved(db,plan_item(db,linked$id),linked$revision,change$observation_event_id)
   }
   # Recompute after writing the event, inside the same transaction. This
   # also handles a record entered without Shiny and newly added pending items.
@@ -253,21 +252,22 @@ route_pending_items <- function(db,affected,children,routes) {
   if (!all(routed %in% ids)) invalid("schedule","Pending items changed. Preview the record again.")
   for (id in ids) {
     item <- plan_item(db,id)
+    change <- function(fields,action) plan_change(db,id,item$revision,fields,action,before=item)
     route <- if (id %in% routed) routes[[match(id,routed)]]
     if (!is.null(route)) plan_validate_revision(item,route$revision)
     action <- route$action %||% "later"
     if (action=="later") {
-      if (!item$needs_review) plan_change(db,id,item$revision,list(needs_review=1L),"Needs review")
+      if (!item$needs_review) change(list(needs_review=1L),"Needs review")
     } else if (action=="keep") {
-      plan_change(db,id,item$revision,list(needs_review=0L),"Kept on source")
+      change(list(needs_review=0L),"Kept on source")
     } else if (action=="cancel") {
-      plan_change(db,id,item$revision,list(needs_review=0L,status="canceled"),"Canceled")
+      change(list(needs_review=0L,status="canceled"),"Canceled")
     } else if (action %in% c("move","copy")) {
       targets <- route$targets
       if (!length(targets) || !all(targets %in% seq_along(children)))
         invalid("schedule","Choose destinations from this record.")
       groups <- vapply(children[targets],`[[`,"","group_id")
-      plan_change(db,id,item$revision,list(group_id=groups[[1]],needs_review=0L),"Moved to successor")
+      change(list(group_id=groups[[1]],needs_review=0L),"Moved to successor")
       for (g in groups[-1L]) {
         values <- item[c("plan_id","kind","title","notes","day","time","destinations","amounts")]
         values$group_id <- g

@@ -95,6 +95,56 @@ $(function () {
   Shiny.inputBindings.register(counts, 'cultr.cellCount', 30);
 });
 
+// Let the browser paste plain text. The datepicker's paste handler would
+// replace an invalid date before the user can see or correct the error.
+const calendarField = '.shiny-date-input input';
+document.addEventListener('paste', event => {
+  if (event.target.matches(calendarField)) event.stopPropagation();
+}, true);
+$(document).on('input change', calendarField, function () {
+  this.setCustomValidity('');
+});
+document.addEventListener('change', event => {
+  // Pasting and autofill do not necessarily produce a keyup. Sync the picker
+  // before Shiny reads it, without rewriting the displayed text.
+  if (event.target.matches(calendarField)) $(event.target).bsDatepicker('update');
+}, true);
+
+function showInvalidField(field) {
+  const section = field.closest('.passage-columns > section');
+  if (section) document.querySelector(`.passage-steps [aria-controls="${section.id}"]`)?.click();
+  const tab = field.closest('.tab-pane:not(.active)');
+  if (tab) document.querySelector(`#destination_tabs a[href="#${tab.id}"]`)?.click();
+  const details = field.closest('details');
+  if (details) details.open = true;
+  field.focus();
+  field.reportValidity();
+}
+
+// Check before the Shiny action button fires. A partial number such as "2e"
+// otherwise reaches R as the same null value as an intentional deletion.
+document.addEventListener('click', event => {
+  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset');
+  if (!button) return;
+  const fields = button.id === 'save_preset' ? '#consumed_ul, #uncorrected_dilution'
+    : `${calendarField}, input[type="number"]`;
+  for (const field of button.closest('.modal-content').querySelectorAll(fields)) {
+    // Inactive Shiny conditions do not contribute to the record. Collapsed
+    // details and inactive destination tabs still contain values to save.
+    const inactive = $(field).parents('[data-display-if]').is((_, panel) => getComputedStyle(panel).display === 'none');
+    if (field.disabled || inactive) continue;
+    if (field.matches(calendarField)) {
+      const picked = $(field).bsDatepicker('getFormattedDate');
+      field.setCustomValidity(field.value && field.value !== picked ? 'Enter a valid date (YYYY-MM-DD).' : '');
+    } else if (!field.validity.badInput) continue;
+    if (field.validity.valid) continue;
+    event.preventDefault();
+    event.stopPropagation();
+    showInvalidField(field);
+    return;
+  }
+}, true);
+
 // The text field is the value to save. Rebuilding the preset list for a
 // different date must not replace a typed minute with a quarter hour.
 $(document).on('shiny:bound change', '#performed_slot', function (event) {
@@ -130,8 +180,8 @@ $(function () {
   }
   view.find = scope => $(scope).find('#culture_view');
   view.initialize = el => {
-    try { if (localStorage.getItem(key) === 'grid') choose(el, 'grid'); }
-    catch { /* Keep the default list. */ }
+    try { if (localStorage.getItem(key) === 'list') choose(el, 'list'); }
+    catch { /* Keep the default grid. */ }
   };
   view.getValue = el => el.querySelector('[aria-pressed=true]').dataset.view;
   view.subscribe = (el, callback) => {
@@ -149,17 +199,42 @@ $(function () {
   // Keep a selection further down the page in sight after changing layouts.
   // Scroll only the inventory, and leave routine elapsed-time updates alone.
   const inventory = document.getElementById('current_table');
+  const details = document.getElementById('details');
+  let requestedGroup;
+  // Only a deliberate phone selection moves focus. Background updates and
+  // the initial automatic selection must leave the reader in place.
+  function showSelection() {
+    if (!requestedGroup || details.querySelector('.detail')?.dataset.groupId !== requestedGroup) return;
+    requestedGroup = null;
+    details.querySelector('h2').focus({preventScroll:true});
+    details.scrollIntoView({block:'start'});
+  }
+  new MutationObserver(showSelection).observe(details, {childList:true});
+  inventory.addEventListener('click', event => {
+    const button = event.target.closest('button') || event.target.closest('.culture-card')?.querySelector('[data-culture-id]');
+    const id = button?.dataset.cultureId;
+    if (!id) return;
+    requestedGroup = matchMedia('(max-width: 720px)').matches ? id : null;
+    Shiny.setInputValue('pick_group', id, {priority:'event'});
+    showSelection();
+  });
+  details.addEventListener('click', event => {
+    if (!event.target.closest('#back_to_cultures')) return;
+    inventory.querySelector('.chosen [data-culture-id]')?.focus({preventScroll:true});
+    inventory.closest('.panel-box').scrollIntoView({block:'start'});
+  });
+
   let previous;
   new MutationObserver(() => {
     const grid = inventory.querySelector('.culture-grid');
     const layout = grid ? 'grid' : 'list';
     const selected = inventory.querySelector('.chosen');
     if (previous && previous !== layout && selected) {
-      const panel = grid ? inventory : inventory.querySelector('.table-scroll');
-      const box = panel.getBoundingClientRect();
+      const box = inventory.getBoundingClientRect();
       const row = selected.getBoundingClientRect();
-      if (row.top < box.top || row.bottom > box.bottom) {
-        panel.scrollTop += row.top - box.top - Math.max(0, (box.height - row.height) / 2);
+      const header = inventory.querySelector('thead')?.offsetHeight || 0;
+      if (row.top < box.top + header || row.bottom > box.bottom) {
+        inventory.scrollTop += row.top - box.top - Math.max(header, (box.height - row.height) / 2);
       }
     }
     previous = layout;

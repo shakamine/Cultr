@@ -49,7 +49,7 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
     version()
     last()
     data <- DBI::dbWithTransaction(db,plan_snapshot(db,zone))
-    session$sendCustomMessage("cultr-plans",json(data))
+    session$sendCustomMessage("cultr-plans",data)
   })
   # A minute change only needs the lab clock, independent of the ledger size.
   observe({
@@ -61,7 +61,7 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
   observeEvent(input$plan_request,{
     require_current_session(session)
     reply <- tryCatch({
-      a <- decode(input$plan_request)
+      a <- input$plan_request
       if (!is_object(a) || !scalar_text(a$op)) invalid("schedule","Invalid request.")
       result <- switch(a$op,
         shift_preview=DBI::dbWithTransaction(db,plan_shift_preview(db,a,zone)),
@@ -81,6 +81,6 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
         list(ok=FALSE,error="Could not process this change. Check the item and try again.")
       })
     last(plan_version(db))
-    session$sendCustomMessage("cultr-plan-result",json(reply))
+    session$sendCustomMessage("cultr-plan-result",reply)
   })
 }

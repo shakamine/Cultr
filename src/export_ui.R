@@ -71,7 +71,7 @@ mount_export <- function(input,output,session,db,zone) {
     ready(NULL)
     req(is.list(request),scalar_text(request$action),scalar_text(request$token))
     if (request$action=="discard") return()
-    reply <- function(...) session$sendCustomMessage("cultr-export",json(list(token=request$token,...)))
+    reply <- function(...) session$sendCustomMessage("cultr-export",list(token=request$token,...))
     tryCatch({
       if (request$action=="open") {
         reply(choices=export_choices(db))

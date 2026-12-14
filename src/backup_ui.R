@@ -105,7 +105,7 @@ mount_backups <- function(input,session,db,zone,runtime) {
   session$userData$backup_current <- function()
     !runtime$restoring && !is.null(runtime$clients[[token]])
   pending <- NULL
-  send <- function(...) session$sendCustomMessage("cultr-backup",json(list(...)))
+  send <- function(...) session$sendCustomMessage("cultr-backup",list(...))
   notify <- function(changed=TRUE) {
     for (client in runtime$clients) {
       if (!client$isClosed())
@@ -149,7 +149,7 @@ mount_backups <- function(input,session,db,zone,runtime) {
   })
   observeEvent(input$backup_request, {
     run({
-      a <- decode(input$backup_request)
+      a <- input$backup_request
       if (!is_object(a) || !scalar_text(a$op)) invalid("backup","Invalid backup action.")
       if (a$op=="view") {
         send(view=backup_view(store,zone))

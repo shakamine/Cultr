@@ -54,8 +54,29 @@ test_plan_links <- function() {
   reject(link(two,confirmed$event_id))
   reject(link(unmatched,first$event_id))
   reject(link(task,first$event_id))
-  link(two,first$event_id)
-  stopifnot(nrecords()==count,item(two)$day=="2026-01-05",item(two)$performed_at==at)
+
+  # Each write reads the current item once and the saved revision for its audit.
+  tracked <- new.env(parent=environment(plan_write))
+  sys.source("src/load.R",envir=tracked)
+  check_write <- function(op,revision,...) {
+    revisions <- integer()
+    tracked$plan_item <- function(db,id) {
+      row <- plan_item(db,id)
+      revisions <<- c(revisions,row$revision)
+      row
+    }
+    tracked$plan_write(db,list(op=op,id=two,revision=revision,...))
+    stopifnot(identical(revisions,c(revision,revision+1L)))
+  }
+  check_write("move",1L,day="2026-01-06")
+  check_write("cancel",2L)
+  check_write("restore",3L)
+  reject(plan_write(db,list(op="link",id=two,revision=1L,event_id=first$event_id)))
+  check_write("link",4L,event_id=first$event_id)
+  audit <- plan_log(db,two)[[1]]
+  stopifnot(nrecords()==count,item(two)$day=="2026-01-06",item(two)$performed_at==at,
+            audit$before$status=="pending",is.null(audit$before$event_id),
+            audit$after$event_id==first$event_id,audit$after$performed_at==at)
 
   # A50, A52. Branch changes, matching, audit and request receipt are atomic.
   pending <- add("split_group")

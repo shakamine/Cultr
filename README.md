@@ -15,7 +15,7 @@ Rscript --vanilla scripts/setup.R
 Rscript --vanilla scripts/run.R
 ```
 
-Open [Cultr locally](http://127.0.0.1:4317/). The first command restores and checks the project library. Run it again after a dependency update. The second starts Shiny and MCP together. Stop the foreground app with Ctrl+C.
+Open [Cultr locally](http://127.0.0.1:4317/) in a current browser with `Map.groupBy` support. The first command restores and checks the project library. Run it again after a dependency update. The second starts Shiny and MCP together. Stop the foreground app with Ctrl+C.
 
 ### Local display demo
 
@@ -37,7 +37,7 @@ On macOS or Linux use `CULTR_DB="$PWD/.local/demo.sqlite" Rscript --vanilla scri
 3. Choose **Register group**. Enter the group label, cell line, vessel type and a positive whole count. A group can contain one vessel. **Passage**, **Culture start** and **Note** are optional. Leave an unknown start as **Unknown**. Choose **Save**.
 4. Select the group in **Active cultures** to see its actions, History and next scheduled item.
 
-**Performed** defaults to today's lab date. Choose **Date and time** to type a local time such as `9:37` or `0937`, or select a 15-minute interval. During a repeated hour, include the zone abbreviation or choose the correct occurrence. **Now** uses the current minute. Cultr stores the entry timestamp separately. **Options** shows the lab's current UTC offset and the zone name on hover.
+**Performed** defaults to today's lab date. Pick a date or type `YYYY-MM-DD`. An incomplete or invalid date stays in the field for correction. Choose **Date and time** to type a local time such as `9:37` or `0937`, or select a 15-minute interval. During a repeated hour, include the zone abbreviation or choose the correct occurrence. **Now** uses the current minute. Cultr stores the entry timestamp separately. **Options** shows the lab's current UTC offset and the zone name on hover.
 
 ### Configuration
 
@@ -53,7 +53,7 @@ SQLite, its journal files, backups and local configuration stay outside version 
 
 ## Record work in Cultures
 
-Use **Find a culture** to search the inventory and **×** to clear the search. **Sort by** applies to all matches before pagination. Active cultures open in **List view**. **Grid view** shows a card for each group, with a ring for its latest confluence reading. **P?** means the passage number is unknown. Switching views keeps the search, order, page and selection. The browser remembers the view.
+Use **Find a culture** to search the inventory and **×** to clear the search. **Sort by** applies to all matches before pagination. Active cultures open in **Grid view** by default. Each card shows a ring for the latest confluence reading. **P?** means the passage number is unknown. Switching between Grid and List keeps the search, order, page and selection. The browser remembers the view. On a narrow screen, selecting a group takes you to its actions. Use **↑ Cultures** to return to the same place in the inventory.
 
 - **Observe** records one reading. Select **Confluence** and optionally add a note, including any method details. **More options** contains the scope, number of vessels observed, value basis and performer. The defaults are **Representative** and **Estimate**. The sampled count can stay blank.
 - **Feed** and **More actions → Treat** each have an optional confluence slider. An em dash means unset. **Clear** restores it. Selecting a percentage, including 0%, saves a separate observation at the same time. Both entries save together and can be edited independently. The note stays on the feed or treatment.
@@ -95,7 +95,7 @@ Open **Plans** for the schedule. The header counts pending items dated today in 
 
 ### Plan from history
 
-1. In a group's **History**, choose **Plan from history**. Check one or more records, then **Create schedule**. You can select a feed or treatment and its observation separately. A standalone note becomes a task. Long or multiline notes keep their full text in the task's **Notes**.
+1. In a group's **History**, choose **Plan from history**. Check one or more records. Filters preserve your selection and the count shows how many selected records are hidden. Use **Show selected** to review them, then **Create schedule**. You can select a feed or treatment and its observation separately. A standalone note becomes a task. Long or multiline notes keep their full text in the task's **Notes**.
 2. Choose a start date. The earliest performed date moves there. Other items keep their gaps in lab calendar days regardless of selection order. **Include quantities** starts on. **Include time** and **Include notes** start off. Date-only records stay date-only.
 3. Review one assignment per original group. Active groups start selected. Other groups start **Unassigned**, even if another group shares the name. A selected Passage automatically connects follow-ups to the matching new destination. You can override any assignment.
 4. From a destination's History, a Passage starts with the branch leading to that group. Choose **Include all destinations** to bring in siblings. From the original source, all destinations are included. Each keeps its own quantities and starts with a blank name.
@@ -103,6 +103,7 @@ Open **Plans** for the schedule. The header counts pending items dated today in 
 
 ### Find and complete work
 
+- After saving from Cultures, **View plans** takes you to the earliest dated item you just saved. If all items are undated, it takes you to an unscheduled item and keeps the current calendar week.
 - **Calendar** shows two or four weeks. Drag a pending item to another day and use **Undo** to reverse the move. In **List**, use **Group by** to organize the schedule by **Date**, **Plan** or **Culture**. List includes overdue pending items and undated work regardless of the calendar range.
 - **Completed** starts checked and **Canceled** starts unchecked. Expand **Past items** in List to review older completed or canceled entries. **Select items** works across plans. Hidden items stay outside selections and copies.
 - Open a pending item to **Edit**, **Duplicate**, complete a task or record an operation. Assign a group if needed. **Link planned group** previews the pending items that will move to an actual group. Matching names alone never assign a group.

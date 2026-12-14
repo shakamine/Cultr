@@ -45,11 +45,11 @@ save_edit_fields <- function(db,f,changes,editor,reason,ctx) {
     execute(db,"INSERT INTO edit_batches VALUES (?,?)",id,batch)
     op <- list(kind="correct",group_id=owner$id,event_id=f$event_id,field=ch$field,performed_by=editor,reason=reason)
     execute(db,"INSERT INTO event_details VALUES (?,?)",id,json(list(operation=op,changes=ch)))
-    for (impact in ch$impact)
-      execute(db,"INSERT OR IGNORE INTO correction_groups VALUES (?,?)",id,impact$group_id)
+    if (length(ch$impact))
+      execute(db,"INSERT OR IGNORE INTO correction_groups VALUES (?,?)",
+              rep(id,length(ch$impact)),vapply(ch$impact,`[[`,"","group_id"))
   }
-  for (gid in unique(c(owner$id,changes$group_ids)))
-    execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",gid)
+  execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",unique(c(owner$id,changes$group_ids)))
   execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
 }
 
@@ -134,8 +134,8 @@ apply_edit_fields <- function(db,f,values) {
   for (replacement in values$fields) {
     op <- validate_fields(c(list(kind="correct",event_id=f$event_id,group_id=f$group$id),replacement),
                           operation_schemas$correct)
-    ch <- plan_correction(db,op,group_snapshot(db,f$group$id))$changes
-    apply_correction(db,ch,f$group$id)
+    ch <- prepare_correction(db,op,group_snapshot(db,f$group$id))$changes
+    ch$impact <- apply_correction(db,ch,f$group$id)
     result$fields <- c(result$fields,list(ch))
     result$impact <- c(result$impact,ch$impact)
   }

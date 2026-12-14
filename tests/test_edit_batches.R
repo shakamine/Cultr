@@ -1,6 +1,6 @@
-source("src/load.R")
-source("src/ui.R")
 test_edit_batches <- function() {
+  source("src/load.R",local=TRUE)
+  source("src/ui.R",local=TRUE)
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Edit check")
@@ -34,14 +34,23 @@ test_edit_batches <- function() {
             length(changes)==1,length(changes[[1]]$fields)==3,changes[[1]]$editor=="Editor")
   conflict <- tryCatch(commit_edit(db,form,edited,ctx),cultr_error=identity)
   stopifnot(inherits(conflict,"cultr_error"))
-  source <- draft(registration)
+  registration_form <- draft(registration)
   quantity <- list(fields=list(list(field="quantity",replacement_quantity=6L)))
-  stopifnot(review_edit(db,source,quantity)$required,draft(record)$target$target_quantity==4)
-  commit_edit(db,source,quantity,ctx)
-  stopifnot(draft(record)$target$target_quantity==6)
-  invalid <- list(fields=list(list(field="performed_by",replacement_text="Changed"),
+  # Count even the writes that a nested savepoint would discard.
+  reconcile <- reconcile_inventory
+  runs <- 0L
+  reconcile_inventory <- function(...) {
+    runs <<- runs+1L
+    reconcile(...)
+  }
+  preview <- review_edit(db,registration_form,quantity)
+  stopifnot(runs==1L,preview$required,length(preview$impact)>0L,
+            draft(record)$target$target_quantity==4)
+  saved <- commit_edit(db,registration_form,quantity,ctx)
+  stopifnot(runs==2L,identical(preview$impact,saved$impact),draft(record)$target$target_quantity==6)
+  bad_edit <- list(fields=list(list(field="performed_by",replacement_text="Changed"),
                                list(field="sampled_quantity",replacement_quantity=7L)))
-  error <- tryCatch(commit_edit(db,draft(record),invalid,ctx),cultr_error=identity)
+  error <- tryCatch(commit_edit(db,draft(record),bad_edit,ctx),cultr_error=identity)
   stopifnot(inherits(error,"cultr_error"),draft(record)$target$performed_by=="Original",
             length(record_changes(db,record$event_id))==1L)
   # Only the medium at each split is inherited. Child feeds stay independent.

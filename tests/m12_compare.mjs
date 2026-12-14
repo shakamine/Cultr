@@ -29,7 +29,7 @@ await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot})=>{
     await tap('#details .history-head [data-compare-id]');
     await compare.locator('#cm-name').filter({hasText:'G01'}).waitFor();
     await page.evaluate(value=>Shiny.shinyapp.dispatchMessage(JSON.stringify({
-      custom:{'cultr-compare':JSON.stringify(value)}})),snapshot);
+      custom:{'cultr-compare':value}})),snapshot);
     await score('Beta').waitFor();
     await openFields();
   }

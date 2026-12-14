@@ -36,7 +36,7 @@ culture_view_control <- function() {
     lapply(c("list","grid"),function(mode) {
       label <- if (mode=="list") "List view" else "Grid view"
       tags$button(type="button",title=label,`aria-label`=label,`data-view`=mode,
-        `aria-pressed`=if (mode=="list") "true" else "false",culture_icon(mode))
+        `aria-pressed`=if (mode=="grid") "true" else "false",culture_icon(mode))
     }))
 }
 

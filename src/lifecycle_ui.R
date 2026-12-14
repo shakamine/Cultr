@@ -22,11 +22,8 @@ collection_inputs <- function(prefix="",ml=NULL,unit="mL") {
           selectInput(paste0(prefix,"volume_unit"),"Unit",c("mL"="mL","μL"="uL"),selected=unit,selectize=FALSE))
 }
 
-edit_values <- function(input,zone,target,field) {
+edit_values <- function(input,zone,field) {
   req(field)
-  if (field %in% c("source_quantities","destination_quantities"))
-    return(list(replacement_quantities=lapply(seq_along(target[[field]]),function(i)
-      list(quantity=input[[paste0("edit_",field,"_",i)]]))))
   if (field=="vial_contents") {
     values <- vial_values(input)
     return(if (length(values)) values else list(clear_value=TRUE))

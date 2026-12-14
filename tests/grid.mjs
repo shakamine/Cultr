@@ -66,7 +66,10 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
     await tap('.more-actions > summary');
   }
 
-  await until(pressed('list') + ' && ' + visible('#current_table tbody tr') + ' && ' + detail,'default list');
+  await until(pressed('grid') + ' && ' + visible(cards) + ' && ' + detail,'default grid');
+  await view('list');
+  await page.reload();
+  await until(pressed('list') + ' && ' + visible('#current_table tbody tr') + ' && ' + detail,'saved list preference');
   const searchFill = 'getComputedStyle(document.getElementById("search")).backgroundColor';
   const idleFill = await evaluate(searchFill);
   const highlighted = searchFill + '!==' + JSON.stringify(idleFill);
@@ -191,14 +194,32 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   // Use a real pointer in the body of the last card, outside its label.
   await page.locator(cards+':last-child .card-facts').click({position:{x:15,y:6}});
   await until(selected(g04),'click the card body');
+  await until('document.querySelector("#action_note").getBoundingClientRect().bottom <= innerHeight','phone record buttons');
+  await tap('#back_to_cultures');
+  await until('document.activeElement.dataset.cultureId === '+JSON.stringify(g04),'back to selected card');
   for (const mode of ['list','grid']) {
     await view(mode);
     await until(`(() => {
-      const panel = document.querySelector('#current_table > .table-scroll') || document.getElementById('current_table');
+      const panel = document.getElementById('current_table');
       const row = panel.querySelector('.chosen [data-culture-id="${g04}"]')?.getBoundingClientRect();
       const viewport = panel.getBoundingClientRect();
       return row && row.top >= viewport.top && row.bottom <= viewport.bottom;
     })()`, 'selected label within ' + mode + ' scroll area');
+    if (mode === 'list') {
+      const panel = page.locator('#current_table');
+      const pick = async id => {
+        const button = panel.locator('[data-culture-id="'+id+'"]');
+        await button.scrollIntoViewIfNeeded();
+        const top = await panel.evaluate(el=>el.scrollTop);
+        assert.ok(top > 0);
+        await button.click();
+        await until(detail+'==='+JSON.stringify(id),'picked scrolled row');
+        await tap('#back_to_cultures');
+        assert.equal(await panel.evaluate(el=>el.scrollTop),top);
+      };
+      await pick(g02);
+      await pick(g04);
+    }
   }
   await fill('search','G02');
   await until(ordered([g02]) + ' && ' + selected(g02),'filter cards');

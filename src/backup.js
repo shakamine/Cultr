@@ -17,7 +17,7 @@ $(function () {
   }
   let previous, scroll, busy=false, previewKey, dirty=false, activeOp, refresh=false;
   function request(op, data={}) {
-    Shiny.setInputValue('backup_request',JSON.stringify({op,...data}),{priority:'event'});
+    Shiny.setInputValue('backup_request',{op,...data},{priority:'event'});
   }
   function message(text, error=false) {
     const box = el('message');
@@ -191,8 +191,7 @@ $(function () {
       else request('view');
     }
   });
-  Shiny.addCustomMessageHandler('cultr-backup',raw=>{
-    const reply=JSON.parse(raw);
+  Shiny.addCustomMessageHandler('cultr-backup',reply=>{
     loading(false);
     if (reply.view) render(reply.view);
     if (reply.error) message(reply.error,true);

@@ -17,6 +17,8 @@ SCENARIOS = {
     "plan-views": ("m12_plan_views.mjs", None),
     "history-plan": ("history_plan_browser.mjs", "test_history_plan.R"),
     "forms": ("browser.mjs", "fixtures/browser.R"),
+    "input-validation": ("browser.mjs", "fixtures/browser.R"),
+    "backup": ("browser.mjs", "fixtures/browser.R"),
     "lineage": ("browser.mjs", "fixtures/browser.R"),
     "grid": ("browser.mjs", "fixtures/browser.R"),
     "two-tabs": ("browser.mjs", "fixtures/browser.R"),
@@ -58,7 +60,9 @@ def run(scenario):
                 raise RuntimeError("Missing fixture database for " + scenario)
         with shiny_worker("scripts/run.R", env, port):
             args = [scenario] if script == "browser.mjs" else []
-            subprocess.run(["node", "tests/" + script, f"http://127.0.0.1:{port}/", *args], check=True)
+            base = f"http://127.0.0.1:{port}/"
+            browser_env = {**os.environ, "CULTR_BACKUP_FIXTURE": base} if scenario == "backup" else None
+            subprocess.run(["node", "tests/" + script, base, *args], check=True, env=browser_env)
 
 
 if __name__ == "__main__":

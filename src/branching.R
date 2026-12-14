@@ -172,9 +172,10 @@ passage_amounts <- function(db,op,sources) {
 # Service requests may omit the two inherited conditions. Snapshot their
 # effective values once so an edit can explicitly clear them later.
 passage_outputs <- function(rows,source) {
+  condition <- function(value,default) if (identical(value,"")) NULL else value %||% default
   lapply(rows,function(d) {
-    d$medium <- d$medium %||% source$current_medium
-    d$location <- d$location %||% source$location
+    d$medium <- condition(d$medium,source$current_medium)
+    d$location <- condition(d$location,source$location)
     d[intersect(names(destination$properties),names(d))]
   })
 }
@@ -211,13 +212,15 @@ plan_branch <- function(db,op) {
     if (anyDuplicated(vapply(sources,`[[`,"","group_id"))) invalid("group_id","Choose distinct source groups.")
     for (i in seq_along(sources)) {
       s <- sources[[i]]
-      parent <- group_snapshot(db,s$group_id)
+      parent <- if (i==1L) g else group_snapshot(db,s$group_id)
       if (parent$status!="active" || s$harvested>parent$quantity)
         cultr_error("INSUFFICIENT_QUANTITY","Insufficient active source vessels.","harvested")
-      if (i>1 && (is.null(g$passage) || !identical(parent$passage,g$passage) ||
-                   g$cell_line_id!=parent$cell_line_id || g$vessel_id!=parent$vessel_id))
-        invalid("additional_pooled_sources","Pooling requires the same line, vessel and known passage.")
-      check_time(db,parent,op$occurred_at)
+      if (i>1L) {
+        if (is.null(g$passage) || !identical(parent$passage,g$passage) ||
+            g$cell_line_id!=parent$cell_line_id || g$vessel_id!=parent$vessel_id)
+          invalid("additional_pooled_sources","Pooling requires the same line, vessel and known passage.")
+        check_time(db,parent,op$occurred_at)
+      }
       versions[[parent$id]] <- parent$revision
       sources[[i]] <- c(s,list(label=parent$label,remaining=parent$quantity-s$harvested))
     }

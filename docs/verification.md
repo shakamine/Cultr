@@ -325,3 +325,21 @@ The local Windows run used 27 R test files and six Shiny browser scenarios (`com
 - Changed the start of a secondary source and the count time on a date-only record. Verified that dependent records retained their date precision and that conflicting edits failed in both preview and commit.
 - Closed a group through a history edit and checked pending items, routing to active successors and rollback on a stale selection. Verified that Keep accepts a completed proposal's name while pending follow-ups still reserve it.
 - Verified that voiding a later record preserves passage edits, withdrawn registrations retain their corrected details and changing the vessel on a thaw updates the unit in History.
+
+## M12 redundancy checks
+
+Ran 26 R test files and seven local Shiny browser scenarios (`inventory`, `edits`, `branch`, `history`, `history-plan`, `plan-links` and `compare`) with synthetic records. The counts below measure calls and returned rows on these fixtures. They do not measure elapsed time.
+
+- A Shiny quantity edit reconciled inventory once during review and once during save, down from twice at each step. Review left the original quantity intact and reported the same effects as save. Invalid batches still rolled back.
+- Creating a schedule from five selected records returned five events. Reading one record for withdrawal returned one. Both paths skipped the parent list and enforced branch visibility.
+- A manual link read the current plan item once and the saved revision once for history. Move, cancel and restore followed the same pattern. A stale link was rejected.
+- Compared with `87fbc43`, preparing a Passage preview used 8 SQL reads instead of 13 for one source and 13 instead of 18 for two. Both cases returned identical plans and source revisions. Checked the dedicated branch editor and the MCP quantity correction paths.
+
+## Input, navigation and library checks
+
+Ran all 40 R test files and the 25 scenarios in `tests/m12_acceptance.py` on Windows with R 4.6.2, local Shiny and synthetic data. The browser checks used Chrome at desktop and phone widths. The two backup checks that needed normal Windows file permissions ran outside the sandbox on disposable databases.
+
+- Verified that an impossible date, a partial date and a blank required date leave the form open for correction. Checked direct entry, calendar selection, switching to Now, and the start date in Plan from history. An unfinished numeric edit reopened its collapsed section. Clearing the field intentionally saved the deletion.
+- Cleared inherited destination values in the browser and checked that omitted service fields still inherit. Verified independent changes to multiple destinations.
+- Checked Grid as the initial view, a saved List preference, inventory scroll position and phone navigation. Reviewed filtered selections in group and source History. Followed View plans to dated and undated items and checked Today in the mobile calendar.
+- Exercised Shiny messages for Plans, History, Compare, export and backup, including restoration across two tabs. Checked vector-bound writes and transaction rollback in edit, withdrawal and scheduling workflows.
