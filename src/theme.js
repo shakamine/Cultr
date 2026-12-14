@@ -5,7 +5,7 @@
   let mode;
 
   function apply(value) {
-    mode = value === 'dark' || value === 'light' ? value : 'auto';
+    mode = value === 'dark' || value === 'auto' ? value : 'light';
     const dark = mode === 'dark' || (mode === 'auto' && system.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     for (const button of document.querySelectorAll('#theme_choice button')) {
@@ -13,7 +13,7 @@
     }
   }
 
-  try { apply(localStorage.getItem(key)); } catch { apply('auto'); }
+  try { apply(localStorage.getItem(key)); } catch { apply(); }
   system.addEventListener('change', () => {
     if (mode === 'auto') apply(mode);
   });

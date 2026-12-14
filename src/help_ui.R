@@ -52,7 +52,7 @@ help_page <- function() {
   })
   tags$dialog(id="help_page",`aria-label`="Cultr Help",
     tags$header(div(class="help-bar",
-      tags$span(class="brand","Cultr"),tags$span(class="help-name","Help"),
+      app_brand(),tags$span(class="help-name","Help"),
       tags$button(id="help_back",type="button",autofocus="autofocus","Back"))),
     div(class="help-layout",
       tags$button(id="help_menu",type="button",`aria-controls`="help_contents",

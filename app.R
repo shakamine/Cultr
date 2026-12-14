@@ -1,5 +1,6 @@
 source("src/load.R", local = TRUE)
 source("src/ui.R", local = TRUE)
+shiny::addResourcePath("cultr-assets", "src/assets")
 settings <- authority_settings()
 zone <- display_zone()
 db <- open_database()

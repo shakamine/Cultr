@@ -231,9 +231,9 @@ export async function exerciseBackup(tab) {
   const safety=generation('Before reset');
   await reviewReset('demo');
   await confirmChoice('Reset to demo data');
-  await reloadAfter(tab,'#backup_confirm','Aster');
+  await reloadAfter(tab,'#backup_confirm','HEK999 (Demo)');
   await observer.page.locator('#backup_reload_title').filter({hasText:'Demo data loaded'}).waitFor();
-  await reloadAfter(observer,'#backup_reload_now','Aster');
+  await reloadAfter(observer,'#backup_reload_now','HEK999 (Demo)');
   await observer.page.close();
   await openBackups(page);
   await safety.waitFor();

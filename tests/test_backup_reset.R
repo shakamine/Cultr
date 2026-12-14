@@ -43,7 +43,7 @@ test_backup_reset <- function() {
     reset_demo <- clone
     prior <- backup_preview(store,reset="demo")
     edit <- DBI::dbConnect(RSQLite::SQLite(),clone)
-    execute(edit,"UPDATE cell_lines SET name='Altered' WHERE name='Aster'")
+    execute(edit,"UPDATE cell_lines SET name='Altered' WHERE name='HEK999 (Demo)'")
     DBI::dbDisconnect(edit)
     stopifnot(Sys.chmod(clone,"0444"))
     revised <- backup_preview(store,reset="demo")
@@ -84,8 +84,10 @@ test_backup_reset <- function() {
   # Both targets use the same transactional restore path and durable safety copies.
   demo <- backup_preview(store,reset="demo")
   recovery <- backup_restore(store,demo)
+  active <- list_cultures(db,list())$cultures
   stopifnot(recovery$kind=="before_reset",identical(restore_summary(db),demo$target),
-            demo$target$groups>0L,nrow(query(db,"SELECT id FROM plan_items"))>0L)
+            identical(sort(vapply(active,`[[`,"","label")),c("C02","H11","H13","U01")),
+            nrow(query(db,"SELECT id FROM plan_items"))>0L)
   reject(backup_restore(store,empty),"CONFLICT")
   undo <- backup_restore(store,backup_preview(store,reset="empty"))
   stopifnot(undo$kind=="before_reset",identical(backup_revision(db),""),

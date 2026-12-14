@@ -6,7 +6,8 @@ body > .container-fluid { padding: 0; }
 .mast { background: #173d36; color: white; border-bottom: 3px solid #96bb9e; }
 .mast-inner, .workspace { width: min(1400px, calc(100% - 48px)); margin: 0 auto; }
 .mast-inner { min-height: 45px; display: flex; align-items: center; gap: 18px; }
-.brand { font-size: 23px; font-weight: 700; letter-spacing: -.05em; }
+.brand { display: inline-flex; align-items: center; flex: none; gap: 8px;
+  font-size: 23px; font-weight: 700; letter-spacing: -.05em; }
 .mast-zone { display: block; margin-bottom: 10px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 #operator_open { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; max-width: 26%;
   background: transparent; color: white; padding: 6px; border: 0; border-radius: 6px; font-size: 14px; }

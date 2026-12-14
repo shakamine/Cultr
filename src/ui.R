@@ -35,6 +35,11 @@ elapsed_time <- function(row, zone) {
   if (abs(hours) < 48) sprintf("%.1f h", hours) else sprintf("%.1f days", hours / 24)
 }
 
+app_icon <- "cultr-assets/cultr.png"
+app_brand <- function() {
+  tags$span(class="brand", tags$img(src=app_icon, alt="", width=32, height=32), "Cultr")
+}
+
 app_page <- function(zone=display_zone()) {
   styles <- c("theme","style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan")
@@ -43,6 +48,7 @@ app_page <- function(zone=display_zone()) {
                "help","tooltips","operator","history_plan","history","edit")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
+      tags$link(rel="icon", type="image/png", href=app_icon),
       lapply(paste0("src/",styles,".css"), shiny::includeCSS),
       lapply(paste0("src/",scripts,".js"), shiny::includeScript),
       tags$script(HTML("$(document).on('shiny:connected', async function() {
@@ -81,7 +87,7 @@ app_page <- function(zone=display_zone()) {
           order: order.dataset.historyOrder, source: !!order.closest('#source_records')
         }, {priority:'event'});
       });"))),
-    tags$header(class = "mast", div(class = "mast-inner", tags$span(class = "brand", "Cultr"),
+    tags$header(class = "mast", div(class = "mast-inner", app_brand(),
       plans_nav(),
       tags$button(type="button",id="operator_open",title="Edit operator name",
         `aria-haspopup`="dialog",`aria-controls`="operator_dialog",culture_icon("operator"),
