@@ -36,16 +36,22 @@ planned_label_keys <- function(db) {
   keys[nzchar(keys)]
 }
 
-# A proposed name is available when recording a passage that could complete
-# its plan. Matching the name never links the item or assigns any follow-ups.
+# Keep saved names for schedule history and automatic numbering. Only pending
+# items reserve names during entry. A passage can use its own proposed names.
 reserved_plan_labels <- function(db,sources=character(),planned=planned_label_keys(db)) {
-  if (!length(sources) || !length(planned)) return(planned)
+  if (!length(planned)) return(character())
+  pending <- query(db,"SELECT g.label FROM planned_groups g WHERE g.label!='' AND g.id IN (
+    SELECT planned_id FROM plan_items WHERE status='pending'
+    UNION ALL
+    SELECT d.planned_id FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id
+    WHERE i.status='pending')")$label
+  if (!length(sources) || !length(pending)) return(label_keys(pending))
   proposed <- query(db,"SELECT g.label FROM planned_groups g
     JOIN plan_destinations d ON d.planned_id=g.id JOIN plan_items i ON i.id=d.item_id
     WHERE i.kind='passage' AND i.status='pending' AND i.planned_id IS NULL
       AND (i.group_id IS NULL OR i.group_id IN (SELECT value FROM json_each(?)))",
     json(as.list(sources)))$label
-  setdiff(planned,label_keys(proposed))
+  setdiff(label_keys(pending),label_keys(proposed))
 }
 
 # Increment the suffix as decimal digits so leading zeroes and long IDs survive.

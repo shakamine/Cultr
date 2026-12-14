@@ -120,6 +120,13 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
         if (e$kind %in% branch_kinds) branch_summary(e$kind,e$details$changes,history=TRUE),
         if (e$kind %in% lifecycle_kinds) lifecycle_summary(e$kind,e$details,group$quantity_unit,zone,history=TRUE),
         div(class="history-meta",
+          if (void && e$kind=="register_group") tagList(
+            tags$span(tags$strong("Cell line"),paste(c(e$cell_line,e$clone),collapse=" / ")),
+            tags$span(tags$strong("Culture start"),local_time(e$started_at %||% e$started_on,zone,show_zone=TRUE)),
+            tags$span(tags$strong("Passage"),e$passage %||% "Unknown"),
+            if (!is.null(e$location)) tags$span(tags$strong("Location"),e$location),
+            if (!is.null(e$medium)) tags$span(tags$strong("Medium"),e$medium),
+            if (!is.null(e$initial_treatment)) tags$span(tags$strong("Initial treatment"),e$initial_treatment)),
           tags$span(tags$strong("Scope / quantity"),scope),
           tags$span(tags$strong("Entry"),entry)))),
     div(class="history-actions",

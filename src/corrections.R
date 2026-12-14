@@ -26,6 +26,16 @@ replacement_key <- function(field) {
     vial_contents=names(vial_fields), "replacement_text")
 }
 
+# For a split or passage destination the creation record belongs to its source.
+group_creation_event <- function(db,id) {
+  birth <- query(db,"SELECT id,kind,occurred_at FROM events
+    WHERE (group_id=? AND kind IN ('register_group','thaw'))
+      OR id IN (SELECT event_id FROM group_relations WHERE child_id=?)
+    ORDER BY rowid LIMIT 1",id,id)
+  if (!nrow(birth)) invalid("event_id","The original group record could not be found.")
+  birth
+}
+
 edit_target <- function(db, id, group, child_passage=FALSE) {
   rows <- records(query(db, "SELECT e.id,e.kind,e.occurred_at,e.event_order,e.effective_note AS note,
     e.performed_by,e.medium,e.target_quantity,o.effective_pct AS confluence_pct,o.value_basis,
@@ -39,6 +49,8 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   event <- rows[[1]]
   if (event$kind=="correct") invalid("event_id","Apply a further correction to the original event.")
   detail <- if (!is.null(event$detail_json)) decode(event$detail_json)
+  event$detail_json <- NULL
+  event$detail <- detail
   op <- detail$operation
   event$fields <- editable_fields(event$kind, op)
   event$passage <- group$passage
@@ -140,6 +152,12 @@ plan_correction <- function(db, op, group) {
   if (field=="volume_ml" && !clear) op$replacement_volume_unit <- op$replacement_volume_unit %||% target$display_volume_unit
   if (json(before)==json(after) && !(field=="volume_ml" && !clear && op$replacement_volume_unit!=target$display_volume_unit))
     invalid("field","Replacement matches the current value.")
+  # Validate the supplied record first. A passage correction then belongs to
+  # the group's creation record even when the caller selected a later event.
+  if (field=="passage") {
+    target <- group_creation_event(db,group$id)
+    op$event_id <- target$id
+  }
   changes <- list(target_event_id=target$id, target_kind=target$kind, target_at=target$occurred_at,
                   field=field, previous=before, replacement=after, reason=op$reason)
   if (field=="medium" || (field=="occurred_at" && target$kind=="feed")) {

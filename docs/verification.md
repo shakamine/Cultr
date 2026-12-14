@@ -316,3 +316,12 @@ Windows, December 13, 2026. Local Shiny, R 4.6.2 and fictional data. These check
 - Exercised the local browser runner across routine entry, edits, inventory, two tabs, split and passage, History, Lineage, Compare, export, schedules, links, date shifts, printing and Help. Tested the action menu at phone widths. For separate lifecycle and live refresh checks, a second local R process supplied the external writes.
 - Created the [display demo](../README.md#local-display-demo) from scratch through the service. Confirmed six active groups, two ended groups, two stocks, a linked completed item and seven pending items. In the browser, followed A04 through A02 to A01, checked the frozen inventory and opened the calendar.
 - No shared deployment, network boundary verification, external Codex client or physical device was part of this run.
+
+## M12 regression checks
+
+The local Windows run used 27 R test files and six Shiny browser scenarios (`compare`, `lineage`, `history`, `edits`, `inventory` and `plan-links`). Each browser run used a temporary database on loopback.
+
+- Removed the group shown in Compare and continued with a different group. Simulated removal from another session while Lineage was open. Checked that passage edits appear only on the affected branch and shared edits remain visible.
+- Changed the start of a secondary source and the count time on a date-only record. Verified that dependent records retained their date precision and that conflicting edits failed in both preview and commit.
+- Closed a group through a history edit and checked pending items, routing to active successors and rollback on a stale selection. Verified that Keep accepts a completed proposal's name while pending follow-ups still reserve it.
+- Verified that voiding a later record preserves passage edits, withdrawn registrations retain their corrected details and changing the vessel on a thaw updates the unit in History.

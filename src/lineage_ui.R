@@ -227,6 +227,26 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   navigate <- function(to) {
     session$sendCustomMessage("cultr-lineage-nav",list(to=to,id=focus(),back=length(trail())>0))
   }
+  go_inventory <- function(removed=FALSE) {
+    if (removed) {
+      if (identical(selected_id(),focus())) selected_id(NULL)
+    } else if (in_list(focus())) selected_id(focus())
+    view("inventory")
+    focus(NULL)
+    origin(NULL)
+    trail(character())
+    navigate("inventory")
+  }
+  # A destination may disappear in this tab's edit or between two refreshes.
+  # Use the actual read result, since an existing group can be off the page.
+  read_focus <- function(expr) {
+    tryCatch(expr,cultr_error=function(e) {
+      if (!identical(e$code,"NOT_FOUND") || !identical(e$field,"group_id")) stop(e)
+      go_inventory(removed=TRUE)
+      info("This group was removed. Returned to Cultures.")
+      req(FALSE)
+    })
+  }
   open_view <- function(pick,to) {
     req(is.list(pick),scalar_text(pick$id))
     if (isTRUE(pick$source)) {
@@ -253,11 +273,11 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   observeEvent(input$open_compare,open_view(input$open_compare,"compare"))
   observeEvent(input$lineage_compare,{req(active()); view("compare"); navigate("compare")})
   observeEvent(input$compare_lineage,{req(view()=="compare"); view("lineage"); navigate("lineage")})
-  compare_context <- mount_compare(input,session,db,zone,version,view,focus)
+  compare_context <- mount_compare(input,session,db,zone,version,view,focus,read_focus)
   data <- reactive({
     req(active(),focus(),input$lineage_scope %in% c("ancestors","family"))
     version()
-    lineage_data(db,focus(),input$lineage_scope,isTRUE(input$lineage_observe),isTRUE(input$lineage_feed))
+    read_focus(lineage_data(db,focus(),input$lineage_scope,isTRUE(input$lineage_observe),isTRUE(input$lineage_feed)))
   })
   ids <- reactive(vapply(data()$groups,`[[`,"","id"))
   output$lineage_title <- renderText({
@@ -283,6 +303,7 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   })
   go_history <- function() {
     id <- focus()
+    read_focus(require_group(db,id))
     view("inventory")
     if (identical(origin()$id,id)) {
       open_history(origin(),"Group history")
@@ -295,14 +316,6 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   }
   observeEvent(input$lineage_history,{req(active()); go_history()})
   observeEvent(input$compare_history,{req(view()=="compare"); go_history()})
-  go_inventory <- function() {
-    if (in_list(focus())) selected_id(focus())
-    view("inventory")
-    navigate("inventory")
-    focus(NULL)
-    origin(NULL)
-    trail(character())
-  }
   observeEvent(input$lineage_close,{req(active()); go_inventory()})
   observeEvent(input$compare_close,{req(view()=="compare"); go_inventory()})
   list(compare=compare_context,lineage=function(id) {

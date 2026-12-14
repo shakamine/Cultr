@@ -4,6 +4,8 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   // G02 shares the original reading with G01. Editing it must target its owner.
   await click('action_split_group');
   await fill('dest_1_label','G02');
+  await click('add_output');
+  await fill('dest_2_label','G03');
   await save();
   await page.locator('#details h2').filter({hasText:/^G02$/}).waitFor();
   const open = () => tap('#details .history-head [data-compare-id]');
@@ -62,4 +64,17 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await point(65).waitFor();
   assert.equal(await compare.locator('#cm-name').innerText(),'G02');
   assert.ok(await candidate.isChecked());
+
+  // Removing the reference through its own split must return to a usable inventory.
+  await page.setViewportSize({width:1200,height:800});
+  await compare.locator('[data-kind=split_group]').first().click();
+  await edit.click();
+  await tap('[data-remove-split="1"]');
+  await save();
+  await page.locator('#inventory_title h1').waitFor();
+  await fill('search','G03');
+  await page.locator('#details h2').filter({hasText:/^G03$/}).waitFor();
+  await open();
+  await compare.locator('#cm-name').filter({hasText:/^G03$/}).waitFor();
+  assert.equal(await page.locator('.shiny-output-error').count(),0);
 }

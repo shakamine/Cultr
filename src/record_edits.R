@@ -1,6 +1,6 @@
 # A Shiny edit can change several fields together. Keep one audit row per field
 # so exports can omit excluded fields, and group rows by save in History.
-record_changes <- function(db,id) {
+record_changes <- function(db,id,visible=NULL) {
   rows <- records(query(db,"SELECT c.*, e.recorded_at,e.performed_by AS editor,
     COALESCE(b.batch_id,e.id) AS batch FROM event_corrections c
     JOIN events e ON e.id=c.correction_event_id
@@ -8,6 +8,7 @@ record_changes <- function(db,id) {
     WHERE c.target_event_id=? ORDER BY c.seq",id))
   result <- list()
   for (row in rows) {
+    if (!is.null(visible) && !row$correction_event_id %in% visible) next
     batch <- row$batch
     if (is.null(result[[batch]])) result[[batch]] <- row[c("recorded_at","editor","reason")]
     fields <- result[[batch]]$fields
@@ -82,16 +83,19 @@ edit_birth <- function(db,f,after) {
       execute(db,"UPDATE culture_groups SET label=? WHERE id=?",name,g$id)
       if (target$kind=="thaw") detail$changes$destination <- detail$children[[1]]$label <- detail$operation$label <- name
     } else if (field=="culture_start") {
-      # An episode includes groups created by later splits.
+      # Check split descendants and pooled records owned by another source.
       if (!is.null(value)) {
-        prior <- query(db,"SELECT e.occurred_at FROM events e JOIN culture_groups g ON g.id=e.group_id
-          WHERE g.episode_id=? AND e.kind NOT IN ('correct','register_group')",g$episode_id)
+        prior <- query(db,"WITH members AS (SELECT id FROM culture_groups WHERE episode_id=?)
+          SELECT occurred_at FROM events WHERE group_id IN members AND kind NOT IN ('correct','register_group')
+          UNION SELECT e.occurred_at FROM group_relations r JOIN events e ON e.id=r.event_id
+          WHERE r.parent_id IN members AND r.relation='passage'",g$episode_id)
         if (any(vapply(prior$occurred_at,latest_at,"")<earliest_at(value)))
           invalid(field,"Choose a start before the first recorded operation.")
       }
       precision <- if (is.null(value)) "unknown" else if (day_only(value)) "date" else "second"
       execute(db,"UPDATE episodes SET started_at=?,started_on=?,start_precision=? WHERE id=?",
               if (precision=="second") value,if (precision=="date") value,precision,g$episode_id)
+      refresh_edit_order(db,f$event_id,c(ch$previous,value),field)
     } else if (field=="seed_live_per_unit") {
       if (!is.null(value)) validate_fields(list(amount=value),schema_object(list(amount=nonnegative_field)))
       detail <- detail %||% object()
@@ -104,9 +108,12 @@ edit_birth <- function(db,f,after) {
       if (nrow(children) || nrow(query(db,"SELECT 1 FROM events WHERE group_id=? AND kind='freeze'",g$id)))
         invalid(field,"Later groups or frozen stock depend on this cell line and vessel type.")
       if (field=="vessel_id") {
-        destination_vessel(db,value)
+        vessel <- destination_vessel(db,value)
         execute(db,"UPDATE culture_groups SET vessel_id=? WHERE id=?",value,g$id)
-        if (target$kind=="thaw") detail$operation$vessel_id <- value
+        if (target$kind=="thaw") {
+          detail$operation$vessel_id <- value
+          detail$changes$quantity_unit <- vessel$unit
+        }
       } else if (field=="cell_line_id") {
         if (!nrow(query(db,"SELECT 1 FROM cell_lines WHERE id=?",value))) invalid(field,"Choose a cell line.")
         execute(db,"UPDATE episodes SET cell_line_id=? WHERE id=?",value,g$episode_id)
@@ -145,13 +152,16 @@ review_edit <- function(db,f,values) {
   })
   result <- apply_edit_fields(db,f,values)
   result$required <- isTRUE(result$required) || length(result$removed)>0 || length(result$impact)>0
+  result$links <- edit_plan_preview(db,edit_plan_scope(db,f$event_id,result$impact))
   result
 }
 
-commit_edit <- function(db,f,values,ctx) {
+commit_edit <- function(db,f,values,ctx,routes=NULL) {
   write_transaction(db,{
     edit_conflict(db,f)
     result <- apply_edit_fields(db,f,values)
+    scope <- edit_plan_scope(db,f$event_id,result$impact)
+    route_pending_items(db,scope$affected,scope$children,routes)
     save_edit_fields(db,f,result,values$editor,values$reason,ctx)
     result
   })

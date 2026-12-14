@@ -71,6 +71,67 @@ test_event_dates <- function() {
   stopifnot(position()=="2026-03-08T15:32:00Z")
   commit(revise(day))
   stopifnot(position()=="2026-03-08T14:12:00Z")
+
+  # An additional pooled source participates even though the primary owns
+  # the record. Both its start and the count constrain later day-only links.
+  ctx <- list(channel="shiny",client="Calendar edits")
+  secondary <- save("register_group",label="Secondary",cell_line_id=line,vessel_id=vessel,
+                    quantity=2L,passage=1L,started_on="2026-03-07")
+  pool <- save("passage",group_id=group("Primary",passage=1L),occurred_at=day,harvested=1L,
+    additional_pooled_sources=list(list(group_id=secondary$entity_id,harvested=1L)),
+    count_mode="live",counted_at=morning,outputs=list(dest("Pooled")))
+  linked <- save("split_group",group_id=pool$children[[1]]$group_id,occurred_at=day,
+                 outputs=list(list(label="Linked",quantity=1L)))
+  leaf <- linked$children[[1]]$group_id
+  limit <- "2026-03-08T16:00:00Z"
+  too_late <- "2026-03-08T16:01:00Z"
+  save("observe",group_id=leaf,occurred_at=limit,confluence_pct=10)
+  check_order <- function(expected) {
+    rows <- query(db,"SELECT occurred_at,sort_at FROM ordered_events WHERE id IN (?,?)",
+                  pool$event_id,linked$event_id)
+    stopifnot(nrow(rows)==2L,all(rows$occurred_at==day),all(rows$sort_at==expected))
+  }
+  form <- function(record) {
+    g <- group_snapshot(db,record$entity_id)
+    list(kind=record$kind,group=g,target=edit_target(db,record$event_id,g),
+         event_id=record$event_id,version=change_version(db),
+         destination_ids=vapply(record$children,`[[`,"","group_id"))
+  }
+  start_edit <- function(at) list(birth=list(culture_start=at))
+  count_edit <- function(at) {
+    op <- read_detail(db,pool$event_id)$operation
+    op$counted_at <- at
+    list(branch=op,dest_ids=1L)
+  }
+  reject(review_edit(db,form(secondary),start_edit(next_day)))
+  reject(commit_edit(db,form(secondary),start_edit(next_day),ctx))
+  reject(review_edit(db,form(secondary),start_edit(too_late)))
+  reject(commit_edit(db,form(secondary),start_edit(too_late),ctx))
+  changed <- "2026-03-08T14:00:00Z"
+  stopifnot(review_edit(db,form(secondary),start_edit(changed))$required,
+            group_snapshot(db,secondary$entity_id)$started_on=="2026-03-07")
+  check_order(morning)
+  commit_edit(db,form(secondary),start_edit(changed),ctx)
+  check_order(changed)
+  reject(draft("feed",group_id=leaf,occurred_at=morning))
+  reject(review_edit(db,form(pool),count_edit(too_late)))
+  reject(commit_edit(db,form(pool),count_edit(too_late),ctx))
+  stopifnot(review_edit(db,form(pool),count_edit(limit))$required,
+            read_detail(db,pool$event_id)$operation$counted_at==morning)
+  check_order(changed)
+  commit_edit(db,form(pool),count_edit(limit),ctx)
+  check_order(limit)
+  reject(draft("feed",group_id=leaf,occurred_at=changed))
+  commit_edit(db,form(pool),count_edit(NULL),ctx)
+  check_order(changed)
+  commit_edit(db,form(secondary),start_edit(NULL),ctx)
+  check_order(day_bounds(day)[1])
+  # An exact note also belongs within its own group's lifetime.
+  save("note",group_id=pool$children[[1]]$group_id,occurred_at=morning,note="Dated entry")
+  reject(review_edit(db,form(secondary),start_edit(changed)))
+  reject(review_edit(db,form(pool),count_edit(changed)))
+  check_order(day_bounds(day)[1])
+
   passage <- save("passage",group_id=sub,occurred_at=day,harvested=2L,outputs=list(dest("Later"),dest("Other")))
   child <- passage$children[[1]]$group_id
   stopifnot(is.null(entry(child)$started_at),entry(child)$started_on==day,entry(child)$start_precision=="date",

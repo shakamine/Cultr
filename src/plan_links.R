@@ -34,6 +34,11 @@ plan_link_saved <- function(db,id,revision,event_id) {
     completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record")
 }
 
+ended_by_edit <- function(impact) {
+  ended <- Filter(function(i) i$metric=="Active vessels" && i$previous>0 && i$replacement==0,impact)
+  unique(vapply(ended,`[[`,"","group_id"))
+}
+
 # Find items affected by a branch or a group ending. Only the current
 # operation's output positions are available until its children are committed.
 plan_link_scope <- function(draft) {
@@ -46,11 +51,35 @@ plan_link_scope <- function(draft) {
     affected <- sources
     targets <- vapply(op$outputs,`[[`,"","label")
   } else if (identical(ch$status_after,"ended")) affected <- sources
-  else if (op$kind=="correct") {
-    ended <- Filter(function(i) i$metric=="Active vessels" && i$previous>0 && i$replacement==0,ch$impact)
-    affected <- vapply(ended,`[[`,"","group_id")
-  }
+  else if (op$kind=="correct") affected <- ended_by_edit(ch$impact)
   list(sources=sources,affected=affected,targets=targets)
+}
+
+pending_for_groups <- function(db,groups,unassigned_kinds=character()) {
+  plan_records(query(db,paste(plan_select,"WHERE i.status='pending' AND i.planned_id IS NULL
+      AND (i.group_id IN (SELECT value FROM json_each(?)) OR
+           (i.group_id IS NULL AND i.kind IN (SELECT value FROM json_each(?))))
+    ORDER BY i.group_id IS NULL,i.day IS NULL,i.day,i.time,i.id"),
+    json(as.list(groups)),json(as.list(unassigned_kinds))))
+}
+
+# History edits can end a group without recording a new operation to link.
+# Offer only active successors of the affected source(s) at this event.
+edit_plan_scope <- function(db,event,impact) {
+  affected <- ended_by_edit(impact)
+  if (!length(affected)) return(NULL)
+  children <- records(query(db,"SELECT g.id AS group_id,g.label FROM culture_groups g
+    JOIN group_relations r ON r.child_id=g.id WHERE r.event_id=? AND g.status='active'
+    AND r.parent_id IN (SELECT value FROM json_each(?))
+    GROUP BY g.id HAVING count(DISTINCT r.parent_id)=? ORDER BY min(r.rowid)",
+    event,json(as.list(affected)),length(affected)))
+  list(affected=affected,children=children)
+}
+
+edit_plan_preview <- function(db,scope) {
+  if (is.null(scope)) return(NULL)
+  items <- pending_for_groups(db,scope$affected)
+  if (length(items)) list(affected=items,targets=vapply(scope$children,`[[`,"","label"))
 }
 
 plan_link_preview <- function(db,draft,preferred=NULL) {
@@ -59,11 +88,7 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
   # Feed or Treat may add an observation. Suggest its own plans alongside
   # the primary choices, with no implicit selection or completion.
   companion <- draft$observation$kind
-  rows <- plan_records(query(db,paste(plan_select,"WHERE i.status='pending' AND i.planned_id IS NULL
-      AND (i.group_id IN (SELECT value FROM json_each(?)) OR
-           (i.group_id IS NULL AND i.kind IN (SELECT value FROM json_each(?))))
-    ORDER BY i.group_id IS NULL,i.day IS NULL,i.day,i.time,i.id"),
-    json(as.list(unique(c(scope$sources,scope$affected)))),json(as.list(c(kind,companion)))))
+  rows <- pending_for_groups(db,unique(c(scope$sources,scope$affected)),c(kind,companion))
   matches <- function(types) Filter(function(i) i$kind %in% types &&
     (is.null(i$group_id) || i$group_id %in% scope$sources),rows)
   candidates <- matches(kind)
@@ -217,10 +242,13 @@ apply_plan_links <- function(db,plan,change,choices) {
   # Recompute after writing the event, inside the same transaction. This
   # also handles a record entered without Shiny and newly added pending items.
   scope <- plan_link_scope(plan)
-  if (!length(scope$affected)) return(invisible(NULL))
+  route_pending_items(db,scope$affected,change$children,choices$routes)
+}
+
+route_pending_items <- function(db,affected,children,routes) {
+  if (!length(affected)) return(invisible(NULL))
   ids <- query(db,"SELECT id FROM plan_items WHERE status='pending' AND
-    group_id IN (SELECT value FROM json_each(?))",json(as.list(scope$affected)))$id
-  routes <- choices$routes
+    group_id IN (SELECT value FROM json_each(?))",json(as.list(affected)))$id
   routed <- vapply(routes,`[[`,"","id")
   if (!all(routed %in% ids)) invalid("schedule","Pending items changed. Preview the record again.")
   for (id in ids) {
@@ -236,9 +264,9 @@ apply_plan_links <- function(db,plan,change,choices) {
       plan_change(db,id,item$revision,list(needs_review=0L,status="canceled"),"Canceled")
     } else if (action %in% c("move","copy")) {
       targets <- route$targets
-      if (!length(targets) || !all(targets %in% seq_along(change$children)))
+      if (!length(targets) || !all(targets %in% seq_along(children)))
         invalid("schedule","Choose destinations from this record.")
-      groups <- vapply(change$children[targets],`[[`,"","group_id")
+      groups <- vapply(children[targets],`[[`,"","group_id")
       plan_change(db,id,item$revision,list(group_id=groups[[1]],needs_review=0L),"Moved to successor")
       for (g in groups[-1L]) {
         values <- item[c("plan_id","kind","title","notes","day","time","destinations","amounts")]

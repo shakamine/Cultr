@@ -23,7 +23,6 @@ test_branch_edits <- function() {
   form <- function(event) {
     g <- group_snapshot(db,event$entity_id)
     target <- edit_target(db,event$event_id,g)
-    target$detail <- read_detail(db,event$event_id)
     ids <- vapply(target$detail$children,`[[`,"","group_id")
     list(kind=event$kind,event_id=event$event_id,group=g,target=target,
       destination_ids=c(ids,new_id(db)),version=change_version(db))

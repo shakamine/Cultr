@@ -190,6 +190,50 @@ test_plan_links <- function() {
     rows=list(linked[c("id","revision","plan_id",plan_fields)])))$ids[[1]]
   stopifnot(item(copy)$status=="pending",is.null(item(copy)$event_id),is.null(item(copy)$performed_at),
             item(copy)$group_id==source,item(one)$event_id==confirmed$event_id,item(one)$status=="completed")
+
+  # An edit that closes a group must review pending work in the same transaction.
+  edit_form <- function(receipt) {
+    owner <- group_snapshot(db,receipt$entity_id)
+    t <- edit_target(db,receipt$event_id,owner)
+    list(kind=receipt$kind,event_id=receipt$event_id,group=owner,target=t,version=change_version(db),
+         destination_ids=vapply(t$detail$children,`[[`,"","group_id"))
+  }
+  ending <- group("Closing")
+  partial <- save("end",group_id=ending,occurred_at=at,quantity=1L)
+  waiting <- add("task",ending)
+  cancel <- add("observe",ending)
+  keep <- add("feed",ending)
+  f <- edit_form(partial)
+  close_all <- list(fields=list(list(field="quantity",replacement_quantity=5L)))
+  review <- review_edit(db,f,close_all)
+  stopifnot(review$required,length(review$links$affected)==3L,!length(review$links$targets),
+            grepl("Needs review",as.character(plan_link_controls(review$links))),
+            !item(waiting)$needs_review,require_group(db,ending)$quantity==4L)
+  input <- stats::setNames(list("cancel","keep"),paste0("plan_route_",c(cancel,keep)))
+  routes <- plan_link_inputs(review$links,input)$routes
+  plan_change(db,keep,1L,list(notes="Changed in another tab"),"Edited")
+  reject(commit_edit(db,f,close_all,ctx,routes))
+  stopifnot(item(cancel)$status=="pending",!item(waiting)$needs_review,require_group(db,ending)$quantity==4L)
+  routes <- plan_link_inputs(review_edit(db,f,close_all)$links,input)$routes
+  late <- add("task",ending)
+  commit_edit(db,f,close_all,ctx,routes)
+  stopifnot(require_group(db,ending)$status=="ended",item(waiting)$needs_review==1L,
+            item(late)$needs_review==1L,item(cancel)$status=="canceled",
+            !item(keep)$needs_review,item(keep)$group_id==ending)
+
+  # A corrected split can also close the source and route to an active successor.
+  parent <- group("Split source")
+  split <- save("split_group",group_id=parent,occurred_at=at,
+    outputs=list(list(label="Left",quantity=1L),list(label="Right",quantity=1L)))
+  task <- add("task",parent)
+  f <- edit_form(split)
+  edits <- list(branch=f$target$detail$operation,dest_ids=1:2)
+  edits$branch$outputs[[1]]$quantity <- 4L
+  links <- review_edit(db,f,edits)$links
+  stopifnot(identical(links$targets,c("Left","Right")))
+  move <- stats::setNames(list("move_2"),paste0("plan_route_",task))
+  commit_edit(db,f,edits,ctx,plan_link_inputs(links,move)$routes)
+  stopifnot(item(task)$group_id==split$children[[2]]$group_id,!item(task)$needs_review)
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

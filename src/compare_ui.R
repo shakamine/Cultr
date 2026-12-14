@@ -18,11 +18,11 @@ compare_page <- function() {
 
 # Record IDs come from the chart. Resolve them within the current comparison,
 # including inherited points that belong to an earlier group.
-mount_compare <- function(input,session,db,zone,version,view,focus) {
+mount_compare <- function(input,session,db,zone,version,view,focus,read_focus) {
   snapshot <- reactive({
     req(view()=="compare",focus())
     version()
-    compare_data(db,focus(),zone)
+    read_focus(compare_data(db,focus(),zone))
   })
   observe({
     session$sendCustomMessage("cultr-compare",json(snapshot()))
@@ -46,8 +46,7 @@ mount_compare <- function(input,session,db,zone,version,view,focus) {
     } else if (e$kind=="treat") values$Treatment <- target$treatment
     else if (e$kind=="feed") values["Medium"] <- list(target$medium)
     else {
-      detail <- decode(target$detail_json)
-      values$Destinations <- paste(vapply(detail$children,function(child)
+      values$Destinations <- paste(vapply(target$detail$children,function(child)
         paste(child$label,"×",child$quantity %||% 1L),""),collapse=", ")
     }
     if (!is.null(target$performed_by)) values$Performed_by <- target$performed_by
