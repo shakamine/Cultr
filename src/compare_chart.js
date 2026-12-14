@@ -3,12 +3,11 @@
 window.cultrCompareChart = function(host) {
   const day = 86400000;
   const svgNS = 'http://www.w3.org/2000/svg';
-  const names = {feed:'Medium change',treat:'Treat',split_group:'Split',identify:'Identify'};
+  const names = {feed:'Medium change',treat:'Treat',split_group:'Split'};
   const paths = {
     feed:'M12 2s-7 8-7 13a7 7 0 1 0 14 0c0-5-7-13-7-13ZM9 14c0 2 1 3 3 4',
     treat:'M4 13.5 13.5 4a4.6 4.6 0 1 1 6.5 6.5L10.5 20A4.6 4.6 0 1 1 4 13.5ZM8.75 8.75l6.5 6.5',
-    split_group:'M12 3v8M5 17v-6h14v6M9 3h6v4H9zM2 17h6v4H2zM16 17h6v4h-6z',
-    identify:'M3 3h9l9 9-9 9-9-9zM8 8h.5'
+    split_group:'M12 3v8M5 17v-6h14v6M9 3h6v4H9zM2 17h6v4H2zM16 17h6v4h-6z'
   };
   const dateNumber = label => Date.parse(label.slice(0,10))/day;
   const clamp = (n,max) => Math.max(0,Math.min(n,max));
@@ -154,7 +153,7 @@ window.cultrCompareChart = function(host) {
     if (p.elapsed!=null) time.push('Day '+(+p.elapsed.toFixed(3)));
     const scope=e.scope?.replaceAll('_',' ');
     const sampled=e.sampled_quantity!=null ? e.sampled_quantity+(e.target_quantity?' of '+e.target_quantity:'')+' sampled' : null;
-    const detail=p.observation ? [e.method || 'Method unknown',scope,sampled].filter(Boolean).join(' · ')
+    const detail=p.observation ? [scope,sampled].filter(Boolean).join(' · ')
       : e.kind==='feed' ? e.medium : e.treatment;
     return [owner+' · '+value,time.filter(Boolean).join(' · '),detail,
       groups.length>1 ? 'Shared by '+groups.map(g=>g.display).join(', ') : null,e.note].filter(Boolean);
@@ -244,7 +243,7 @@ window.cultrCompareChart = function(host) {
   }
 
   function connectors(segments,marks) {
-    const forks=marks.filter(p=>p.groups.length>1 && (p.e.kind==='split_group' || p.e.kind==='identify'))
+    const forks=marks.filter(p=>p.groups.length>1 && p.e.kind==='split_group')
       .sort((a,b)=>b.x-a.x);
     if (!forks.length) return segments;
     const outgoing=new Map(), shared=[];
@@ -332,7 +331,7 @@ window.cultrCompareChart = function(host) {
     for (const p of marks) {
       p.y=p.observation?y(p.e.confluence_pct):bottom+17+p.lane*22;
       p.description=describe(p);
-      if (p.e.kind==='split_group' || p.e.kind==='identify') {
+      if (p.e.kind==='split_group') {
         const el=svg(root,'line',{x1:p.x,x2:p.x,y1:top,y2:bottom+6,class:'cp-separation'});
         layers.push({el,groups:p.groups});
       }

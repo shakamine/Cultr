@@ -27,10 +27,10 @@ test_inventory_edits <- function() {
   rows <- function(...) lapply(list(...),function(n) list(quantity=n))
   source <- register("Parent")
   id <- source$entity_id
-  obs <- save("observe",group_id=id,occurred_at=at,scope="representative",sampled_quantity=5L,confluence_pct=70,method="Visual")
+  obs <- save("observe",group_id=id,occurred_at=at,scope="representative",sampled_quantity=5L,confluence_pct=70)
   lot <- save("freeze",group_id=id,quantity=2L,vials=5L,occurred_at=at)
   sample <- save("harvest_supernatant",group_id=id,occurred_at=at,quantity=3L,label="Sample",volume_ml=1)
-  end <- save("end",group_id=id,occurred_at=at,quantity=4L,disposition="ended",reason="Done")
+  end <- save("end",group_id=id,occurred_at=at,quantity=4L,note="Done")
   reject(edit(source,"quantity",replacement_quantity=4L))
   reject(edit(source,"quantity",replacement_quantity=5L))
   change <- edit(source,"quantity",replacement_quantity=8L)
@@ -67,42 +67,38 @@ test_inventory_edits <- function() {
   child_id <- child$entity_id
   output <- function(label,n=1L) list(label=label,vessel_id=vessel,quantity=n,mode="ratio",dose=4)
   p <- save("passage",group_id=child_id,occurred_at=at,harvested=2L,count_mode="live",concentration=1000,
-    volume_ml=8,outputs=list(output("First",2L)))
+    volume_ml=8,outputs=list(output("First",2L),output("Next")))
   first <- p$children[[1]]$group_id
-  seed <- function(label) draft("seed_more",suspension_id=p$suspension_id,occurred_at=at,outputs=list(output(label)))
-  more <- commit(seed("Next"))
-  next_id <- more$children[[1]]$group_id
+  next_id <- p$children[[2]]$group_id
   commit(edit(child,"quantity",replacement_quantity=4L))
   stopifnot(qty(child_id)==2L,detail(p)$changes$sources[[1]]$remaining==2L,detail(child)$children[[1]]$quantity==4L)
   harvested <- commit(edit(p,"source_quantities",replacement_quantities=rows(1L)))
   stopifnot(any(vapply(call("get_culture_history",group_id=next_id)$events,
                        function(e) e$id==harvested$event_id,logical(1))))
-  stopifnot(qty(child_id)==3L,detail(more)$changes$available_fraction==0.25,
+  stopifnot(qty(child_id)==3L,detail(p)$changes$allocated_ml==6,
             detail(p)$changes$allocations[[1]]$live_per_unit==2000)
-  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L)))
-  stopifnot(qty(first)==2L,detail(p)$changes$available_fraction==0.5)
-  commit(edit(p,"destination_quantities",replacement_quantities=rows(3L)))
-  stopifnot(qty(first)==3L,detail(more)$changes$available_fraction==0)
+  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L,1L)))
+  stopifnot(qty(first)==2L,detail(p)$changes$allocated_ml==6)
+  commit(edit(p,"destination_quantities",replacement_quantities=rows(3L,1L)))
+  stopifnot(qty(first)==3L,detail(p)$changes$allocated_ml==8)
   commit(edit(p,"source_quantities",replacement_quantities=rows(2L)))
-  commit(edit(more,"destination_quantities",replacement_quantities=rows(2L)))
-  stopifnot(qty(next_id)==2L,detail(more)$changes$available_fraction==0.375)
+  commit(edit(p,"destination_quantities",replacement_quantities=rows(3L,2L)))
+  stopifnot(qty(next_id)==2L,detail(p)$changes$allocated_ml==5)
   stale <- edit(source,"passage",replacement_passage=8L)
   split <- save("split_group",group_id=first,occurred_at=at,outputs=list(list(label="Left",quantity=1L),list(label="Right",quantity=2L)))
   reject(commit(stale))
   left <- split$children[[1]]$group_id
   right <- split$children[[2]]$group_id
-  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L)))
+  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L,2L)))
   reject(edit(split,"destination_quantities",replacement_quantities=rows(2L,2L)))
   commit(edit(split,"destination_quantities",replacement_quantities=rows(2L,1L)))
   stopifnot(qty(left)==2L,qty(right)==1L)
-  pending <- seed("Stale seeding")
+  pending <- edit(p,"destination_quantities",replacement_quantities=rows(3L,1L))
   change <- commit(edit(source,"passage",replacement_passage=8L))
   reject(commit(pending))
   stopifnot(group(left)$passage==9L,group(right)$passage==9L,group(next_id)$passage==9L,
     group(second$entity_id)$passage==8L,detail(child)$changes$passage==8L,
     any(vapply(call("get_culture_history",group_id=left)$events,function(e) e$id==change$event_id,logical(1))))
-  later <- commit(seed("Later"))
-  stopifnot(group(later$children[[1]]$group_id)$passage==9L)
   parent_before <- group(child_id)
   sibling_before <- group(next_id)
   commit(edit(split,"passage",replacement_passage=0L))
@@ -126,8 +122,8 @@ test_inventory_edits <- function() {
   stopifnot(logged(left),!logged(right),!logged(first),group(left)$passage==7L,
     group(left)$episode_id==group(right)$episode_id,identical(parent_before,group(first)),
     identical(sibling_before,group(right)))
-  identified <- save("identify",group_id=left,occurred_at=at,label="One")
-  unit <- identified$children[[1]]$group_id
+  unit <- save("split_group",group_id=left,occurred_at=at,
+    outputs=list(list(label="One",quantity=1L)))$children[[1]]$group_id
   stopifnot(group(unit)$passage==7L)
   child_stock <- save("freeze",group_id=unit,occurred_at=at,quantity=1L,vials=3L)
   draw <- function(label) draft("thaw",stock_id=child_stock$stock_id,quantity=1L,vials=1L,
@@ -148,7 +144,7 @@ test_inventory_edits <- function() {
   a <- register("Pool A")
   b <- register("Pool B")
   pooled <- save("passage",group_id=a$entity_id,occurred_at=at,harvested=2L,
-    additional_pooled_sources=list(list(group_id=b$entity_id,harvested=2L)),outputs=list(output("Pooled")))
+    additional_pooled_sources=list(list(group_id=b$entity_id,harvested=2L)),outputs=list(output("Pooled"),output("Other pooled")))
   commit(edit(b,"quantity",replacement_quantity=5L))
   stopifnot(detail(pooled)$changes$sources[[2]]$remaining==3L)
   commit(edit(pooled,"source_quantities",replacement_quantities=rows(1L,3L)))
@@ -160,13 +156,14 @@ test_inventory_edits <- function() {
   commit(pool_edit)
   stopifnot(identical(group(b$entity_id),before_b),group(pooled$children[[1]]$group_id)$passage==1L)
   commit(edit(b,"passage",replacement_passage=4L))
-  extra <- save("seed_more",suspension_id=pooled$suspension_id,occurred_at=at,outputs=list(output("After pool")))
   stopifnot(group(a$entity_id)$passage==0L,group(pooled$children[[1]]$group_id)$passage==5L,
-    group(extra$children[[1]]$group_id)$passage==5L)
-  single <- register("Individual",1L,unit_label="Single")
-  reject(edit(single,"quantity",replacement_quantity=2L))
-  frozen <- save("freeze",group_id=single$entity_id,quantity=1L,vials=1L,tracking="individual",occurred_at=utc_now())
-  reject(edit(frozen,"vials",replacement_quantity=2L))
+    group(pooled$children[[2]]$group_id)$passage==5L)
+  single <- register("Single",1L)
+  frozen <- save("freeze",group_id=single$entity_id,quantity=1L,vials=1L,occurred_at=at)
+  commit(edit(single,"quantity",replacement_quantity=2L))
+  commit(edit(frozen,"vials",replacement_quantity=2L))
+  stopifnot(qty(single$entity_id)==1L,
+            detail(frozen)$changes$quantity_before==2L,detail(frozen)$changes$vials_frozen==2L)
 
   pending <- draft("register_group",label="Old",quantity=1L,cell_line_id=line,vessel_id=vessel)
   old <- draft("edit_cell_line",name="Stale",reference_id=line,reason="Check")

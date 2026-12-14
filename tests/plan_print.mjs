@@ -50,6 +50,8 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
     if (n===1) {
       await tap('#details [data-schedule]');
       await fill('pe-name',name);
+      await tap('.pe-more summary');
+      await tap('[name=show_time]');
     } else await click('pe-another');
     await set(row(n,'kind'),'task');
     await set(row(n,'title'),title);
@@ -69,7 +71,6 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   await click('pe-another');
   await set(row(5,'kind'),'passage');
   await set(row(5,'time'),'16:30');
-  await tap('.pe-row:nth-child(5) .pe-add-output');
   await set(row(5,'destination_label'),'Future G02');
   await task(6,'Later review',later);
   await task(7,'Undated','');
@@ -83,7 +84,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   for (let n=0;n<11;n++) await tap('.pe-row:last-child .pe-duplicate');
   await savePlan(20);
   await click('tab_plans');
-  await tap('[data-plan-view=agenda]');
+  await tap('[data-plan-view=list]');
   const id = title => page.locator(card(title)).getAttribute('data-plan-open');
   const morning=await id('Morning'), other=await id('Separate plan'), passage=await id('Passage');
   const any=await id('Any time review'), done=await id('Already done'), next=await id('Later review');
@@ -92,7 +93,8 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   await page.locator('.pv-completed').waitFor();
   await tap('[data-plan-status=canceled]');
   await tap(card('Canceled task'));
-  await press('.plan-actions','Cancel item');
+  await press('.plan-actions','More actions');
+  await press('#plan_more_panel','Cancel item');
   await press('.plan-actions','Cancel item');
   await closed();
   await page.locator('.pv-canceled').waitFor();
@@ -149,13 +151,13 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   await click('pp-close');
 
   // Invoking Print on a plan with a duplicate name still targets one plan only.
-  await tap('[data-plan-view=plan]');
+  await tap('[data-plan-grouping=plan]');
   await tap('.pv-block:has([data-plan-item="'+morning+'"]) [data-plan-print=plan]');
   await ids([morning,passage,any,next]);
   assert.equal(await value('#pp-scope'),'plan');
   assert.ok(await value('#pp-plan'));
   await click('pp-close');
-  await tap('[data-plan-view=agenda]');
+  await tap('[data-plan-grouping=date]');
   await tap('[data-plan-select]');
   await tap(card('Canceled task'));
   assert.ok(await page.locator('[data-plan-print=selected]').isDisabled());
@@ -168,7 +170,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   await tap('#pp-completed');
   await ids([morning,done,next,undated]);
   await click('pp-close');
-  await tap('[data-plan-view=agenda]');
+  await tap('[data-plan-view=list]');
   assert.equal(await page.locator('.pv-selected').count(),5);
   await tap('[data-plan-select]');
   assert.deepEqual(await itemState(),initial);

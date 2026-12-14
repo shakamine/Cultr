@@ -7,7 +7,7 @@ compare_groups <- function(db,group_id) {
     SELECT g.id,g.label,g.status,g.quantity,l.name AS cell_line,l.clone,ep.passage,
       ep.started_at,ep.started_on,v.name AS vessel,v.unit,origin.medium,g.treatment,
       CASE entry.kind WHEN 'register_group' THEN 'Registration'
-        WHEN 'passage' THEN 'Passage' WHEN 'seed_more' THEN 'Additional seeding'
+        WHEN 'passage' THEN 'Passage'
         WHEN 'thaw' THEN 'Thaw' END AS start_type,
       CAST(coalesce(a.live_per_unit,json_extract(d.detail_json,'$.seed_live_per_unit'))
         AS REAL) AS initial,
@@ -24,7 +24,7 @@ compare_groups <- function(db,group_id) {
       SELECT id FROM events WHERE group_id=p.gid AND kind IN ('register_group','thaw')))
     LEFT JOIN event_details d ON d.event_id=entry.id AND entry.kind='register_group'
     WHERE NOT EXISTS (SELECT 1 FROM group_relations r WHERE r.child_id=p.gid
-      AND r.relation IN ('split','identify'))
+      AND r.relation='split')
     ORDER BY g.label,g.id"),group_id)
 }
 
@@ -44,32 +44,28 @@ compare_data <- function(db,group_id,zone) {
   DBI::dbWithTransaction(db,{
     groups <- compare_groups(db,group_id)
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
-    # Elapsed and calendar axes must agree even for legacy sub-minute times.
-    groups$started_at <- utc_minute(groups$started_at)
     groups$start_label <- compare_labels(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
     rows <- records(groups)
-    conditions <- inventory_conditions(db,rows)
     ids <- json(as.list(groups$id))
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
         ordered.sort_at,e.target_quantity,e.effective_note AS note,e.medium,
         json_extract(d.detail_json,'$.operation.treatment') AS treatment,
-        o.effective_pct AS confluence_pct,o.value_basis,o.method,o.scope,o.sampled_quantity
+        o.effective_pct AS confluence_pct,o.value_basis,o.scope,o.sampled_quantity
       FROM effective_events e JOIN culture_groups g ON g.id=e.group_id
       JOIN ordered_events ordered ON ordered.id=e.id
       LEFT JOIN effective_observations o ON o.event_id=e.id
       LEFT JOIN event_details d ON d.event_id=e.id AND e.kind='treat'
       WHERE e.group_id IN (SELECT value FROM json_each(?))
-        AND e.kind IN ('observe','feed','treat','split_group','identify')
+        AND e.kind IN ('observe','feed','treat','split_group')
       ORDER BY ordered.sort_at,e.event_order",ids)
     # For an ancestor include only the transfer on this path, never an earlier
     # sibling transfer. Commit order, not the displayed date, fixes membership.
     links <- query(db,paste0(membership_path("value FROM json_each(?)"),"
       SELECT p.root_id,e.id FROM path p JOIN events e ON e.group_id=p.gid
-      WHERE e.kind IN ('observe','feed','treat','split_group','identify')
-        AND (p.cutoff IS NULL OR CASE WHEN e.kind IN ('split_group','identify')
+      WHERE e.kind IN ('observe','feed','treat','split_group')
+        AND (p.cutoff IS NULL OR CASE WHEN e.kind='split_group'
           THEN e.rowid=p.cutoff ELSE e.rowid<p.cutoff END)"),ids)
   })
-  events$occurred_at <- utc_minute(events$occurred_at)
   events$time_label <- compare_labels(events$occurred_at,zone)
   index <- if (nrow(links)) split(match(links$id,events$id),links$root_id) else list()
   combined <- function(values) {
@@ -82,8 +78,7 @@ compare_data <- function(db,group_id,zone) {
     at <- sort(index[[row$id]] %||% integer())
     media <- events$medium[at]
     if (any(!is.na(media))) row$medium <- tail(media[!is.na(media)],1L)
-    row["treatment"] <- list(combined(c(conditions[[i]]$initial_treatment,events$treatment[at])))
-    row["method"] <- list(combined(sort(unique(events$method[at]))))
+    row["treatment"] <- list(combined(c(row$treatment,events$treatment[at])))
     row$observations <- sum(events$kind[at]=="observe")
     row$event_ids <- as.list(events$id[at])
     row

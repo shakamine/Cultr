@@ -23,11 +23,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
     await tap(selector);
     await dialogButton('Record now');
     await closed();
-    await page.locator('#preview').waitFor();
+    await page.locator('#save_record').waitFor();
   }
   async function preview(id,value) {
     await fill(id,value);
-    await click('preview');
+    await click(await page.locator('#preview').isVisible()?'preview':'save_record');
     await page.locator('#commit').waitFor();
   }
   async function commit() {
@@ -63,6 +63,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   await schedule('feed');
   await tap(upcoming);
+  await dialogButton('More actions');
   await dialogButton('Link existing record');
   const select = page.locator('#plan_content .plan-field select');
   await select.locator('option').nth(1).waitFor({state:'attached'});
@@ -89,14 +90,14 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   // Assign follow-ups to the second output after changing its proposed label.
   await tap('#details [data-schedule]');
   await change('.pe-row:first-child [name=kind]','passage');
-  await tap('.pe-add-output');
   await change('[name=destination_label]','Planned child');
   await click('pe-another');
   const second = page.locator('.pe-row').nth(1);
   assert.match(await second.locator('[name=group] option:checked').textContent(),/Planned child/);
   await second.locator('[name=kind]').selectOption('observe');
+  await tap('.pe-row:first-child .pe-row-toggle');
   await tap('.pe-add-output');
-  await change('.pe-destination:nth-child(2) [name=destination_label]','Another child');
+  await change('.pe-amount-output:nth-child(2) [name=destination_label]','Another child');
   await screenshot('desktop-plan-passage');
   await click('pe-save');
   await page.locator(upcoming).filter({hasText:/→ Planned child, Another child/}).waitFor();

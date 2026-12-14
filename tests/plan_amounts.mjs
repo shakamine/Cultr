@@ -22,7 +22,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
     await select.waitFor();
     if (!await select.locator('option[value='+kind+']').count()) await tap(first+'.pe-kind-toggle');
     await select.selectOption(kind);
-    await tap(first+'details.pe-amounts > summary');
+    if (!await page.locator(first+'details.pe-amounts[open]').count())
+      await tap(first+'details.pe-amounts > summary');
   }
   async function savePlan() {
     await click('pe-save');
@@ -97,6 +98,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await page.locator('.pv-completed '+freeze).waitFor();
   await tap(freeze);
   await waitText('#plan_content','5,600');
+  await dialogButton('More actions');
   await dialogButton('Schedule history');
   await waitText('#plan_content','4,300');
   await waitText('#plan_content','5,600');
@@ -110,8 +112,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await start('passage');
   await change(field('harvested'),'2');
   for (const [index,label] of ['Omitted','Fixture A','Fixture B'].entries()) {
-    await tap('.pe-add-output');
-    await change('.pe-destination:nth-child('+(index+1)+') [name=destination_label]',label);
+    if (index) await tap('.pe-add-output');
+    await change('.pe-amount-output:nth-child('+(index+1)+') [name=destination_label]',label);
   }
   await change(output(2,'quantity'),'3');
   await change(output(2,'mode'),'ratio');
@@ -120,7 +122,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await change(output(2,'dose'),'7');
   await change(output(3,'mode'),'live_cells');
   await change(output(3,'dose'),'9.1E3');
-  await tap('.pe-destination:first-child .pe-remove');
+  await tap('.pe-amount-output:first-child .pe-remove');
   await layout(320,720,'phone-plan-amounts');
   await layout(1366,900,'desktop-plan-amounts');
   await savePlan();

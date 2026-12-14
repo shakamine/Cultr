@@ -13,6 +13,8 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   async function schedule(entries,total) {
     await tap('#details [data-schedule]');
     await fill('pe-name','Weekly review');
+    await tap('.pe-more summary');
+    await tap('[name=show_time]');
     for (const [index,[title,date,time]] of entries.entries()) {
       if (index) await click('pe-another');
       await set(row(index+1,'kind'),'task');
@@ -26,7 +28,8 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   }
   async function preview(title,days) {
     await tap(card(title));
-    await action('Postpone from here');
+    await action('More actions');
+    await press('#plan_more_panel','Postpone from here');
     assert.equal(await page.locator('#shift_days').inputValue(),'1');
     await fill('shift_days',String(days));
     await fill('shift_reason','Review postponed');
@@ -90,7 +93,8 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
     assert.ok(text && (!time || text.includes(time)),title+' retained its expected date and time');
   }
   await tap(card('Review notes'));
-  await action('Schedule history');
+  await action('More actions');
+  await press('#plan_more_panel','Schedule history');
   const log=await page.locator('.plan-log').first().innerText();
   assert.match(log,/Review postponed/);
   assert.ok(log.includes(stamp(4)) && log.includes(stamp(6)),'previous and new schedule in history');

@@ -4,8 +4,7 @@ display_zone <- function() {
   zone
 }
 
-# Timed entries keep the existing UTC storage format. Audit clocks and
-# previously saved timestamps retain their seconds.
+# Performed times use UTC minutes. Audit times retain second precision.
 utc_minute <- function(x) sub(":[0-9]{2}Z$", ":00Z", x)
 day_only <- function(x) !is.null(x) && nchar(x)==10L
 performed_date <- function(x,field) {
@@ -26,8 +25,8 @@ day_bounds <- function(day,zone=Sys.getenv("CULTR_TZ","America/New_York")) {
   if (!length(instants)) invalid("occurred_at","This date does not exist in the configured time zone.")
   utc_now(c(instants[1],instants[length(instants)]+59))
 }
-earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else utc_minute(x)
-latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else utc_minute(x)
+earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else x
+latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else x
 
 insert_episode <- function(db,id,line,at,passage,source) {
   date <- day_only(at)
@@ -42,27 +41,25 @@ day_order_key <- function(db,id,bounds) {
   prior <- query(db,"WITH target AS (
       SELECT id,group_id,kind,rowid AS position FROM events WHERE id=?
     ), participants AS (
-      SELECT group_id FROM target WHERE kind NOT IN ('seed_more','thaw')
+      SELECT group_id FROM target WHERE kind!='thaw'
       UNION SELECT r.parent_id FROM group_relations r JOIN target t ON t.id=r.event_id
         WHERE t.kind='passage'
     ), related AS (
       SELECT event_id FROM group_relations WHERE child_id IN participants
       UNION SELECT r.event_id FROM group_relations r JOIN events e ON e.id=r.event_id
-        WHERE r.parent_id IN participants AND e.kind IN ('split_group','identify','passage')
-      UNION SELECT a.event_id FROM allocations a JOIN allocations b ON b.suspension_id=a.suspension_id
-        WHERE b.event_id=?
+        WHERE r.parent_id IN participants AND e.kind IN ('split_group','passage')
       UNION SELECT f.freeze_event_id FROM frozen_stocks f JOIN thaw_draws t ON f.id=t.stock_id WHERE t.event_id=?
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON b.stock_id=a.stock_id WHERE b.event_id=?
     ), times(at) AS (
       SELECT e.sort_at FROM ordered_events e,target t WHERE e.rowid<t.position
-        AND ((e.group_id IN participants AND e.kind NOT IN ('correct','seed_more','register_group'))
+        AND ((e.group_id IN participants AND e.kind NOT IN ('correct','register_group','note'))
              OR e.id IN related)
       UNION ALL SELECT started_at FROM group_episodes WHERE group_id IN participants
       UNION ALL SELECT json_extract(d.detail_json,'$.operation.counted_at')
         FROM target t JOIN event_details d ON d.event_id=t.id WHERE t.kind='passage'
     )
     SELECT max(at) AS prior FROM times WHERE at BETWEEN ? AND ?",
-    id,id,id,id,bounds[1],bounds[2])$prior
+    id,id,id,bounds[1],bounds[2])$prior
   utc_minute(max(bounds[1],prior,na.rm=TRUE))
 }
 
@@ -78,19 +75,18 @@ check_later_times <- function(db,id,key) {
   conflict <- query(db,"WITH target AS (
       SELECT rowid AS position,group_id,kind FROM events WHERE id=?
     ), affected AS (
-      SELECT group_id FROM target WHERE kind!='seed_more'
+      SELECT group_id FROM target
       UNION SELECT parent_id FROM group_relations,target WHERE event_id=? AND kind='passage'
       UNION SELECT child_id FROM group_relations WHERE event_id=?
     ), linked AS (
       SELECT event_id FROM group_relations WHERE parent_id IN affected AND relation!='thaw'
       UNION SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks f ON f.id=t.stock_id WHERE f.freeze_event_id=?
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON a.stock_id=b.stock_id WHERE b.event_id=?
-      UNION SELECT a.event_id FROM allocations a JOIN allocations b ON a.suspension_id=b.suspension_id WHERE b.event_id=?
     )
     SELECT 1 FROM events e,target t WHERE e.rowid>t.position AND length(e.occurred_at)>10
-      AND e.kind NOT IN ('correct','register_group') AND e.occurred_at<?
-      AND ((e.group_id IN affected AND e.kind!='seed_more') OR e.id IN linked) LIMIT 1",
-    id,id,id,id,id,id,key)
+      AND e.kind NOT IN ('correct','register_group','note') AND e.occurred_at<?
+      AND (e.group_id IN affected OR e.id IN linked) LIMIT 1",
+    id,id,id,id,id,key)
   if (nrow(conflict)) invalid("replacement_at","This time would put a later linked record before its source.")
 }
 
@@ -120,7 +116,7 @@ revise_event_time <- function(db,changes,preview=FALSE) {
     for (e in later) {
       key <- day_order_key(db,e$id,bounds)
       if (key==e$sort_at) next
-      if (key>e$sort_at && e$kind %in% c("split_group","identify","passage","seed_more",
+      if (key>e$sort_at && e$kind %in% c("split_group","passage",
                                        "freeze","thaw","harvest_cells","end"))
         check_later_times(db,e$id,key)
       execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)

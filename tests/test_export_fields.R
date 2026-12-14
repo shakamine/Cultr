@@ -17,7 +17,7 @@ test_export_fields <- function() {
   event <- function(kind,...) save(kind,group_id=root,occurred_at=date,...)
   edit <- function(record,field,reason="Checked",...) save("correct",group_id=root,
     event_id=record$event_id,field=field,reason=reason,performed_by="PersonEditor",...)
-  obs <- event("observe",scope="representative",sampled_quantity=2L,method="Visual",
+  obs <- event("observe",scope="representative",sampled_quantity=2L,
     confluence_pct=11,note="MemoOld",performed_by="PersonFirst")
   feed <- event("feed",medium="FeedOld",note="MemoClear")
   treat <- event("treat",treatment="DrugOld",note="MemoTreat")
@@ -32,7 +32,6 @@ test_export_fields <- function() {
   edit(feed,"medium",replacement_text="FeedNew")
   edit(obs,"value_basis",replacement_text="measured")
   pct <- edit(obs,"confluence_pct",replacement_pct=0)
-  edit(obs,"method",replacement_text="Reader")
   drug <- edit(treat,"treatment","DrugReason",replacement_text="DrugNew")
   loc <- edit(lot,"storage_location","ShelfReason",replacement_text="ShelfStock")
   edit(lot,"stock_label",replacement_text="NewLot")
@@ -69,7 +68,7 @@ test_export_fields <- function() {
   actual <- find(rows,obs)
   frozen <- find(rows,lot)
   stopifnot(identical(actual$occurred_at,date),actual$scope=="representative",
-    actual$method=="Reader",actual$confluence_pct==0,actual$value_basis=="measured",
+    actual$confluence_pct==0,actual$value_basis=="measured",
     actual$sampled_quantity==2L,actual$target_quantity==8L,actual$quantity_unit=="dish",
     actual$note=="MemoNew",is.null(actual$performed_by),is.null(actual$linked_plan),
     find(rows,registration)$seed_live_per_unit==0,find(rows,registration)$live_basis=="recorded",
@@ -111,13 +110,6 @@ test_export_fields <- function() {
       treat$event_id %in% ids(rows),find(rows,obs)$confluence_pct==0)
   }
 
-  # A later writer's cache must never replace the true initial condition.
-  d <- read_detail(db,treat$event_id)
-  d$changes$previous_treatment <- "DrugInitial"
-  write_detail(db,treat$event_id,d)
-  execute(db,"UPDATE culture_groups SET treatment='StaleCache' WHERE id=?",root)
-  stopifnot(find(snapshot(),registration)$treatment=="DrugInitial")
-
   # Non-selected sibling data must not leak through arrays or edits. Position
   # two remains paired with its own recorded amounts even if position one is hidden.
   destination <- function(label,mode,dose,...) list(label=label,vessel_id=vessel,
@@ -152,12 +144,48 @@ test_export_fields <- function() {
   opts <- all_on
   opts$storage <- opts$treatment <- FALSE
   stopifnot(!grepl("Shelf|Drug|Hidden|location|treatment",json(snapshot(opts,branch))))
-  later <- save("seed_more",occurred_at=date,suspension_id=transfer$suspension_id,
-    outputs=list(destination("Later","live_cells",10)))
-  added <- find(snapshot(flags,later$children[[1]]$group_id),later)
-  stopifnot(added$target_quantity==0L,added$destinations[[1]]$live_basis=="target",
-    added$destinations[[1]]$live_per_unit==10,added$suspension_id==passage$suspension_id)
+  first <- find(snapshot(flags,transfer$children[[1]]$group_id),transfer)
+  stopifnot(first$destinations[[1]]$live_basis=="target",first$destinations[[1]]$live_per_unit==1,
+            first$suspension_id==passage$suspension_id)
   changed <- edit(transfer,"source_quantities",replacement_quantities=list(list(quantity=4L)))
+
+  # Grouped edits at registration share the same exclusions as ordinary edits.
+  birth <- save("register_group",label="Before",quantity=3L,cell_line_id=line,vessel_id=vessel,
+                started_on=date,treatment="PrivateInitial")
+  gid <- birth$entity_id
+  entry <- function() {
+    g <- group_snapshot(db,gid)
+    target <- edit_target(db,birth$event_id,g)
+    target["detail"] <- list(read_detail(db,birth$event_id))
+    target$initial_treatment <- g$treatment
+    list(group=g,event_id=birth$event_id,target=target,version=change_version(db))
+  }
+  ctx <- list(channel="shiny",client="Entry edit test")
+  commit_edit(db,entry(),list(birth=list(initial_treatment="PrivateNew"),
+                             reason="PrivateReason",editor="PrivateEditor"),ctx)
+  update <- list(group_label="After",culture_start="2026-05-31",seed_live_per_unit=16,
+                 vessel_id=save("register_vessel",name="Alternate",unit="dish")$entity_id,
+                 cell_line_id=save("register_cell_line",name="Alternate")$entity_id)
+  commit_edit(db,entry(),list(birth=update),ctx)
+  edits <- function(rows) Filter(function(e) e$kind=="correct",rows)
+  full <- snapshot(all_on,gid)
+  initial <- Filter(function(e) e$field=="initial_treatment",edits(full))
+  stopifnot(length(initial)==1L,initial[[1]]$previous=="PrivateInitial",
+            initial[[1]]$replacement=="PrivateNew",initial[[1]]$reason=="PrivateReason",
+            find(full,birth)$treatment=="PrivateNew")
+  restricted <- snapshot(opts,gid)
+  stopifnot(!grepl("Private|initial_treatment",json(restricted)),
+            setequal(vapply(edits(restricted),`[[`,"","field"),names(update)))
+  ordinary <- export_snapshot(db,gid)
+  current <- ordinary$groups[[1]]
+  stopifnot(!length(edits(ordinary$records)),current$label=="After",
+            current$started_on=="2026-05-31",current$vessel_id==update$vessel_id,
+            current$cell_line_id==update$cell_line_id,
+            find(ordinary$records,birth)$seed_live_per_unit==16)
+  without_amount <- save("passage",group_id=gid,occurred_at=date,harvested=1L,
+                         outputs=list(list(label="Blank",vessel_id=vessel,quantity=1L,mode="ratio")))
+  row <- find(snapshot(flags,without_amount$children[[1]]$group_id),without_amount)$destinations[[1]]
+  stopifnot(row$mode=="ratio",is.null(row$dose),is.null(row$live_basis))
   execute(db,"PRAGMA query_only=ON")
   boundary <- snapshot(all_on,branch)
   adjusted <- find(boundary,transfer)

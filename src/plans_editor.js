@@ -1,5 +1,13 @@
 // The editor owns an isolated draft. Nothing is written until the final save.
 (() => {
+  const timeKey = 'cultr.plans.showTime';
+  $(function () {
+    const pref=document.getElementById('schedule_time_default');
+    try { pref.checked=localStorage.getItem(timeKey)==='true'; } catch {}
+    pref.addEventListener('change',()=>{
+      try { localStorage.setItem(timeKey,String(pref.checked)); } catch {}
+    });
+  });
   function el(tag, cls, ...children) {
     const node = document.createElement(tag);
     node.className = cls;
@@ -63,19 +71,54 @@
   }
 
   window.cultrPlanEditor = (root, data, options, api) => {
-    const {mode, ids=[], plan_id, template} = options;
+    const {ids=[], plan_id} = options;
+    const history=options.mode==='history';
+    const mode=history?'new':options.mode;
     const sources = data.items.filter(item => ids.includes(item.id));
     const copying = mode === 'duplicate', editing = mode === 'edit';
     const severalPlans = new Set(sources.map(i => i.plan_id)).size > 1;
     const plan = sources[0] || data.items.find(i => i.plan_id === plan_id);
     const canAdd = !copying && !severalPlans;
-    const title = template ? 'Review · '+template.name : copying ? 'Duplicate schedule' :
+    const title = copying ? 'Duplicate schedule' :
       editing ? 'Edit schedule' : plan_id ? 'Add to plan' : 'New schedule';
     const heading = el('h2','',title);
     const header = div('pe-header',heading, el('span','pe-hint',data.zone));
     const form = el('form','pe-form');
     const rows = div('pe-rows');
     const draft = [];
+    const alwaysTime=document.getElementById('schedule_time_default').checked;
+    const showTime=field('show_time',{type:'checkbox',className:'',checked:alwaysTime});
+    const times=el('datalist','');
+    times.id='pe-time-options';
+    for (let i=0;i<96;i++)
+      times.append(new Option('',String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0')));
+    const more=el('details','pe-more',el('summary','','More options'),el('label','pe-combine',showTime,'Show time fields'));
+    more.hidden=alwaysTime;
+    function syncTimes() {
+      for (const r of draft) {
+        r.time.parentElement.hidden=!(alwaysTime || showTime.checked || r.time.value);
+        r.block.classList.toggle('pe-no-time',r.time.parentElement.hidden);
+      }
+    }
+    showTime.addEventListener('change',syncTimes);
+    function collapse(r,collapsed) {
+      r.block.classList.toggle('pe-collapsed',collapsed);
+      r.heading.setAttribute('aria-expanded',String(!collapsed));
+      if (!collapsed) return;
+      const days=r.dates?.days() || [];
+      const day=days[0] || r.day.value;
+      const name=t=>t.label.disabled?t.group.selectedOptions[0]?.textContent:t.label.value.trim();
+      const title=r.kind.value==='task'?r.task.value.trim():data.kinds[r.kind.value];
+      const to=targets(r).slice(1).map(name).filter(Boolean);
+      const date=stamp({day,time:r.time.value})+(days.length>1?' +'+(days.length-1):'');
+      r.heading.textContent=[date,name(r.target)||'Unassigned',title || 'Select item',to.join(', ')].filter(Boolean).join(' · ');
+      r.heading.title=r.heading.textContent;
+    }
+    function expand(r,closeOthers=false) {
+      if (closeOthers) for (const item of draft) if (item!==r) collapse(item,true);
+      collapse(r,false);
+      updateActions();
+    }
     let newGroups = new Map();
     const byId = id => data.groups.find(g => g.id === id);
     const groupText = g => g.label + (g.status === 'ended' ? ' · ended · ' + g.id.slice(0,6) : '');
@@ -92,6 +135,7 @@
       const outputs=targets(previous).slice(1);
       const chosen = outputs.length>1 ? '' : (outputs[0] || previous.target).reference();
       const added = addRow({}, previous.day.value, chosen);
+      expand(added,true);
       added.kind.focus();
     });
     const showPreview = button('Preview','preview',()=>submit(true),'btn btn-primary');
@@ -112,7 +156,11 @@
       const existing = draft.filter(r=>r.source.id).length;
       draft.forEach((r,i) => {
         r.remove.hidden = draft.length === 1 || (editing && r.source.id && existing === 1);
-        r.heading.textContent = 'Item ' + (i + 1);
+        if (r.block.classList.contains('pe-collapsed')) collapse(r,true);
+        else {
+          r.heading.textContent = 'Item ' + (i + 1);
+          r.heading.title='Collapse item';
+        }
         r.remove.setAttribute('aria-label',r.remove.textContent + ' item ' + (i + 1));
       });
     }
@@ -127,7 +175,7 @@
       if (!destination) group.append(actual);
       function refreshChoices() {
         const selected=group.value;
-        planned.replaceChildren(...data.planned.map(g=>new Option(g.label+' · planned · '+g.id.slice(0,6),'planned:'+g.id)));
+        planned.replaceChildren(...data.planned.map(g=>new Option((g.label || g.display_label)+' · planned · '+g.id.slice(0,6),'planned:'+g.id)));
         if (!destination) actual.replaceChildren(...data.groups.filter(g=>
           g.status==='active' || g.id===sourceId || g.id===selected).map(g=>new Option(groupText(g),g.id)));
         // Keep a draft's selected ID visible if another tab changed its last reference.
@@ -148,10 +196,17 @@
       t.value = ()=>{
         const ref = t.reference();
         if (ref.startsWith('draft:')) return {planned_label:newGroups.get(ref),planned_key:ref};
-        if (ref.startsWith('planned:')) return {planned_id:ref.slice(8)};
+        if (ref.startsWith('planned:')) {
+          const value={planned_id:ref.slice(8)};
+          if (!label.disabled && label.value.trim()) value.planned_label=label.value.trim();
+          return value;
+        }
         return {group_id:ref || null};
       };
-      group.addEventListener('change',()=>syncGroups());
+      group.addEventListener('change',()=>{
+        if (t.destination) label.value='';
+        syncGroups();
+      });
       label.addEventListener('input',()=>syncGroups());
       label.addEventListener('blur',()=>syncGroups(true));
       return t;
@@ -176,21 +231,28 @@
         }
       }
       newGroups=names;
+      const display=new Map();
+      for (const r of draft) if (r.kind.value==='passage') r.outputs.forEach((t,j)=>{
+        const source=r.target.group.selectedOptions[0]?.textContent || 'Unassigned';
+        if (t.group.value==='new') display.set(t.key,'Destination '+(j+1)+' · '+source+' · '+(r.day.value || 'Unscheduled'));
+      });
       const labels=[...names.values()].map(normalized);
       for (const t of active) {
         const {group,shared,label,status,plannedLabel}=t;
         const value=group.value;
         shared.replaceChildren();
         for (const [key,name] of names) if (key!==t.key)
-          shared.append(new Option((name || 'Unnamed')+' · planned',key));
+          shared.append(new Option((name || display.get(key) || 'Unnamed')+' · planned',key));
         shared.hidden=shared.disabled=!shared.childElementCount;
         group.value=value;
         if (group.selectedIndex<0) group.value=t.destination?'new':'';
-        const creating=group.value==='new';
-        label.required=creating;
+        const rename=(editing || copying) && t.destination && t.original===value && value.startsWith('planned:') &&
+          data.planned.some(g=>'planned:'+g.id===value && !g.label);
+        const creating=group.value==='new' || rename;
+        label.required=creating && !t.destination;
         label.disabled=plannedLabel.hidden=!creating;
         const name=normalized(label.value);
-        const check=creating && (submitting || name.length>=3);
+        const check=creating && (submitting || name.length>=3) && (name || !t.destination);
         let problem='';
         if (check && !name) problem='Enter a group label.';
         else if (check && labels.filter(x=>x===name).length>1) problem='Already entered here. Select it under New in this plan.';
@@ -211,11 +273,15 @@
           if (seen.has(ref)) t.group.setCustomValidity('Choose distinct source and destination groups.');
           seen.add(ref);
         }
-        r.amounts?.sync(r,data);
+        r.amounts.sync(r,data);
       }
     }
     function addRow(source, date, groupValue, after=null) {
-      const heading = el('strong','');
+      const heading = button('',null,()=>{
+        if (block.classList.contains('pe-collapsed')) expand(r);
+        else collapse(r,true);
+      },'pe-row-toggle');
+      heading.setAttribute('aria-expanded','true');
       const {kind,control}=kindPicker(data.kinds,source.kind);
       const task = field('title',{value:source.kind==='task' ? source.title : ''});
       const taskLabel = labeled('Task',task,'pe-task');
@@ -232,24 +298,26 @@
       const outputs=[];
       const outputList=div('pe-dest-list');
       const addOutput=button('+ Add destination',null,()=>addDestination('new').label.focus(),'pe-add-output');
-      const destinations=div('pe-outputs',div('pe-row-header',el('strong','','After passage'),
-        optional(),addOutput),outputList);
+      const destinations=div('pe-outputs',outputList,addOutput);
       function addDestination(value) {
         const t=targetField(true);
+        t.original=value;
+        t.label.placeholder='Optional';
         const remove=button('Remove',null,()=>{
           const index=outputs.indexOf(t);
-          r.amounts?.removeOutput(index);
+          r.amounts.removeOutput(index);
           outputs.splice(index,1);
           line.remove();
           addOutput.disabled=false;
           syncGroups();
         },'pe-remove');
-        const line=div('pe-destination',labeled('Destination',t.group),t.plannedLabel,remove);
+        const line=div('pe-destination',labeled('Planned group',t.group),t.plannedLabel,remove);
+        t.line=line;
         outputList.append(line);
         outputs.push(t);
         addOutput.disabled=outputs.length>=50;
         syncGroups();
-        t.group.value=value;
+        t.group.value=value || 'new';
         syncGroups();
         return t;
       }
@@ -258,12 +326,22 @@
         groupField.firstChild.textContent=passage?'Source group':'Group';
         destinations.hidden=!passage;
         for (const t of outputs) t.group.disabled=t.label.disabled=!passage;
+        if (passage && !outputs.length && !source.destinations?.length && !source.outputs?.length)
+          addDestination('new');
         syncGroups();
       }
       kind.addEventListener('change',updateKind);
 
       const day = field('day',{type:'date',value:date || '',max:'9999-12-31'});
-      const time = field('time',{type:'time',value:source.time || ''});
+      const time = field('time',{value:source.time || '',placeholder:'HH:MM',maxLength:5,autocomplete:'off'});
+      time.setAttribute('list',times.id);
+      time.pattern='([01][0-9]|2[0-3]):[0-5][0-9]';
+      time.title='Enter HH:MM or choose a time.';
+      if (source.time) showTime.checked=true;
+      time.addEventListener('change',()=>{
+        time.value=time.value.trim().replace(/^(\d{1,2})(\d\d)$/,'$1:$2').replace(/^(\d):/,'0$1:');
+        syncTimes();
+      });
       const dayName = el('span','pe-weekday');
       const clear = button('Clear',null,()=>{ day.value=''; updateDay(); day.focus(); },'pe-clear');
       clear.setAttribute('aria-label','Clear date');
@@ -274,9 +352,9 @@
         clear.hidden = !day.value;
       };
       day.addEventListener('input',updateDay);
-      day.addEventListener('change',updateDay);
+      day.addEventListener('change',()=>{ updateDay(); syncGroups(); });
       updateDay();
-      const notes = field('notes',{maxLength:2000,value:source.notes || ''});
+      const notes = Object.assign(el('textarea','form-control'),{name:'notes',maxLength:2000,rows:2,value:source.notes || ''});
       const noteLabel = labeled('Notes',notes,'pe-notes',optional());
       const remove = button(source.id ? 'Omit' : 'Remove', null,()=>{
         draft.splice(draft.indexOf(r),1);
@@ -289,26 +367,30 @@
         (severalPlans ? planLabel(source)+' · ' : '') + (copying?'From ':'') + stamp(source)));
       if (mode==='new') head.append(button('Duplicate item',null,()=>{
         const copy=addRow({kind:kind.value,title:task.value,notes:notes.value,time:time.value,
-          amounts:r.amounts?.value(true),
-          days:r.dates.days(),outputs:targets(r).slice(1).map(t=>t.reference())},
+          amounts:r.amounts.value(true),
+          days:r.dates.days(),outputs:targets(r).slice(1).map(t=>{
+            const ref=t.reference();
+            // Duplicate unnamed draft destinations independently. An explicit
+            // assignment to a named group or a saved placeholder stays linked.
+            return newGroups.get(ref)==='' ? 'new' : ref;
+          })},
           day.value,target.reference(),r);
+        expand(copy,true);
         copy.day.focus();
       },'pe-duplicate'));
       head.append(remove);
       const dateField=div('pe-date',dateLabel,clear);
       const block = div('pe-row',head,control,groupField,
         dateField,labeled('Time',time,'pe-time'));
-      const r={source,heading,block,kind,target,outputs,addDestination,day,time,task,notes,remove,updateDay};
+      const r={source,heading,block,kind,target,outputs,addDestination,day,time,task,notes,remove,updateDay,destinations};
       if (mode==='new') {
         r.dates=window.cultrPlanDates({day,clear,updateDay,today:data.today,initialDays:source.days,onChange:updateActions});
         dateField.append(div('pe-date-tools',r.dates.toggle,clear));
         block.append(r.dates.root);
       }
       block.append(taskLabel,target.plannedLabel,destinations);
-      if (data.vessels && window.cultrPlanAmounts) {
-        r.amounts=window.cultrPlanAmounts(source,{el,div,field,select,labeled,optional});
-        block.append(r.amounts.root);
-      }
+      r.amounts=window.cultrPlanAmounts(source,{el,div,field,select,labeled,optional});
+      block.append(r.amounts.root);
       block.append(noteLabel);
       if (after) {
         draft.splice(draft.indexOf(after)+1,0,r);
@@ -322,6 +404,7 @@
       if (target.group.selectedIndex < 0) target.group.value = '';
       updateKind();
       for (const ref of source.outputs || (source.destinations || []).map(groupKey)) addDestination(ref);
+      syncTimes();
       updateActions();
       return r;
     }
@@ -331,7 +414,7 @@
         id:r.source.id || null,revision:r.source.revision || null,
         plan_id:r.source.plan_id || plan?.plan_id || null,...r.target.value(),
         destinations:targets(r).slice(1).map(t=>t.value()),
-        amounts:r.amounts?.value(),
+        amounts:r.amounts.value(),
         kind:r.kind.value,title:r.kind.value==='task' ? r.task.value.trim() : data.kinds[r.kind.value],
         day:r.day.value || null,time:r.day.value && r.time.value || null,notes:r.notes.value.trim() || null
       };
@@ -341,21 +424,25 @@
       const rows=draft.flatMap(r=>{
         const value=rowValue(r);
         const days=r.dates?.days();
-        return days?.length ? days.map(day=>({...value,day})) : [value];
+        if (!days?.length) return [value];
+        // Only the first occurrence owns the draft's follow-ups. The other
+        // dates must not silently acquire the same unnamed destination.
+        return days.map((day,i)=>({...value,day,destinations:value.destinations.map(d=>
+          i && d.planned_key && !d.planned_label ? {} : d)}));
       });
       const request={mode,rows,combine:combine.checked,reason:reason.value.trim()};
-      if (template) request.template_id=template.id;
       const name=planName.value.trim() || null;
       if (!nameField.hidden && (copying || !plan || name !== (plan.plan_name || null))) request.name=name;
       return request;
     }
     function describe(i) {
       const group = byId(i.group_id);
-      const planned = i.planned_label || data.planned.find(g=>g.id===i.planned_id)?.label;
+      const linked=data.planned.find(g=>g.id===i.planned_id);
+      const planned = i.planned_label || linked?.label || linked?.display_label;
       const target = planned ? planned+' · planned' : group ? groupText(group) : 'Unassigned';
       const detail=div('pe-summary',el('strong','',i.title+' · '+target),el('span','',stamp(i)));
-      if (i.destinations?.length) detail.append(el('span','','→ '+i.destinations.map(d=>
-        d.label || d.planned_label || data.planned.find(g=>g.id===d.planned_id)?.label).join(', ')));
+      if (i.destinations?.length) detail.append(el('span','','→ '+i.destinations.map((d,j)=>
+        d.label || d.planned_label || data.planned.find(g=>g.id===d.planned_id)?.label || 'Destination '+(j+1)).join(', ')));
       if (i.amounts) detail.append(el('span','',window.cultrAmountText(i,data)));
       if (i.notes) detail.append(el('span','pe-hint',i.notes));
       return detail;
@@ -386,10 +473,16 @@
       for (const r of draft) {
         r.task.setCustomValidity(r.task.required && !r.task.value.trim() ? 'Enter a value.' : '');
       }
+      const invalid=draft.filter(r=>r.block.querySelector(':invalid'));
+      for (const r of invalid) {
+        expand(r);
+        for (const section of r.block.querySelectorAll('details:has(:invalid)')) section.open=true;
+      }
       if (!form.reportValidity()) return;
       if (review) togglePreview(true);
       else api.save(payload());
     }
+    form.noValidate=true;
     form.addEventListener('submit',e=>{
       e.preventDefault();
       submit(!showPreview.hidden);
@@ -424,30 +517,28 @@
     if (mode==='new' && plan_id && plan) form.append(el('h3','',planLabel(plan)));
     form.append(rows);
     if (canAdd) form.append(add);
-    form.append(nameField);
+    form.append(nameField,more,times);
     if (editing) form.append(labeled('Reason for changes',reason,'pe-reason',optional()));
-    if (template) {
-      // The first occurrence owns the editable name. Later occurrences point
-      // to that draft key, including destinations defined after their first use.
-      const refs=new Map();
-      function assign(target,key) {
-        if (!key) return;
-        const selection=options.mapped.get(key);
-        target.group.value=refs.get(key) || selection.value;
-        if (target.group.value==='new') {
-          target.label.value=selection.label;
-          refs.set(key,target.key);
-        }
-        syncGroups();
+    if (history) {
+      // First construct every destination, then resolve cross-row references.
+      // The order of selections and identical or blank group names are immaterial.
+      const assignments=new Map();
+      for (const item of options.rows) {
+        const row=addRow(item,item.day,groupKey(item));
+        item.destinations?.forEach((d,i)=>{
+          assignments.set(d.planned_key,row.outputs[i].reference());
+        });
       }
-      template.rows.forEach((item,index)=>{
-        const row=addRow({kind:item.kind,title:item.title,time:item.time,notes:item.notes,amounts:item.amounts},options.days[index],'');
-        assign(row.target,item.role);
-        for (const key of item.destinations) assign(row.addDestination('new'),key);
-      });
-    }
-    else if (mode==='new') addRow({},options.day===undefined ? data.today : options.day,options.group_id || '');
+      syncGroups();
+      for (const row of draft) {
+        const ref=row.source.planned_key;
+        if (!ref) continue;
+        row.target.group.value=assignments.get(ref) || '';
+      }
+      syncGroups();
+    } else if (mode==='new') addRow({},options.day===undefined ? data.today : options.day,options.group_id || '');
     else for (const item of sources) addRow(item,item.day,groupKey(item));
+    expand(draft[0],true);
     draft[0].kind.autofocus=true;
     return latest=>{
       const changed=JSON.stringify([data.groups,data.planned,data.vessels])!==

@@ -71,11 +71,12 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       };
       let mode,dose,seed;
       if (kind==='register_group') seed=count('seed_live_per_unit','Initial live cells per vessel');
-      if (kind==='passage' || kind==='seed_more') {
+      if (kind==='passage') {
         mode=picker('mode','Seeding method',[['','Unspecified'],['ratio','1:r split ratio'],['live_cells','Live cells']]);
         dose=count('dose','Split ratio (1:r)',()=>mode.value==='live_cells');
         const showDose=()=>{
           toggle(dose,!!mode.value);
+          dose.required=false;
           if (mode.value==='ratio') caption(dose,'Split ratio (1:r)');
           updateUnit();
         };
@@ -142,8 +143,8 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       refresh=top.vesselFields(kind);
     } else if (kind==='observe') {
       units=top.number('sampled_quantity','Vessels observed');
-    } else if (kind==='passage' || kind==='seed_more') {
-      if (kind==='passage') units=top.number('harvested','Harvested vessels');
+    } else if (kind==='passage') {
+      units=top.number('harvested','Harvested vessels');
       content.append(list);
     } else if (kind==='freeze' || harvest || kind==='end' || kind==='split_group') {
       units=top.number('quantity','Number of vessels');
@@ -161,9 +162,8 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
         top.caption(units,(action[kind] || 'Number of')+' '+plural(unit));
       }
       refresh?.(data.vessels);
-      if (kind!=='passage' && kind!=='seed_more') return;
-      // An unnamed output occupies slot zero until the first label is added.
-      const length=kind==='passage'?Math.max(1,row.outputs.length):1;
+      if (kind!=='passage') return;
+      const length=row.outputs.length;
       while (outputs.length<length) {
         const dest=fields(remaining.shift() || {});
         const title=el('strong','');
@@ -173,8 +173,10 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
         outputs.push({block,title,refresh,value:dest.value});
       }
       outputs.forEach((output,index)=>{
-        const ref=kind==='passage'?row.outputs[index]?.value():null;
+        const ref=row.outputs[index]?.value();
         const name=ref?.planned_label || data.planned.find(g=>g.id===ref?.planned_id)?.label;
+        const line=row.outputs[index].line;
+        if (line.parentNode!==output.block) output.title.after(line);
         output.title.textContent='Destination '+(index+1)+(name?' · '+name:'');
         output.refresh(data.vessels);
       });
@@ -198,7 +200,12 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
         active?.content.remove();
         active=next;
         root.hidden=!active;
-        if (active) root.append(active.content);
+        if (active) {
+          root.open=!!(kind===source.kind && source.amounts) ||
+            ['passage','freeze','thaw','split_group','harvest_cells'].includes(kind);
+          root.append(active.content);
+          if (kind==='passage') active.content.append(row.destinations);
+        }
       }
       active?.sync(row,data);
     },

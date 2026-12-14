@@ -40,15 +40,15 @@ test_export_scope <- function() {
     treatment="Private",note="Private",location="Private",performed_by="Private")
   root <- registration$entity_id
   early <- vapply(1:55,function(i) observe(root,i),"")
-  other <- save("identify",group_id=root,occurred_at=day,label="Other")
+  other <- save("split_group",group_id=root,occurred_at=day,outputs=list(list(label="Other",quantity=1L)))
   split <- save("split_group",group_id=root,occurred_at=day,
                 outputs=list(list(label="Left",quantity=3L),list(label="Right",quantity=2L),
                              list(label="Sibling",quantity=1L)))
   left <- child(split)
   right <- child(split,2L)
-  tracked <- child(save("identify",group_id=left,occurred_at=day,label="Tracked"))
+  tracked <- child(save("split_group",group_id=left,occurred_at=day,outputs=list(list(label="Tracked",quantity=1L))))
   between <- observe(root,65)
-  later <- child(save("identify",group_id=root,occurred_at=day,label="Later"))
+  later <- child(save("split_group",group_id=root,occurred_at=day,outputs=list(list(label="Later",quantity=1L))))
   after <- observe(root,75)
   edit <- save("correct",group_id=root,event_id=early[1L],field="confluence_pct",replacement_pct=12)
   note <- save("correct",group_id=root,event_id=early[1L],field="note",replacement_note="Revised")
@@ -77,14 +77,12 @@ test_export_scope <- function() {
   stopifnot(identical(one(own$events,after)$applies_to,list(root)),
             one(own$groups,root)$quantity==2L,one(own$groups,root)$status=="active")
 
-  # Both paths to the pool converge on Root. Additional seeding takes its
-  # cutoff from collection. A thaw takes its cutoff from freezing.
+  # Two paths to a pooled passage converge on Root. A thaw stops at its freeze.
   pool <- save("passage",group_id=left,occurred_at=day,harvested=1L,
                additional_pooled_sources=list(list(group_id=right,harvested=1L)),
-               outputs=list(output("First allocation")))
+               outputs=list(output("First allocation"),output("More",2L)))
   post_pool <- observe(right,80)
-  more <- save("seed_more",suspension_id=pool$suspension_id,occurred_at=day,outputs=list(output("More",2L)))
-  added <- child(more)
+  added <- child(pool,2L)
   freeze <- save("freeze",group_id=added,occurred_at=day,quantity=1L,vials=2L)
   post_freeze <- observe(added,85)
   thaw <- function(label) save("thaw",stock_id=freeze$stock_id,occurred_at=day,
@@ -103,7 +101,7 @@ test_export_scope <- function() {
   stopifnot(identical(source,read(chosen,"ancestors")),
     setequal(ids(source$groups),c(root,left,right,added,chosen)),
     setequal(ids(pooled,"parent_id"),c(left,right)),length(pooled)==2L,
-    all(ids(pooled,"source_event_id")==pool$event_id),all(ids(pooled,"event_id")==more$event_id),
+    all(ids(pooled,"source_event_id")==pool$event_id),all(ids(pooled,"event_id")==pool$event_id),
     all(ids(pooled,"suspension_id")==pool$suspension_id),
     one(source$events,early[1L])$confluence_pct==12,
     !any(c(post_pool,post_freeze,first$event_id,between,sibling_edit$event_id) %in% ids(source$events)))
@@ -117,7 +115,7 @@ test_export_scope <- function() {
   start <- save("passage",group_id=original,occurred_at=day,harvested=1L,outputs=list(output("Same",3L)))
   same <- child(start)
   moved <- child(save("split_group",group_id=same,occurred_at=day,outputs=list(list(label="Moved",quantity=2L))))
-  unit <- child(save("identify",group_id=moved,occurred_at=day,label="Unit"))
+  unit <- child(save("split_group",group_id=moved,occurred_at=day,outputs=list(list(label="Unit",quantity=1L))))
   recent <- observe(unit,40)
   last <- child(save("passage",group_id=unit,occurred_at=day,harvested=1L,outputs=list(output("Last"))))
   execute(db,"PRAGMA query_only=ON")

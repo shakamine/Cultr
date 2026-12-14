@@ -15,13 +15,13 @@ body:has(#export-dialog[open]) { overflow: hidden; }
 #export-dialog header { border-bottom: 1px solid var(--line); }
 #export-dialog footer { border-top: 1px solid var(--line); background: #f6f9f7; justify-content: flex-end; }
 #export-dialog .btn { min-height: 36px; }
-#export-dialog :is(button,input,select,a):focus-visible { outline: 2px solid #267361; outline-offset: 2px; }
+#export-dialog :is(button,input,select,a,summary):focus-visible { outline: 2px solid #267361; outline-offset: 2px; }
 #export-title { margin: 0; font-size: 21px; outline: none; }
 #export-close { font-size: 24px; line-height: 1; padding: 4px 8px; background: none; color: var(--muted);
   margin-left: auto; border: 0; border-radius: 6px; }
 #export-close:hover, .ex-chip button:hover { background: var(--tint); color: var(--teal); }
 .ex-content { padding: 14px 20px 20px; overflow: auto; min-height: 0; overscroll-behavior: contain; }
-#export-dialog h3, #export-dialog legend, .ex-scope label {
+#export-dialog h3, #export-dialog legend, #export-optional summary, .ex-scope label {
   font-size: 14px; font-weight: 650; line-height: 1.4; color: var(--ink); letter-spacing: 0; border: 0; margin: 0;
 }
 #export-dialog #export-add { padding: 4px 10px; font-size: 13px; min-height: 30px; margin-left: auto; }
@@ -52,6 +52,12 @@ body:has(#export-dialog[open]) { overflow: hidden; }
 #export-depth { flex: 0 0 105px; }
 #export-dialog fieldset { margin-top: 17px; }
 #export-dialog legend { margin-bottom: 6px; }
+#export-optional { margin-top: 17px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--line); }
+#export-optional summary { display: list-item; cursor: pointer; padding: 10px 0; }
+#export-optional summary::marker { color: var(--teal); }
+#export-field-summary { display: block; padding: 3px 0 0 16px; font-size: 13px; font-weight: 400;
+  color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
+#export-optional .ex-fields { padding-bottom: 10px; }
 .ex-fields, .ex-formats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 12px; }
 .ex-fields label { min-height: 30px; }
 .ex-formats label { padding: 10px; border-radius: 7px; border: 1px solid var(--line); }

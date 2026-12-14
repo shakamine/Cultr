@@ -13,7 +13,6 @@ lineage_groups <- function(db, group_id, family) {
       l.name AS cell_line,l.clone,ep.passage,ep.started_at,ep.started_on,ep.start_precision,
       b.id AS entry_event_id,b.kind AS entry_kind,b.occurred_at AS entry_at,b.sort_at AS entry_position,
       CASE b.kind
-        WHEN 'identify' THEN 1
         WHEN 'split_group' THEN (SELECT json_extract(child.value,'$.quantity')
           FROM event_details d,json_each(d.detail_json,'$.children') child
           WHERE d.event_id=b.id AND json_extract(child.value,'$.group_id')=g.id)
@@ -21,7 +20,7 @@ lineage_groups <- function(db, group_id, family) {
       END AS entry_quantity,
       CASE WHEN b.kind='register_group' THEN (
         SELECT min(e.sort_at) FROM ordered_events e WHERE
-          (e.group_id=g.id AND e.kind NOT IN ('correct','seed_more')) OR
+          (e.group_id=g.id AND e.kind NOT IN ('correct','note')) OR
           (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
       ) ELSE b.sort_at END AS first_record_at,
       z.id AS exit_event_id,z.kind AS exit_kind,z.occurred_at AS exit_at,z.sort_at AS exit_position
@@ -34,16 +33,14 @@ lineage_groups <- function(db, group_id, family) {
       (SELECT id FROM events WHERE group_id=g.id AND kind IN ('register_group','thaw') LIMIT 1))
     LEFT JOIN ordered_events z ON z.rowid=CASE WHEN g.status='ended' THEN (
       SELECT max(e.rowid) FROM events e WHERE
-        (e.group_id=g.id AND e.kind IN ('freeze','harvest_cells','end','split_group','identify')) OR
+        (e.group_id=g.id AND e.kind IN ('freeze','harvest_cells','end','split_group')) OR
         (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
     ) END
     WHERE g.id IN (SELECT id FROM members)
     ORDER BY b.rowid,g.rowid"),group_id)
 }
 
-# A frozen stock or suspension can be used after its source group changed
-# or ended. Store both ends of that interval instead of extending the parent
-# culture to the date of the thaw or additional seeding.
+# A thaw can occur after the source group ends. Stop its history at the freeze.
 lineage_edges <- function(db, ids) {
   edges <- query(db,"SELECT r.parent_id,r.child_id,r.relation,r.event_id,e.kind,e.occurred_at,
       source.id AS source_event_id,source.occurred_at AS source_at,source.rowid AS source_order,
@@ -54,7 +51,7 @@ lineage_edges <- function(db, ids) {
     LEFT JOIN suspensions s ON s.id=a.suspension_id
     LEFT JOIN thaw_draws t ON t.event_id=r.event_id
     LEFT JOIN frozen_stocks f ON f.id=t.stock_id
-    JOIN ordered_events source ON source.id=COALESCE(s.event_id,f.freeze_event_id,r.event_id)
+    JOIN ordered_events source ON source.id=COALESCE(f.freeze_event_id,r.event_id)
     WHERE r.child_id IN (SELECT value FROM json_each(?))
     ORDER BY e.rowid,r.rowid",ids)
   edges$pooled <- as.logical(edges$pooled)
@@ -80,7 +77,7 @@ lineage_events <- function(db, groups, edges, observe, feed) {
           ((? AND e.kind='observe') OR (? AND e.kind='feed')))
     )
     SELECT e.id,e.group_id,e.kind,e.occurred_at,e.sort_at,e.target_quantity,e.medium,
-      o.effective_pct AS confluence_pct,o.scope,o.sampled_quantity,o.method,o.value_basis,
+      o.effective_pct AS confluence_pct,o.scope,o.sampled_quantity,o.value_basis,
       COALESCE(f.id,t.stock_id) AS stock_id,
       CASE WHEN e.kind='thaw' AND t.stock_id IS NULL
         THEN json_extract(d.detail_json,'$.operation.external_source') END AS external_source

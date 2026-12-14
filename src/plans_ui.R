@@ -23,10 +23,12 @@ plan_record_group <- function(db,item) {
     invalid("schedule","Choose a pending operation with an actual target.")
   if (item$kind %in% c("thaw","register_group") && !is.null(item$group_id))
     invalid("schedule","Link an existing record or clear the group before recording a new group.")
-  if (item$kind %in% c("thaw","register_group","seed_more")) return(NULL)
+  if (item$kind %in% c("thaw","register_group")) return(NULL)
   if (is.null(item$group_id)) invalid("schedule","Choose an active group first.")
   plan_group(db,item$group_id)
   g <- group_snapshot(db,item$group_id)
+  if (item$kind=="split_group" && g$quantity<2L)
+    invalid("schedule","Split requires at least two vessels.")
   v <- query(db,"SELECT name,unit FROM vessels WHERE id=?",g$vessel_id)
   g$vessel <- v$name
   g$quantity_unit <- v$unit
@@ -37,11 +39,11 @@ plan_record_group <- function(db,item) {
 mount_plans <- function(input,session,db,zone,version,start_record) {
   # Plan-only changes have a separate revision to avoid resetting the inventory
   # and open History entries in other sessions.
-  revisions <- function() c(plan_version(db),plan_template_version(db))
-  last <- reactiveVal(revisions())
+  last <- reactiveVal(plan_version(db))
+  session$userData$plan_revision <- last
   observe({
     invalidateLater(1100,session)
-    last(revisions())
+    last(plan_version(db))
   })
   observe({
     version()
@@ -78,7 +80,7 @@ mount_plans <- function(input,session,db,zone,version,start_record) {
         message("Plan request failed: ",conditionMessage(e))
         list(ok=FALSE,error="Could not process this change. Check the item and try again.")
       })
-    last(revisions())
+    last(plan_version(db))
     session$sendCustomMessage("cultr-plan-result",json(reply))
   })
 }

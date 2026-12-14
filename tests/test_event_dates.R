@@ -71,25 +71,25 @@ test_event_dates <- function() {
   stopifnot(position()=="2026-03-08T15:32:00Z")
   commit(revise(day))
   stopifnot(position()=="2026-03-08T14:12:00Z")
-  passage <- save("passage",group_id=sub,occurred_at=day,harvested=2L,outputs=list(dest("Later")))
+  passage <- save("passage",group_id=sub,occurred_at=day,harvested=2L,outputs=list(dest("Later"),dest("Other")))
   child <- passage$children[[1]]$group_id
   stopifnot(is.null(entry(child)$started_at),entry(child)$started_on==day,entry(child)$start_precision=="date",
             grepl("calendar days",elapsed_time(entry(child),zone)),entry(child)$treatment_count==0L)
-  extra <- save("seed_more",suspension_id=passage$suspension_id,occurred_at=next_day,outputs=list(dest("Other")))
-  stopifnot(entry(extra$children[[1]]$group_id)$started_on==next_day)
-  reject(draft("seed_more",suspension_id=passage$suspension_id,occurred_at=late,outputs=list(dest("Invalid"))))
+  stopifnot(entry(passage$children[[2]]$group_id)$started_on==day)
+  reject(draft("feed",group_id=child,occurred_at="2026-03-07"))
   stock <- save("freeze",group_id=child,quantity=1L,vials=2L,occurred_at=next_day)
   stopifnot(stock_names(db,zone)[[stock$stock_id]]==paste("Unlabeled",next_day))
   thaw <- function(at) save("thaw",stock_id=stock$stock_id,occurred_at=at,
-    label="Restored",quantity=2L,vessel_id=vessel,vials=1L)
+    label="Restored",quantity=3L,vessel_id=vessel,vials=1L)
   reject(thaw(day))
   restored <- thaw(next_day)$entity_id
   stopifnot(entry(restored)$started_on==next_day)
   save("harvest_supernatant",group_id=restored,quantity=1L,occurred_at=next_day)
   save("harvest_cells",group_id=restored,quantity=1L,occurred_at=next_day)
-  tracked <- save("identify",group_id=restored,label="Tracked",occurred_at=next_day)$children[[1]]$group_id
-  stopifnot(entry(tracked)$identified_at==next_day)
-  save("end",group_id=tracked,quantity=1L,disposition="ended",occurred_at=next_day)
+  tracked <- save("split_group",group_id=restored,occurred_at=next_day,
+    outputs=list(list(label="Tracked",quantity=1L)))$children[[1]]$group_id
+  stopifnot(entry(tracked)$started_on==next_day,entry(tracked)$episode_id==entry(restored)$episode_id)
+  save("end",group_id=tracked,quantity=1L,occurred_at=next_day)
   DBI::dbDisconnect(db)
   db <- open_database(file)
   data <- lineage_data(db,tracked,observe=TRUE,feed=TRUE)
@@ -101,30 +101,17 @@ test_event_dates <- function() {
   stopifnot(saved$occurred_at==day,saved$details$operation$occurred_at==day,
             nchar(saved$recorded_at)==20L, is.null(saved$sort_at),
             nrow(query(db,"PRAGMA foreign_key_check"))==0L)
-  # A minute entered with or without legacy seconds has the same meaning.
-  timed <- group("Minutes",started_at="2026-12-10T10:14-05:00")
+  # Different seconds in one minute share the same stored performed time.
+  timed <- group("Minutes",started_at="2026-12-10T10:15-05:00")
   event <- save("feed",group_id=timed,occurred_at="2026-12-10T10:15:23-05:00",medium="Old")
   at <- function() query(db,"SELECT occurred_at FROM events WHERE id=?",event$event_id)$occurred_at
-  stopifnot(entry(timed)$started_at=="2026-12-10T15:14:00Z",at()=="2026-12-10T15:15:00Z")
-  # Simulate an existing timestamp and resubmit the displayed minute.
-  old_time <- "2026-12-10T15:15:23Z"
-  execute(db,"UPDATE events SET occurred_at=? WHERE id=?",old_time,event$event_id)
+  stopifnot(entry(timed)$started_at=="2026-12-10T15:15:00Z",at()=="2026-12-10T15:15:00Z")
   change <- function(at) draft("correct",group_id=timed,event_id=event$event_id,
                                field="occurred_at",replacement_at=at)
   reject(change("2026-12-10T15:15Z"))
-  stopifnot(at()==old_time)
-  # An old preview with seconds must be previewed again before it can be saved.
-  pending <- draft("feed",group_id=timed,occurred_at="2026-12-10T15:15Z")
-  pending$operation$occurred_at <- old_time
-  execute(db,"UPDATE operation_drafts SET operation_json=? WHERE id=?",json(pending$operation),pending$draft_id)
-  err <- tryCatch(commit(pending),cultr_error=identity)
-  stopifnot(identical(err$code,"DRAFT_UNAVAILABLE"))
-  # Legacy seconds don't put a later entry in the same minute before its start.
-  execute(db,"UPDATE episodes SET started_at=? WHERE id=(SELECT episode_id FROM culture_groups WHERE id=?)",
-          old_time,timed)
   reject(draft("feed",group_id=timed,occurred_at="2026-12-10T15:14:59Z"))
   newer <- save("feed",group_id=timed,occurred_at="2026-12-10T15:15:49Z",medium="New")
-  stopifnot(entry(timed)$medium=="New",at()==old_time,entry(timed)$started_at==old_time,
+  stopifnot(entry(timed)$medium=="New",at()==entry(timed)$started_at,
             match(event$event_id,ids(timed))<match(newer$event_id,ids(timed)))
   # The two charts must not plot a new entry before a start in the same minute.
   scale <- lineage_scale(lineage_data(db,timed)$groups,zone)

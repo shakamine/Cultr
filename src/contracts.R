@@ -12,6 +12,10 @@ instant_field <- string_field(25L, "ISO 8601 date and time with Z or a numeric o
 performed_field <- string_field(25L, paste("Local date YYYY-MM-DD, or", instant_field$description))
 date_field <- string_field(10L, "Calendar date, YYYY-MM-DD.")
 note_fields <- list(note = string_field(2000L), performed_by = string_field())
+confluence_field <- list(type = "number", minimum = 0L, maximum = 100L)
+optional_confluence <- c(confluence_field, list(description = paste(
+  "If supplied, also save one separate representative observation with estimated value basis.",
+  "The note belongs only to the primary record.")))
 operation_schema <- function(kind, fields, required) {
   schema_object(c(list(kind = string_field(values = kind)), fields), c("kind", required))
 }
@@ -24,17 +28,19 @@ operation_schemas <- list(
     unit = string_field(values = vessel_units), area_cm2 = list(type = "number", exclusiveMinimum = 0),
     area_source = string_field(300L)), c("name", "unit")),
   register_group = operation_schema("register_group", c(list(label = string_field(), cell_line_id = id_field,
-    vessel_id = id_field, quantity = int_field(), passage = int_field(0L), passage_source = string_field(),
+    vessel_id = id_field, quantity = int_field(), passage = int_field(0L),
     started_at = instant_field, started_on = date_field, medium = string_field(),
     treatment = string_field(), location = string_field()), note_fields),
     c("label", "cell_line_id", "vessel_id", "quantity")),
   observe = operation_schema("observe", c(list(group_id = id_field, occurred_at = performed_field,
     scope = string_field(values = c("representative", "group_estimate")), sampled_quantity = int_field(),
-    confluence_pct = list(type = "number", minimum = 0L, maximum = 100L), method = string_field(),
+    confluence_pct = confluence_field,
     value_basis = string_field(values = c("estimate", "measured"))), note_fields),
-    c("group_id", "occurred_at", "scope", "confluence_pct")),
+    c("group_id", "occurred_at", "confluence_pct")),
   feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = performed_field,
-    medium = string_field()), note_fields), c("group_id", "occurred_at"))
+    medium = string_field(), confluence_pct = optional_confluence), note_fields), c("group_id", "occurred_at")),
+  note = operation_schema("note", c(list(group_id = id_field, occurred_at = performed_field),
+    note_fields), c("group_id", "occurred_at", "note"))
 )
 for (type in c("cell_line","vessel")) {
   original <- operation_schemas[[paste0("register_",type)]]
@@ -47,13 +53,11 @@ positive_field <- list(type = "number", exclusiveMinimum = 0)
 nonnegative_field <- list(type = "number", minimum = 0)
 array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItems = min, maxItems = max, items = items)
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
-  mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, unit_label=string_field(), medium = string_field(),
-  treatment = string_field(), location = string_field()), c("label","vessel_id","quantity","mode","dose"))
+  mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, medium = string_field(),
+  treatment = string_field(), location = string_field()), c("label","vessel_id","quantity","mode"))
 split_destination <- schema_object(list(label = string_field(), quantity = int_field()), c("label","quantity"))
 source_fields <- list(group_id = id_field, occurred_at = performed_field)
 operation_schemas$register_group$properties$seed_live_per_unit <- nonnegative_field
-operation_schemas$register_group$properties$unit_label <- string_field()
-operation_schemas$observe$properties$scope <- string_field(values=c("representative","group_estimate","individual"))
 operation_schemas$passage <- operation_schema("passage", c(source_fields, list(harvested = int_field(),
   destination_passage = int_field(0L),
   additional_pooled_sources = array_field(schema_object(list(group_id=id_field, harvested=int_field()), c("group_id","harvested"))),
@@ -61,13 +65,11 @@ operation_schemas$passage <- operation_schema("passage", c(source_fields, list(h
   concentration = nonnegative_field, viability_pct = list(type="number",minimum=0,maximum=100),
   uncorrected_dilution = list(type="number",minimum=1), instrument = string_field(), counted_at = instant_field,
   outputs = array_field(destination)), note_fields), c(names(source_fields),"harvested","outputs"))
-operation_schemas$seed_more <- operation_schema("seed_more", c(list(suspension_id=id_field, occurred_at=performed_field,
-  outputs=array_field(destination)),note_fields),c("suspension_id","occurred_at","outputs"))
 operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(outputs=array_field(split_destination)),note_fields),
   c(names(source_fields),"outputs"))
-operation_schemas$identify <- operation_schema("identify", c(source_fields,list(label=string_field()),note_fields),c(names(source_fields),"label"))
 operation_schemas$treat <- operation_schema("treat", c(source_fields,list(
-  treatment=string_field(description="One treatment entry. Repeated treatments are separate events.")),
+  treatment=string_field(description="One treatment entry. Repeated treatments are separate events."),
+  confluence_pct=optional_confluence),
   note_fields),c(names(source_fields),"treatment"))
 
 lifecycle_schema <- function(kind, fields, required) {
@@ -76,7 +78,7 @@ lifecycle_schema <- function(kind, fields, required) {
 vial_fields <- list(cells_per_vial=positive_field, wells_per_vial=positive_field,
                     confluence_pct=list(type="number",minimum=0,maximum=100))
 operation_schemas$freeze <- lifecycle_schema("freeze", c(list(quantity = int_field(), label = string_field(),
-  vials = int_field(), storage_location = string_field(), tracking = string_field(values = c("group", "individual"))),
+  vials = int_field(), storage_location = string_field()),
   vial_fields), c("quantity", "vials"))
 operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field,
   external_source = string_field(300L, "Label, lot or origin of vials held outside Cultr."),
@@ -95,14 +97,12 @@ for (kind in harvest_kinds) {
     volume_ml=positive_field,display_volume_unit=volume_display),
     "quantity")
 }
-operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field(), reason = string_field(2000L),
-  disposition = string_field(values = c("ended", "disposed"))), c("quantity", "disposition"))
-edit_labels <- c(note="Event note",confluence_pct="Confluence (%)",performed_by="Performed by",
-  occurred_at="Performed at",method="Observation method",value_basis="Value basis",
+operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field()), "quantity")
+edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
+  occurred_at="Performed at",value_basis="Value basis",
   medium="Medium",location="Culture location",treatment="Treatment",instrument="Counter or method",
   stock_label="Frozen stock label",storage_location="Freezer / box location",vial_contents="Contents per vial",
-  sample_label="Sample label",volume_ml="Collected volume",end_reason="Reason for ending",
-  disposition="Disposition",external_source="External vial source",
+  sample_label="Sample label",volume_ml="Collected volume",external_source="External vial source",
   quantity="Vessel quantity", vials="Vial quantity", passage="Passage number",
   source_quantities="Harvested quantities", destination_quantities="Destination quantities",
   sampled_quantity="Sampled quantity")
@@ -120,8 +120,8 @@ operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_fi
 # A cleared optional text field is equivalent to omitting it in either client.
 operation_schemas <- lapply(operation_schemas,function(schema) {
   optional <- setdiff(names(schema$properties),unlist(schema$required))
-  text_fields <- c("reason","method","medium","label","storage_location","area_source","external_source",
-                   "performed_by","note","location","instrument","passage_source","unit_label","clone","source","treatment")
+  text_fields <- c("reason","medium","label","storage_location","area_source","external_source",
+                   "performed_by","note","location","instrument","clone","source","treatment")
   for (field in intersect(optional,text_fields)) schema$properties[[field]]$minLength <- 0L
   schema
 })
@@ -141,7 +141,7 @@ catalog <- list(
     "List active groups by default, newest observation first. All filters apply together before paging.",
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
-    "Observations and treatments carry across splits and identification. recent_treatments shows the latest two events.",
+    "Observations and treatments carry across splits. recent_treatments shows the latest two events.",
     "Use get_culture_history for all entries."),
     c(list(search = string_field(description = "Substring of the label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
@@ -149,9 +149,9 @@ catalog <- list(
            passage_min = int_field(0L), passage_max = int_field(0L),
            started_from = date_field, started_to = date_field,
            sort=string_field(values=unname(culture_sorts))), page_fields)),
-  get_culture_history = define_tool("get_culture_history", "Read this branch's events oldest first (order asc) or newest first (desc). Includes earlier history across splits and identification. history_group_id marks the branch and group_id owns the event.",
+  get_culture_history = define_tool("get_culture_history", "Read this branch's events oldest first (order asc) or newest first (desc). Includes earlier history across splits. history_group_id marks the branch and group_id owns the event.",
     c(list(group_id = id_field,order=string_field(values=c("asc","desc"))), page_fields), "group_id"),
-  get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stock (including exhausted lots), suspensions, units and supported operations.",
+  get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stocks (including exhausted stocks), units and supported operations.",
     page_fields),
   get_review_snapshot = define_tool("get_review_snapshot", paste(
     "Read a Cultr export for IDs from list_cultures. Default scope is current. Use previous with passages or ancestors for earlier history.",

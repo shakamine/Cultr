@@ -41,7 +41,7 @@ mount_compare <- function(input,session,db,zone,version,view,focus) {
     values <- list(Group=paste(g$label,"·",substr(g$id,1,8)),Performed=local_time(target$occurred_at,zone))
     if (e$kind=="observe") {
       values <- c(values,list(Confluence=paste0(target$confluence_pct,"%"),
-        Basis=target$value_basis,Method=target$method,Scope=gsub("_"," ",target$scope),
+        Basis=target$value_basis,Scope=gsub("_"," ",target$scope),
         Sampled=target$sampled_quantity,Quantity=target$target_quantity))
     } else if (e$kind=="treat") values$Treatment <- target$treatment
     else if (e$kind=="feed") values["Medium"] <- list(target$medium)

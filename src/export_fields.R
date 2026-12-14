@@ -33,27 +33,53 @@ export_linked_plans <- function(db, ids, fields) {
     if (length(i$destinations)) item$destinations <- lapply(i$destinations,
       export_scalars,keys=c("planned_id","label"))
     item$amounts <- amounts(i$amounts,names(plan_amount_fields[[i$kind]]))
-    if (i$kind %in% c("passage","seed_more") && length(i$amounts$outputs))
+    if (i$kind=="passage" && length(i$amounts$outputs))
       item$amounts$outputs <- lapply(i$amounts$outputs,amounts,keys=c("quantity","vessel_id","mode","dose"))
     item
   })
 }
 
-export_correction <- function(ch, events, group_ids, fields) {
-  if (!fields$corrections || !ch$field %in% names(edit_labels)) return(NULL)
+# Quantity edits from MCP refer to positions. The first subsequent
+# destination edit preserves the IDs in that order, even after a row is removed.
+export_destination_rows <- function(db,ids,fields) {
+  if (!fields$corrections || !length(ids)) return(list())
+  rows <- query(db,"SELECT q.correction_event_id AS id,(
+      SELECT d.before_json FROM event_corrections d
+      WHERE d.target_event_id=q.target_event_id AND d.field='destinations' AND d.seq>q.seq
+      ORDER BY d.seq LIMIT 1) AS snapshot
+    FROM event_corrections q WHERE q.field='destination_quantities'
+    AND q.correction_event_id IN (SELECT value FROM json_each(?))",json(as.list(ids)))
+  keep <- !is.na(rows$snapshot)
+  stats::setNames(lapply(rows$snapshot[keep],decode),rows$id[keep])
+}
+
+export_correction <- function(ch, events, group_ids, fields, destination_rows=NULL) {
+  if (!fields$corrections || !ch$field %in% c(names(edit_labels),"destinations","measurement","remaining",
+      "group_label","vessel_id","cell_line_id","culture_start","initial_treatment","seed_live_per_unit")) return(NULL)
   field <- ch$field
   if ((field=="note" && !fields$notes) || (field=="performed_by" && !fields$operator) ||
-      (field=="treatment" && !fields$treatment) ||
+      (field %in% c("treatment","initial_treatment") && !fields$treatment) ||
       (field %in% c("location","storage_location") && !fields$storage)) return(NULL)
   target <- events[[ch$target_event_id]]
   if (is.null(target)) return(NULL)
   out <- export_scalars(ch,c("target_event_id","field","reason","previous_unit","replacement_unit"))
-  if (field %in% c("source_quantities","destination_quantities")) {
+  if (field=="destinations") {
+    keep <- c("group_id","label","vessel_id","quantity","mode","dose","medium",
+              if (fields$storage) "location",if (fields$treatment) "treatment")
+    visible <- function(rows) lapply(Filter(function(x) x$group_id %in% group_ids,rows),export_scalars,keys=keep)
+    out$previous <- visible(ch$previous)
+    out$replacement <- visible(ch$replacement)
+    if (identical(out$previous,out$replacement)) return(NULL)
+  } else if (field=="measurement") {
+    out$previous <- export_measurement(list(input=ch$previous))
+    out$replacement <- export_measurement(list(input=ch$replacement))
+  } else if (field %in% c("source_quantities","destination_quantities")) {
     # Positions refer to the original transfer. Resolve IDs before filtering
     # either side, then suppress the entire edit if only a sibling changed.
-    rows <- if (field=="source_quantities") target$details$changes$sources else target$details$children
+    rows <- if (field=="source_quantities") target$details$changes$sources else
+      destination_rows %||% target$details$children
     ids <- vapply(rows,`[[`,"","group_id")
-    at <- which(ids %in% group_ids)
+    at <- which(ids %in% group_ids & seq_along(ids)<=min(length(ch$previous),length(ch$replacement)))
     quantities <- function(x) lapply(at,function(i)
       list(group_id=ids[[i]],quantity=x[[i]]$quantity))
     out$previous <- quantities(ch$previous)
@@ -87,7 +113,7 @@ export_measurement <- function(m) {
 
 export_conditions <- function(group,fields) {
   out <- list(medium=group$medium)
-  if (fields$treatment) out$treatment <- group$initial_treatment
+  if (fields$treatment) out$treatment <- group$treatment
   if (fields$storage) out$location <- group$location
   out
 }
@@ -96,26 +122,26 @@ export_transfer <- function(e, groups, group_ids, fields) {
   d <- e$details
   ch <- d$changes
   out <- list()
-  if (e$kind=="passage") {
+  passage <- e$kind=="passage"
+  if (passage) {
     out$harvested <- ch$parents
     out$sources <- lapply(Filter(function(s) s$group_id %in% group_ids,ch$sources),
-      export_scalars,keys=c("group_id","harvested","remaining","unit_id"))
+      export_scalars,keys=c("group_id","harvested","remaining"))
     out$measurement <- export_measurement(ch$measurement)
-  }
-  seeded <- e$kind %in% c("passage","seed_more")
-  if (seeded) out$suspension_id <- d$suspension_id else out$remaining <- ch$remaining
+    out$suspension_id <- d$suspension_id
+  } else out$remaining <- ch$remaining
   indices <- which(vapply(d$children,function(child) child$group_id %in% group_ids,TRUE))
   out$destinations <- lapply(indices,function(i) {
     child <- d$children[[i]]
     group <- groups[[child$group_id]]
     dest <- list(group_id=child$group_id,quantity=child$quantity,quantity_unit=group$quantity_unit)
-    if (!seeded) {
+    if (!passage) {
       if (fields$storage) dest$location <- group$location
       return(dest)
     }
     a <- ch$allocations[[i]]
     amounts <- export_scalars(a,c("mode","dose","fraction_per_unit","ml_per_unit","live_per_unit","live_per_cm2"))
-    amounts$live_basis <- if (a$mode=="live_cells") "target" else "from_count"
+    if (!is.null(a$dose)) amounts$live_basis <- if (a$mode=="live_cells") "target" else "from_count"
     c(dest,export_conditions(group,fields),amounts)
   })
   out
@@ -127,13 +153,13 @@ export_records <- function(db, events, group_ids, fields) {
   ids <- vapply(events,`[[`,"","id")
   by_id <- stats::setNames(events,ids)
   plans <- export_linked_plans(db,ids,fields)
+  destination_rows <- export_destination_rows(db,ids,fields)
   # A transfer at the boundary can have an owner outside the selected paths.
   owners <- vapply(events,`[[`,"","group_id")
   meta <- query(db,"SELECT g.id,g.medium,g.treatment,g.location,v.unit AS quantity_unit
     FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id
     WHERE g.id IN (SELECT value FROM json_each(?))",json(as.list(unique(c(group_ids,owners)))))
   groups <- records(meta)
-  if (fields$treatment) groups <- inventory_conditions(db,groups)
   names(groups) <- meta$id
   # A later label edit updates frozen stock, but not older draw descriptions.
   stocks <- query(db,"SELECT id,label FROM frozen_stocks WHERE id IN (
@@ -150,7 +176,7 @@ export_records <- function(db, events, group_ids, fields) {
     out$applies_to <- e$applies_to
     if (fields$operator) out$performed_by <- e$performed_by
     if (kind=="correct") {
-      edit <- export_correction(ch,by_id,group_ids,fields)
+      edit <- export_correction(ch,by_id,group_ids,fields,destination_rows[[e$id]])
       if (is.null(edit)) return(NULL)
       return(c(out,edit))
     }
@@ -164,7 +190,7 @@ export_records <- function(db, events, group_ids, fields) {
       out$live_basis <- "recorded"
     }
     if (kind=="observe") out <- c(out,export_scalars(e,
-      c("confluence_pct","value_basis","scope","sampled_quantity","method")))
+      c("confluence_pct","value_basis","scope","sampled_quantity")))
     if (kind=="feed") out["medium"] <- list(e$medium)
     if (kind=="treat" && fields$treatment) out$treatment <- op$treatment
     if (kind %in% branch_kinds) out <- c(out,export_transfer(e,groups,group_ids,fields))
@@ -179,10 +205,10 @@ export_records <- function(db, events, group_ids, fields) {
     if (kind=="freeze") {
       out$stock_label <- op$label
       if (fields$storage) out$storage_location <- op$storage_location
-      out <- c(out,export_scalars(op,c("tracking",names(vial_fields))))
+      out <- c(out,export_scalars(op,names(vial_fields)))
     }
     if (kind=="thaw") {
-      out$source_type <- ch$source_type %||% "registered"
+      out$source_type <- ch$source_type
       if (!is.null(d$stock_id)) out$stock_label <- stocks[[d$stock_id]]$label
       out$external_source <- op$external_source
     }
@@ -191,26 +217,22 @@ export_records <- function(db, events, group_ids, fields) {
       out$sample_label <- op$label
       out <- c(out,export_scalars(op,c("volume_ml","display_volume_unit")))
     }
-    if (kind=="end") {
-      out$disposition <- op$disposition
-      out$end_reason <- op$reason
-    }
     out
   })
   unname(Filter(Negate(is.null),rows))
 }
 
 export_field_definitions <- function() list(
-  target_quantity="Vessels in the owning group at entry, before any removal. Additional seeding takes zero new source vessels.",
+  target_quantity="Vessels in the owning group at entry, before any removal.",
   quantity="Vessels affected or created, in quantity_unit. quantity_after and remaining count vessels left in the source.",
   medium="Initial medium at registration, thaw or seeding, or medium recorded at a feed. An unknown feed medium does not replace the last known one.",
   treatment="Initial condition at entry or a single dated Treat record. Repeated entries are distinct.",
   confluence_pct="Confluence as a percentage from 0 to 100. A freeze can record confluence with well equivalents.",
-  scope="Observation of an individual vessel, a representative sample or a group estimate. sampled_quantity counts vessels observed when known.",
+  scope="A representative sample or a group estimate. sampled_quantity counts vessels observed when known.",
   value_basis="Measured observations use measured. Estimates use estimate. An estimate is still a source record.",
   seed_live_per_unit="Live cells per vessel entered at registration, including an explicit zero.",
   sources="Source groups in scope. harvested counts vessels used. The passage total and correction totals previous_harvested and replacement_harvested cover the entire pool.",
-  destinations="Groups created by the event within scope. Split and Identify continue the episode. Passage and additional seeding share a suspension_id for the same pool.",
+  destinations="Groups created by the event within scope. A split continues the episode. Destinations of one passage share a suspension_id.",
   measurement="Recorded counter inputs. concentration is live or total cells/mL per count_mode. viability_pct is percent. uncorrected_dilution is a multiplier. consumed_ml is the volume used for counting.",
   counts="Derived live, total and dead counts from the measurement. Names ending in _cells_ml use cells/mL and _cells use cells in the full suspension.",
   dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, the target live cells per vessel.",

@@ -77,7 +77,8 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await click('feed');
   await fill('medium','Fixture change');
   await performAfterObservation(1);
-  await save();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await click('action_split_group');
   await fill('dest_1_label','G02');
   await click('add_output');
@@ -89,6 +90,7 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await click('action_passage');
   await tap('[data-reuse-label]');
   await page.locator('#dest_1_label_status').filter({hasText:'can be reused'}).waitFor();
+  await fill('dest_1_ratio','10');
   await performAfterObservation(5);
   await save();
   await until(el('#details h2') + '?.textContent==="G02" && ' + detailId + '!==' + JSON.stringify(parent)
@@ -116,12 +118,11 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   // must not expose the passage number of the identically named parent.
   assert.equal(await page.locator(edit('passage')).first().textContent(), 'Edit linked record');
   await tap(edit('passage'));
-  await until(el('#shiny-modal .modal-title') + '?.textContent.includes(' +
-    JSON.stringify(parent.slice(0,8)) + ')', 'linked transfer owner');
-  assert.equal(await page.locator('#field option[value=passage]').count(),0);
-  await fill('field','note');
-  await fill('replacement_note','Checked in Lineage');
-  await save();
+  await page.locator('#shiny-modal .modal-title').filter({hasText:'Edit Passage · G02'}).waitFor();
+  assert.equal(await page.locator('#edit_passage').count(),0);
+  await fill('note','Checked in Lineage');
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await checkMode('tree', child, 'family', true, true);
   await viewport(390,844);
   await checkFit('phone-lineage-tree');
@@ -129,9 +130,10 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await until(selected(root),'root selected in Family');
   await switchMode('timeline', root, 'family', true, true);
   await tap(edit('feed'));
-  await fill('field','medium');
   await fill('edit_medium','Revised fixture');
-  await save();
+  await click('save_record');
+  await click('commit');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await until(el('.lineage-summary .feed') + '?.textContent.includes("Revised fixture")',
     'edited medium visible in the focused group');
   await checkMode('timeline', root, 'family', true, true);
@@ -157,7 +159,7 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   const sourceLink = '#source_records ' + opener(parent);
   await until(visible(sourceLink) + ' && !' + visible('#lineage_page'),'History of the ended G02');
   await until(el('#source_records') + '?.textContent.includes("Checked in Lineage") && ' +
-    el('#source_records .history-edit') + ' !== null', 'correction audit accessible through History');
+    el('#source_records .history-edited') + ' !== null', 'correction audit accessible through History');
   await tap(sourceLink);
   await until(selected(parent) + ' && !' + visible('#shiny-modal'),'same parent from source History');
   await checkMode('tree', parent, 'ancestors', true, true);

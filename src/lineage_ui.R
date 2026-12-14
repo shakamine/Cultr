@@ -24,9 +24,9 @@ lineage_page <- function() {
 }
 
 lineage_kind <- function(kind) switch(kind,
-  register_group="Registered",split_group="Split",identify="Identify",passage="Passage",
-  seed_more="Additional seeding",treat="Treatment",freeze="Freeze",thaw="Thaw",harvest_cells="Harvest cells",
-  end="End or dispose",observe="Observation",feed="Medium change",kind)
+  register_group="Registered",split_group="Split",passage="Passage",
+  treat="Treatment",freeze="Freeze",thaw="Thaw",harvest_cells="Harvest cells",
+  end="End",observe="Observation",feed="Medium change",kind)
 
 lineage_start <- function(g,zone) {
   switch(g$start_precision,date=g$started_on,second=local_time(g$started_at,zone),"Unknown")
@@ -139,8 +139,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     from <- unname(labels[vapply(parents,`[[`,"","parent_id")])
     paste(c(if (edge$pooled) "Pooled from" else "From",paste(from,collapse=" + "),
       if (!is.null(edge$stock_id)) paste("via",stocks[[edge$stock_id]]),
-      if (edge$source_at!=edge$occurred_at) paste("·",if (edge$kind=="thaw") "Frozen" else "Collected",
-                                                local_time(edge$source_at,zone))),collapse=" ")
+      if (edge$source_at!=edge$occurred_at) paste("· Frozen",local_time(edge$source_at,zone))),collapse=" ")
   } else if (current$entry_kind=="thaw") {
     event <- records[[current$entry_event_id]]
     paste("External source ·",event$external_source %||% "Unknown")
@@ -150,7 +149,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     if (mode=="tree") lineage_tree(groups,data$edges,id,zone) else lineage_timeline(groups,data$edges,id,zone),
     div(class="lineage-key",
       if (any(vapply(data$edges,function(e) e$relation=="passage" && !e$pooled,TRUE))) tags$span(class="passage","Passage"),
-      if (any(kinds %in% c("identify","split"))) tags$span(class="split","Split / Identify"),
+      if ("split" %in% kinds) tags$span(class="split","Split"),
       if (any(vapply(data$edges,`[[`,TRUE,"pooled"))) tags$span(class="pool","Pool"),
       if (length(stocks)) tags$span(class="thaw","Freeze / Thaw"),
       if (mode=="timeline" && any(vapply(groups,function(g) g$truncated,TRUE))) tags$small("Ancestor tracks stop at transfer.")),
@@ -175,8 +174,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
 lineage_timeline <- function(groups,edges,id,zone) {
   ids <- vapply(groups,`[[`,"","id")
   scale <- lineage_scale(groups,zone)
-  # Connector endpoints may fall on different dates (freeze to thaw or
-  # collection to an additional seeding). Their middle span is not culture time.
+  # The interval between a freeze and its thaw is outside either group’s active time.
   joins <- lapply(edges,function(e) {
     parent <- match(e$parent_id,ids)
     child <- match(e$child_id,ids)
@@ -216,8 +214,8 @@ lineage_timeline <- function(groups,edges,id,zone) {
 
 # The inventory is paged and filtered. A timeline selection can refer to a
 # different page, a closed group with a reused label, or a source dialog.
-mount_group_views <- function(input,output,session,db,zone,version,visible,selected,selected_id,
-                          history_page,history_order,source_cursor,open_history) {
+mount_group_views <- function(input,output,session,db,zone,version,visible,selected_id,
+                          history_order,source_cursor,open_history) {
   view <- reactiveVal("inventory")
   active <- reactive(view()=="lineage")
   focus <- reactiveVal(NULL)
@@ -226,10 +224,6 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   output$group_view <- renderText(view())
   outputOptions(output,"group_view",suspendWhenHidden=FALSE)
   in_list <- function(id) any(vapply(visible(),function(row) identical(row$id,id),TRUE))
-  choose <- function(id) {
-    if (!identical(selected()$id,id)) history_page(0L)
-    selected_id(id)
-  }
   navigate <- function(to) {
     session$sendCustomMessage("cultr-lineage-nav",list(to=to,id=focus(),back=length(trail())>0))
   }
@@ -241,7 +235,7 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
       removeModal()
     } else {
       req(in_list(pick$id))
-      choose(pick$id)
+      selected_id(pick$id)
       origin(NULL)
     }
     if (!identical(pick$id,focus())) {
@@ -293,16 +287,16 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
     if (identical(origin()$id,id)) {
       open_history(origin(),"Group history")
     } else if (in_list(id)) {
-      choose(id)
+      selected_id(id)
       navigate("history")
     } else {
-      open_history(list(id=id,page=0L,order=history_order(),previous=NULL),"Group history")
+      open_history(list(id=id,order=history_order(),previous=NULL),"Group history")
     }
   }
   observeEvent(input$lineage_history,{req(active()); go_history()})
   observeEvent(input$compare_history,{req(view()=="compare"); go_history()})
   go_inventory <- function() {
-    if (in_list(focus())) choose(focus())
+    if (in_list(focus())) selected_id(focus())
     view("inventory")
     navigate("inventory")
     focus(NULL)

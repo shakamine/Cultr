@@ -89,6 +89,8 @@
 .cm-label { display: flex; gap: 3px; flex: 1 1 127px; flex-direction: column; max-width: 245px;
   font-weight: 600; font-size: 12px; min-width: 0; color: var(--cm-muted); margin: 0; }
 .cm-settings input { width: 100%; }
+.cm-match-fields { display: flex; flex-wrap: wrap; gap: 4px 18px; flex: 1 1 460px; align-self: center; }
+.cm-match-fields .cm-check { min-height: 25px; }
 .cm-settings .group-link { padding-block: 6px; }
 .cm-scroll { overflow: auto; max-height: clamp(222px,calc(67dvh - 296px),510px); isolation: isolate;
   border-block: 1px solid var(--line); }
@@ -154,6 +156,8 @@
   .cm-tools-right { display: grid; grid-template-columns: 1fr 1fr; }
   .cm-tools-right > * { width: 100%; padding-inline: 5px; }
   .cm-settings { padding: 9px; gap: 7px; }
+  .cm-match-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 7px; }
+  .cm-match-fields .cm-check { min-height: 32px; }
   .cm-chart { margin: 4px 4px 7px; height: 235px; }
   .cm-expanded .cm-chart { height: max(255px, calc(100dvh - 355px)); }
   .cm-plot-tools { padding: 8px 9px 0; gap: 8px 15px; }

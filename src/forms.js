@@ -166,7 +166,7 @@ $(function () {
   }).observe(inventory, {childList: true});
 });
 
-// The planner and record forms use the same labels, including vials and legacy wells.
+// The planner and record forms use the same labels, including vials.
 window.cultrUnitPlural = unit => unit === 'dish' ? 'dishes' : (unit || 'vessel') + 's';
 
 // Keep labels in each vessel picker scoped to that destination or form.
@@ -198,14 +198,13 @@ $(document).on('click', '[data-passage-step]', function () {
 function nameDestinationTabs() {
   const tabs = document.getElementById('destination_tabs');
   if (!tabs) return;
-  const noun = tabs.closest('.split-editor') ? 'Group' : 'Destination';
   tabs.querySelectorAll('a[data-value]').forEach((link, index) => {
     const label = document.getElementById('dest_' + link.dataset.value + '_label');
-    link.textContent = label?.value.trim() || noun + ' ' + (index + 1);
+    link.textContent = label?.value.trim() || 'Destination ' + (index + 1);
     link.title = link.textContent;
   });
 }
-$(document).on('input shiny:bound', '.destination input[id$="_label"]', nameDestinationTabs);
+$(document).on('input change shiny:bound', '.destination input[id$="_label"]', nameDestinationTabs);
 $(document).on('shown.bs.tab', '#destination_tabs a', nameDestinationTabs);
 
 // Shiny also sets the filter when a newly registered group is selected.
@@ -215,31 +214,28 @@ $(document).on('input change shiny:bound', '#search', function () {
 $(document).on('click', '#clear-search', function () {
   $('#search').val('').trigger('input').focus();
 });
-function applyGroupLabel(input, label) {
-  // Refresh the tab name and flush Shiny's deferred text input before Preview.
-  $(input).val(label).trigger('input').trigger('change').focus();
-}
-$(document).on('click', '[data-reuse-label]', function () {
-  applyGroupLabel(this.closest('.group-label-field').querySelector('input'), this.dataset.reuseLabel);
+// Move the same bound control so switching the counter never rounds or
+// overwrites an edited value.
+$(document).on('shiny:bound change', '#count_mode', function () {
+  const counted = this.querySelector('input:checked')?.value;
+  const target = document.getElementById(counted ? 'counted_volume' : 'uncounted_volume');
+  const field = document.getElementById('volume_ml')?.closest('.shiny-input-container');
+  if (target && field && field.parentElement !== target) target.append(field);
+});
+$(document).on('click', '[data-remove-split]', function () {
+  Shiny.setInputValue('remove_split', Number(this.dataset.removeSplit), {priority:'event'});
 });
 
-$(document).on('click', '.auto-label', function () {
-  const field = this.closest('.group-label-field');
-  const input = field.querySelector('input');
-  const editor = field.closest('.destination-editor');
-  const labels = [...(editor?.querySelectorAll('.group-label-field input') || [])];
-  const previous = labels.slice(0, labels.indexOf(input)).reverse().find(el => el.value.trim());
-  const base = input.value.trim() || previous?.value.trim() || field.dataset.sourceLabel ||
-    editor?.dataset.sourceLabel || 'Group';
-  input.dataset.autoKey = String(++autoSequence);
-  Shiny.setInputValue('auto_label', {
-    id:input.id, base, token:input.dataset.autoKey,
-    others:labels.filter(el=>el!==input).map(el=>el.value.trim())
-  }, {priority:'event'});
+$(document).on('shiny:bound', '.group-label-field input', function () {
+  Shiny.setInputValue('label_context', this.closest('.group-label-field').dataset.sourceLabel || 'Group',
+    {priority:'event'});
 });
-let autoSequence = 0;
+$(document).on('click', '.label-suggestions button', function () {
+  const input = this.closest('.group-label-field').querySelector('input');
+  // Flush Shiny's deferred text binding even for one-character labels.
+  $(input).val(this.dataset.label).trigger('input').trigger('change').focus();
+});
 $(document).on('input', '.group-label-field input', function () {
-  delete this.dataset.autoKey;
   document.getElementById(this.id + '_status').textContent = '';
   this.removeAttribute('aria-invalid');
 });
@@ -250,26 +246,38 @@ $(function () {
   slider.find = scope => $(scope).find('.confluence-slider');
   slider.getValue = el => el.dataset.chosen ? el.valueAsNumber : null;
   slider.subscribe = function (el, callback) {
+    const clear = el.parentElement.querySelector('.confluence-clear');
+    const output = el.parentElement.querySelector('output');
     const choose = () => {
       el.dataset.chosen = 'true';
       const label = el.value + '%';
-      el.parentElement.querySelector('output').textContent = label;
+      output.textContent = label;
+      if (clear) clear.disabled = false;
       el.setAttribute('aria-valuetext', label);
       callback(false);
     };
-    $(el).on('input.cultr change.cultr click.cultr', choose).on('keydown.cultr', event => {
+    $(el).on('input.cultr change.cultr', choose).on('click.cultr', event => {
+      // A click forwarded by the label only focuses the slider.
+      if (event.detail) choose();
+    }).on('keydown.cultr', event => {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); }
     });
+    $(clear).on('click.cultr', () => {
+      delete el.dataset.chosen;
+      el.value = el.defaultValue;
+      output.textContent = '—';
+      el.setAttribute('aria-valuetext', 'Unset');
+      clear.disabled = true;
+      el.focus();
+      callback(false);
+    });
   };
-  slider.unsubscribe = el => $(el).off('.cultr');
+  slider.unsubscribe = el => {
+    $(el).off('.cultr');
+    $(el.parentElement).find('.confluence-clear').off('.cultr');
+  };
   Shiny.inputBindings.register(slider, 'cultr.confluence');
   Shiny.addCustomMessageHandler('cultr-focus', id => document.getElementById(id)?.focus());
-  Shiny.addCustomMessageHandler('cultr-auto-label', result => {
-    const input = document.getElementById(result.id);
-    if (!input || input.dataset.autoKey !== result.token) return;
-    applyGroupLabel(input, result.label);
-    document.getElementById(input.id + '_status').textContent = 'Label available.';
-  });
   Shiny.addCustomMessageHandler('cultr-labels', checks => {
     for (const check of checks) {
       const input = document.getElementById(check.id);
@@ -277,7 +285,24 @@ $(function () {
       if (!status || input.value.trim() !== check.label) continue;
       status.textContent = check.message;
       input.setAttribute('aria-invalid', String(check.conflict));
+      const area = input.closest('.group-label-field').querySelector('.label-suggestions');
+      const buttons = [];
+      function suggestion(label, keep) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = keep ? 'group-link reuse-label' : 'group-link auto-label';
+        button.dataset.label = label;
+        if (keep) button.dataset.reuseLabel = label;
+        button.textContent = label + (keep ? ' · Keep' : ' · New');
+        buttons.push(button);
+      }
+      for (const label of check.keep) suggestion(label, true);
+      if (check.suggestion) suggestion(check.suggestion, false);
+      area.replaceChildren(...buttons);
     }
   });
 });
-$(document).on('shiny:bound', '#edit_record', () => document.getElementById('review-title')?.focus());
+$(document).on('shiny:bound', '#edit_record', function () {
+  if (document.querySelector('#record-review .important-omission')) this.focus();
+  else document.getElementById('review-title')?.focus();
+});

@@ -46,7 +46,7 @@ test_backup_restore <- function() {
   stages <- function() list.files(tempdir(), "^cultr-restore-")
   initial <- stages()
 
-  # Schema history alone cannot authenticate the actual objects or data.
+  # Verify both the SQLite header and the actual objects and data.
   bad <- file.path(root, "bad.sqlite")
   writeLines("plain text", bad)
   reject(backup_preview(store, bad))
@@ -59,8 +59,7 @@ test_backup_restore <- function() {
   stopifnot(file.copy(file, unknown))
   reject(backup_preview(store, unknown))
   reject(backup_preview(store, path))
-  for (sql in c("UPDATE schema_migrations SET sha256='wrong' WHERE version=1",
-                "INSERT INTO schema_migrations VALUES(999,'future','future')",
+  for (sql in c("PRAGMA application_id=0", "PRAGMA user_version=999",
                 "DELETE FROM change_state",
                 "UPDATE operation_results SET draft_id='missing' WHERE request_id='original'",
                 "UPDATE culture_groups SET quantity=-1",
@@ -122,22 +121,7 @@ test_backup_restore <- function() {
   store <- backup_store(db)
   stopifnot(identical(backup_revision(db), current), identical(save(original, "original"), receipt),
             identical(backup_path(store, before$id), recovery), length(backup_history(store)) == 3L)
-
-  # Migrate an earlier installation only on the private copy.
-  old <- file.path(root, "previous.sqlite")
-  files <- sort(list.files("migrations", "[.]sql$", full.names=TRUE))
-  stopifnot(all(file.copy(head(files, -1L), root)))
-  previous <- open_database(old, root)
-  execute(previous, "INSERT INTO plans VALUES('example','Previous version',?)", utc_now())
-  DBI::dbDisconnect(previous)
-  old_hash <- hash(old)
-  migration <- backup_preview(store, old)
-  stopifnot(is.null(migration$target$latest), migration$target$groups == 0L)
-  backup_restore(store, migration)
-  stopifnot(identical(hash(old), old_hash), identical(stages(), initial), backup_check(db),
-            query(db, "SELECT count(*) AS n FROM schema_migrations")$n == length(files),
-            query(db, "SELECT name FROM plans")$name == "Previous version")
 }
 
 test_backup_restore()
-cat("PASS: verified restore, stale and invalid files, recovery, draft invalidation, receipt replay and upgrade.\n")
+cat("PASS: verified restore, stale and invalid files, recovery, draft invalidation, receipt replay and format rejection.\n")

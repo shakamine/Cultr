@@ -1,44 +1,66 @@
 # Shared form controls. Vessel units come from the selected master record.
 counting_volume_label <- "Volume taken for counting (µL)"
-group_label_input <- function(id="label", title="Group label", base=NULL, reuse=NULL,value=NULL) {
+group_label_input <- function(id="label", title="Group label", base=NULL, value=NULL) {
   status <- paste0(id, "_status")
   div(class="group-label-field form-group shiny-input-container", `data-source-label`=base,
     div(class="label-heading",
       tags$label(class="control-label", id=paste0(id,"-label"), `for`=id, title),
-      tags$button(type="button", class="group-link auto-label", "Auto")),
+      tags$span(class="label-suggestions")),
     tags$input(type="text", class="form-control", id=id, value=value, maxlength=120, `aria-describedby`=status),
-    tags$small(id=status, class="label-status", role="status", `aria-live`="polite"),
-    if (!is.null(reuse)) conditionalPanel(sprintf("input.harvested === %d",reuse$quantity),
-      tags$button(type="button",class="group-link reuse-label",`data-reuse-label`=reuse$label,"Use source label")))
+    tags$small(id=status, class="label-status", role="status", `aria-live`="polite"))
 }
 
-confluence_slider <- function(id, label, recorded=NULL) {
-  prompt <- if (is.null(recorded)) "Choose a value" else paste0("Recorded ", recorded, "%")
-  div(class="form-group confluence-field",
+confluence_slider <- function(id, label, recorded=NULL, optional=FALSE) {
+  prompt <- if (optional) "—" else if (is.null(recorded)) "Choose a value" else paste0("Recorded ", recorded, "%")
+  div(class=paste("form-group confluence-field",if (!optional) "wide-field"),
     tags$label(class="control-label", `for`=id, label),
-    tags$output(`for`=id, prompt),
+    tags$output(`for`=id, `aria-live`="polite", prompt),
+    if (optional) tags$button(type="button",class="group-link confluence-clear",
+      `aria-label`="Clear confluence",disabled=NA,"Clear"),
     tags$input(type="range", id=id, class="confluence-slider", min=0, max=100, step=5,
-      value=if (is.null(recorded)) 50 else 5*round(recorded/5), `aria-valuetext`=prompt))
+      value=if (is.null(recorded)) 50 else 5*round(recorded/5),
+      `aria-valuetext`=if (optional) "Unset" else prompt))
 }
 
-show_review <- function(title, ...) {
+important_omission <- function(op) {
+  if (op$kind=="passage") {
+    labels <- missing_seeding_amounts(op)
+    if (length(labels)) return(list(title="Missing seeding amount",labels=labels,
+                                    save="Save without seeding amount"))
+  }
+  if (op$kind=="freeze" && is.null(op$cells_per_vial) && is.null(op$wells_per_vial))
+    return(list(title="Unknown contents per vial",save="Save with unknown contents"))
+  NULL
+}
+
+show_review <- function(title, ..., omission=NULL,save_label="Save record") {
   insertUI(selector="#shiny-modal .modal-content", where="afterBegin",
     ui=div(id="record-review", role="region", `aria-labelledby`="review-title",
       div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",help_title(title,"preview"))),
-      div(class="modal-body", ...),
-      div(class="modal-footer", modalButton("Cancel"), actionButton("edit_record","Back to edit"),
-          actionButton("commit","Save record",class="btn-primary"))))
+      div(class="modal-body",
+        if (!is.null(omission)) div(class="important-omission",role="alert",
+          tags$strong(icon("triangle-exclamation"),omission$title),
+          if (length(omission$labels)) div(paste(omission$labels,collapse=", "))),
+        ...),
+      div(class="modal-footer",if (is.null(omission)) modalButton("Cancel"),
+          actionButton("edit_record","Back to edit",class=if (!is.null(omission)) "btn-primary"),
+          actionButton("commit",omission$save %||% save_label,class=if (is.null(omission)) "btn-primary" else "btn-warning"))))
 }
 field_grid <- function(...) div(class="field-grid", ...)
 wide_field <- function(...) div(class="wide-field", ...)
 extra_fields <- function(title, ...) tags$details(class="extra-fields",
   tags$summary(title), field_grid(...))
-record_notes <- function() extra_fields("Operator and note",
-  textInput("performed_by", "Performed by"), textAreaInput("note", "Note", rows=1))
+operator_input <- function(label="Performed by",id="performed_by") {
+  session <- getDefaultReactiveDomain()
+  name <- if (!is.null(session)) isolate(session$input$operator_name)
+  textInput(id,label,name %||% "")
+}
+record_notes <- function(...) tagList(wide_field(textAreaInput("note","Note",rows=2)),
+  extra_fields("More options",...,operator_input()))
 
 unit_name <- function(unit, plural=FALSE) {
   if (!plural) return(unit)
-  switch(unit, dish="dishes", plate="plates", flask="flasks", well="wells", "vessels")
+  switch(unit, dish="dishes", plate="plates", flask="flasks", "vessels")
 }
 unit_text <- function(unit, plural=FALSE) tags$span(class=if (plural) "unit-plural" else "unit-singular",
   unit_name(unit, plural))
@@ -60,11 +82,10 @@ history_scope <- function(event, group) {
       if (!is.null(event$sampled_quantity)) paste0(" · ",event$sampled_quantity," sampled out of ",event$target_quantity)))
   ch <- event$details$changes
   if (event$kind == "correct") return(edit_labels[[ch$field]])
-  if (event$kind %in% c("passage","seed_more","split_group")) {
+  if (event$kind %in% branch_kinds) {
     n <- length(event$details$children)
     return(paste(n,ngettext(n,"destination","destinations")))
   }
-  if (event$kind=="identify") return("1 identified vessel")
   if (event$group_id != (event$history_group_id %||% group$id)) return("Related group")
   n <- event$details$changes$affected_units %||% event$target_quantity
   paste(n,unit_name(group$quantity_unit,n != 1))
@@ -112,7 +133,7 @@ performed_clock <- function(day, zone, initial) {
   } else {
     # Keep the original minute and disambiguate a repeated local hour.
     minutes <- local_clock_choices(day,zone)
-    text <- names(minutes)[match(utc_minute(initial),minutes)]
+    text <- names(minutes)[match(initial,minutes)]
   }
   div(class="form-group shiny-input-container",
     tags$label(class="control-label",`for`="performed_clock","Time"),
@@ -125,15 +146,17 @@ performed_clock <- function(day, zone, initial) {
           selected=if (isTRUE(names(choices)[i]==text)) "selected",names(choices)[i])))))
 }
 
-performed_input <- function(zone, initial=NULL) {
+performed_input <- function(zone, initial=NULL,registration=FALSE) {
+  unknown <- registration && is.null(initial)
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
   mode <- if (day_only(initial)) "day" else "pick"
   day <- if (mode=="day") initial else {
     clock <- as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
     format(clock,"%Y-%m-%d",tz=zone)
   }
-  tagList(selectInput("performed_mode", "Performed at",
-    c("Date only"="day","Date and time"="pick","Now"="now"),selected=mode,selectize=FALSE),
+  tagList(selectInput("performed_mode", if (registration) "Culture start" else "Performed",
+    c(if (registration) c("Unknown"="unknown"),"Date only"="day","Date and time"="pick","Now"="now"),
+    selected=if (unknown) "unknown" else mode,selectize=FALSE),
     conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
       field_grid(dateInput("performed_day","Date",value=day,format="yyyy-mm-dd",autoclose=TRUE),
         conditionalPanel("input.performed_mode === 'pick'",performed_clock(day,zone,if (mode=="pick") initial)))))
@@ -145,11 +168,7 @@ performed_value <- function(input, zone) {
   day <- calendar_date(as.character(input$performed_day),"occurred_at")
   if (identical(input$performed_mode,"day")) return(day)
   if (!identical(input$performed_mode,"pick")) invalid("occurred_at","Choose how to record the date.")
-  if (is.null(input$performed_clock)) {
-    if (!blank(input$performed_slot) && input$performed_slot %in% quarter_hours(day,zone))
-      return(input$performed_slot)
-    invalid("occurred_at","Choose a time on the selected date.")
-  }
+  if (blank(input$performed_clock)) invalid("occurred_at","Choose a time on the selected date.")
   clock <- normalize_text(input$performed_clock)
   clock <- sub("^([0-9]{1,2})([0-9]{2})$","\\1:\\2",clock)
   clock <- sub("^([0-9]):","0\\1:",clock)

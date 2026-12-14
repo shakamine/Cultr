@@ -3,11 +3,11 @@
 history_headline <- function(e,group,zone) {
   d <- e$details
   ch <- d$changes
-  if (e$kind %in% c("passage","seed_more","split_group")) {
+  if (e$kind %in% branch_kinds) {
     from <- if (length(ch$sources)) paste(vapply(ch$sources,function(x) x$label,""),collapse=" + ") else
-      ch$source %||% e$owner_label %||% "Suspension"
+      ch$source
     # Reused labels are common. Match the recorded destination by ID, including
-    # a destination whose history is inherited through a split or identification.
+    # a destination whose history is inherited through a split.
     dest <- match(e$history_group_id %||% group$id,vapply(d$children,function(x) x$group_id,""))
     count <- ch$measurement$counts$live_cells
     if (!is.na(dest)) {
@@ -26,9 +26,9 @@ history_headline <- function(e,group,zone) {
   switch(e$kind,
     register_group=tagList(paste(e$target_quantity,"×",group$vessel),
       if (!is.null(d$seed_live_per_unit)) tagList(" · ",cell_count(d$seed_live_per_unit),paste(" live cells /",group$quantity_unit))),
-    observe=paste0(e$confluence_pct,"% confluence",if (!is.null(e$method)) paste0(" · ",e$method)," (",e$value_basis,")"),
+    observe=paste0(e$confluence_pct,"% confluence"," (",e$value_basis,")"),
     feed=e$medium %||% "Medium unknown",
-    identify=paste(ch$source,"→",ch$unit_label),
+    note=e$note,
     treat=d$operation$treatment %||% ch$treatment,
     freeze=tagList(paste(ch$vials_frozen,ngettext(ch$vials_frozen,"vial frozen","vials frozen"),"·",
       stock_display(ch$stock_label,d$stock_id,e$occurred_at,zone)),
@@ -38,25 +38,82 @@ history_headline <- function(e,group,zone) {
     harvest_cells=,harvest_supernatant=paste(c(ch$sample,collection_volume(ch),
       if (e$kind=="harvest_supernatant" && is.null(ch$volume_ml)) "Volume unknown",
       if (e$kind=="harvest_cells") paste(ch$quantity_before,"→",ch$quantity_after,"active vessels")),collapse=" · "),
-    end=paste(c(d$operation$disposition,d$operation$reason),collapse=" · "),
+    end=paste(ch$affected_units,unit_name(group$quantity_unit,ch$affected_units!=1L),"ended ·",ch$quantity_after,"remaining"),
     correct=tagList(if (!is.null(ch$anchor)) paste0(ch$anchor," · "),correction_line(ch,zone)))
 }
 
-history_event <- function(e,group,zone) {
-  operation <- switch(e$kind,observe="Observation",feed="Feed",register_group="Group registered",
-                      seed_more="Additional seeding",title_for[[e$kind]])
+history_kind <- function(kind) {
+  switch(kind,observe="Observation",feed="Feed",register_group="Group registered",
+         title_for[[kind]])
+}
+
+change_label <- function(field) {
+  if (field %in% names(edit_labels)) return(edit_labels[[field]])
+  switch(field,group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
+    culture_start="Culture start",seed_live_per_unit="Initial live cells per vessel",
+    initial_treatment="Initial treatment",tools::toTitleCase(gsub("_"," ",field)))
+}
+
+change_value <- function(value,field,zone) {
+  if (!length(value)) return("(empty)")
+  if (is.list(value)) {
+    # Each destination has a stable ID, even if its position or label changed.
+    return(tagList(lapply(seq_along(value),function(i) {
+      name <- names(value)[i]
+      key <- if (identical(name,"dose") && identical(value$mode,"live_cells")) "live_per_unit" else name
+      tagList(if (i>1L) if (is.null(name)) tags$br() else " · ",
+        if (!is.null(name)) paste0(gsub("_"," ",name)," "),
+        change_value(value[[i]],key %||% field,zone))
+    })))
+  }
+  if (field %in% c("occurred_at","started_at","counted_at","culture_start"))
+    return(local_time(value,zone,show_zone=TRUE))
+  if (field=="confluence_pct") return(paste0(value,"%"))
+  if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial")) return(cell_count(value))
+  if (field %in% c("vessel_id","cell_line_id","group_id")) return(tags$span(title=value,substr(value,1,8)))
+  if (field=="volume_ml") return(paste(value,"mL"))
+  as.character(value)
+}
+
+history_changes <- function(e,zone,id) {
+  one <- function(change,void=FALSE) {
+    div(class="history-change",
+      tags$strong(if (void) "Voided by" else "Edited by",change$editor %||% "Unknown"),
+      tags$time(class="change-at",datetime=change$recorded_at,
+                paste(" ·",local_time(change$recorded_at,zone,show_zone=TRUE))),
+      lapply(change$fields,function(x) {
+        label <- change_label(x$field)
+        p(tags$span(class="change-field",label),change_value(x$previous,x$field,zone),
+          tags$span(class="change-arrow","→"),change_value(x$replacement,x$field,zone))
+      }),
+      if (!blank(change$reason)) p(change$reason))
+  }
+  div(class="history-changes",id=id,hidden=NA,
+    tags$h5("Change history"),lapply(e$edits,one),if (!is.null(e$voided)) one(e$voided,TRUE))
+}
+
+history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
+  operation <- history_kind(e$kind)
   scope <- history_scope(e,group)
-  entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by,local_time(e$recorded_at,zone)),collapse=" · ")
-  secondary <- if (e$kind=="correct") e$details$changes$reason else e$note
+  entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
+                   local_time(e$recorded_at,zone)),collapse=" · ")
+  secondary <- if (e$kind!="note") e$note
   inherited <- !is.null(e$history_group_id) && e$history_group_id!=group$id
-  tags$article(class=paste("history-item",if (e$kind=="correct") "history-edit"),
+  void <- !is.null(e$voided)
+  edited <- length(e$edits)>0L
+  changes_id <- paste0(prefix,"-changes-",e$id)
+  tags$article(class=if (void) "history-item history-voided" else "history-item",
+    `data-event-id`=e$id,`data-event-kind`=e$kind,`data-event-group`=e$group_id,
+    hidden=if (void && !archive) NA,
+    history_plan_checkbox(e,zone),
     tags$details(class="history-event",
       tags$summary(
         tags$time(class="history-time",datetime=e$occurred_at,local_time(e$occurred_at,zone)),
         tags$strong(class="history-kind",operation),
         tags$span(class="history-text",
-          tags$span(class="history-headline",
-            if (inherited) tags$span(class="history-origin",paste("Earlier ·",e$history_group_label)),
+          tags$span(class=if (e$kind=="note") "history-headline standalone-note" else "history-headline",
+            if (archive) tags$span(class="history-origin",paste(e$owner_label,"·",substr(e$group_id,1,8)))
+            else if (inherited) tags$span(class="history-origin",paste("Earlier ·",e$history_group_label)),
             history_headline(e,group,zone)),
           if (!blank(secondary)) tags$span(class="history-note",secondary))),
       div(class="history-body",
@@ -65,18 +122,64 @@ history_event <- function(e,group,zone) {
         div(class="history-meta",
           tags$span(tags$strong("Scope / quantity"),scope),
           tags$span(tags$strong("Entry"),entry)))),
-    edit_record_button(e,group$id))
+    div(class="history-actions",
+      if (void && edited) tags$span("Voided"),
+      if (edited || void) tags$button(type="button",class="group-link history-edited",
+        `aria-controls`=changes_id,`aria-expanded`="false",title="Change history",if (edited) "Edited" else "Voided"),
+      if (!void) tagList(
+        tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit"),
+        tags$button(type="button",class="group-link",`data-void-id`=e$id,"Void"))),
+    if (edited || void) history_changes(e,zone,changes_id))
+}
+
+history_days <- function(events,group,zone,prefix,archive=FALSE) {
+  # Use the same lab clock as the row, preserving date-only values unchanged.
+  dates <- substr(local_time(vapply(events,`[[`,"","occurred_at"),zone),1,10)
+  days <- split(events,factor(dates,levels=unique(dates)))
+  lapply(names(days),function(day) {
+    rows <- days[[day]]
+    tags$section(class="history-day",`data-day`=day,
+      hidden=if (!archive && all(vapply(rows,function(e) !is.null(e$voided),TRUE))) NA,
+      tags$h4(class="history-date",tags$time(datetime=day,format(as.Date(day),"%a · %Y-%m-%d"))),
+      lapply(rows,function(e) history_event(e,if (archive) e else group,zone,prefix,archive)))
+  })
+}
+
+orphaned_history <- function(rows,zone) {
+  if (!length(rows)) return(NULL)
+  tags$details(class="panel-box history-archive",
+    tags$summary(paste0("Records from voided groups (",length(rows),")")),
+    div(class="history-list",history_days(rows,NULL,zone,"archive",archive=TRUE)))
 }
 
 history_list <- function(events,group,zone,source=FALSE,order="asc") {
   oldest <- order=="asc"
-  tagList(div(class="history-head",
+  prefix <- if (source) "source-history" else "history"
+  filter_id <- paste0(prefix,"-filters")
+  kinds <- unique(vapply(events,`[[`,"","kind"))
+  kinds <- kinds[order(vapply(kinds,history_kind,""))]
+  empty <- !any(vapply(events,function(e) is.null(e$voided),TRUE))
+  div(class="history-browser",`data-history-key`=paste(prefix,group$id),`data-history-id`=group$id,`data-order`=order,
+    div(class="history-head",
     tags$h3(if (source) group$label else "History"),
     group_views(group),export_button(group),
+    tags$span(class="history-number",paste("Passage",group$passage %||% "unknown")),
+    tags$button(type="button",class="group-link",`data-passage-group`=group$id,"Edit passage"),
+    history_plan_controls()),
+    div(class="history-tools",
     tags$button(type="button",class="group-link",`data-history-order`=if (oldest) "desc" else "asc",
       title=if (oldest) "Show newest first" else "Show oldest first",
       if (oldest) "↑ Oldest first" else "↓ Newest first"),
-    tags$span(class="history-number",paste("Passage",group$passage %||% "unknown")),
-    tags$button(type="button",class="group-link",`data-passage-group`=group$id,"Edit passage")),
-    div(class="history-list",lapply(head(events,20L),history_event,group=group,zone=zone)))
+    tags$button(type="button",class="group-link",`data-history-jump`="oldest",disabled=if (empty) NA,"Oldest"),
+    tags$button(type="button",class="group-link",`data-history-jump`="latest",disabled=if (empty) NA,"Latest"),
+    tags$label(tags$input(type="checkbox",class="history-show-voided"),"Show voided"),
+    tags$button(type="button",class="history-filter",title="Filter history",`aria-label`="Filter history",
+      `aria-controls`=filter_id,`aria-expanded`="false",icon("filter")),
+    tags$button(type="button",class="group-link history-clear",hidden=NA,"Clear filters")),
+    div(class="history-filters",id=filter_id,hidden=NA,
+      tags$label("Operation type",tags$select(class="form-control",tags$option(value="","All operations"),
+        lapply(kinds,function(kind) tags$option(value=kind,history_kind(kind))))),
+      tags$label("Search records",tags$input(type="search",class="form-control",placeholder="Text or note"))),
+    div(class="history-list",history_days(events,group,zone,prefix),
+      p(class="empty history-empty",role="status",hidden=if (!empty) NA,"No matching records.")))
 }

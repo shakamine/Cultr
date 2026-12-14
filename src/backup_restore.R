@@ -5,40 +5,19 @@ restore_summary <- function(db) records(query(db, "
          (SELECT coalesce(sum(remaining_vials),0) FROM frozen_stocks) AS vials,
          (SELECT max(recorded_at) FROM events) AS latest"))[[1]]
 
-# Compare actual definitions, including indexes, views and triggers. Legacy
-# Windows installations can have CRLF in the stored SQL as well as the hashes.
+# Require the current schema, including its indexes, views and triggers.
 restore_schema <- function(db) query(db, "
-  SELECT type,name,tbl_name,hex(replace(sql,char(13)||char(10),char(10))) AS definition
-  FROM main.sqlite_schema ORDER BY type,name")
+  SELECT type,name,tbl_name,sql FROM main.sqlite_schema ORDER BY type,name")
 
-restore_validate <- function(db, live, directory, size) {
+restore_validate <- function(db, live, size) {
   execute(db, "PRAGMA trusted_schema=OFF")
-  for (pragma in c("encoding", "application_id", "user_version")) {
-    sql <- paste("PRAGMA", pragma)
-    if (!identical(query(db, sql), query(live, sql))) stop("Incompatible database header.")
-  }
-  if (size != as.double(query(db, "PRAGMA page_count")[[1]]) * query(db, "PRAGMA page_size")[[1]] ||
-      !nrow(query(db, "SELECT 1 FROM main.sqlite_schema
-                       WHERE type='table' AND name='schema_migrations' AND rootpage>0")))
-    stop("Missing or invalid Cultr schema.")
-
-  expected <- restore_schema(live)
-  actual <- restore_schema(db)
-  if (!identical(actual, expected)) {
-    # Check an older schema against the matching trusted migration prefix
-    # before allowing even a single migration write to the uploaded copy.
-    n <- query(db, "SELECT count(*) AS n FROM schema_migrations")$n
-    files <- sort(list.files("migrations", "^[0-9]{3}_[A-Za-z0-9_]+[.]sql$", full.names=TRUE))
-    if (n < 1 || n >= length(files) || !all(file.copy(files[seq_len(n)], directory)))
-      stop("Incompatible schema.")
-    reference <- DBI::dbConnect(RSQLite::SQLite(), ":memory:", loadable.extensions=FALSE)
-    on.exit(DBI::dbDisconnect(reference))
-    migrate(reference, directory)
-    if (!identical(actual, restore_schema(reference))) stop("Unexpected schema objects.")
-  }
+  execute(db, "PRAGMA foreign_keys=ON")
+  check_database_format(db)
+  if (!identical(query(db,"PRAGMA encoding"),query(live,"PRAGMA encoding")) ||
+      size != as.double(query(db,"PRAGMA page_count")[[1]]) * query(db,"PRAGMA page_size")[[1]] ||
+      !identical(restore_schema(db),restore_schema(live)))
+    stop("Incompatible Cultr database.")
   backup_check(db)
-  migrate(db, "migrations") # Also verifies every previously applied checksum.
-  if (!identical(restore_schema(db), expected)) stop("Incompatible schema after migration.")
   change_version(db)
 
   # A committed request needs its original draft for idempotent replay.
@@ -84,7 +63,7 @@ with_restore_copy <- function(store, path, fn, expected=NULL) {
     db <- DBI::dbConnect(RSQLite::SQLite(), copy, flags=RSQLite::SQLITE_RW,
                          loadable.extensions=FALSE, synchronous=NULL)
     on.exit(DBI::dbDisconnect(db), add=TRUE, after=FALSE)
-    restore_validate(db, store$db, directory, file.size(copy))
+    restore_validate(db, store$db, file.size(copy))
   }, error=function(e) invalid("backup",
     "This file is damaged or incompatible. Select a valid Cultr SQLite backup."))
   fn(db, hash)
@@ -99,7 +78,7 @@ backup_preview <- function(store, path) with_restore_copy(store, path, function(
 
 restore_rows <- function(db) {
   # Use only the live database's trusted definitions. Existing records must
-  # not fire insertion triggers (including those for legacy vessel units).
+  # not reapply insertion triggers when their dependent rows already exist.
   triggers <- query(db, "SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' ORDER BY rowid")
   tables <- query(db, "SELECT name FROM main.sqlite_schema WHERE type='table'
                        AND name NOT GLOB 'sqlite_*' ORDER BY rowid")$name

@@ -22,8 +22,11 @@ test_compare <- function() {
   register <- function(label,line=fixture,...) save("register_group",label=label,
     cell_line_id=line,vessel_id=vessel,quantity=6L,...)$entity_id
   at <- "2026-12-08T02:00:00Z"
-  observe <- function(id,pct,time=at,...) save("observe",group_id=id,occurred_at=time,
-    scope="representative",confluence_pct=pct,...)$event_id
+  observe <- function(id,pct,time=at,...) {
+    event <- save("observe",group_id=id,occurred_at=time,
+      scope="representative",confluence_pct=pct,...)$event_id
+    event
+  }
   root <- register("Base",started_at="2026-12-08T01:00:00Z",passage=4L,
                    seed_live_per_unit=0,medium="Initial",treatment="Baseline")
   unknown <- register("Unknown")
@@ -37,50 +40,48 @@ test_compare <- function() {
             is.null(group(unknown)$start_label),identical(group(root)$event_ids,list()))
   # All these events share a timestamp. The selected path must include just
   # its own transfers and observations, with source edits applied once.
-  first <- observe(root,16,method="Reader",value_basis="measured",note="Original")
+  first <- observe(root,16,value_basis="measured",note="Original")
   medium <- save("feed",group_id=root,occurred_at=at,medium="Next")$event_id
   tag <- save("treat",group_id=root,occurred_at=at,treatment="Blue")$event_id
-  sibling <- save("identify",group_id=root,label="Sibling",occurred_at=at)
+  sibling <- save("split_group",group_id=root,occurred_at=at,outputs=list(list(label="Sibling",quantity=1L)))
   fork <- save("split_group",group_id=root,occurred_at=at,
                outputs=list(list(label="Branch",quantity=3L)))
   branch <- child(fork)
   parent_only <- observe(root,75)
-  second <- observe(branch,35,method="Reader")
-  token <- save("identify",group_id=branch,occurred_at=at,label="Tracked")
+  second <- observe(branch,35)
+  token <- save("split_group",group_id=branch,occurred_at=at,outputs=list(list(label="Tracked",quantity=1L)))
   tracked <- child(token)
   branch_only <- observe(branch,42)
   day <- "2026-12-09"
-  day_event <- observe(tracked,53,day,method="Visual")
+  day_event <- observe(tracked,53,day)
   edit <- function(id,field,...) save("correct",event_id=id,group_id=root,field=field,...)
   edit(first,"confluence_pct",replacement_pct=21)
   edit(first,"note",replacement_note="Corrected")
-  edit(first,"method",replacement_text="Updated")
   edit(medium,"medium",replacement_text="Revised")
   edit(tag,"treatment",replacement_text="Green")
   save("correct",event_id=token$event_id,group_id=tracked,field="passage",replacement_passage=8L)
   view <- compare_data(db,tracked,zone)
   selected <- group(tracked)
   stopifnot(selected$passage==8L,group(branch)$passage==4L,selected$observations==3L,
-            selected$method=="Reader · Updated · Visual",selected$medium=="Revised",
+            selected$medium=="Revised",
             selected$treatment=="Baseline · Green",selected$start_label==group(root)$start_label,
             selected$initial==0,selected$start_type=="Registration",selected$basis=="recorded",
             identical(unlist(selected$event_ids),c(first,medium,tag,fork$event_id,second,token$event_id,day_event)),
             !any(c(hidden,sibling$event_id,parent_only,branch_only) %in% selected$event_ids),
             !anyDuplicated(ids(view$events)),!hidden %in% ids(view$events),
             event(first)$group_id==root,event(first)$group_label=="Base",event(first)$confluence_pct==21,
-            event(first)$note=="Corrected",event(first)$method=="Updated",event(first)$value_basis=="measured",
+            event(first)$note=="Corrected",event(first)$value_basis=="measured",
             event(first)$time_label=="2026-12-07 21:00",event(day_event)$occurred_at==day,
             event(day_event)$time_label==day,event(day_event)$value_basis=="estimate",
             identical(group(child(sibling))$event_ids,list(first,medium,tag,sibling$event_id)))
   # A new episode with the same label has its own observations. Compare
-  # registration, transfer, additional seeding and thaw records by stable ID.
+  # registration, passage and thaw records by stable ID.
   output <- function(label,...) list(label=label,vessel_id=vessel,quantity=2L,...)
   transfer <- save("passage",group_id=branch,occurred_at=day,harvested=2L,
-    outputs=list(output("Branch",mode="live_cells",dose=1000)))
+    outputs=list(output("Branch",mode="live_cells",dose=1000),output("Other",mode="ratio",dose=10)))
   moved <- child(transfer)
-  sub <- child(save("identify",group_id=moved,label="Tracked later",occurred_at=day))
-  extra <- child(save("seed_more",suspension_id=transfer$suspension_id,occurred_at=day,
-                     outputs=list(output("Later",mode="ratio",dose=10))))
+  sub <- child(save("split_group",group_id=moved,occurred_at=day,outputs=list(list(label="Tracked later",quantity=1L))))
+  extra <- child(transfer,2L)
   thaw <- save("thaw",label="Thawed",cell_line_id=fixture,vessel_id=vessel,
                occurred_at=at,vials=1L,quantity=1L)$entity_id
   view <- compare_data(db,moved,zone)
@@ -89,11 +90,11 @@ test_compare <- function() {
             group(branch)$label==group(moved)$label,group(moved)$observations==0L,
             group(sub)$start_type=="Passage",group(sub)$basis=="target",group(sub)$initial==1000,
             is.null(group(sub)$started_at),group(sub)$started_on==day,group(sub)$start_label==day,
-            group(extra)$start_type=="Additional seeding",is.null(group(extra)$basis),
+            group(extra)$start_type=="Passage",is.null(group(extra)$basis),
             group(thaw)$start_type=="Thaw",is.null(group(thaw)$initial))
   for (row in view$groups) {
     history <- call("get_culture_history",group_id=row$id,order="asc")$events
-    shown <- Filter(function(e) e$kind %in% c("observe","treat","feed","split_group","identify"),history)
+    shown <- Filter(function(e) e$kind %in% c("observe","treat","feed","split_group"),history)
     stopifnot(identical(row$event_ids,as.list(ids(shown))))
   }
   # The selected group is distinct from the owner of a shared point. Keep
@@ -102,8 +103,7 @@ test_compare <- function() {
     selection <- reactiveVal(root)
     source <- reactiveVal(NULL)
     ctx <- mount_group_views(input,output,session,db,zone,function() change_version(db),
-      function() view$groups,function() group(selection()),selection,
-      reactiveVal(0L),reactiveVal("asc"),source,function(cursor,title) source(cursor))
+      function() view$groups,selection,reactiveVal("asc"),source,function(cursor,title) source(cursor))
   }
   shiny::testServer(server,{
     session$setInputs(open_compare=list(id=tracked),lineage_scope="ancestors",lineage_mode="timeline")

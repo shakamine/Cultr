@@ -288,3 +288,31 @@ Application commit `74c73c8` ran on Apple Silicon with macOS 26.7.3 and R 4.6.1.
 The installer backed up the database and verified the upgrade separately.
 
 Read-only checks covered tool discovery, inventory and reference data.
+
+## M12 local verification
+
+These results describe the development build before the database reset. See the [current format checks](#fresh-database-format) for the current build.
+
+Windows, December 13, 2026. R 4.6.2, SQLite schema 21, local Shiny workers and disposable data. The [current browser runner](../README.md#current-browser-checks) covers 15 scenarios. All 15 passed, including the Help scenario run separately. Both Node comparison tests and 39 R test files passed. The R checks covered the local application suites except the separate HTTP boundary test. Affected cases were repeated after fixes.
+
+| Stage | Checks and results |
+| --- | --- |
+| M12-1 | Verified the optional browser operator across reloads, direct saves, preview and return to an unfinished form. Checked standalone notes, an unset observation, 0%, clearing a value and atomic paired records. Tested single and multiple destinations, omitted amounts, stock warnings and group quantities. |
+| M12-2 | Checked date grouping, filtering, jumps, inherited records and grouped edits with separate performer and editor. Tested removal of a saved destination, blocked dependencies, stock and culture balances, correction conflicts, voided history and reopening exactly one linked item. An edit to a Feed now updates dependent Split groups while retaining later independent entries. |
+| M12-3 | Verified collapsed schedule rows, error expansion, multiple dates, the time preference, assigned quantities, List grouping, past items, actions, duplication, postponement and printing. Anonymous destinations on separate dates or duplicated rows get independent IDs. |
+| M12-4 | Created drafts from group and source History, including corrected entries, standalone notes and separate paired operations. Verified calendar gaps, weekday labels, default and overridden assignments, selected and sibling destinations, and follow-up links after reordering. Canceling the draft left inventory and schedules unchanged. |
+| M12-5 | Checked retirement of template commands and preservation of existing snapshots through backup and restore. Verified six equally weighted Compare fields, preference migration, inclusive tolerances and missing values. Checked Export summaries and downloads, including omission of treatment details from corrections when disabled. |
+| M12-6 | Updated Help and tooltips. Checked desktop and narrow layouts, glossary links and unsaved form state on returning from Help. Rechecked the registration search filter after renaming a group and required Preview after removing a saved destination. |
+
+**Upgrade and recovery.** In a separate local rehearsal, synthetic databases from versions 1, 2, 3, 4, 9, 12, 14, 15 and 16 opened at version 21. Event order, correction and void behavior, reopen and SQLite integrity checks passed. Versions before 16 used the current migration runner with historical SQL and record writers because the older file digest helper failed on this host. Version 16 used its original loader and writer. The backup rehearsal in `tests/test_m3.R` compared 35 tables, restored to a separate file and refused to overwrite that file.
+
+**Scope and limits.** This run used synthetic records on loopback. It did not exercise the shared server, network isolation, the external Codex CLI, physical mobile devices or large workloads. Browser tests for earlier releases remain historical checks. Existing structural records retain their original transfer dates and source links during corrections. Renaming a branch destination or changing its vessel type is blocked when dependent records or active schedule links would be affected.
+
+## Fresh database format
+
+Windows, December 13, 2026. Local Shiny, R 4.6.2 and fictional data. These checks supersede the earlier upgrade rehearsal. This release starts from a single schema and accepts only current-format databases and backups.
+
+- Checked empty initialization, reopening saved data, rejection of unrecognized application IDs and versions without changing file contents, and SQLite integrity. Verified current-format backup, restore and rollback on disposable databases, including rejection of invalid snapshots and preservation of committed receipts.
+- Exercised the local browser runner across routine entry, edits, inventory, two tabs, split and passage, History, Lineage, Compare, export, schedules, links, date shifts, printing and Help. Tested the action menu at phone widths. For separate lifecycle and live refresh checks, a second local R process supplied the external writes.
+- Created the [display demo](../README.md#local-display-demo) from scratch through the service. Confirmed six active groups, two ended groups, two stocks, a linked completed item and seven pending items. In the browser, followed A04 through A02 to A01, checked the frozen inventory and opened the calendar.
+- No shared deployment, network boundary verification, external Codex client or physical device was part of this run.

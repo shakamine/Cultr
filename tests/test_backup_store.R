@@ -96,14 +96,14 @@ test_backup_store <- function() {
   execute(db,"UPDATE culture_groups SET vessel_id=? WHERE id=?",vessel,group)
   stopifnot(is.null(visit(76)),scalar_text(store$error),nzchar(store$error),identical(protected,ids()))
 
-  # Independent plan, template and counter changes must each qualify.
+  # Independent plan, schedule status and counter changes must each qualify.
   version <- change_version(db)
   write <- function(...) plan_write(db,list(...),"UTC")
   task <- write(op="save",mode="new",rows=list(list(kind="task",title="Review")))$ids[[1]]
   automatic <- visit(76)
   stopifnot(is.null(store$error),is.null(backup_store(db)$error),!file.exists(file),
     identical(ids(),c(automatic$id,before$id,manual$id)))
-  write(op="template_save",name="Routine",versions=stats::setNames(list(1L),task))
+  plan_change(db,task,1L,list(status="canceled"),"Canceled")
   stopifnot(is.null(visit(89)),visit(90)$kind=="automatic")
   save_counter_preset(db,"Fixture",1,1,NULL)
   stopifnot(visit(104)$kind=="automatic",identical(change_version(db),version),length(ids())==3L,

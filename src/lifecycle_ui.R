@@ -1,5 +1,5 @@
 lifecycle_titles <- c(freeze = "Freeze", thaw = "Thaw", harvest_cells = "Harvest cells",
-  harvest_supernatant = "Collect supernatant", end = "End or dispose", correct = "Record edit")
+  harvest_supernatant = "Collect supernatant", end = "End", correct = "Record edit")
 
 volume_in_unit <- function(ml,unit) {
   if (is.null(ml)) return(NA_real_)
@@ -22,38 +22,6 @@ collection_inputs <- function(prefix="",ml=NULL,unit="mL") {
           selectInput(paste0(prefix,"volume_unit"),"Unit",c("mL"="mL","μL"="uL"),selected=unit,selectize=FALSE))
 }
 
-correction_inputs <- function(target,zone) {
-  fields <- target$fields
-  choices <- stats::setNames(fields, edit_labels[fields])
-  names(choices)[fields=="quantity"] <- if (target$kind %in% c("register_group","thaw")) "Initial vessel quantity" else "Affected vessel quantity"
-  names(choices)[fields=="vials"] <- if (target$kind=="freeze") "Vials frozen" else "Vials thawed"
-  tagList(
-    selectInput("field","Field to edit",choices,selectize=FALSE),
-    lapply(fields,function(field) {
-      label <- names(choices)[fields==field]
-      value <- target[[field]]
-      id <- paste0("edit_",field)
-      control <- switch(field,
-        quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
-        passage=numericInput(id,"Passage number of this group",value %||% NA,min=0,step=1),
-        source_quantities=,destination_quantities=field_grid(lapply(seq_along(value),function(i) {
-          labels <- if (field=="source_quantities") target$source_labels else target$destination_labels
-          numericInput(paste0(id,"_",i),labels[[i]],value[[i]]$quantity,min=1,step=1)
-        })),
-        note=textAreaInput("replacement_note","Revised note",value %||% ""),
-        confluence_pct=confluence_slider("replacement_pct","Revised confluence (%)",value),
-        occurred_at=field_grid(performed_input(zone,value)),
-        value_basis=selectInput(id,label,c("Estimate"="estimate","Measured"="measured"),selected=value,selectize=FALSE),
-        disposition=selectInput(id,label,c("Ended"="ended","Disposed"="disposed"),selected=value,selectize=FALSE),
-        volume_ml=field_grid(collection_inputs("edit_",value,target$display_volume_unit)),
-        sample_label=textInput(id,"Sample label (optional)",value %||% ""),
-        vial_contents=field_grid(vial_inputs(value)),
-        textInput(id,label,value %||% ""))
-      conditionalPanel(sprintf("input.field === '%s'",field),control,class="wide-field")
-    }),
-    textInput("reason", "Reason for edit (optional)"), textInput("performed_by", "Edited by (optional)"))
-}
-
 edit_values <- function(input,zone,target,field) {
   req(field)
   if (field %in% c("source_quantities","destination_quantities"))
@@ -64,7 +32,7 @@ edit_values <- function(input,zone,target,field) {
     return(if (length(values)) values else list(clear_value=TRUE))
   }
   key <- replacement_key(field)
-  value <- switch(field, note=input$replacement_note, confluence_pct=input$replacement_pct,
+  value <- switch(field, confluence_pct=input$replacement_pct,
     occurred_at=performed_value(input,zone), input[[paste0("edit_",field)]])
   if (blank(value)) return(list(clear_value=TRUE))
   if (field=="volume_ml")
@@ -103,7 +71,7 @@ vial_description <- function(record) {
 vial_inputs <- function(values=list()) {
   selected <- if (!is.null(values$cells_per_vial)) "cells" else if (!is.null(values$wells_per_vial)) "wells" else "unknown"
   tagList(
-    wide_field(selectInput("vial_mode","Contents per vial (optional)",
+    wide_field(selectInput("vial_mode","Contents per vial",
       c("Unknown"="unknown","Cell count"="cells","Well equivalents and confluence"="wells"),selected=selected,selectize=FALSE)),
     conditionalPanel("input.vial_mode === 'cells'",class="wide-field",
       count_input("cells_per_vial","Cells per vial",values$cells_per_vial)),
@@ -127,18 +95,15 @@ lifecycle_inputs <- function(kind, group, zone) {
   quantity_label <- if (kind == "freeze") paste(tools::toTitleCase(units), "harvested for freezing") else paste("Number of", units)
   tagList(
     performed_input(zone),
-    numericInput("quantity", quantity_label, if (kind == "end") group$quantity else 1L,
+    numericInput("quantity", paste0(quantity_label," (",group$quantity," available)"), if (kind == "end") group$quantity else 1L,
                  min = 1L, max = group$quantity, step = 1L),
     if (kind == "freeze") tagList(
       textInput("label", "Frozen stock label (optional)"), numericInput("vials", "Vials frozen", 1L, min = 1L, step = 1L),
-      selectInput("tracking", "Vial tracking", c("Unidentified lot" = "group", "Individually labeled vial" = "individual")),
-      textInput("storage_location", "Freezer / box location (optional)"),
+      textInput("storage_location", "Storage location (optional)"),
       vial_inputs()),
     if (kind %in% harvest_kinds) tagList(
       wide_field(textInput("label","Sample label (optional)")),
       collection_inputs()),
-    if (kind == "end") tagList(selectInput("disposition", "Disposition", c("Ended" = "ended", "Disposed" = "disposed"),selectize=FALSE),
-      textInput("reason", "Reason for ending (optional)")),
     record_notes())
 }
 
@@ -177,7 +142,7 @@ lifecycle_summary <- function(kind, detail, unit="vessel", zone=display_zone(), 
       paste(c("External vials",ch$source,paste(ch$vials_used,"thawed")),collapse=" · ") else
       paste(stock_display(ch$stock_label, detail$operation$stock_id), "·", ch$vials_before, "vials before thaw →", ch$vials_after, "remaining")
     return(tagList(p(origin), p(paste(ch$destination, "·", ch$occupied_units,
-      unit_name(ch$quantity_unit %||% "vessel", ch$occupied_units != 1)))))
+      unit_name(ch$quantity_unit, ch$occupied_units != 1)))))
   }
   if (kind == "freeze")
     return(tagList(p(paste(ch$source, "·", ch$affected_units, unit_name(unit, ch$affected_units != 1),
@@ -191,6 +156,5 @@ lifecycle_summary <- function(kind, detail, unit="vessel", zone=display_zone(), 
     return(tagList(p(paste(c(ch$source,ch$sample,collection_volume(ch)),collapse=" · ")),
       if (kind=="harvest_cells") p(paste(ch$quantity_before,"→",ch$quantity_after,"active vessels"))))
   }
-  tagList(p(paste(ch$source, "·", ch$quantity_before, "→", ch$quantity_after, "active vessels")),
-    if (kind == "end" && !history) p(paste(c(detail$operation$disposition,detail$operation$reason),collapse=" · ")))
+  p(paste(ch$source, "·", ch$quantity_before, "→", ch$quantity_after, "active vessels"))
 }

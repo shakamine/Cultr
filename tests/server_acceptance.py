@@ -79,9 +79,11 @@ def main():
             reference = client.call("get_reference_data", limit=1)
             assert isinstance(reference["frozen_stocks"], list)
             assert isinstance(client.call("list_cultures", status="ended", limit=1)["cultures"], list)
-            operations = reference["operations"]
-            assert {"freeze", "thaw", "harvest_cells", "harvest_supernatant", "end", "correct"} <= set(operations)
-            assert {"passage", "seed_more", "split_group", "treat", "identify"} <= set(operations)
+            assert set(reference["operations"]) == {
+                "register_cell_line", "register_vessel", "edit_cell_line", "edit_vessel",
+                "register_group", "observe", "feed", "note", "passage", "split_group",
+                "treat", "freeze", "thaw", "harvest_cells", "harvest_supernatant", "end", "correct",
+            }
         subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
         print("PASS: live Codex discovery and inventory read.")
         return

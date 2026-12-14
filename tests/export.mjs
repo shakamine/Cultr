@@ -29,10 +29,18 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   const checkbox = name => dialog.getByRole('checkbox',{name,exact:true});
   const format = name => dialog.getByRole('radio',{name,exact:true});
   const fields = ['Notes','Treatment details','Correction history','Performed by','Storage location','Linked plans'];
+  const optional=dialog.locator('#export-optional');
+  const toggle=()=>optional.locator('summary').click();
+  const summary=dialog.locator('#export-field-summary');
+  const summaryText=flags=>fields.filter((_,i)=>flags[i]).join(' · ') || 'None';
   const defaults = [true,true,false,false,false,false];
   const changed = defaults.map(value=>!value);
   async function checkFields(expected) {
+    assert.equal(await summary.innerText(),summaryText(expected));
+    if (!await optional.evaluate(n=>n.open)) await toggle();
     for (const [i,name] of fields.entries()) assert.equal(await checkbox(name).isChecked(),expected[i],name);
+    await toggle();
+    assert.equal(await summary.innerText(),summaryText(expected));
   }
   async function open(selector,names) {
     await tap(selector);
@@ -42,6 +50,9 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
     assert.equal(await chips.count(),names.length);
     assert.equal(await scope.inputValue(),'current');
     assert.ok(await format('JSON').isChecked());
+    assert.ok(await summary.isVisible());
+    assert.ok(!await optional.evaluate(n=>n.open));
+    assert.ok(await scope.isVisible() && await format('Markdown').isVisible());
   }
   async function close(name) {
     await button(name).click();
@@ -90,11 +101,26 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
 
   await open(fromHistory,['G02']);
   await scope.selectOption('ancestors');
+  await toggle();
+  for (const name of fields) await checkbox(name).uncheck();
+  assert.equal(await summary.innerText(),'None');
+  await toggle();
+  assert.equal(await summary.innerText(),'None');
+  await toggle();
+  for (const name of fields) await checkbox(name).check();
+  await toggle();
+  await page.setViewportSize({width:320,height:568});
+  assert.equal(await summary.innerText(),fields.join(' · '));
+  assert.ok(await summary.evaluate(el=>el.scrollHeight<=el.clientHeight+1 && el.clientHeight>30));
+  await fit('export-all-fields-phone');
+  await page.setViewportSize({width:1280,height:800});
+  await toggle();
   for (const [i,name] of fields.entries()) await checkbox(name).setChecked(changed[i]);
   await review();
   await button('Back').click();
   assert.equal(await scope.inputValue(),'ancestors');
   await checkFields(changed);
+  await toggle();
   await close('Cancel');
 
   // Removing a filtered group in the export dialog must not change Compare.
@@ -146,11 +172,10 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   assert.equal(reading.group_id,source);
   assert.deepEqual(reading.applies_to.sort(),selection.group_ids);
   assert.equal(reading.confluence_pct,60);
-  assert.equal(reading.method,'Visual estimate');
   assert.equal(reading.value_basis,'estimate');
   assert.equal(reading.scope,'representative');
   assert.equal(records.find(r=>r.kind==='split_group').performed_by,'Fixture operator');
-  assert.doesNotMatch(raw,/Private fixture note/);
+  assert.doesNotMatch(raw,/Private fixture note|Visual estimate/);
 
   await button('Back').click();
   assert.equal(await passages.inputValue(),'2');
@@ -159,8 +184,8 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   const markdown = await download('.md');
   assert.match(markdown,/^# Cultr export/);
   assert.match(markdown,/\*\*Confluence pct\*\* 60\b/);
-  for (const term of [...ids,'G01','G02','Visual estimate','Fixture operator']) assert.ok(markdown.includes(term),term);
-  assert.doesNotMatch(markdown,/Private fixture note/);
+  for (const term of [...ids,'G01','G02','Fixture operator']) assert.ok(markdown.includes(term),term);
+  assert.doesNotMatch(markdown,/Private fixture note|Visual estimate/);
   await close('Close');
   assert.equal(await search.inputValue(),'G03');
   await search.clear();

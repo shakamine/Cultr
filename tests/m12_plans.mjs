@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import {runBrowser} from './browser_session.mjs';
+
+await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change})=>{
+  const find=s=>page.locator(s);
+  const errors=[];
+  page.setDefaultTimeout(5500);
+  page.on('pageerror',e=>errors.push(e.message));
+  try {
+    await find('#inventory_title h1').waitFor();
+    await click('tab_plans');
+    const create=()=>tap('[data-plan-new]');
+    await create();
+    await find('.pe-row').waitFor();
+    assert.equal(await find('.pe-time').isVisible(),false);
+    await change('[name=kind]','passage');
+    await find('.pe-amount-output [name=destination_label]').waitFor();
+    await change('[name=amount_quantity]','2');
+    await tap('.pe-add-output');
+    await change('.pe-amount-output:nth-child(2) [name=amount_quantity]','3');
+    await change('.pe-amount-output:nth-child(2) [name=destination_label]','Named');
+    await tap('.pe-amount-output:first-child .pe-remove');
+    assert.equal(await find('[name=amount_quantity]').inputValue(),'3');
+    await tap('.pe-add-output');
+    await change('.pe-amount-output:nth-child(2) [name=amount_quantity]','4');
+    await tap('.pe-more summary');
+    await tap('[name=show_time]');
+    await change('[name=time]','937');
+    assert.equal(await find('[name=time]').inputValue(),'09:37');
+    await click('pe-another');
+    assert.match(await find('.pe-collapsed .pe-row-toggle').innerText(),/Named/);
+    assert.equal(await find('.pe-row:last-child .pe-time').isVisible(),true);
+    await change('.pe-row:last-child [name=kind]','task');
+    await tap('.pe-row:last-child .pe-duplicate');
+    await click('pe-save');
+    assert.equal(await find('.pe-row:not(.pe-collapsed)').count(),2);
+    await change('.pe-row:nth-child(2) [name=title]','Follow-up');
+    await tap('.pe-row:nth-child(3) .pe-remove');
+    await tap('[name=show_time]');
+    await tap('.pe-row:first-child .pe-row-toggle');
+    assert.equal(await find('.pe-row:first-child [name=time]').inputValue(),'09:37');
+    await page.setViewportSize({width:360,height:760});
+    assert.ok(await find('#plan_dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await click('pe-save');
+    await find('#plan_dialog').waitFor({state:'hidden'});
+    await create();
+    await find('.pe-row').waitFor();
+    assert.equal(await find('.pe-time').isVisible(),false);
+    await click('pe-cancel');
+    await tap('.display-options summary');
+    await tap('#schedule_time_default');
+    await page.reload();
+    await find('#inventory_title h1').waitFor();
+    await click('tab_plans');
+    await create();
+    await find('.pe-time').waitFor();
+    await change('[name=kind]','passage');
+    await find('.pe-amount-output [name=destination_label]').waitFor();
+    await tap('.pe-dates-toggle');
+    const today=await find('[name=day]').inputValue();
+    await find('[data-pe-date]:not([data-pe-date="'+today+'"])').first().click();
+    await tap('.pe-dates-toggle');
+    await tap('.pe-duplicate');
+    assert.equal(await find('.pe-row:last-child [name=destination]').inputValue(),'new');
+    assert.equal(await find('#pe-save').innerText(),'Save 4 items');
+    await click('pe-save');
+    await find('#plan_dialog').waitFor({state:'hidden'});
+    await create();
+    // Two earlier destinations plus four independent anonymous ones.
+    await find('[name=group] option[value^="planned:"]').nth(5).waitFor({state:'attached'});
+    assert.equal(await find('[name=group] option[value^="planned:"]').count(),6);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: schedule time preference, destination amounts, collapsed rows, errors, mobile layout.');
+  } catch(e) {
+    console.error(errors,await find('#plan_error').textContent(),(await find('body').innerText()).slice(-310));
+    throw e;
+  }
+});

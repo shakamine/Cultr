@@ -1,0 +1,135 @@
+edit_notes <- function(target,...) {
+  tagList(wide_field(textAreaInput("note","Note",target$note %||% "",rows=2)),
+    extra_fields("More options",...,
+      if ("performed_by" %in% target$fields)
+        textInput("performed_by","Performed by",target$performed_by %||% ""),
+      operator_input("Edited by","editor_name"),textInput("reason","Reason for edit (optional)")))
+}
+
+record_edit_inputs <- function(target,zone) {
+  fields <- target$fields
+  kind <- target$kind
+  control <- function(field) {
+    value <- target[[field]]
+    label <- edit_labels[[field]]
+    id <- paste0("edit_",field)
+    switch(field,
+      occurred_at=performed_input(zone,value),
+      quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
+      passage=numericInput(id,label,value %||% NA,min=0,step=1),
+      destination_quantities=wide_field(field_grid(lapply(seq_along(value),function(i)
+        numericInput(paste0(id,"_",i),target$destination_labels[[i]],value[[i]]$quantity,min=1,step=1)))),
+      confluence_pct=confluence_slider("replacement_pct","Confluence",value),
+      value_basis=selectInput(id,label,c("Estimate"="estimate","Measured"="measured"),selected=value,selectize=FALSE),
+      scope=selectInput(id,label,c("Representative"="representative","Group estimate"="group_estimate"),
+                        selected=value,selectize=FALSE),
+      volume_ml=collection_inputs("edit_",value,target$display_volume_unit),
+      vial_contents=vial_inputs(value),
+      textInput(id,label,value %||% ""))
+  }
+  more <- intersect(c("scope","sampled_quantity","value_basis","location",
+                      if (kind %in% c("register_group","thaw")) "medium"),fields)
+  main <- setdiff(fields,c(more,"note","performed_by"))
+  order <- c("occurred_at","confluence_pct","quantity","vials","stock_label","storage_location",
+             "sample_label","volume_ml","vial_contents")
+  birth <- target$group
+  if (!is.null(birth)) {
+    lines <- target$masters$cell_lines
+    vessel <- Filter(function(v) v$id==birth$vessel_id,target$masters$vessels)[[1]]
+    return(div(class="wide-field vessel-scope",field_grid(
+      textInput("edit_group_label","Group label",birth$label),
+      if (kind=="register_group" || is.null(target$detail$stock_id))
+        selectInput("edit_line","Cell line",stats::setNames(vapply(lines,`[[`,"","id"),
+          vapply(lines,function(l) paste(c(l$name,l$clone),collapse=" / "),"")),selected=birth$cell_line_id,selectize=FALSE),
+      vessel_picker("edit_vessel",target$masters$vessels,"Vessel type",birth$vessel_id),
+      vessel_quantity("edit_quantity",vessel$unit,target$quantity),
+      if (kind=="register_group") performed_input(zone,birth$started_at %||% birth$started_on,registration=TRUE)
+      else wide_field(tags$small(local_time(target$occurred_at,zone))),
+      lapply(setdiff(main,"quantity"),control),
+      edit_notes(target,lapply(more,control),
+        if (kind=="register_group") count_input("edit_initial",tagList("Initial live cells per ",unit_text(vessel$unit)),
+                                                target$detail$seed_live_per_unit),
+        textInput("edit_initial_treatment","Initial treatment",target$initial_treatment %||% "")))))
+  }
+  tagList(if (!"occurred_at" %in% fields) wide_field(tags$small(local_time(target$occurred_at,zone))),
+          lapply(union(intersect(order,main),main),control),
+          edit_notes(target,lapply(more,control)))
+}
+
+record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
+  target <- f$target
+  values <- list(editor=edit_text(input$editor_name,"performed_by"),reason=edit_text(input$reason,"reason",2000L))
+  if (!is.null(target$group)) {
+    birth <- target$group
+    group <- list(group_label=input$edit_group_label,vessel_id=input$edit_vessel,
+                  initial_treatment=edit_text(input$edit_initial_treatment,"treatment"))
+    if (target$kind=="register_group" || is.null(target$detail$stock_id)) group$cell_line_id <- input$edit_line
+    if (target$kind=="register_group") {
+      group["culture_start"] <- list(if (!identical(input$performed_mode,"unknown")) performed_value(input,zone))
+      group["seed_live_per_unit"] <- list(if (!blank(input$edit_initial)) input$edit_initial)
+    }
+    values$birth <- group
+  }
+  fields <- target$fields
+  if (f$kind %in% branch_kinds) {
+    op <- form_operation(f,input,zone,dest_ids,pool_ids)
+    values$branch <- validate_fields(op,operation_schemas[[f$kind]])
+    values$dest_ids <- dest_ids
+    fields <- intersect(fields,c("note","performed_by"))
+  }
+  for (field in fields) {
+    if (field=="confluence_pct" && is.null(input$replacement_pct)) next
+    replacement <- if (field %in% c("note","performed_by")) {
+      value <- edit_text(input[[field]],field,if (field=="note") 2000L else 120L)
+      if (is.null(value)) list(clear_value=TRUE) else stats::setNames(list(value),replacement_key(field))
+    } else edit_values(input,zone,target,field)
+    after <- if (!isTRUE(replacement$clear_value)) {
+      if (field=="vial_contents") replacement else replacement[[replacement_key(field)]]
+    }
+    before <- target[[field]]
+    if (field=="occurred_at") before <- utc_minute(before)
+    if (json(before)==json(after) &&
+        !(field=="volume_ml" && !is.null(after) && target$display_volume_unit!=input$edit_volume_unit)) next
+    values$fields <- c(values$fields,list(c(list(field=field),replacement)))
+  }
+  values
+}
+
+edit_omission <- function(f,values) {
+  if (!is.null(values$branch)) return(important_omission(values$branch))
+  if (any(vapply(values$fields,function(v) v$field=="vial_contents" && isTRUE(v$clear_value),TRUE)))
+    important_omission(list(kind="freeze"))
+}
+
+impact_ui <- function(impact) {
+  if (!length(impact)) return(NULL)
+  data_table(c("Group","Change","Before","After"),lapply(impact,function(i) {
+    display <- function(x) if (i$metric=="Live cells per unit") cell_count(x) else x %||% "—"
+    tags$tr(tags$td(i$label),tags$td(i$metric),tags$td(display(i$previous)),tags$td(display(i$replacement)))
+  }))
+}
+
+review_edit_ui <- function(result,zone) {
+  tagList(lapply(result$fields,function(ch) {
+    label <- change_label(ch$field)
+    display <- function(value) change_value(value,ch$field,zone)
+    div(tags$strong(label),
+        div(class="edit-comparison",div(tags$small("Before"),p(display(ch$previous))),
+          div(tags$small("After"),p(display(ch$replacement)))))
+  }),impact_ui(result$impact))
+}
+
+void_dialog <- function(preview,zone) {
+  event <- preview$record
+  showModal(modalDialog(title="Void record?",fade=FALSE,
+    tags$strong(paste(title_for[[event$kind]],"·",event$owner_label,"·",local_time(event$occurred_at,zone))),
+    if (!blank(event$note)) p(event$note),
+    impact_ui(preview$impact),
+    if (length(preview$later)) tags$details(tags$summary("Affected records"),
+      lapply(preview$later,function(e) p(paste(e$label,title_for[[e$kind]],local_time(e$occurred_at,zone),sep=" · ")))),
+    if (!is.null(preview$linked)) p(plan_link_label(preview$linked)," · Completed → Pending",
+                                    if (isTRUE(preview$unassigned)) " · Unassigned"),
+    p(class="record-warning","This cannot be undone. The record will remain in change history."),
+    field_grid(operator_input("Edited by","editor_name"),textInput("reason","Reason (optional)")),
+    footer=tagList(modalButton("Cancel"),actionButton("confirm_void","Void record",class="btn-danger"))))
+}

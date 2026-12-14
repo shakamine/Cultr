@@ -17,7 +17,6 @@ $(function () {
   document.addEventListener('focusin',trackContext);
   function destination(button) {
     const key = button.dataset.help;
-    if (key==='split' && byId('split_mode')?.value==='identify') return 'identify';
     if (key) return key;
     if (!byId('backup_page').hidden) return 'backup';
     if (!byId('plans_view').hidden) return 'plans';

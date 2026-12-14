@@ -9,6 +9,14 @@ export async function exercisePlans(controls) {
   const count=n=>'document.querySelectorAll("[data-plan-item]").length==='+n;
   const row = (n,field) => '.pe-row:nth-child('+n+') [name="'+field+'"]';
   const view = name => '[data-plan-view="'+name+'"]';
+  const list = async grouping => {
+    await tap(view('list'));
+    await tap('[data-plan-grouping="'+grouping+'"]');
+  };
+  const more = async action => {
+    await tap('#plan_more');
+    await press('#plan_more_panel',action);
+  };
   const day = date => '[data-plan-day="'+date+'"]';
   const item = id => '[data-plan-item="'+id+'"]';
   const completed = '[data-plan-status="completed"]', canceled = '[data-plan-status="canceled"]';
@@ -50,12 +58,13 @@ export async function exercisePlans(controls) {
   const choices=()=>page.locator(row(1,'kind')+' option').evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean));
   assert.deepEqual(await choices(),['task','observe','feed','passage','freeze']);
   await tap('.pe-kind-toggle');
-  assert.equal((await choices()).length,13);
+  assert.equal((await choices()).length,12);
   await set(row(1,'kind'),'treat');
   await tap('.pe-kind-toggle');
   await tap('.pe-duplicate');
   assert.equal(await value(row(2,'kind')),'treat');
   await tap('.pe-row:nth-child(2) .pe-remove');
+  await tap('.pe-row:first-child .pe-row-toggle');
   await backdrop();
   assert.equal(await value(row(1,'kind')),'treat');
   await set(row(1,'kind'),'observe');
@@ -86,6 +95,8 @@ export async function exercisePlans(controls) {
   await set(row(1,'title'),'Review records');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'Future G02');
+  await tap('.pe-more summary');
+  await tap('[name=show_time]');
   await set(row(1,'time'),'14:30');
   await click('pe-another');
   assert.match(await page.locator(row(2,'group')+' option:checked').textContent(),/Future G02/);
@@ -111,7 +122,7 @@ export async function exercisePlans(controls) {
   const task=await page.locator(day(dates[8])+' [data-plan-task]').getAttribute('data-plan-task');
   assert.match(await page.locator(item(task)).innerText(),/Future G02/);
   await tap(item(task)+' .pv-open');
-  await press('.plan-tools','Link planned group');
+  await more('Link planned group');
   assert.equal(await page.locator('.plan-summary').count(),2);
   await set('.plan-body select',g01);
   await press('.plan-actions','Preview');
@@ -129,7 +140,7 @@ export async function exercisePlans(controls) {
   await press('#plan_notice','Undo');
   await page.locator(day(dates[8])+' '+item(task)).waitFor();
   await tap(item(task)+' .pv-open');
-  await press('.plan-actions','Schedule history');
+  await more('Schedule history');
   await page.locator('.plan-log').nth(3).waitFor();
   assert.match(await page.locator('.plan-body').innerText(),/Undid move/);
   await backdrop();
@@ -145,13 +156,13 @@ export async function exercisePlans(controls) {
   await press('.pv-bulk','Select range');
   assert.equal(await page.locator('.pv-selected').count(),2);
   await tap('[data-plan-select]');
-  await tap(view('plan'));
+  await list('plan');
   assert.equal(await card.count(),0);
   assert.match(await page.locator('#plans_view').innerText(),/1 of 3 completed/);
   await press('.pv-list-head','Duplicate visible');
   assert.equal(await page.locator('.pe-row').count(),2);
   await click('pe-cancel');
-  await tap(view('agenda'));
+  await list('date');
   assert.equal(await card.count(),0);
   await tap(completed);
   await tap(view('calendar'));
@@ -170,7 +181,7 @@ export async function exercisePlans(controls) {
   assert.equal(await page.locator('.pe-compare').count(),3);
   await commit(7);
   await tap('[data-plan-select]');
-  await tap(view('plan'));
+  await list('plan');
   assert.equal(await page.locator('.pv-block').count(),3);
   await tap(view('calendar'));
   await tap('[data-plan-weeks="4"]');
@@ -180,21 +191,22 @@ export async function exercisePlans(controls) {
   assert.equal(Date.parse(fourWeeks.at(-1))-Date.parse(fourWeeks[0]),27*86400000);
   await layout(320,640,'small-phone-plans-four-weeks');
   await layout(1366,840,'desktop-plans-four-weeks');
-  await tap(view('agenda'));
+  await list('date');
   await page.reload();
   await schedule.waitFor();
   await until(count(7),'reload starts on Cultures');
   assert.equal(await page.locator('#details .history-list').innerText(),history);
   await click('tab_plans');
-  await page.locator(view('agenda')+'[aria-pressed=true]').waitFor();
+  await page.locator(view('list')+'[aria-pressed=true]').waitFor();
+  await page.locator('[data-plan-grouping=date][aria-pressed=true]').waitFor();
   // One pending item, updated, canceled and restored without creating History.
   await tap(item(single)+' .pv-open');
   await press('.plan-actions','Edit');
-  await set(row(1,'notes'),'Agenda edit');
+  await set(row(1,'notes'),'List edit');
   await commit(7);
-  await page.locator(item(single)+' .pv-open[title*="Agenda edit"]').waitFor();
+  await page.locator(item(single)+' .pv-open[title*="List edit"]').waitFor();
   await tap(item(single)+' .pv-open');
-  await press('.plan-actions','Cancel item');
+  await more('Cancel item');
   await set('.plan-body .plan-field input','Changed plans');
   await press('.plan-actions','Cancel item');
   await dialog.waitFor({state:'hidden'});
@@ -204,16 +216,16 @@ export async function exercisePlans(controls) {
   await tap(view('calendar'));
   assert.ok(await page.locator(item(single)+'.pv-canceled').isVisible());
   await tap(canceled);
-  await tap(view('plan'));
+  await list('plan');
   assert.equal(await page.locator(item(single)).count(),0);
   await tap(canceled);
-  await tap(view('agenda'));
+  await list('date');
   await tap(item(single)+' .pv-open');
   await press('.plan-actions','Restore');
   await dialog.waitFor({state:'hidden'});
   await page.locator(item(single)+'.pv-pending').waitFor();
   await tap(item(single)+' .pv-open');
-  await press('.plan-actions','Schedule history');
+  await more('Schedule history');
   await page.locator('.plan-body').getByText('Changed plans',{exact:true}).waitFor();
   await press('.plan-head','Close');
   await tap(view('calendar'));
@@ -230,6 +242,8 @@ export async function exercisePlans(controls) {
   await set(row(1,'kind'),'task');
   await set(row(1,'title'),'Check calendar');
   await set(row(1,'notes'),'First notes');
+  await tap('.pe-more summary');
+  await tap('[name=show_time]');
   await set(row(1,'time'),'12:30');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'g01');
@@ -290,7 +304,7 @@ export async function exercisePlans(controls) {
   const second=await openTab();
   await second.page.locator('#details [data-schedule]').waitFor();
   await second.click('tab_plans');
-  for (const [id,action,where,status] of [[other,'Complete task','.plan-tools','pending'],
+  for (const [id,action,where,status] of [[other,'Complete task','.plan-actions','pending'],
       [first,'Reopen task','.plan-actions','completed']]) {
     await tap(item(id)+' .pv-open');
     await second.tap(item(other)+' .pv-open');

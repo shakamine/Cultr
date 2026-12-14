@@ -45,12 +45,12 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   const edit = page.locator('#shiny-modal').getByRole('button',{name:'Edit record'});
   assert.equal(await edit.getAttribute('data-correct-id'),id);
   await edit.click();
-  await page.locator('#shiny-modal .modal-title').filter({hasText:'Edit record · G01'}).waitFor();
-  await page.locator('#field').selectOption('confluence_pct');
-  assert.equal(await page.locator('#field option[value="passage"]').count(),0);
+  await page.locator('#shiny-modal .modal-title').filter({hasText:/Edit .* · G01/}).waitFor();
+  assert.equal(await page.locator('#edit_passage').count(),0);
   await page.locator('#replacement_pct').press('ArrowRight');
   await fill('reason','Compare correction');
-  await save();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   assert.equal(await point(65).getAttribute('data-event-id'),id);
   assert.ok(await plotY(65) < before, 'The corrected point moves up on the chart');
   assert.equal(await point(60).count(),0);

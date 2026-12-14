@@ -39,8 +39,8 @@ test_split_sort <- function() {
   stopifnot(identical(labels(limit=2L),c("B","Moved")),
             identical(labels(sort="last_observation_asc"),c("A","B","Moved","C")))
   stopifnot(group(b)$quantity==4L, group(b)$status=="active",group(branch)$quantity==2L,
-            group(b)$episode_id==group(branch)$episode_id,is.null(group(branch)$unit_id))
-  later <- save("end",group_id=b,quantity=2L,occurred_at=at,disposition="disposed")
+            group(b)$episode_id==group(branch)$episode_id,group(branch)$vessel_id==vessel)
+  later <- save("end",group_id=b,quantity=2L,occurred_at=at)
   inherited <- vapply(call("get_culture_history",group_id=branch)$events,function(e) e$id,"")
   stopifnot(obs$event_id %in% inherited, !later$event_id %in% inherited)
   resize <- function(n) draft("correct",group_id=b,event_id=split$event_id,field="destination_quantities",
@@ -52,20 +52,21 @@ test_split_sort <- function() {
   stopifnot(group(branch)$quantity==3L,group(b)$quantity==2L,read_detail(db,split$event_id)$changes$remaining==4L)
   dest <- function(name) list(label=name,vessel_id=vessel,mode="ratio",dose=10,quantity=1L)
   p <- save("passage",group_id=branch,harvested=1L,occurred_at=at,destination_passage=7L,
-            outputs=list(dest("One"),dest("Two")))
-  seed <- function(label) save("seed_more",suspension_id=p$suspension_id,occurred_at=at,outputs=list(dest(label)))
+            outputs=list(dest("One"),dest("Two"),dest("More")))
   stopifnot(is.null(group(branch)$passage),is.null(group(b)$passage),group(child(p))$passage==7L,
-            group(child(p,2L))$passage==7L,group(child(seed("More")))$passage==7L)
+            group(child(p,2L))$passage==7L,group(child(p,3L))$passage==7L)
   reject(draft("passage",group_id=child(p),harvested=1L,occurred_at=at,destination_passage=3L,outputs=list(dest("Bad"))))
   save("correct",group_id=branch,event_id=split$event_id,field="passage",replacement_passage=9L)
-  stopifnot(group(child(p))$passage==10L,group(child(seed("Corrected")))$passage==10L,is.null(group(b)$passage))
-  done <- draft("end",group_id=c_id,occurred_at=at,disposition="ended",quantity=6L,reason="  ")
-  stopifnot(any(grepl("reason for ending",done$warnings)))
+  stopifnot(group(child(p))$passage==10L,group(child(p,3L))$passage==10L,is.null(group(b)$passage))
+  inherited <- save("split_group",group_id=branch,occurred_at=at,outputs=list(list(label="Inherited",quantity=1L)))
+  stopifnot(group(child(inherited))$passage==9L)
+  done <- draft("end",group_id=c_id,occurred_at=at,quantity=6L)
+  stopifnot(!length(done$warnings))
   closed <- commit(done)
-  revise <- function(...) save("correct",group_id=c_id,event_id=closed$event_id,field="end_reason",...)
-  revise(replacement_text="Completed")
+  revise <- function(...) save("correct",group_id=c_id,event_id=closed$event_id,field="note",...)
+  revise(replacement_note="Completed")
   revise(clear_value=TRUE)
-  stopifnot(is.null(read_detail(db,closed$event_id)$operation$reason),group(c_id)$status=="ended",
+  stopifnot(is.null(read_detail(db,closed$event_id)$operation$note),group(c_id)$status=="ended",
             query(db,"SELECT count(*) n FROM event_corrections WHERE target_event_id=? AND reason IS NULL",closed$event_id)$n==2L)
   collected <- save("harvest_supernatant",group_id=a,occurred_at=at,quantity=1L)
   stopifnot(is.na(query(db,"SELECT volume_ml FROM harvest_samples WHERE id=?",collected$sample_id)$volume_ml))
@@ -75,11 +76,11 @@ test_split_sort <- function() {
   # transfers belong in the child's history, regardless of later corrections.
   root <- register("H3")$entity_id
   observe <- function(id,n) save("observe",group_id=id,occurred_at=at,scope="representative",
-                                 confluence_pct=n,method="Original")
+                                 confluence_pct=n)
   first <- observe(root,60)
-  other <- save("identify",group_id=root,occurred_at=at,label="H5")
+  other <- save("split_group",group_id=root,occurred_at=at,outputs=list(list(label="H5",quantity=1L)))
   other_split <- save("split_group",group_id=root,occurred_at=at,outputs=list(list(label="H6",quantity=1L)))
-  selected <- save("identify",group_id=root,occurred_at=at,label="H7")
+  selected <- save("split_group",group_id=root,occurred_at=at,outputs=list(list(label="H7",quantity=1L)))
   next_obs <- observe(root,85)
   foreign_edit <- save("correct",group_id=root,event_id=other$event_id,field="note",replacement_note="Other branch")
   save("correct",group_id=root,event_id=first$event_id,field="confluence_pct",replacement_pct=65)
@@ -91,7 +92,7 @@ test_split_sort <- function() {
     match(first$event_id,h)<match(selected$event_id,h),identical(h,rev(event_ids(child(selected),order="desc"))))
   row <- call("list_cultures",search="H7")$cultures[[1]]
   stopifnot(row$last_observation_group_id==root,row$last_observation_group_label=="H3",
-    row$last_confluence_pct==65,row$last_scope=="representative",row$last_sampled_quantity==1L)
+    row$last_confluence_pct==65,row$last_scope=="representative",is.null(row$last_sampled_quantity))
   reject(event_ids(root,order="alphabetical"))
   cat("PASS: ordered inventory, partial split reconciliation, reported destination passage and optional details.\n")
 }

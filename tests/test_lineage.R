@@ -70,31 +70,33 @@ test_lineage <- function() {
   early <- reading(root,3,40)
   medium <- save("feed",group_id=root,occurred_at=at(3),medium="Initial")
   save("treat",group_id=root,occurred_at=at(3),treatment="Fixture")
-  sibling <- save("identify",group_id=root,occurred_at=at(3),label="Other")
+  sibling <- save("split_group",group_id=root,occurred_at=at(3),outputs=list(list(label="Other",quantity=1L)))
   split <- save("split_group",group_id=root,occurred_at=at(3),
                 outputs=list(list(label="Left",quantity=3L),list(label="Right",quantity=2L)))
   left <- child(split)
   right <- child(split,2L)
-  identified <- save("identify",group_id=left,occurred_at=at(3),label="Tracked")
-  tracked <- child(identified)
+  nested <- save("split_group",group_id=left,occurred_at=at(3),outputs=list(list(label="Tracked",quantity=1L)))
+  tracked <- child(nested)
   late <- reading(root,3,90)
-  late_feed <- save("feed",group_id=left,occurred_at=at(3),medium="After identification")
+  late_feed <- save("feed",group_id=left,occurred_at=at(3),medium="After split")
   # Grid timestamps follow actual membership, even if a later feed is logged
   # in the same second as the transfer and the group has a newer observation.
   cards <- function() api("list_cultures")$cultures
   before <- cards()
   stopifnot(identical(one(before,tracked)$medium_at,at(3)),
             identical(one(before,tracked)$treatment_at,at(3)),
-            identical(one(before,left)$medium,"After identification"))
+            identical(one(before,left)$medium,"After split"))
   save("correct",group_id=root,event_id=early$event_id,field="confluence_pct",replacement_pct=45)
   save("correct",group_id=root,event_id=medium$event_id,field="medium",replacement_text="Revised")
   save("correct",group_id=root,event_id=medium$event_id,field="occurred_at",replacement_at=at(2))
-  save("correct",group_id=tracked,event_id=identified$event_id,field="passage",replacement_passage=5L)
+  save("correct",group_id=tracked,event_id=nested$event_id,field="passage",replacement_passage=5L)
   after <- cards()
   stopifnot(identical(one(after,root)$medium_at,at(2)),
+            identical(one(after,right)$medium,"Revised"),
+            identical(one(after,right)$medium_at,at(2)),
             identical(one(after,left)$medium_at,at(3)),
-            identical(one(after,tracked)$medium,"Initial"),
-            is.null(one(after,tracked)$medium_at),
+            identical(one(after,tracked)$medium,"Revised"),
+            identical(one(after,tracked)$medium_at,at(2)),
             identical(one(after,tracked)$treatment_at,at(3)))
 
   # A27-A29. Switching overlays must leave the path and stored history intact.
@@ -102,8 +104,8 @@ test_lineage <- function() {
   history <- culture_history(db,list(group_id=tracked))
   base <- lineage_data(db,tracked)
   stopifnot(identical(ids(base$groups),c(root,left,tracked)),
-            identical(ids(base$edges,"relation"),c("split","identify")),
-            setequal(ids(base$events,"kind"),c("register_group","split_group","identify")),
+            identical(ids(base$edges,"relation"),c("split","split")),
+            setequal(ids(base$events,"kind"),c("register_group","split_group")),
             !sibling$event_id %in% ids(base$events),
             length(unique(ids(base$groups,"episode_id")))==1L,
             identical(one(base$groups,root)$started_on,"2026-01-01"),
@@ -118,7 +120,7 @@ test_lineage <- function() {
     for (mode in c("timeline","tree")) render(view,tracked,mode)
     if (observe) {
       o <- one(view$events,early$event_id)
-      stopifnot(o$group_id==root,o$confluence_pct==45,o$scope=="representative",o$sampled_quantity==1L)
+      stopifnot(o$group_id==root,o$confluence_pct==45,o$scope=="representative",is.null(o$sampled_quantity))
     }
     if (feed) {
       f <- one(view$events,medium$event_id)
@@ -143,13 +145,12 @@ test_lineage <- function() {
             before$status=="ended",before$exit_at==at(4),!before$truncated)
   render(path,reused,"tree")
 
-  # A later allocation links both sources at collection time. Their shared
+  # Both pooled destinations share the original transfer. Their shared
   # ancestor, split and pre-split reading must each appear only once.
   pool <- save("passage",group_id=left,harvested=1L,occurred_at=at(5),
-               additional_pooled_sources=list(list(group_id=right,harvested=1L)),outputs=list(output("First")))
+               additional_pooled_sources=list(list(group_id=right,harvested=1L)),outputs=list(output("First"),output("More",2L)))
   post_pool <- reading(right,6,80)
-  more <- save("seed_more",suspension_id=pool$suspension_id,occurred_at=at(7),outputs=list(output("More",2L)))
-  added <- child(more)
+  added <- child(pool,2L)
   stopifnot(is.null(one(cards(),added)$treatment),one(cards(),added)$treatment_count==0L)
   path <- lineage_data(db,added,observe=TRUE,feed=TRUE)
   inputs <- Filter(function(e) e$child_id==added,path$edges)
@@ -157,9 +158,9 @@ test_lineage <- function() {
             setequal(ids(inputs,"parent_id"),c(left,right)),length(inputs)==2L,
             sum(ids(path$events)==early$event_id)==1L,sum(ids(path$events)==split$event_id)==1L,
             !post_pool$event_id %in% ids(path$events),late_feed$event_id %in% ids(path$events))
-  for (e in inputs) stopifnot(e$pooled,e$kind=="seed_more",e$relation=="passage",
+  for (e in inputs) stopifnot(e$pooled,e$kind=="passage",e$relation=="passage",
       e$source_event_id==pool$event_id,e$suspension_id==pool$suspension_id,e$source_at==at(5),
-      e$occurred_at==at(7),one(path$groups,e$parent_id)$exit_at==at(5))
+      e$occurred_at==at(5),one(path$groups,e$parent_id)$exit_at==at(5))
 
   # A thaw inherits the source only through freezing, even if it continues.
   frozen <- save("freeze",group_id=added,quantity=1L,vials=3L,occurred_at=at(8))
@@ -184,7 +185,7 @@ test_lineage <- function() {
   stopifnot(identical(ids(alone$groups),external),!length(alone$edges),!length(alone$stocks),
             is.null(one(alone$groups,external)$passage))
   unknown <- save("register_group",label="Unknown",quantity=1L,vessel_id=dish,cell_line_id=line)$entity_id
-  save("end",group_id=unknown,occurred_at=at(11),quantity=1L,disposition="ended")
+  save("end",group_id=unknown,occurred_at=at(11),quantity=1L)
   ended <- lineage_data(db,unknown)
   g <- one(ended$groups,unknown)
   stopifnot(g$start_precision=="unknown",is.null(g$started_on),is.null(g$started_at),

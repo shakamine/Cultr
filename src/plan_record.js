@@ -28,11 +28,11 @@ window.cultrAmountText = (item,data)=>{
   for (const [j,q] of (a.outputs || []).entries()) {
     if (!q) continue;
     const dest=item.destinations?.[j];
-    const name=dest?.label || dest?.planned_label || data.planned.find(g=>g.id===dest?.planned_id)?.label;
+    const name=dest?.label || dest?.planned_label || dest?.display_label || data.planned.find(g=>g.id===dest?.planned_id)?.label;
     const unit=vessel(q.vessel_id)?.unit || 'vessel';
     const values=[target(q)];
-    if (q.mode==='ratio') values.push('1:'+q.dose);
-    if (q.mode==='live_cells') values.push(count(q.dose)+' live cells/'+unit);
+    if (q.mode==='ratio') values.push(q.dose==null?'Split ratio':'1:'+q.dose);
+    if (q.mode==='live_cells') values.push(q.dose==null?'Live cells/'+unit:count(q.dose)+' live cells/'+unit);
     parts.push([name || 'Destination '+(j+1),...values].filter(Boolean).join(' · '));
   }
   return parts.join(' · ');
