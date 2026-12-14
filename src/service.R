@@ -142,7 +142,7 @@ require_group <- function(db, id) {
   rows[[1L]]
 }
 
-culture_history <- function(db, a, inline=FALSE) {
+culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
   require_group(db, a$group_id)
   # Inherited records include an ancestor's own arrival, but skip transfers
   # to other branches. Evaluate edits against the original event boundary.
@@ -170,7 +170,11 @@ culture_history <- function(db, a, inline=FALSE) {
   )
   SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct,
     o.scope, o.sampled_quantity, o.value_basis, owner.label AS owner_label,
-    p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at
+    p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at",
+    # A shared transfer can have passage edits that belong to just one child.
+    # Use the very same branch membership as the paged correction records.
+    if (with_edits) ", (SELECT json_group_array(c.correction_event_id) FROM event_corrections c
+      WHERE c.target_event_id=e.id AND c.correction_event_id IN (SELECT id FROM visible)) AS edit_ids","
     FROM visible v JOIN path p ON p.depth=v.depth JOIN culture_groups g ON g.id=p.gid
     JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
@@ -181,6 +185,10 @@ culture_history <- function(db, a, inline=FALSE) {
   parents <- records(query(db,"SELECT g.id,g.label,r.relation FROM group_relations r JOIN culture_groups g ON g.id=r.parent_id
     WHERE r.child_id=? ORDER BY g.label LIMIT 51",a$group_id))
   list(parents=parents,events=lapply(events,function(e) {
+    if (with_edits) {
+      if (e$edit_ids!="[]") e$edits <- record_changes(db,e$id,decode(e$edit_ids))
+      e$edit_ids <- NULL
+    }
     if (!inline) e$event_order <- e$sort_at <- NULL
     e["original_note"] <- list(e$note)
     e["note"] <- list(e$effective_note)
@@ -215,11 +223,7 @@ history_voids <- function(db,id) {
 # attached to the original row. MCP keeps its paged record-by-record interface.
 group_history <- function(db,id,order="asc") {
   DBI::dbWithTransaction(db,{
-    history <- culture_history(db,list(group_id=id,order=order),inline=TRUE)
-    ids <- vapply(history$events,`[[`,"","id")
-    edited <- query(db,"SELECT DISTINCT target_event_id FROM event_corrections
-      WHERE target_event_id IN (SELECT value FROM json_each(?))",json(as.list(ids)))$target_event_id
-    for (i in which(ids %in% edited)) history$events[[i]]$edits <- record_changes(db,ids[i])
+    history <- culture_history(db,list(group_id=id,order=order),inline=TRUE,with_edits=TRUE)
     removed <- history_voids(db,id)
     if (length(removed)) {
       rows <- c(history$events,removed)

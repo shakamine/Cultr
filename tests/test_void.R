@@ -1,4 +1,5 @@
 source("src/load.R")
+source("src/ui.R")
 
 test_void <- function() {
   db <- open_database(":memory:")
@@ -183,6 +184,77 @@ test_void <- function() {
   archived <- orphaned_voids(db)
   stopifnot(missing_group(seed$entity_id),seed$event_id %in% vapply(archived,`[[`,"","id"),
             !nrow(query(db,"PRAGMA foreign_key_check")))
-  cat("PASS: void preview, archive, dependency checks, inventory, stock replay and exact plan reopening.\n")
+
+  # An MCP passage edit belongs to the group, even if the caller supplied an observation.
+  ctx <- list(channel="mcp",client="Void test")
+  birth <- register("Archived",started_on="2026-01-02",medium="Base",location="Old",
+                    treatment="At entry",seed_live_per_unit=42)
+  gid <- birth$entity_id
+  reading <- save("observe",group_id=gid,occurred_at=at,confluence_pct=25)
+  passage <- draft("correct",group_id=gid,event_id=reading$event_id,field="passage",
+                   replacement_passage=8L,performed_by="Editor",reason="Reviewed")
+  stopifnot(passage$operation$event_id==birth$event_id,passage$changes$target_kind=="register_group")
+  edit <- commit(passage)
+  void(reading)
+  history <- group_history(db,gid)$events
+  changes <- Filter(function(e) e$id==birth$event_id,history)[[1]]$edits
+  stopifnot(row(gid)$passage==8L,exists_event(edit$event_id),length(changes)==1L,
+            changes[[1]]$editor=="Editor",changes[[1]]$reason=="Reviewed",
+            changes[[1]]$fields[[1]]$previous==1L,changes[[1]]$fields[[1]]$replacement==8L,
+            !length(decode(archive(reading$event_id)$changes_json)))
+
+  # Reproduce a previously saved passage correction on a split child's observation.
+  # Its creation event belongs to the parent. The reading's own edits stay archived.
+  split <- save("split_group",group_id=gid,occurred_at=at,outputs=list(list(label="Child",quantity=1L)))
+  child <- split$children[[1]]$group_id
+  reading <- save("observe",group_id=child,occurred_at="2026-01-06",confluence_pct=40)
+  edit <- save("correct",group_id=child,event_id=reading$event_id,field="passage",replacement_passage=9L)
+  d <- read_detail(db,edit$event_id)
+  stopifnot(d$operation$event_id==split$event_id)
+  d$operation$event_id <- d$changes$target_event_id <- reading$event_id
+  d$changes$target_kind <- "observe"
+  d$changes$target_at <- "2026-01-06"
+  write_detail(db,edit$event_id,d)
+  execute(db,"UPDATE event_corrections SET target_event_id=? WHERE correction_event_id=?",reading$event_id,edit$event_id)
+  save("correct",group_id=child,event_id=reading$event_id,field="confluence_pct",replacement_pct=45)
+  preview <- preview_void(db,reading$event_id)
+  stopifnot(length(record_changes(db,reading$event_id))==2L)
+  commit_void(db,preview)
+  d <- read_detail(db,edit$event_id)
+  prior <- decode(archive(reading$event_id)$changes_json)
+  stopifnot(row(child)$passage==9L,row(gid)$passage==8L,d$operation$event_id==split$event_id,
+            d$changes$target_event_id==split$event_id,d$changes$target_kind=="split_group",d$changes$target_at==at,
+            length(record_changes(db,split$event_id))==1L,length(prior)==1L,
+            prior[[1]]$fields[[1]]$field=="confluence_pct")
+  void(split)
+  stopifnot(!exists_event(edit$event_id),length(decode(archive(split$event_id)$changes_json))==1L)
+
+  # Archive the corrected registration and keep its values visible after withdrawal.
+  save("correct",group_id=gid,event_id=birth$event_id,field="location",replacement_text="Shelf B")
+  void(birth)
+  old <- archive(birth$event_id)
+  record <- decode(old$record_json)
+  archived <- Filter(function(e) e$id==birth$event_id,orphaned_voids(db))
+  html <- as.character(orphaned_history(archived,"UTC"))
+  stopifnot(missing_group(gid),identical(record$started_on,"2026-01-02"),identical(record$start_precision,"date"),
+            identical(record$cell_line_id,line),identical(record$cell_line,"Example"),identical(record$location,"Shelf B"),
+            identical(record$passage,8L),identical(record$initial_treatment,"At entry"),identical(record$medium,"Base"),
+            record$details$seed_live_per_unit==42,length(decode(old$changes_json))==2L,
+            grepl("Example",html),grepl("2026-01-02",html),grepl("At entry",html),
+            grepl("Shelf B",html),grepl("Reviewed",html),!grepl("data-correct-id|data-void-id",html))
+
+  # A vessel edit must refresh the unit in the expanded thaw summary, too.
+  ctx <- list(channel="shiny",client="Void test")
+  plate <- save("register_vessel",name="Plate fixture",unit="plate")$entity_id
+  thaw <- save("thaw",cell_line_id=line,vessel_id=vessel,label="External",quantity=1L,vials=1L,occurred_at=at)
+  group <- group_snapshot(db,thaw$entity_id)
+  target <- edit_target(db,thaw$event_id,group)
+  form <- list(group=group,target=target,event_id=thaw$event_id,version=change_version(db))
+  commit_edit(db,form,list(birth=list(vessel_id=plate)),ctx)
+  event <- read_history_record(db,thaw$event_id)
+  html <- as.character(history_event(event,row(thaw$entity_id),"UTC"))
+  stopifnot(identical(event$details$operation$vessel_id,plate),identical(event$details$changes$quantity_unit,"plate"),
+            grepl("1 plate",html),!grepl("1 dish",html),!nrow(query(db,"PRAGMA foreign_key_check")))
+  cat("PASS: void preview, archive, passage edits, thaw units, dependencies, inventory, stock replay and plan reopening.\n")
 }
 test_void()

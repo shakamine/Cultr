@@ -71,7 +71,7 @@ save_day_order <- function(db,id,day) {
 
 # A correction can move a later day-only transfer along the same day. An
 # exact record in a successor group or a later draw still limits that move.
-check_later_times <- function(db,id,key) {
+check_later_times <- function(db,id,key,field) {
   conflict <- query(db,"WITH target AS (
       SELECT rowid AS position,group_id,kind FROM events WHERE id=?
     ), affected AS (
@@ -83,11 +83,12 @@ check_later_times <- function(db,id,key) {
       UNION SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks f ON f.id=t.stock_id WHERE f.freeze_event_id=?
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON a.stock_id=b.stock_id WHERE b.event_id=?
     )
-    SELECT 1 FROM events e,target t WHERE e.rowid>t.position AND length(e.occurred_at)>10
-      AND e.kind NOT IN ('correct','register_group','note') AND e.occurred_at<?
+    SELECT e.id,e.kind,e.occurred_at FROM events e,target t WHERE e.rowid>t.position AND length(e.occurred_at)>10
+      AND e.kind NOT IN ('correct','register_group') AND e.occurred_at<?
       AND (e.group_id IN affected OR e.id IN linked) LIMIT 1",
     id,id,id,id,id,key)
-  if (nrow(conflict)) invalid("replacement_at","This time would put a later linked record before its source.")
+  if (nrow(conflict)) invalid(field,paste("This time would put a later linked record before its source.",
+    conflict$kind,conflict$occurred_at,substr(conflict$id,1,8)))
 }
 
 revise_event_time <- function(db,changes,preview=FALSE) {
@@ -103,14 +104,22 @@ revise_event_time <- function(db,changes,preview=FALSE) {
   execute(db,"UPDATE events SET occurred_at=? WHERE id=?",value,id)
   if (day_only(value)) save_day_order(db,id,value) else if (day_only(changes$previous))
     execute(db,"DELETE FROM event_day_order WHERE event_id=?",id)
-  zone <- Sys.getenv("CULTR_TZ","America/New_York")
-  dates <- unique(vapply(c(changes$previous,value),function(x) {
+  refresh_edit_order(db,id,c(changes$previous,value),"replacement_at")
+}
+
+# A start or count edit can change the earliest possible time of an operation
+# without changing its performed date. Include the edited operation itself and
+# rebuild in entry order so each successor sees its updated predecessors.
+refresh_edit_order <- function(db,id,times,field) {
+  zone <- display_zone()
+  moved <- FALSE
+  dates <- unique(vapply(times,function(x) {
     if (day_only(x)) x else format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d",tz=zone)
   },"",USE.NAMES=FALSE))
   for (day in dates) {
     later <- records(query(db,"SELECT e.id,e.kind,d.sort_at FROM event_day_order d
       JOIN events e ON e.id=d.event_id WHERE e.occurred_at=?
-      AND e.rowid>(SELECT rowid FROM events WHERE id=?) ORDER BY e.rowid",day,id))
+      AND e.rowid>=(SELECT rowid FROM events WHERE id=?) ORDER BY e.rowid",day,id))
     if (!length(later)) next
     bounds <- day_bounds(day,zone)
     for (e in later) {
@@ -118,8 +127,10 @@ revise_event_time <- function(db,changes,preview=FALSE) {
       if (key==e$sort_at) next
       if (key>e$sort_at && e$kind %in% c("split_group","passage",
                                        "freeze","thaw","harvest_cells","end"))
-        check_later_times(db,e$id,key)
+        check_later_times(db,e$id,key,field)
       execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)
+      moved <- TRUE
     }
   }
+  moved
 }

@@ -113,4 +113,38 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await click('tab_plans');
   await page.waitForFunction(()=>document.querySelector('#plans_view').innerText.includes('Actual child'));
   assert.match(await page.locator('#plans_view').innerText(),/Planned child/);
+
+  // The completed proposal must not reserve its actual successor's name.
+  await click('tab_cultures');
+  await page.locator('#details h2').filter({hasText:/^Planned child$/}).waitFor();
+  const previous = await page.locator('#details [data-group-id]').getAttribute('data-group-id');
+  await click('action_passage');
+  await tap('[data-reuse-label="Planned child"]');
+  assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
+  await preview('dest_1_ratio','2');
+  await commit();
+  // Keep reuses the label. Wait for the new group, not the previous heading.
+  await page.locator(`#details [data-group-id]:not([data-group-id="${previous}"]) h2`)
+    .filter({hasText:/^Planned child$/}).waitFor();
+
+  // A correction to an earlier End can close a group with outstanding work.
+  await fill('search','G01');
+  await page.locator('#current_table .chosen [data-culture-id]').filter({hasText:/^G01$/}).waitFor();
+  await page.locator('#details h2').filter({hasText:/^G01$/}).waitFor();
+  await tap('#details .more-actions summary');
+  await tap('#action_end');
+  const available = await page.locator('#quantity').inputValue();
+  assert.ok(Number(available)>1);
+  await fill('quantity','1');
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
+  await schedule('observe');
+  await tap('#details [data-event-kind=end] [data-correct-id]');
+  await preview('edit_quantity',available);
+  const route = page.locator('#record-review select[id^=plan_route_]');
+  assert.equal(await route.inputValue(),'later');
+  assert.doesNotMatch(await route.textContent(),/Move to/);
+  await commit();
+  await click('tab_plans');
+  await page.locator('#plans_view [data-plan-open]').filter({hasText:'G01'}).locator('.pv-review').waitFor();
 }

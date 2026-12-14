@@ -575,11 +575,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     id <- edit_context(pick)$id
     req(identical(pick$id,id))
     row <- group_snapshot(db,id)
-    # A newly split or seeded group may only have a linked creation event.
-    birth <- query(db,"SELECT e.id FROM events e WHERE (e.group_id=? AND e.kind IN ('register_group','thaw'))
-      OR EXISTS (SELECT 1 FROM group_relations r WHERE r.child_id=? AND r.event_id=e.id)
-      ORDER BY e.rowid LIMIT 1",id,id)
-    if (!nrow(birth)) {info("The original group record could not be found.",TRUE); return()}
+    birth <- tryCatch(group_creation_event(db,id),cultr_error=function(e) {info(e$message,TRUE); NULL})
+    if (is.null(birth)) return()
     pending(NULL)
     form(list(kind="correct",group=row,event_id=birth$id,version=change_version(db)))
     record_modal(paste("Edit passage ·",row$label,"·",substr(id,1,8)),topic="passage-number",kind="passage_number",
@@ -594,7 +591,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     event <- matches[[1]]
     row <- group_snapshot(db,event$group_id)
     target <- edit_target(db,event$id,row)
-    target$detail <- read_detail(db,event$id)
     if (event$kind %in% c("register_group","thaw")) {
       target$group <- row
       target$masters <- all_masters()
@@ -901,9 +897,10 @@ mount_workspace <- function(input, output, session, db, zone) {
         values <- record_edit_values(f,input,zone,dest_ids(),pool_ids())
         result <- review_edit(db,f,values)
         omission <- edit_omission(f,values)
-        pending(list(edit=values,return_to=if (preview) "preview" else "save_record"))
+        pending(list(edit=values,links=result$links,return_to=if (preview) "preview" else "save_record"))
         if (!preview && !result$required && is.null(omission)) return(commit_record())
-        return(show_review(paste("Preview edit ·",f$group$label),review_edit_ui(result,zone),omission=omission))
+        return(show_review(paste("Preview edit ·",f$group$label),review_edit_ui(result,zone),
+                           plan_link_controls(result$links),omission=omission))
       }
       op <- form_operation(f,input,zone,dest_ids(),pool_ids())
       if (f$kind=="correct" && (require_group(db,f$group$id)$revision != f$group$revision ||
@@ -967,9 +964,10 @@ mount_workspace <- function(input, output, session, db, zone) {
     require_current_session(session)
     draft <- req(pending())
     tryCatch({
+      choices <- plan_link_inputs(draft$links,input)
       if (!is.null(draft$edit)) {
         f <- req(form())
-        result <- commit_edit(db,f,draft$edit,ctx)
+        result <- commit_edit(db,f,draft$edit,ctx,choices$routes)
         removed <- vapply(result$removed,`[[`,"","group_id")
         if (isTRUE(selected_id() %in% removed)) selected_id(NULL)
         if (!is.null(selected_id()) && !blank(input$search) &&
@@ -987,7 +985,6 @@ mount_workspace <- function(input, output, session, db, zone) {
         info("Changes saved.")
         return()
       }
-      choices <- plan_link_inputs(draft$links,input)
       saved <- dispatch_tool(db,"commit_operation",list(draft_id=draft$id,request_id=draft$key),
                              c(ctx,list(plan_links=choices)))
       version(change_version(db))

@@ -154,7 +154,9 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })
   write_detail(db,event,detail)
+  moved <- passage && day_only(op$occurred_at) && !identical(original$counted_at,op$counted_at) &&
+    refresh_edit_order(db,event,op$occurred_at,"counted_at")
   if (length(impacts)) fields[[1]]$impact <- impacts
-  list(fields=fields,impact=impacts,removed=removals,added=additions,
+  list(fields=fields,impact=impacts,removed=removals,added=additions,required=moved,
        group_ids=unique(c(group_ids,intersect(ids,old_ids),vapply(impacts,`[[`,"","group_id"))))
 }

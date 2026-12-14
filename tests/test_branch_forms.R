@@ -18,7 +18,7 @@ test_branch_forms <- function() {
   save(kind="feed",group_id=id,occurred_at=day,medium="Current")
   source <- call("list_cultures")$cultures[[1]]
   register("a-1")
-  plan_write(db,list(op="save",mode="new",rows=list(
+  scheduled <- plan_write(db,list(op="save",mode="new",rows=list(
     list(kind="task",title="Review",planned_label="a-2"),
     list(kind="passage",group_id=id,destinations=list(list(planned_label="a-3"))))))
   checks <- function(labels,ended=TRUE) group_label_checks(db,"passage",seq_along(labels),
@@ -60,6 +60,28 @@ test_branch_forms <- function() {
   detail <- read_detail(db,saved$event_id)
   stopifnot(is.null(detail$changes$allocated_ml),
     detail$changes$allocations[[3]]$ml_per_unit==5)
+
+  # A completed plan still displays its proposed name, but it cannot block
+  # the actual group's next Keep. A pending follow-up reserves it again.
+  child <- group_snapshot(db,saved$children[[1]]$group_id)
+  keep <- function() draft(kind="passage",group_id=child$id,occurred_at=day,
+    harvested=child$quantity,outputs=list(output(child$label)))
+  action <- function() group_label_checks(db,"passage","dest_1_label","",child$label,
+    list(child),stored_group_labels(db),planned_label_keys(db),reserved_plan_labels(db,child$id))[[1]]
+  reject(keep())
+  planned <- scheduled$ids[[2]]
+  plan_write(db,list(op="link",id=planned,revision=plan_item(db,planned)$revision,event_id=saved$event_id))
+  proposed <- plan_item(db,planned)$destinations[[1]]
+  stopifnot(proposed$label=="a-3",identical(action()$keep,list("A-3")))
+  task <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="task",title="Pending",planned_id=proposed$planned_id))))$ids[[1]]
+  stopifnot(!length(action()$keep))
+  reject(keep())
+  plan_write(db,list(op="cancel",id=task,revision=1L))
+  stopifnot(identical(action()$keep,list("A-3")))
+  successor <- commit(keep())$children[[1]]
+  stopifnot(successor$label=="A-3",successor$group_id!=child$id,
+            plan_item(db,planned)$event_id==saved$event_id)
   cat("PASS: branch suggestions, plan reservations, mixed known and blank destination amounts and corrections.\n")
 }
 test_branch_forms()

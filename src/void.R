@@ -54,6 +54,15 @@ read_history_record <- function(db,id) {
   record <- Filter(function(e) e$id==id,rows)[[1]]
   record$vessel <- owner$vessel
   record$quantity_unit <- owner$unit
+  # The group and episode are withdrawn with the registration. Keep their
+  # effective values and reference names as they stood when it was voided.
+  if (record$kind=="register_group") {
+    registration <- records(query(db,"SELECT g.episode_id,g.vessel_id,g.location,g.treatment AS initial_treatment,
+      p.cell_line_id,l.name AS cell_line,l.clone,p.started_at,p.started_on,p.start_precision,p.passage,p.passage_source
+      FROM culture_groups g JOIN group_episodes p ON p.group_id=g.id
+      JOIN cell_lines l ON l.id=p.cell_line_id WHERE g.id=?",record$group_id))
+    record <- c(record,registration[[1]])
+  }
   record
 }
 
@@ -93,9 +102,28 @@ void_context <- function(db,id) {
        unassigned=isTRUE(linked$group_id %in% removed),version=change_version(db))
 }
 
-# Earlier corrections are archived with their target. Remove only the exact
-# target and its audit rows, leaving separately saved companion records alone.
+# A passage edit may have been attached to a later event by an MCP client.
+# Keep its history with the group unless we are withdrawing its creation.
+retain_passage_edits <- function(db,id) {
+  edits <- records(query(db,"SELECT e.id,e.group_id FROM event_corrections c
+    JOIN events e ON e.id=c.correction_event_id WHERE c.target_event_id=? AND c.field='passage'",id))
+  for (edit in edits) {
+    birth <- group_creation_event(db,edit$group_id)
+    if (birth$id==id) next
+    execute(db,"UPDATE event_corrections SET target_event_id=? WHERE correction_event_id=?",birth$id,edit$id)
+    detail <- read_detail(db,edit$id)
+    detail$operation$event_id <- detail$changes$target_event_id <- birth$id
+    detail$changes$target_kind <- birth$kind
+    detail$changes$target_at <- birth$occurred_at
+    write_detail(db,edit$id,detail)
+  }
+}
+
+# Archive the remaining corrections with their target, leaving separately
+# saved companion records alone.
 withdraw_event <- function(db,id) {
+  retain_passage_edits(db,id)
+  changes <- record_changes(db,id)
   ids <- query(db,"SELECT correction_event_id AS id FROM event_corrections WHERE target_event_id=?",id)$id
   events <- json(as.list(c(ids,id)))
   execute(db,"DELETE FROM event_corrections WHERE target_event_id=?",id)
@@ -105,6 +133,7 @@ withdraw_event <- function(db,id) {
   execute(db,"DELETE FROM harvest_samples WHERE event_id=?",id)
   execute(db,"DELETE FROM group_relations WHERE event_id=?",id)
   execute(db,"DELETE FROM events WHERE id IN (SELECT value FROM json_each(?))",events)
+  changes
 }
 
 reopen_void_plan <- function(db,linked,unassigned) {
@@ -163,7 +192,7 @@ apply_void <- function(db,context) {
     execute(db,"DELETE FROM suspension_sources WHERE suspension_id=?",detail$suspension_id)
     execute(db,"DELETE FROM suspensions WHERE event_id=?",id)
   }
-  withdraw_event(db,id)
+  changes <- withdraw_event(db,id)
   # Release reused labels before restoring quantities on the source groups.
   for (group in context$groups) {
     impact(group,"Group removed",group$quantity,0L)
@@ -188,7 +217,7 @@ apply_void <- function(db,context) {
   for (group_id in setdiff(changed,context$removed_groups))
     execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",group_id)
   c(context[c("record","linked","unassigned","version","removed_groups")],
-    list(impact=impacts,later=unname(later)))
+    list(impact=impacts,later=unname(later),changes=changes))
 }
 
 void_condition <- function(db,gid,kind) {
@@ -219,14 +248,13 @@ commit_void <- function(db,preview,editor=NULL,reason=NULL) {
     context <- void_context(db,id)
     if (context$version!=preview$version || !identical(context$linked,preview$linked))
       cultr_error("CONFLICT","The record or linked plan changed. Preview again.","record")
-    changes <- record_changes(db,id)
     actual <- apply_void(db,context)
     if (!identical(preview,actual))
       cultr_error("CONFLICT","The effects of this cancellation changed. Preview again.","record")
     record <- context$record
     execute(db,"INSERT INTO voided_records
       (id,group_id,record_json,changes_json,voided_at,editor,reason,position,sort_at,affected_json)
-      VALUES (?,?,?,?,?,?,?,?,?,?)",id,record$group_id,json(record),json(changes),utc_now(),editor,reason,
+      VALUES (?,?,?,?,?,?,?,?,?,?)",id,record$group_id,json(record),json(actual$changes),utc_now(),editor,reason,
       record$event_order,record$sort_at,json(as.list(context$affected)))
     execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
     list(id=id,group_id=record$group_id,kind=record$kind,removed_groups=context$removed_groups)
