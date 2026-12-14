@@ -313,6 +313,8 @@ $(document).on('click', '.label-suggestions button', function () {
 $(document).on('input', '.group-label-field input', function () {
   document.getElementById(this.id + '_status').textContent = '';
   this.removeAttribute('aria-invalid');
+  const suggestion = this.closest('.group-label-field').querySelector('.auto-label');
+  if (suggestion) suggestion.disabled = suggestion.dataset.forLabel !== this.value.trim();
 });
 
 // A fresh observation needs an explicit choice, even if the operator selects the midpoint.
@@ -367,6 +369,7 @@ $(function () {
         button.type = 'button';
         button.className = keep ? 'group-link reuse-label' : 'group-link auto-label';
         button.dataset.label = label;
+        if (!keep) button.dataset.forLabel = check.label;
         if (keep) button.dataset.reuseLabel = label;
         button.textContent = label + (keep ? ' · Keep' : ' · New');
         buttons.push(button);
