@@ -150,7 +150,7 @@ document.addEventListener('click', event => {
     if (field.matches(calendarField)) {
       const picked = $(field).bsDatepicker('getFormattedDate');
       field.setCustomValidity(field.value && field.value !== picked ? 'Enter a valid date (YYYY-MM-DD).' : '');
-    } else if (!field.validity.badInput) continue;
+    } else if (!field.matches('.confluence-slider') && !field.validity.badInput) continue;
     if (field.validity.valid) continue;
     event.preventDefault();
     event.stopPropagation();
@@ -331,41 +331,71 @@ $(document).on('input', '.group-label-field input', function () {
   if (suggestion) suggestion.disabled = suggestion.dataset.forLabel !== this.value.trim();
 });
 
-// A fresh observation needs an explicit choice, even if the operator selects the midpoint.
 $(function () {
+  // The observation disclosure uses the same date precision as the other forms.
+  const mode = new Shiny.InputBinding();
+  mode.find = scope => $(scope).find('details.observation-time');
+  mode.getValue = el => el.open ? 'pick' : 'day';
+  mode.subscribe = (el,callback) => $(el).on('toggle.cultr',()=>callback(false));
+  mode.unsubscribe = el => $(el).off('.cultr');
+  Shiny.inputBindings.register(mode, 'cultr.observationTime');
+
+  // A range has a midpoint even when unset and snaps to steps of five.
+  // Keep the explicit value independent of its thumb position.
   const slider = new Shiny.InputBinding();
   slider.find = scope => $(scope).find('.confluence-slider');
-  slider.getValue = el => el.dataset.chosen ? el.valueAsNumber : null;
+  slider.getValue = el => el.dataset.chosen === undefined ? null : Number(el.dataset.chosen);
   slider.subscribe = function (el, callback) {
     const clear = el.parentElement.querySelector('.confluence-clear');
+    const toggle = el.parentElement.querySelector('.confluence-toggle');
     const output = el.parentElement.querySelector('output');
+    const prompt = output.textContent;
+    const reflect = () => {
+      const value = el.dataset.chosen;
+      output.textContent = el.type === 'number' ? '(%)' : value === undefined ? prompt : value + '%';
+      if (clear) clear.disabled = value === undefined && !el.validity.badInput;
+      if (el.type === 'range') el.setAttribute('aria-valuetext', value === undefined ? prompt : value + '%');
+      else el.removeAttribute('aria-valuetext');
+    };
     const choose = () => {
-      el.dataset.chosen = 'true';
-      const label = el.value + '%';
-      output.textContent = label;
-      if (clear) clear.disabled = false;
-      el.setAttribute('aria-valuetext', label);
+      if (el.value === '') delete el.dataset.chosen;
+      else el.dataset.chosen = el.value;
+      reflect();
       callback(false);
     };
     $(el).on('input.cultr change.cultr', choose).on('click.cultr', event => {
       // A click forwarded by the label only focuses the slider.
-      if (event.detail) choose();
+      if (el.type === 'range' && event.detail) choose();
     }).on('keydown.cultr', event => {
-      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); }
+      if (el.type === 'range' && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        choose();
+      }
+    });
+    $(toggle).on('click.cultr', () => {
+      const manual = el.type === 'range';
+      if (!manual && (el.value || el.validity.badInput) && !el.reportValidity()) return;
+      el.type = manual ? 'number' : 'range';
+      el.step = manual ? 'any' : '5';
+      el.required = manual && !clear;
+      el.classList.toggle('form-control',manual);
+      el.value = el.dataset.chosen ?? el.dataset.recorded ?? (manual ? '' : el.defaultValue);
+      toggle.textContent = manual ? 'Use slider' : 'Enter number';
+      reflect();
+      el.focus();
+      if (manual) el.select();
     });
     $(clear).on('click.cultr', () => {
       delete el.dataset.chosen;
-      el.value = el.defaultValue;
-      output.textContent = '—';
-      el.setAttribute('aria-valuetext', 'Unset');
-      clear.disabled = true;
+      el.value = el.type === 'range' ? el.defaultValue : '';
+      reflect();
       el.focus();
       callback(false);
     });
   };
   slider.unsubscribe = el => {
     $(el).off('.cultr');
-    $(el.parentElement).find('.confluence-clear').off('.cultr');
+    $(el.parentElement).find('.confluence-clear, .confluence-toggle').off('.cultr');
   };
   Shiny.inputBindings.register(slider, 'cultr.confluence');
   Shiny.addCustomMessageHandler('cultr-focus', id => document.getElementById(id)?.focus());

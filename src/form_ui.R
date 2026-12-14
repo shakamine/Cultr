@@ -13,11 +13,14 @@ group_label_input <- function(id="label", title="Group label", base=NULL, value=
 confluence_slider <- function(id, label, recorded=NULL, optional=FALSE) {
   prompt <- if (optional) "—" else if (is.null(recorded)) "Choose a value" else paste0("Recorded ", recorded, "%")
   div(class=paste("form-group confluence-field",if (!optional) "wide-field"),
-    tags$label(class="control-label", `for`=id, label),
-    tags$output(`for`=id, `aria-live`="polite", prompt),
-    if (optional) tags$button(type="button",class="group-link confluence-clear",
-      `aria-label`="Clear confluence",disabled=NA,"Clear"),
+    div(class="confluence-heading",
+      tags$label(class="control-label", `for`=id, label),
+      tags$output(`for`=id, `aria-live`="polite", prompt),
+      if (optional) tags$button(type="button",class="group-link confluence-clear",
+        `aria-label`="Clear confluence",disabled=NA,"Clear"),
+      tags$button(type="button",class="group-link confluence-toggle",`aria-controls`=id,"Enter number")),
     tags$input(type="range", id=id, class="confluence-slider", min=0, max=100, step=5,
+      `data-recorded`=recorded, inputmode="decimal",
       value=if (is.null(recorded)) 50 else 5*round(recorded/5),
       `aria-valuetext`=if (optional) "Unset" else prompt))
 }
@@ -152,7 +155,7 @@ calendar_input <- function(id,label,day) {
     `data-date-force-parse`="false",required=NA,placeholder="YYYY-MM-DD")$allTags()
 }
 
-performed_input <- function(zone, initial=NULL,registration=FALSE) {
+performed_input <- function(zone, initial=NULL,registration=FALSE,observation=FALSE) {
   unknown <- registration && is.null(initial)
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
   mode <- if (day_only(initial)) "day" else "pick"
@@ -160,12 +163,17 @@ performed_input <- function(zone, initial=NULL,registration=FALSE) {
     clock <- as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
     format(clock,"%Y-%m-%d",tz=zone)
   }
+  date <- calendar_input("performed_day","Date",day)
+  time <- performed_clock(day,zone,if (mode=="pick") initial)
+  if (observation) return(wide_field(field_grid(date,
+    tags$details(id="performed_mode",class="observation-time",open=if (mode=="pick") NA,
+      tags$summary(tags$span(class="add-time","+ Time"),tags$span(class="remove-time","Remove time")),
+      time))))
   tagList(selectInput("performed_mode", if (registration) "Culture start" else "Performed",
     c(if (registration) c("Unknown"="unknown"),"Date only"="day","Date and time"="pick","Now"="now"),
     selected=if (unknown) "unknown" else mode,selectize=FALSE),
     conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
-      field_grid(calendar_input("performed_day","Date",day),
-        conditionalPanel("input.performed_mode === 'pick'",performed_clock(day,zone,if (mode=="pick") initial)))))
+      field_grid(date,conditionalPanel("input.performed_mode === 'pick'",time))))
 }
 
 performed_value <- function(input, zone) {
@@ -182,5 +190,5 @@ performed_value <- function(input, zone) {
   if (clock %in% names(choices)) return(choices[[clock]])
   if (any(startsWith(names(choices),paste0(clock," "))))
     invalid("occurred_at","This time occurs twice. Choose or type the time with its zone abbreviation.")
-  invalid("occurred_at","Enter a valid local time (HH:MM) or select Date only.")
+  invalid("occurred_at","Enter a valid local time (HH:MM) or omit the time.")
 }

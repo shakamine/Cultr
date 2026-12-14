@@ -102,10 +102,22 @@ $(function () {
   const elapsed=button('Elapsed days',()=>setAxis('elapsed'));
   const calendar=button('Calendar',()=>setAxis('calendar'));
   axis.append(elapsed,calendar);
+  function setOpacity(value) {
+    session.opacity=value;
+    opacity.value=value;
+    plot.style.setProperty('--line-opacity',value);
+  }
+  const opacity=select('Line opacity',{1:'100%',0.75:'75%',0.5:'50%',0.25:'25%'},setOpacity);
+  const opacityLabel=el('label','cm-opacity','Opacity');
+  opacityLabel.append(opacity);
   const treats=toggle('treat','Treat'), feeds=toggle('feed','Feed');
+  const markers=el('div','cm-markers');
+  markers.append(treats,feeds);
   const expand=button('',()=>{session.expanded=!session.expanded;layout();},'cm-btn cm-expand');
   const key=el('div','cm-key');
-  plotTools.append(metric,axis,treats,feeds,key,expand);
+  const plotActions=el('div','cm-plot-actions');
+  plotActions.append(key,expand);
+  plotTools.append(metric,axis,opacityLabel,markers,plotActions);
   const chartHost=el('div','cm-chart');
   const legend=el('div','cm-legend');
   const message=el('div','cm-message');
@@ -163,7 +175,7 @@ $(function () {
   hint.append(el('span','cm-different-key','Different from reference'),
     button('Reset to defaults',()=>{
       session.density=false;
-      session.opacity.clear();
+      setOpacity('1');
       settings=defaults(); save(); renderChart(); renderTable(); renderPanel();
     },'group-link'));
   candidates.append(tools,settingsPanel,tableScroll,hint);
@@ -442,16 +454,7 @@ $(function () {
     pin.addEventListener('pointerleave',()=>emphasize(pinned));
     pin.addEventListener('focus',()=>{if(pin.matches(':focus-visible')) emphasize(g.id);});
     pin.addEventListener('blur',()=>emphasize(pinned));
-    const label=el('label','cm-opacity','Opacity');
-    const opacity=select('Line opacity for '+g.display,{1:'100%',0.75:'75%',0.5:'50%',0.25:'25%'},value=>{
-      session.opacity.set(g.id,Number(value));
-      item.style.setProperty('--line-opacity',value);
-      emphasize(pinned);
-    });
-    opacity.value=session.opacity.get(g.id)??1;
-    item.style.setProperty('--line-opacity',opacity.value);
-    label.append(opacity);
-    item.append(pin,label);
+    item.append(pin);
     if (!g.reference) {
       const remove=button('×',()=>choose(g,false),'cm-remove');
       remove.setAttribute('aria-label','Remove '+g.display);
@@ -499,7 +502,7 @@ $(function () {
       session.selected.clear();pinned=null;renderChart();paintRows();
     },'group-link'));
     legend.scrollLeft=offset;
-    chart.update({series:included,events,axis,zone,density:session.density,opacity:session.opacity,treat:settings.treat,feed:settings.feed,
+    chart.update({series:included,events,axis,zone,density:session.density,treat:settings.treat,feed:settings.feed,
       onOpen:id=>Shiny.setInputValue('compare_record',id,{priority:'event'})});
     emphasize(pinned);
   }
@@ -526,9 +529,10 @@ $(function () {
     }
     for (const e of events.values()) e.group_label=groups.get(e.group_id)?.display || e.group_label;
     if (!sessions.has(ref.id)) sessions.set(ref.id,{
-      selected:new Map(),opacity:new Map(),next:0,search:'',filters:{},expanded:false,collapsed:false,density:false
+      selected:new Map(),opacity:'1',next:0,search:'',filters:{},expanded:false,collapsed:false,density:false
     });
     session=sessions.get(ref.id);
+    setOpacity(session.opacity);
     for (const id of session.selected.keys()) if (!groups.has(id)) session.selected.delete(id);
     if (changed || !groups.has(pinned)) pinned=null;
     if (changed) panel=null;

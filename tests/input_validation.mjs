@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseInputValidation({page, click, tap, fill}) {
+export async function exerciseInputValidation({page, click, tap, fill, screenshot}) {
   const date = page.locator('#performed_day input');
   const note = page.locator('#note');
   const notes = page.locator('#details [data-event-kind=note]');
   const observation = page.locator('#details [data-event-kind=observe]');
   const modal = page.locator('#shiny-modal');
+  await click('masters');
+  await modal.getByText('Reference data',{exact:true}).first().waitFor();
+  await page.mouse.click(3,100);
+  await modal.waitFor({state:'detached'});
 
   async function reject(action, field) {
     await click(action);
@@ -61,6 +65,9 @@ export async function exerciseInputValidation({page, click, tap, fill}) {
   await notes.filter({hasText:'Use current time'}).waitFor();
 
   await observation.locator('[data-correct-id]').click();
+  const clock = page.locator('#performed_clock');
+  assert.equal(await clock.inputValue(),'10:00');
+  assert.ok(await clock.isVisible());
   const more = '.extra-fields:has(#edit_sampled_quantity) > summary';
   await tap(more);
   const sampled = page.locator('#edit_sampled_quantity');
@@ -86,6 +93,52 @@ export async function exerciseInputValidation({page, click, tap, fill}) {
   const changes = observation.locator('.history-change');
   assert.equal(await changes.count(), 1);
   assert.match(await changes.textContent(), /Sampled quantity\s*1\s*→\s*\(empty\)/);
+
+  // Date precision and manual values survive switching controls and editing.
+  await click('observe');
+  const toggle = modal.locator('.confluence-toggle');
+  const pct = modal.locator('#confluence_pct');
+  await pct.waitFor();
+  assert.equal(await modal.locator('select#performed_mode').count(),0);
+  assert.ok(await clock.isHidden());
+  await screenshot('observe-date');
+  await page.setViewportSize({width:320,height:680});
+  await screenshot('observe-date-small');
+  await page.setViewportSize({width:1280,height:720});
+  await date.fill('2026-12-08');
+  await date.blur();
+  await tap('.observation-time summary');
+  await clock.fill('937');
+  await toggle.click();
+  assert.equal(await pct.inputValue(),'');
+  await reject('save_record',pct);
+  await pct.fill('101');
+  await reject('save_record',pct);
+  await pct.fill('62.5');
+  await screenshot('observe-number');
+  await page.setViewportSize({width:320,height:680});
+  await screenshot('observe-number-small');
+  assert.ok(await modal.locator('.modal-body').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:1280,height:720});
+  await toggle.click();
+  assert.equal(await modal.locator('.confluence-field output').innerText(),'62.5%');
+  await toggle.click();
+  assert.equal(await pct.inputValue(),'62.5');
+  await toggle.click();
+  await click('save_record');
+  await modal.waitFor({state:'detached'});
+  const added = observation.filter({hasText:'62.5% confluence'});
+  await added.locator('.history-time').filter({hasText:'2026-12-08 09:37'}).waitFor();
+  await added.locator('[data-correct-id]').click();
+  await toggle.click();
+  assert.equal(await modal.locator('#replacement_pct').inputValue(),'62.5');
+  await modal.locator('#replacement_pct').fill('0');
+  await tap('.observation-time summary');
+  assert.ok(await clock.isHidden());
+  await click('save_record');
+  await modal.waitFor({state:'detached'});
+  const corrected = observation.filter({has:page.locator('.history-time[datetime="2026-12-08"]')});
+  await corrected.locator('.history-headline').filter({hasText:/^0% confluence/}).waitFor();
 
   // The first search result is selected implicitly. Follow a full-label
   // search through a rename, even without a click on the group.

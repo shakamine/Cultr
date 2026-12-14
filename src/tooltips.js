@@ -162,13 +162,14 @@
     'Duplicate item': 'Copy this item and its dates into another editable row.',
     Duplicate: 'Make independent copies, leaving the original schedule unchanged.',
     Omit: 'Exclude this item from this operation. The original stays in its plan.',
-    'Record now': 'Open the culture form and review the link to this item before saving.',
+    'Record now': 'Open the record form for this item. Saving an observation completes the item automatically.',
     'Link existing record': 'Complete this item using a matching record already in History.',
     'Link planned group': 'Assign pending items for this planned group to an active culture.',
     'Keep on source': 'Keep this item assigned to its original group and clear Needs review.',
     'Postpone from here': 'Preview a date shift for this and later pending items in the same plan.',
     'Schedule history': 'See when this item changed and compare its previous and current details.',
     'Next eligible backup': 'The next time a visit can trigger an automatic backup if data has changed.',
+    'Storage used for backups': 'Total size of the copies listed in Backup history. The current database is excluded.',
     'Before restore': 'Copy of the previous database saved just before a restore. Kept until deleted.'
   };
 

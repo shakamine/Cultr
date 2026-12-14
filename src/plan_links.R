@@ -81,7 +81,7 @@ edit_plan_preview <- function(db,scope) {
   if (length(items)) list(affected=items,targets=vapply(scope$children,`[[`,"","label"))
 }
 
-plan_link_preview <- function(db,draft,preferred=NULL) {
+plan_link_preview <- function(db,draft,preferred=NULL,from_plan=FALSE) {
   scope <- plan_link_scope(draft)
   kind <- draft$operation$kind
   # Feed or Treat may add an observation. Suggest its own plans alongside
@@ -93,8 +93,13 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
   candidates <- matches(kind)
   observations <- matches(companion)
   affected <- Filter(function(i) !is.null(i$group_id) && i$group_id %in% scope$affected,rows)
-  if (!is.null(preferred) && !preferred %in% vapply(candidates,`[[`,"","id"))
-    invalid("schedule","The planned item no longer matches this record. Check its group and operation in Plans.")
+  if (!is.null(preferred)) {
+    index <- match(preferred,vapply(candidates,`[[`,"","id"))
+    if (is.na(index))
+      invalid("schedule","The planned item no longer matches this record. Check its group and operation in Plans.")
+    # Record now identifies the observation. As planned only copies quantities.
+    if (from_plan && kind=="observe") return(list(fixed=candidates[[index]]))
+  }
   if (!length(candidates) && !length(observations) && !length(affected)) return(NULL)
   # Only pending items referencing the exact placeholder are eligible. Resolve
   # all matching plans together, even when several candidates share a group.
@@ -121,8 +126,9 @@ plan_link_label <- function(i) {
 
 plan_assignment_key <- function(i,d) paste0("plan_assign_",i$id,"_",d$planned_id)
 
-plan_link_controls <- function(links) {
+plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=display_zone())) {
   if (is.null(links)) return(NULL)
+  if (!is.null(links$fixed)) return(shiny::tags$p("Completes ",plan_link_label(links$fixed)))
   targets <- links$targets
   candidate_ids <- vapply(links$candidates,`[[`,"","id")
   observation_ids <- vapply(links$observations,`[[`,"","id")
@@ -131,14 +137,23 @@ plan_link_controls <- function(links) {
   labels <- stats::setNames(vapply(items,plan_link_label,""),ids)[!duplicated(ids)]
   repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
   labels[repeated] <- paste(labels[repeated],substr(names(labels)[repeated],1,8),sep=" · ")
-  choices <- stats::setNames(candidate_ids,labels[candidate_ids])
+  today_ids <- ids[vapply(items,function(i) identical(i$day,today),TRUE)]
+  picker <- function(key,label,options,selected="none") {
+    if (!length(options)) return(NULL)
+    choices <- stats::setNames(options,labels[options])
+    due <- options %in% today_ids
+    if (any(due)) {
+      label <- shiny::tagList(label,shiny::tags$span(class="plan-link-today",paste("Today",sum(due),sep=" · ")))
+      names(choices)[due] <- paste("Today",names(choices)[due],sep=" · ")
+      choices <- c(choices[due],choices[!due])
+    }
+    shiny::selectInput(key,label,choices=c("Save without linking"="none",choices),
+                       selected=selected,selectize=FALSE,width="100%")
+  }
   shiny::tags$section(class="inset-section",
     shiny::tags$h3("Plans"),
-    if (length(choices)) shiny::selectInput("plan_link","Complete scheduled item (optional)",
-      choices=c("Save without linking"="none",choices),selected=links$preferred %||% "none",selectize=FALSE,width="100%"),
-    if (length(observation_ids)) shiny::selectInput("plan_observation_link","Complete scheduled observation (optional)",
-      choices=c("Save without linking"="none",stats::setNames(observation_ids,labels[observation_ids])),
-      selected="none",selectize=FALSE,width="100%"),
+    picker("plan_link","Complete scheduled item (optional)",candidate_ids,links$preferred %||% "none"),
+    picker("plan_observation_link","Complete scheduled observation (optional)",observation_ids),
     lapply(links$candidates,function(i) {
       controls <- lapply(i$destinations,function(d) {
         items <- links$followups[[d$planned_id]]
@@ -171,6 +186,7 @@ plan_link_controls <- function(links) {
 
 plan_link_inputs <- function(links,input) {
   if (is.null(links)) return(NULL)
+  if (!is.null(links$fixed)) return(list(link=links$fixed[c("id","revision")]))
   # The Shiny session may retain a value from a previous modal after removal.
   selection <- function(items,key) {
     selected <- if (length(items)) input[[key]] %||% "none" else "none"

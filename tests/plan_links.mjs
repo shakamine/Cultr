@@ -72,6 +72,27 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await empty();
   assert.equal(await history.count(),before+2);
 
+  // Cultures highlights today's match but leaves the choice to the user.
+  await schedule('observe');
+  await click('observe');
+  await preview('confluence_pct','55');
+  assert.equal(await link.inputValue(),'none');
+  assert.equal(await page.locator('#record-review .plan-link-today').innerText(),'Today · 1');
+  assert.match(await link.locator('option').nth(1).innerText(),/^Today · G01/);
+  await screenshot('observation-link-today');
+  await commit();
+  await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();
+
+  // Record now already identifies the target, so Save completes it directly.
+  await click('tab_plans');
+  await recordNow('#plans_view .pv-pending [data-plan-open]');
+  await fill('confluence_pct','65');
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
+  await click('tab_cultures');
+  await empty();
+  await history.filter({hasText:'65% confluence'}).waitFor({state:'attached'});
+
   // Transfer another item to a newly created successor by its preview position.
   await schedule('observe');
   await click('action_split_group');
@@ -81,9 +102,9 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await page.locator('#details h2').filter({hasText:/^G02$/}).waitFor();
   await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();
   await recordNow();
-  await preview('confluence_pct','75');
-  assert.match(await link.inputValue(),/^[0-9a-f]{32}$/);
-  await commit();
+  await fill('confluence_pct','75');
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await empty();
   await page.waitForFunction(()=>document.querySelector('#details').innerText.includes('75%'));
 

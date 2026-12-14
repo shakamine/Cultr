@@ -347,8 +347,9 @@ window.cultrPlanViews = function (root, api) {
         (i.time || (i.day?'Any time':''));
       const content = span('pv-content',title);
       if (amounts) content.append(span('pv-plan-label',amounts));
-      if ((view!=='list' || grouping!=='plan') && i.plan_name) content.append(span('pv-plan-label',i.plan_name));
       open.append(span('pv-time',timing),span('pv-group',group(i)||'Unassigned'),content);
+      if ((view!=='list' || grouping!=='plan') && i.plan_name) open.append(span('pv-plan-label pv-plan-name',i.plan_name));
+      if (view==='list' && i.notes) open.append(span('pv-notes',i.notes));
     }
     const tags = flags(i);
     if (tags) open.append(tags);
@@ -455,7 +456,7 @@ window.cultrPlanViews = function (root, api) {
     });
   }
   function byDate() {
-    const result = div('pv-section',dateSections(items.filter(isPast)));
+    const result = div('pv-section pv-rows',dateSections(items.filter(isPast)));
     const overdue = items.filter(i=>isPending(i) && isEarlier(i));
     if (overdue.length)
       result.append(node('h2','pv-overdue','Overdue'),...dateSections(overdue));
@@ -463,7 +464,7 @@ window.cultrPlanViews = function (root, api) {
     return result;
   }
   function byPlan() {
-    return div('pv-section',Array.from(Map.groupBy(items,planKey),([id,entries])=>{
+    return div('pv-section pv-rows',Array.from(Map.groupBy(items,planKey),([id,entries])=>{
       // Hiding completed rows must not make a plan appear less complete.
       const full = planRows.get(id);
       const active = full.filter(i=>i.status!=='canceled');
@@ -487,7 +488,7 @@ window.cultrPlanViews = function (root, api) {
     }));
     const labels = Map.groupBy(sections,s=>s.name.trim().toLowerCase());
     sections.sort((a,b)=>Number(!a.key)-Number(!b.key) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
-    return div('pv-section',sections.map(({key,name,entries})=>{
+    return div('pv-section pv-rows',sections.map(({key,name,entries})=>{
       const repeated = labels.get(name.trim().toLowerCase()).length>1;
       const title = [name,repeated && key && span('pv-progress',key.split(':')[1].slice(0,8)),
         entries[0].planned_id && span('pv-planned','Planned')];

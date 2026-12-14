@@ -14,7 +14,7 @@ record_edit_inputs <- function(target,zone) {
     label <- edit_labels[[field]]
     id <- paste0("edit_",field)
     switch(field,
-      occurred_at=performed_input(zone,value),
+      occurred_at=performed_input(zone,value,observation=kind=="observe"),
       quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),

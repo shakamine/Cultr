@@ -280,6 +280,33 @@ test_plan_links <- function() {
   stopifnot(item(copy$id)$destinations[[1]]$label=="Branch B only",
     identical(item(first$id)$destinations,first$destinations),
     grepl("Destination 1 · Branch A",item(ids[2])$group_label,fixed=TRUE))
+
+  # A direct observation links only the chosen item, even if Shiny retains a
+  # previous selection. Copying quantities from Cultures leaves it optional.
+  observed <- group("Scheduled observation")
+  earlier <- add("observe",observed)
+  today <- add("observe",observed)
+  plan_change(db,today,1L,list(day="2026-01-08"),"Moved")
+  reading <- function() draft("observe",group_id=observed,occurred_at=at,confluence_pct=55)
+  d <- reading()
+  manual <- plan_link_preview(db,d)
+  controls <- as.character(plan_link_controls(manual,today="2026-01-08"))
+  stopifnot(grepl("Today · 1",controls),grepl("Today · Scheduled observation",controls),
+            regexpr(today,controls)<regexpr(earlier,controls),
+            !grepl("Today",as.character(plan_link_controls(manual,today="2026-02-01"))),
+            is.null(plan_link_inputs(manual,list())),
+            is.null(plan_link_inputs(plan_link_preview(db,d,today),list(plan_link="none"))))
+  direct <- plan_link_preview(db,d,today,from_plan=TRUE)
+  auto <- plan_link_inputs(direct,list(plan_link=earlier))
+  stopifnot(auto$link$id==today,!grepl("select",as.character(plan_link_controls(direct))))
+  reject(plan_link_preview(db,d,unmatched,from_plan=TRUE))
+  count <- nrecords()
+  plan_change(db,today,auto$link$revision,list(notes="Updated"),"Edited")
+  reject(commit(d,auto))
+  stopifnot(nrecords()==count,item(today)$status=="pending")
+  d <- reading()
+  saved <- commit(d,plan_link_inputs(plan_link_preview(db,d,today,from_plan=TRUE),list()))
+  stopifnot(item(today)$event_id==saved$event_id,item(earlier)$status=="pending")
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

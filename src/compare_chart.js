@@ -227,6 +227,7 @@ window.cultrCompareChart = function(host) {
       'aria-label':p.description.join(' · ')+(p.near.length>1?' · Choose from '+p.near.length+' records':'')});
     svg(button,'circle',{class:'cp-target',r:11});
     if (p.reading) {
+      button.classList.add('cp-reading');
       svg(button,'circle',{r:p.groups[0].reference?5:4.5,'stroke-width':2,stroke:'currentColor',
         fill:e.kind==='passage'||e.value_basis==='measured'?'currentColor':'white','data-basis':e.value_basis??e.kind});
     } else {
@@ -250,14 +251,10 @@ window.cultrCompareChart = function(host) {
 
   function highlight(id) {
     emphasized=id;
-    for (const {el,groups,curve} of layers) {
+    for (const {el,groups} of layers) {
       const match=id && groups.find(g=>g.id===id);
       el.classList.toggle('cp-dim',!!id && !match);
-      // A shared path uses the same group's opacity and color. CSS still
-      // handles temporary dimming and keyboard focus on a point.
-      const group=match||groups[0];
-      el.style.color=group.color;
-      if (curve) el.setAttribute('opacity',settings.opacity?.get(group.id)??1);
+      el.style.color=(match||groups[0]).color;
     }
   }
 
@@ -329,7 +326,7 @@ window.cultrCompareChart = function(host) {
       labels.push({x,y,w});
       label.setAttribute('x',x);
       label.setAttribute('y',y);
-      layers.push({el:label,groups:p.groups,curve:true});
+      layers.push({el:label,groups:p.groups});
     }
   }
 
@@ -400,7 +397,7 @@ window.cultrCompareChart = function(host) {
       const el=svg(root,'line',{x1:from.x,y1:from.y,x2:to.x,y2:to.y,class:'cp-segment',
         'stroke-width':groups[0].reference?3:2});
       if (settings.density) el.setAttribute('stroke-dasharray','6 5');
-      layers.push({el,groups,curve:true});
+      layers.push({el,groups});
     }
     if (settings.density) labelPassages(root,marks,segments,left,top,bottom);
     // Keep every point at its recorded position. If hit areas overlap, offer
@@ -415,7 +412,7 @@ window.cultrCompareChart = function(host) {
             Math.hypot(p.x-other.x,p.y-other.y)<(p.reading?10:21)) p.near.push(other);
       }
     }
-    for (const p of marks) layers.push({el:markButton(root,p),groups:p.groups,curve:p.reading});
+    for (const p of marks) layers.push({el:markButton(root,p),groups:p.groups});
     root.addEventListener('click',ev=>{ if (!ev.target.closest('.cp-mark')) closePopup(); });
     highlight(emphasized);
   }
