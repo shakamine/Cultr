@@ -93,7 +93,9 @@ app_page <- function(zone=display_zone()) {
           tags$label("Cell count format",tags$select(id="cell_format",class="form-control",
             tags$option(value="scientific","5.0E5"),tags$option(value="grouped","500,000"),
             tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M"))),
-          tags$label(class="schedule-time-pref",tags$input(type="checkbox",id="schedule_time_default"),
+          tags$label(class="option-check",tags$input(type="checkbox",id="inline_icons",checked=NA),
+                     "Show inline icons"),
+          tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default"),
                      "Always show schedule time fields"),
           tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"))),
       help_button(id="help_open"))),
@@ -110,9 +112,9 @@ app_page <- function(zone=display_zone()) {
           div(class = "actions",
               actionButton("masters", "Reference data"),
               conditionalPanel("input.inventory === 'frozen'",
-                actionButton("external_thaw","Thaw external vials",class="btn-primary")),
+                actionButton("external_thaw",tagList(culture_icon("thaw"),"Thaw external vials"),class="btn-primary")),
               conditionalPanel("input.inventory !== 'frozen'",
-                actionButton("new_group", "Register group", class = "btn-primary")))),
+                actionButton("new_group",tagList(culture_icon("register_group"),"Register group"),class="btn-primary")))),
       tags$section(class = "panel-box", `aria-label` = "Active groups",
         div(class = "search-row inventory-filters",
           selectInput("inventory", "Inventory", c("Active cultures" = "active", "Frozen stock" = "frozen", "Ended cultures" = "ended"), selectize = FALSE),
@@ -135,7 +137,7 @@ app_page <- function(zone=display_zone()) {
 title_for <- c(note="Note",register_cell_line = "Register cell line", register_vessel = "Register vessel",
                edit_cell_line="Edit cell line",edit_vessel="Edit vessel",
                register_group = "Register group", observe = "Record observation", feed = "Record feed", passage="Passage", split_group="Split group", treat="Treat", lifecycle_titles)
-record_footer <- function(kind,steps=FALSE) tagList(modalButton("Cancel"),
+record_footer <- function(kind,steps=FALSE,void_action=NULL) tagList(void_action,modalButton("Cancel"),
   if (steps) tags$button(type="button", class="btn btn-primary step-next",
                         `data-passage-step`="seeding", "Next: seeding"),
   if (!kind %in% c("passage_number",reference_edits))
@@ -143,17 +145,18 @@ record_footer <- function(kind,steps=FALSE) tagList(modalButton("Cancel"),
   if (kind %in% c(optional_preview,"passage_number","correct","branch_edit",reference_edits))
     actionButton("preview", "Preview", class="btn-primary"))
 optional_preview <- c("passage","split_group","freeze","thaw","harvest_cells","end")
-record_modal <- function(title, ..., topic, wide=FALSE, steps=FALSE,kind="correct",saved_rows=0L) {
+record_modal <- function(title, ..., topic, wide=FALSE, steps=FALSE,kind="correct",saved_rows=0L,void_action=NULL) {
   showModal(modalDialog(div(class="record-form field-grid",
     `data-saved-rows`=if (kind %in% c("correct","branch_edit")) saved_rows, ...), title=help_title(title,topic),
-    size=if (wide) "l" else "m", fade=FALSE, footer=record_footer(kind,steps)))
+    size=if (wide) "l" else "m", fade=FALSE, footer=record_footer(kind,steps,void_action)))
 }
 info <- function(message, error = FALSE) showNotification(message, type = if (error) "error" else "message",
                                                           duration = if (error) 10 else 4)
 blank <- function(x) !length(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
 field_pairs <- function(x) tags$dl(class = "pairs", lapply(names(x), function(name) {
   value <- x[[name]]
-  count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration") || grepl("^(total|live|dead)_cells(_ml)?$",name)
+  count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration","Live cells","Live cells/cm²") ||
+    grepl("^(total|live|dead)_cells(_ml)?$",name)
   tagList(tags$dt(gsub("_", " ", name, fixed = TRUE)), tags$dd(if (blank(value)) "Unknown" else
     if (count) cell_count(value) else as.character(value)))
 }))
@@ -630,31 +633,30 @@ mount_workspace <- function(input, output, session, db, zone) {
     } else {
       form(list(kind="correct",group=row,event_id=event$id,target=target,version=change_version(db)))
       record_modal(paste("Edit",title_for[[event$kind]],"·",row$label),topic="corrections",
-                   record_edit_inputs(target,zone))
+                   record_edit_inputs(target,zone),void_action=void_button(db,form()))
     }
   },cultr_error=edit_unavailable))
   observeEvent(input$pick_void,{
     require_current_session(session)
-    pick <- input$pick_void
-    current <- edit_context(pick)
-    req(any(vapply(current$events,function(e) identical(e$id,pick$id) && e$kind!="correct",TRUE)))
+    f <- req(form())
+    req(!is.null(f$target),is.null(pending()))
     tryCatch({
-      preview <- preview_void(db,pick$id)
-      pending(NULL)
-      form(list(kind="void",preview=preview))
+      preview <- preview_edit_void(db,f)
+      pending(list(void=preview,return_to="pick_void"))
       void_dialog(preview,zone)
     },cultr_error=function(e) info(e$message,TRUE))
   })
   observeEvent(input$confirm_void,{
     require_current_session(session)
-    f <- req(form())
-    req(f$kind=="void")
+    preview <- req(pending()$void)
+    req(identical(form()$event_id,preview$record$id))
     tryCatch({
       shown <- selected()
-      result <- commit_void(db,f$preview,edit_text(input$editor_name,"performed_by"),edit_text(input$reason,"reason",2000L))
+      result <- commit_void(db,preview,edit_text(input$void_editor,"performed_by"),edit_text(input$void_reason,"reason",2000L))
       if (isTRUE(selected_id() %in% result$removed_groups)) selected_id(NULL)
       refresh_versions()
       if (result$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
+      pending(NULL)
       form(NULL)
       removeModal()
       info("Record voided.")
@@ -778,7 +780,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       performed_input(zone)
     modal <- function(...,wide=FALSE,steps=FALSE) {
       if (editing) record_modal(paste("Edit",title),...,edit_notes(target),topic="corrections",
-                                wide=wide,steps=steps,kind="branch_edit",saved_rows=length(destinations))
+                                wide=wide,steps=steps,kind="branch_edit",saved_rows=length(destinations),
+                                void_action=void_button(db,form()))
       else operation_modal(title,scheduled=scheduled,...,record_notes(),wide=wide,steps=steps)
     }
     if (kind=="split_group") {
@@ -990,6 +993,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   commit_record <- function() {
     require_current_session(session)
     draft <- req(pending())
+    req(is.null(draft$void))
     tryCatch({
       choices <- plan_link_inputs(draft$links,input)
       shown <- selected()

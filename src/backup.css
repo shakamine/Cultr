@@ -65,8 +65,14 @@ body.backup-active :is(#culture_workspace, #plans_view, #plan_notice),
 .backup-kind { padding: 4px 9px; border-radius: 22px; font-weight: 600; font-size: 12px; white-space: nowrap; }
 .backup-kind.automatic { background: #e6f2e9; color: #145946; }
 .backup-kind.manual { background: #e7effa; color: #355c82; }
-.backup-kind.before_restore { background: #fbefd6; color: #82510c; }
+.backup-kind.before_restore, .backup-kind.before_reset { background: #fbefd6; color: #82510c; }
 .backup-empty { color: var(--muted); border-top: 1px solid var(--line); padding: 26px 20px; text-align: center; }
+.backup-reset {
+  margin-top: 14px; padding: 18px 20px; display: flex; align-items: center;
+  justify-content: space-between; flex-wrap: wrap; gap: 14px;
+}
+.backup-reset p { color: var(--muted); margin: 6px 0 0; font-size: 14px; }
+.backup-reset .btn { color: #953d25; }
 #backup_problem, #backup_message:not(:empty), #backup_notice {
   border-radius: 8px; padding: 12px 15px; margin: 0 0 14px; font-size: 14px; background: var(--tint);
 }
@@ -90,7 +96,7 @@ body.backup-active :is(#culture_workspace, #plans_view, #plan_notice),
   .backup-stats dd { font-size: 16px; }
 }
 @media(max-width:760px) {
-  .backup-list .section-head, .backup-tools section { padding: 14px; }
+  .backup-list .section-head, .backup-tools section, .backup-reset { padding: 14px; }
   .backup-stats { grid-template-columns: 1fr; gap: 7px; padding: 12px; }
   .backup-stats div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 8px; padding: 0; }
   .backup-stats div + div { border: 0; }

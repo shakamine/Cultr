@@ -19,11 +19,11 @@ create_demo <- function(path) {
     dispatch_tool(db,"commit_operation",list(draft_id=draft$draft_id,request_id=new_id(db)),context)
   }
   line <- function(name) save("register_cell_line",name=name,source="Fictional demo")$entity_id
-  vessel <- function(name,unit) save("register_vessel",name=name,unit=unit)$entity_id
+  vessel <- function(name,unit,...) save("register_vessel",name=name,unit=unit,...)$entity_id
   aster <- line("Aster")
   lumen <- line("Lumen")
   iris <- line("Iris")
-  dish <- vessel("Display dish","dish")
+  dish <- vessel("Display dish","dish",area_cm2=10,area_source="Fictional demo")
   plate <- vessel("Display plate","plate")
   flask <- vessel("Display flask","flask")
   group <- function(label,line,vessel,start,n,p)
@@ -37,8 +37,8 @@ create_demo <- function(path) {
   observe(root,at(-10,10),33)
   observe(root,at(-8,14),72)
   branch <- event(root,"passage",at(-7,9),harvested=3L,outputs=list(
-    list(label="A02",quantity=3L,vessel_id=dish,mode="ratio"),
-    list(label="A03",quantity=2L,vessel_id=dish,mode="ratio")))
+    list(label="A02",quantity=4L,vessel_id=dish,mode="live_cells",dose=1200),
+    list(label="A03",quantity=3L,vessel_id=dish,mode="live_cells",dose=1600)))
   a2 <- branch$children[[1]]$group_id
   a3 <- branch$children[[2]]$group_id
   observe(a2,at(-5,11),24)
@@ -46,6 +46,16 @@ create_demo <- function(path) {
   event(a2,"feed",at(-3,10),confluence_pct=48)
   event(a3,"treat",at(-3,11),treatment="Demo B",confluence_pct=54)
   a4 <- event(a2,"split_group",at(-2,14),outputs=list(list(label="A04",quantity=1L)))$children[[1]]$group_id
+
+  # Two partial passages give Compare a second density point on each branch.
+  # Only the original groups remain active in the demo inventory.
+  partial <- function(id,when,label,count) {
+    transfer <- event(id,"passage",when,harvested=1L,count_mode="live",volume_ml=1,concentration=count,
+                      outputs=list(list(label=label,quantity=1L,vessel_id=dish,mode="ratio")))
+    event(transfer$children[[1]]$group_id,"end",day(0),quantity=1L)
+  }
+  partial(a2,at(-2,15),"A05",3600)
+  partial(a3,at(-1,9),"A06",5200)
   event(a4,"note",day(-1),note="See the shared history with A02.")
   observe(a3,at(-1,14),71)
   latest <- observe(a2,day(0),65)

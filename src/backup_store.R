@@ -235,7 +235,7 @@ backup_run <- function(store,kind,note,now,visit) {
 }
 
 backup_create <- function(store,kind="manual",note=NULL,now=Sys.time()) {
-  if (!scalar_text(kind) || !kind %in% c("manual","automatic","before_restore"))
+  if (!scalar_text(kind) || !kind %in% c("manual","automatic","before_restore","before_reset"))
     cultr_error("backup_error","Invalid backup type.")
   if (!is.null(note)) {
     if (!scalar_text(note)) cultr_error("backup_error","Enter a text note or leave it blank.")

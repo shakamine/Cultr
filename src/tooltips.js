@@ -16,6 +16,7 @@
     history_plan_time: 'Use the local performed time where it was recorded.',
     history_plan_notes: 'Copy attached notes. Standalone notes always become tasks.',
     cell_format: 'Change how counts appear in this browser. Stored numbers stay the same.',
+    inline_icons: 'Show operation icons in History, Lineage and Plans.',
     inventory: 'Switch between active groups, frozen vials and groups that have ended.',
     search: 'Filter this inventory by group label, cell line, clone or location.',
     culture_sort: 'Choose the order of groups in both the list and grid.',
@@ -55,7 +56,7 @@
     confluence_pct: confluence,
     scope: 'Which vessels the value represents, such as a sample, the whole group.',
     sampled_quantity: 'How many vessels were observed for this single reading.',
-    value_basis: 'In Compare, an open circle marks an estimate and a filled circle marks a measurement.',
+    value_basis: 'On the Confluence chart, an open circle marks an estimate and a filled circle marks a measurement.',
     harvested: 'Number of vessels from this group included in the suspension.',
     destination_passage: 'Enter the reported passage number for the new groups if the source number is unknown.',
     count_mode: 'Choose whether the reading counts live cells or all cells, or leave it uncounted.',
@@ -96,7 +97,7 @@
     lineage_feed: 'Show or hide medium change markers in this view.',
     lineage_back: 'Return to the previously selected group in Lineage.',
     lineage_history: 'Open records for the selected group, including groups outside the inventory filters.',
-    lineage_compare: 'Use the selected group as the reference for comparing observations.',
+    lineage_compare: 'Compare confluence or cell density with the selected group as the reference.',
     compare_lineage: 'Trace the source groups of the reference culture.',
     compare_export: 'Start an export with the reference and all selected comparison groups.',
     'export-scope': 'Choose how far back to follow source groups from the current episode.',
@@ -152,7 +153,7 @@
     'Match fields': 'Choose the equally weighted fields used to rank similar groups.',
     Match: 'Percentage of eligible fields that match the reference.',
     'Initial quantity': 'Live cells per vessel at the start. Comparisons require the same unit and basis.',
-    'Elapsed days': 'Align observations by time since each group started.',
+    'Elapsed days': 'Align points by time since each group started.',
     'Clear all': 'Remove comparison groups and keep the reference.',
     'Reset match settings': 'Select all six fields and restore the default tolerances.',
     'Reset to defaults': 'Restore default match, chart and sorting preferences for this browser.',
@@ -183,7 +184,6 @@
     ['[data-history-jump="oldest"]', 'Jump to the earliest matching record.'],
     ['[data-history-jump="latest"]', 'Jump to the most recent matching record.'],
     ['.history-show-voided', 'Include voided records as read-only entries.'],
-    ['[data-void-id]', 'Check the effects of voiding this record before confirming.'],
     ['#export-optional > summary', 'Choose which extra fields the download includes.'],
     ['[data-correct-id]', 'Correct the original record. Linked views will show the updated value.'],
     ['[data-passage-group]', hints.edit_passage],
@@ -201,8 +201,11 @@
     ['.cm-row-label input', 'Add or remove this group from the comparison chart.'],
     ['.cm-measured', 'Filled circles show observations recorded as measurements.'],
     ['.cm-estimate', 'Open circles show observations recorded as estimates.'],
+    ['.cm-seed', 'Open circles show the initial density. Hover over a point to check for a target.'],
+    ['.cm-passage', 'Filled circles show the density from the vessels counted at passage.'],
+    ['.cm-metric button:last-child', 'Compare live cells per cm² at seeding and passage.'],
     ['.cm-remove', 'Remove this group from the chart. Its records stay in Cultures.'],
-    ['.cm-axis button:last-child', 'Place observations on their recorded calendar dates.'],
+    ['.cm-axis button:last-child', 'Place points on their recorded calendar dates.'],
     ['.cm-check input', 'Show or hide these events below the plot.'],
     ['.cm-search', 'Narrow the candidate list while keeping the groups already on the chart.'],
     ['.cm-tools-right button:first-of-type', 'Filter candidates by status, observations or the fields that match the reference.'],
@@ -222,6 +225,8 @@
   ];
 
   function describe(control) {
+    if (control.id === 'pick_void') return control.getAttribute('aria-description') ||
+      'Check the effects of voiding this record before confirming.';
     const key = (control.id || control.name || control.closest('.shiny-date-input')?.id || '')
       .replace(/-selectized$/, '').replace(/^(dest_\d+_|amount_)/, '');
     if (control.id === 'label') {

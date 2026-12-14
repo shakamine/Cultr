@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'history', async ({page, tap, change}) => {
+await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) => {
   const panel = page.locator('#details .history-browser');
   await panel.waitFor().catch(async error => {
     console.error((await page.locator('body').innerText()).slice(-420));
@@ -10,6 +10,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change}) => {
   });
   const visible = panel.locator('.history-item:not([hidden])');
   assert.equal(await visible.count(), 54);
+  assert.equal(await panel.getByRole('button',{name:'Void',exact:true}).count(),0);
   assert.equal(await panel.locator('.history-filters').isVisible(), false);
   await tap('#details .history-filter');
   await change('#details .history-filters select', 'note');
@@ -42,6 +43,36 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change}) => {
   assert.match(await panel.locator('.history-changes').innerText(), /Duplicate/);
   await tap('#details .history-clear');
   assert.equal(await visible.count(), 55);
+
+  const modal = page.locator('#shiny-modal');
+  const cancel = async () => {
+    await tap('.modal-footer [data-dismiss=modal]');
+    await modal.waitFor({state:'detached'});
+  };
+  const openVoid = modal.getByRole('button',{name:'Void',exact:true});
+  const memo = panel.locator('.history-item').filter({hasText:'Memo 51'});
+  await memo.locator('[data-correct-id]').click();
+  await change('#note','Unsaved draft');
+  await tap('.record-form .extra-fields summary');
+  await change('#reason','Edit reason');
+  await openVoid.click();
+  const review = page.locator('#record-review');
+  await review.waitFor();
+  assert.equal(await review.locator('.help-open').getAttribute('data-help'),'void');
+  assert.match(await review.innerText(),/Note · Initial[\s\S]*Memo 51/);
+  assert.doesNotMatch(await review.innerText(),/Unsaved draft/);
+  assert.equal(await page.locator('#void_reason').inputValue(),'');
+  await change('#void_reason','Void reason');
+  await click('edit_record');
+  await modal.locator('#pick_void:focus').waitFor();
+  assert.equal(await page.locator('#note').inputValue(),'Unsaved draft');
+  assert.equal(await page.locator('#reason').inputValue(),'Edit reason');
+  await openVoid.click();
+  await review.waitFor();
+  await cancel();
+  assert.equal(await memo.count(),1);
+  assert.equal(await memo.locator('.history-edited').count(),0);
+
   await tap('#details [data-source-id]');
   await tap('#source_records .history-filter');
   await change('#source_records .history-filters input', 'Memo 51');
@@ -50,9 +81,42 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change}) => {
   await tap('#source_back');
   assert.equal(await visible.count(), 55);
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await panel.locator('[data-event-kind=register_group] [data-correct-id]').click();
+  await openVoid.waitFor();
+  assert.ok(await openVoid.isDisabled());
+  assert.ok(await openVoid.evaluate(el => el.getBoundingClientRect().right <
+    document.querySelector('.modal-footer [data-dismiss=modal]').getBoundingClientRect().left));
+  const tooltip = page.locator('#cultr_tooltip');
+  await openVoid.hover();
+  await tooltip.waitFor();
+  assert.match(await tooltip.innerText(),/Initial is needed by note .* and \d+ more/);
+  assert.ok(await tooltip.evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
+  await page.mouse.move(0,0);
+  await modal.getByRole('button',{name:'Cancel'}).press('Shift+Tab');
+  await tooltip.waitFor();
+  assert.equal(await openVoid.getAttribute('aria-describedby'),'cultr_tooltip');
+  await openVoid.press('Enter');
+  assert.equal(await review.count(),0);
+  await cancel();
+  await tap('#details [data-event-kind=split_group] [data-correct-id]');
+  await openVoid.click();
+  await review.waitFor();
+  assert.match(await review.innerText(),/Group removed/);
+  await cancel();
+  await tap('#details [data-source-id]');
+  await tap('#source_records [data-correct-id]');
+  await openVoid.click();
+  await review.waitFor();
+  assert.match(await review.innerText(),/Memo 51/);
+  await change('#void_editor','Reviewer');
+  await change('#void_reason','Mistake');
+  await click('confirm_void');
+  await modal.waitFor({state:'detached'});
+  await memo.locator('.history-edited').click();
+  assert.match(await memo.locator('.history-changes').innerText(),/Voided by Reviewer[\s\S]*Mistake/);
   await change('#inventory','ended');
   await tap('.history-archive > summary');
   await tap('.history-archive .history-edited');
   assert.match(await page.locator('.history-archive .history-changes').innerText(), /Entered by mistake/);
-  console.log('PASS: History filters, order, jumps, source History, archive and small viewport.');
+  console.log('PASS: History filters, order, jumps, source History, edit and void, archive and small viewport.');
 });

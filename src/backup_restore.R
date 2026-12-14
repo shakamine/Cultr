@@ -28,13 +28,16 @@ restore_validate <- function(db, live, size) {
 }
 
 restore_stale <- function() cultr_error("CONFLICT",
-  "The current data or selected backup changed. Review a new comparison and confirm again.")
+  "The current data or selected target changed. Review a new comparison and confirm again.")
+
+reset_demo <- file.path("docs", "demo", "demo.sqlite")
 
 restore_available <- function(store, path) {
   if (!scalar_text(path) || !backup_exists(path) ||
       any(file.exists(paste0(path, c("-wal", "-journal"))))) return(FALSE)
   file <- normalizePath(path, winslash="/", mustWork=TRUE)
   if (identical(file, store$source)) return(FALSE)
+  if (identical(path, reset_demo)) return(TRUE)
   if (identical(dirname(file), store$dir)) {
     id <- sub("[.]sqlite$", "", basename(file))
     return(tryCatch(identical(file, backup_path(store, id)), error=function(e) FALSE))
@@ -45,9 +48,11 @@ restore_available <- function(store, path) {
 
 # Only an isolated copy is opened with SQLite. Retain no temporary databases
 # between showing the comparison and receiving explicit confirmation.
-with_restore_copy <- function(store, path, fn, expected=NULL) {
-  if (!restore_available(store, path)) {
+with_restore_copy <- function(store, path, fn, expected=NULL, reset=NULL) {
+  fresh <- identical(reset, "empty")
+  if (!fresh && !restore_available(store, path)) {
     if (!is.null(expected)) restore_stale()
+    if (identical(reset, "demo")) invalid("backup", "The bundled demo database is unavailable.")
     invalid("backup", "Select an available, standalone Cultr backup file.")
   }
   directory <- tempfile("cultr-restore-")
@@ -55,9 +60,13 @@ with_restore_copy <- function(store, path, fn, expected=NULL) {
     invalid("backup", "Could not create a private folder to check the backup.")
   on.exit(unlink(directory, recursive=TRUE, expand=FALSE))
   copy <- file.path(directory, "target.sqlite")
-  if (!file.copy(path, copy, copy.mode=FALSE))
+  if (fresh) {
+    # Rebuild the private candidate from the schema used at first launch.
+    empty <- DBI::dbConnect(RSQLite::SQLite(), copy, loadable.extensions=FALSE)
+    tryCatch(initialize_database(empty), finally=DBI::dbDisconnect(empty))
+  } else if (!file.copy(path, copy, copy.mode=FALSE))
     invalid("backup", "Could not copy the selected file for verification.")
-  hash <- digest::digest(file=copy, algo="sha256")
+  hash <- tools::sha256sum(copy)[[1]]
   if (!is.null(expected) && !identical(hash, expected)) restore_stale()
   tryCatch({
     db <- DBI::dbConnect(RSQLite::SQLite(), copy, flags=RSQLite::SQLITE_RW,
@@ -69,12 +78,19 @@ with_restore_copy <- function(store, path, fn, expected=NULL) {
   fn(db, hash)
 }
 
-backup_preview <- function(store, path) with_restore_copy(store, path, function(db, hash) {
-  DBI::dbWithTransaction(store$db, {
-    list(path=path, sha256=hash, current=restore_summary(store$db), target=restore_summary(db),
-         revision=backup_revision(store$db))
+backup_preview <- function(store, path=NULL, reset=NULL) {
+  if (!is.null(reset)) {
+    if (identical(reset, "demo")) path <- reset_demo
+    else if (identical(reset, "empty")) path <- NULL
+    else invalid("backup", "Choose demo data or an empty database.")
+  }
+  with_restore_copy(store, path, reset=reset, fn=function(db, hash) {
+    DBI::dbWithTransaction(store$db, {
+      list(path=path, reset=reset, sha256=hash, current=restore_summary(store$db),
+           target=restore_summary(db), revision=backup_revision(store$db))
+    })
   })
-})
+}
 
 restore_rows <- function(db) {
   # Use only the live database's trusted definitions. Existing records must
@@ -111,9 +127,11 @@ restore_install <- function(store, candidate, preview) {
         !identical(preview$revision, backup_revision(db)) ||
         !identical(preview$current, restore_summary(db)) ||
         !identical(preview$target, restore_summary(candidate)) ||
-        !identical(preview$sha256, digest::digest(file=preview$path, algo="sha256"))) restore_stale()
-    before <- tryCatch(backup_create(store, "before_restore"), error=function(e)
-      invalid("backup", "Could not create and verify the Before restore backup. Restore canceled."))
+        (!is.null(preview$path) && !identical(preview$sha256, tools::sha256sum(preview$path)[[1]])))
+      restore_stale()
+    safety <- if (is.null(preview$reset)) "before_restore" else "before_reset"
+    before <- tryCatch(backup_create(store, safety), error=function(e)
+      invalid("backup", "Could not create and verify a safety backup. The current data is unchanged."))
     restore_rows(db)
     backup_check(db)
     if (!identical(restore_schema(db), restore_schema(candidate)) ||
@@ -126,7 +144,7 @@ restore_install <- function(store, candidate, preview) {
 backup_restore <- function(store, preview) {
   if (!scalar_text(store$source)) invalid("backup", "Restore requires a database file on disk.")
   if (!scalar_text(preview$sha256)) restore_stale()
-  with_restore_copy(store, preview$path, expected=preview$sha256, fn=function(db, hash) {
+  with_restore_copy(store, preview$path, expected=preview$sha256, reset=preview$reset, fn=function(db, hash) {
     tryCatch(restore_install(store, db, preview), error=function(e) {
       if (inherits(e, "cultr_error")) stop(e)
       invalid("backup", "Restore failed. The current database is unchanged.")

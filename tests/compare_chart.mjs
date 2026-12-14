@@ -54,8 +54,10 @@ const render=(series,options={})=>chart.update({series,events,axis:'elapsed',zon
 
 render([a]);
 assert.equal(lines().length,2);
+assert.ok([...lines(),...points()].every(n=>n.opacity===1));
 assert.ok(!lines().some(l=>l.x2===nodes('cp-separation')[0].x1));
-render([a,b]);
+const opacity=new Map([['A',.5],['B',.25]]);
+render([a,b],{opacity});
 assert.equal(points().length,4);
 assert.equal(lines().length,4);
 assert.equal(mark('a').children[1].fill,'currentColor');
@@ -67,11 +69,19 @@ assert.equal(branches.length,2);
 assert.ok(branches.every(l=>l.y1===stem.y2));
 const continuing=branches.find(l=>l.style.color==='teal');
 assert.ok(Math.abs(stem.y2-(stem.y1+(continuing.y2-stem.y1)/3))<1e-8);
+assert.equal(continuing.opacity,.5);
+assert.equal(branches.find(l=>l.style.color==='blue').opacity,.25);
+assert.equal(mark('b').opacity,.25);
+assert.equal(mark('feed').opacity,undefined);
+assert.equal(stem.opacity,.5);
 chart.highlight('B');
 assert.equal(stem.style.color,'blue');
+assert.equal(stem.opacity,.25);
+assert.equal(mark('common').opacity,.25);
 assert.ok(mark('a')['cp-dim'] && !mark('common')['cp-dim']);
 chart.highlight(null);
 assert.equal(stem.style.color,'teal');
+assert.equal(stem.opacity,.5);
 mark('common').dispatchEvent(new Event('pointerenter'));
 assert.ok(nodes('cp-tooltip')[0].children.some(n=>n.textContent.includes('Shared by A, B')));
 mark('common').dispatchEvent(new Event('click'));
@@ -97,6 +107,36 @@ const choices=nodes('cp-overlap')[0].children.filter(n=>n.tag==='button');
 assert.equal(choices.length,2);
 choices[1].dispatchEvent(new Event('click'));
 assert.equal(opened,'b');
+
+// One shared start, two partial passages on A and one on B. Split markers
+// should not invent density readings or join one passage to the next.
+window.cultrCounts={format:String};
+function reading(kind,id,date,density) {
+  const occurred_at='2026-12-0'+date;
+  return {id,kind,key:kind+':'+id,occurred_at,time_label:occurred_at,density,
+    live_cells:density*10,area_cm2:10,quantity:1};
+}
+const seed=reading('seeding','seed',1,0);
+const early=reading('passage','early',4,220);
+const late=reading('passage','late',6,350);
+const sibling=reading('passage','other',7,310);
+render([{...a,density:[seed,early,late]},{...b,density:[seed,sibling]}],{density:true});
+assert.equal(points().length,0);
+assert.equal(nodes('cp-mark').filter(n=>n['data-kind']==='seeding').length,1);
+assert.equal(lines().length,3);
+assert.equal(mark('seed').children[1].fill,'white');
+assert.equal(mark('late').children[1].fill,'currentColor');
+assert.ok(lines().every(l=>l.x1===lines()[0].x1 && l.y1===lines()[0].y1 &&
+  l.y2>=26 && l.y2<l.y1 && l['stroke-dasharray']));
+assert.match(mark('seed')['aria-label'],/0 cells\/cm².*Shared by A, B/);
+mark('late').dispatchEvent(new Event('click'));
+assert.equal(opened,late.key);
+render([{...a,density:[early,late]}],{density:true});
+assert.equal(lines().length,0);
+render([{...a,density:[seed]}],{density:true});
+assert.ok(!mark('seed').transform.includes('NaN'));
+render([{...a,density:[]}],{density:true});
+assert.equal(nodes('cp-plot-empty').length,1);
 chart.destroy();
 assert.equal(host.children.length,0);
-console.log('PASS: shared SVG connectors, nested splits, record markers, controls and interactions.');
+console.log('PASS: shared SVG connectors, nested splits, density endpoints, record markers and controls.');

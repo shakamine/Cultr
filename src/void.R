@@ -1,3 +1,9 @@
+# A registration can have years of history. Keep the first dependency and
+# its ID readable in the editor's tooltip, even on a small screen.
+void_blockers <- function(blockers) {
+  paste0(blockers[[1]],if (length(blockers)>1L) sprintf(" and %d more",length(blockers)-1L),".")
+}
+
 # Only direct dependencies block withdrawing a destination. Inherited history
 # belongs to an earlier group, even when it appears in this group's History.
 check_destination_removal <- function(db,group_id,event_id,void=FALSE) {
@@ -14,11 +20,18 @@ check_destination_removal <- function(db,group_id,event_id,void=FALSE) {
     event_id,group_id,group_id,void,event_id))
   items <- plan_records(query(db,paste(plan_select,"WHERE i.group_id=? AND i.status!='canceled'
     AND NOT (? AND i.event_id IS NOT NULL AND i.event_id=?) ORDER BY i.rowid"),group_id,void,event_id))
+  zone <- display_zone()
   blockers <- c(vapply(dependent,function(e) paste(plan_kinds[[e$kind]] %||% e$kind,
-    e$occurred_at,substr(e$id,1,8)),""),
-    vapply(items,function(i) paste(i$status,"plan item",plan_link_label(i),substr(i$id,1,8)),""))
-  if (length(blockers))
-    invalid("record",paste(group$label,"is needed by",paste(blockers,collapse=", ")))
+    local_time(e$occurred_at,zone),paste0("(",substr(e$id,1,8),")")),""),
+    vapply(items,function(i) {
+      # The full plan label can include dozens of destination names.
+      label <- if (void) paste(i$title %||% plan_kinds[[i$kind]],i$day %||% "Unscheduled") else plan_link_label(i)
+      paste(i$status,"plan item",label,substr(i$id,1,8))
+    },""))
+  if (length(blockers)) {
+    reason <- if (void) void_blockers(blockers) else paste(blockers,collapse=", ")
+    invalid("record",paste(group$label,"is needed by",reason))
+  }
   group
 }
 
@@ -93,9 +106,9 @@ void_context <- function(db,id) {
   linked <- if (length(linked)) linked[[1]]
   if (kind=="freeze") {
     blockers <- query(db,"SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks s ON s.id=t.stock_id
-      WHERE s.freeze_event_id=?",id)
-    if (nrow(blockers)) invalid("record",paste("This record is needed by Thaw",
-      paste(substr(blockers$event_id,1,8),collapse=", ")))
+      WHERE s.freeze_event_id=? ORDER BY t.rowid",id)
+    if (nrow(blockers)) invalid("record",paste("This record is needed by",
+      void_blockers(paste("Thaw",substr(blockers$event_id,1,8)))))
   }
   list(record=record,affected=affected,groups=groups,removed_groups=removed,linked=linked,
        unassigned=isTRUE(linked$group_id %in% removed),version=change_version(db))

@@ -117,9 +117,24 @@ review_edit_ui <- function(result,zone) {
   }),impact_ui(result$impact))
 }
 
+preview_edit_void <- function(db,f) {
+  edit_conflict(db,f)
+  preview_void(db,f$event_id)
+}
+
+void_button <- function(db,f) {
+  # Inventory and label conflicts can arise after the dependency checks.
+  # Exercise the entire rollback-only preview for the record being edited.
+  reason <- tryCatch({preview_edit_void(db,f); NULL},cultr_error=function(e) e$message)
+  if (is.null(reason)) return(actionButton("pick_void","Void"))
+  # Keep the explanation keyboard accessible without binding a Shiny action.
+  tags$button(type="button",id="pick_void",class="btn btn-default",
+              `aria-disabled`="true",`aria-description`=reason,"Void")
+}
+
 void_dialog <- function(preview,zone) {
   event <- preview$record
-  showModal(modalDialog(title="Void record?",fade=FALSE,
+  show_review("Void record?",topic="void",
     tags$strong(paste(title_for[[event$kind]],"·",event$owner_label,"·",local_time(event$occurred_at,zone))),
     if (!blank(event$note)) p(event$note),
     impact_ui(preview$impact),
@@ -127,7 +142,8 @@ void_dialog <- function(preview,zone) {
       lapply(preview$later,function(e) p(paste(e$label,title_for[[e$kind]],local_time(e$occurred_at,zone),sep=" · ")))),
     if (!is.null(preview$linked)) p(plan_link_label(preview$linked)," · Completed → Pending",
                                     if (isTRUE(preview$unassigned)) " · Unassigned"),
-    p(class="record-warning","This cannot be undone. The record will remain in change history."),
-    field_grid(operator_input("Edited by","editor_name"),textInput("reason","Reason (optional)")),
-    footer=tagList(modalButton("Cancel"),actionButton("confirm_void","Void record",class="btn-danger"))))
+    p(class="record-warning","This cannot be undone. The saved record will remain in change history.",
+      "Any unsaved edits will be discarded."),
+    field_grid(operator_input("Edited by","void_editor"),textInput("void_reason","Reason (optional)")),
+    confirm=actionButton("confirm_void","Void record",class="btn-danger"))
 }

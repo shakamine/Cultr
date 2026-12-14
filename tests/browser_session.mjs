@@ -79,7 +79,7 @@ export async function runBrowser(url, mode, exercise) {
     ? {executablePath:process.env.CULTR_CHROME} : {channel:'chrome'});
   try {
     // Exercise the viewport meta tag as well as CSS breakpoints.
-    const context = await browser.newContext({timezoneId:browserZone(mode), isMobile:['forms','compare','export'].includes(mode)});
+    const context = await browser.newContext({timezoneId:browserZone(mode), isMobile:['forms','compare','density','export'].includes(mode)});
     context.setDefaultTimeout(20000);
     const trace = mode !== 'read-only' && process.env.CULTR_TRACES;
     if (trace) await context.tracing.start({screenshots:true, snapshots:true});

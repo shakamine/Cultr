@@ -5,7 +5,16 @@
   const isoDay = d => d.toISOString().slice(0,10);
   const format = options => new Intl.DateTimeFormat('en-US',{timeZone:'UTC',...options});
   const monthName = format({month:'long',year:'numeric'});
-  const dayName = format({weekday:'short',month:'short',day:'numeric',year:'numeric'});
+  const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const weekday = day => dayNames[asDate(day).getUTCDay()];
+  const dayText = day => day ? day+' '+weekday(day) : 'Unscheduled';
+  function add(day, days) {
+    const value = asDate(day);
+    value.setUTCDate(value.getUTCDate()+days);
+    return isoDay(value);
+  }
+  const weekStart = day => add(day,-asDate(day).getUTCDay());
+  window.cultrDates = {asDate,weekday,dayText,add,weekStart};
   function node(tag,cls,text='') {
     const el = document.createElement(tag);
     el.className = cls;
@@ -60,12 +69,12 @@
       prev.disabled = month==='0001-01-01';
       next.disabled = month==='9999-12-01';
       title.textContent = monthName.format(d);
-      grid.replaceChildren(...['Mo','Tu','We','Th','Fr','Sa','Su'].map(s=>node('span','',s)));
-      const first = (d.getUTCDay()+6)%7;
+      grid.replaceChildren(...dayNames.map(s=>node('span','',s.slice(0,2))));
+      const first = d.getUTCDay();
       const m = d.getUTCMonth();
       while (d.getUTCMonth()===m) {
         const iso = isoDay(d);
-        const b = button('',d.getUTCDate(),dayName.format(d),()=>select(iso));
+        const b = button('',d.getUTCDate(),dayText(iso),()=>select(iso));
         b.dataset.peDate = iso;
         b.tabIndex = iso===focus ? 0 : -1;
         if (d.getUTCDate()===1) b.style.gridColumnStart = first+1;
@@ -105,7 +114,7 @@
       chips.hidden = !many && calendar.hidden;
       chips.replaceChildren();
       if (!chips.hidden) for (const iso of selected) {
-        const label = dayName.format(asDate(iso));
+        const label = dayText(iso);
         const chip = button('',label+'  ×','Remove '+label,()=>{
           select(iso);
           toggle.focus({preventScroll:true});

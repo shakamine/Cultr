@@ -121,9 +121,16 @@ test_void <- function() {
   earlier <- preview_void(db,split$event_id)
   task <- add("feed",child)
   reject(commit_void(db,earlier),substr(task,1,8))
+  button <- function(id) as.character(void_button(db,list(event_id=id,version=change_version(db))))
+  blocked <- button(split$event_id)
+  stopifnot(grepl('aria-disabled="true"',blocked),grepl("pending plan item Medium change",blocked),
+            grepl(substr(task,1,8),blocked))
   plan_write(db,list(op="cancel",id=task,revision=item(task)$revision))
-  dependent <- save("note",group_id=child,occurred_at=at,note="Check")
+  stopifnot(!grepl("aria-disabled",button(split$event_id)),item(task)$status=="canceled",!missing_group(child))
+  timed <- "2026-01-05T15:35:00Z"
+  dependent <- save("note",group_id=child,occurred_at=timed,note="Check")
   reject(preview_void(db,split$event_id),substr(dependent$event_id,1,8))
+  stopifnot(grepl(local_time(timed,display_zone()),button(split$event_id),fixed=TRUE))
   void(dependent)
   void(split)
   stopifnot(missing_group(child),qty(g)==5L,item(task)$status=="canceled",
@@ -144,6 +151,42 @@ test_void <- function() {
             setequal(unlist(decode(archive(pool$event_id)$affected_json)),c(g,other)),
             !nrow(query(db,"SELECT 1 FROM group_relations")),!nrow(query(db,"SELECT 1 FROM suspensions")),
             !nrow(query(db,"PRAGMA foreign_key_check")),query(db,"PRAGMA integrity_check")[[1]]=="ok")
+
+  # The entry has no direct dependencies, but restoring its quantity would
+  # reopen a group whose label has since passed to another active group.
+  closed <- register("Reused",3L)$entity_id
+  partial <- save("end",group_id=closed,occurred_at=at,quantity=1L)
+  next_group <- save("passage",group_id=closed,occurred_at=at,harvested=2L,outputs=list(dest("Reused")))
+  stopifnot(grepl("duplicate the active group",button(partial$event_id)),qty(closed)==0L,
+            exists_event(partial$event_id),qty(next_group$children[[1]]$group_id)==1L)
+
+  # A linked edit opened from Compare must still void its original record.
+  # Another tab can save a change either before preview or before confirmation.
+  origin <- register("Linked",3L)$entity_id
+  reading <- save("observe",group_id=origin,occurred_at=at,confluence_pct=10)
+  fork <- save("split_group",group_id=origin,occurred_at=at,outputs=list(list(label="Linked child",quantity=1L)))
+  server <- function(input,output,session) mount_workspace(input,output,session,db,"UTC")
+  testServer(server,{
+    session$setInputs(inventory="active",search="Linked child")
+    session$setInputs(open_compare=list(id=fork$children[[1]]$group_id))
+    pick <- list(id=reading$event_id,compare=TRUE)
+    session$setInputs(pick_correction=pick)
+    save("note",group_id=origin,occurred_at=at,note="Other tab")
+    session$setInputs(pick_void=1)
+    session$setInputs(confirm_void=1)
+    stopifnot(exists_event(reading$event_id))
+    session$setInputs(pick_correction=pick)
+    session$setInputs(pick_void=2)
+    save("note",group_id=origin,occurred_at=at,note="Another update")
+    session$setInputs(confirm_void=2)
+    stopifnot(exists_event(reading$event_id),!session$isClosed())
+    session$setInputs(edit_record=1)
+    session$setInputs(pick_correction=pick)
+    session$setInputs(pick_void=3)
+    session$setInputs(confirm_void=3)
+    stopifnot(!exists_event(reading$event_id),archive(reading$event_id)$group_id==origin,
+              output$group_view=="compare")
+  })
 
   # A historical feed remains inherited only until another feed supersedes it.
   seed <- register("Time ties",3L,treatment="Original")

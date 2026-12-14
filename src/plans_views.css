@@ -42,7 +42,34 @@
   padding: 3px 6px; font-size: 12px; vertical-align: middle; font-weight: 600; }
 .pv-navigation { gap: 10px 15px; }
 .pv-navigation h2 { font-size: 19px; }
-.pv-navigation .pv-toggle { margin-left: auto; }
+.pv-calendar-controls { margin-left: auto; display: flex; align-items: center; gap: 9px; }
+.pv-grouping .pv-filter-button { margin-left: auto; }
+.pv-filter-button { font-size: 13px; min-height: 36px; }
+.pv-filter-button.btn-default[aria-expanded=true] { color: var(--teal); background: var(--tint); border-color: var(--teal); }
+.pv-filter-button::after {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 1px 3px 9px;
+  border-bottom: 1.5px solid; border-right: 1.5px solid; transform: rotate(45deg);
+}
+.pv-filter-button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
+.pv-pickers:not([hidden]) { display: grid; }
+.pv-pickers {
+  grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 24px;
+  padding: 12px 15px; font-size: 14px;
+}
+.pv-picker > label { width: 100%; margin-bottom: 6px; }
+.pv-picker .form-control { margin-top: 4px; font-weight: 400; }
+.pv-choices { color: var(--muted); max-height: 180px; overflow: auto; }
+.pv-choices label {
+  display: flex; align-items: center; gap: 9px; min-height: 34px; margin: 0;
+  color: var(--ink); padding: 5px 7px; border-radius: 5px; font-weight: 400;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.pv-choices label:hover, .pv-choices label:has(:checked) { background: var(--tint); }
+#plans_view .pv-choices input { width: 16px; height: 16px; margin: 0; flex: none; cursor: pointer; accent-color: var(--teal); }
+.pv-applied { display: flex; align-items: center; gap: 5px 18px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+.pv-applied span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-applied .pv-link { font-size: 13px; margin-left: auto; }
+.pv-pickers:not([hidden]) + .pv-applied { margin-top: 6px; }
 .pv-navigation .pv-option { font-size: 13px; }
 .pv-pager { gap: 4px; }
 .pv-pager .btn { line-height: 20px; }
@@ -196,6 +223,9 @@
   .pv-navigation { gap: 6px; }
   .pv-navigation h2 { order: -1; width: 100%; font-size: 17px; }
   .pv-navigation .pv-option, .pv-heading .btn { padding-inline: 9px; }
+  .pv-pickers { gap: 10px; padding: 10px; }
+  .pv-choices { max-height: 148px; }
+  .pv-choices label { min-height: 37px; }
   .pv-calendar { grid-template-columns: 1fr; }
   .pv-day { display: grid; grid-template-columns: 94px minmax(0,1fr); align-items: start; gap: 8px; padding: 5px 8px; min-height: 0; }
   .pv-day:nth-child(7n + 8) { border-top: 3px solid var(--line); }
@@ -214,11 +244,18 @@
   .pv-date-range input { padding-inline: 4px; }
 }
 @container (max-width: 480px) {
+  .pv-pickers { grid-template-columns: minmax(0,1fr); }
+  .pv-calendar-controls { justify-content: space-between; width: 100%; }
+  .pv-navigation .pv-pager { order: -1; }
+  .pv-navigation h2 { width: auto; flex: 1 1 145px; }
+  .pv-applied { gap: 3px 10px; }
   .pv-list-head .actions { gap: 5px; }
   .pv-list-head .btn, .pv-list-head .pv-link { padding-inline: 6px; }
   .pv-list-head .pv-print span { display: none; }
 }
 @container (max-width: 360px) {
+  .pv-filter-button { padding-inline: 8px; }
+  .pv-grouping > span { display: none; }
   .pv-grouping { gap: 6px; }
   .pv-grouping .pv-option { padding-inline: 9px; }
   .pv-tools { gap: 0; }

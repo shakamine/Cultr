@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change})=>{
+await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,screenshot})=>{
   const find=s=>page.locator(s);
   const errors=[];
   page.setDefaultTimeout(5500);
@@ -41,6 +41,14 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change})=>{
     assert.equal(await find('.pe-row:first-child [name=time]').inputValue(),'09:37');
     await page.setViewportSize({width:360,height:760});
     assert.ok(await find('#plan_dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await click('pe-preview');
+    assert.equal(await find('.pe-preview .pe-draft').count(),2);
+    const passage=find('.pe-draft').filter({hasText:'Passage'});
+    assert.match(await passage.innerText(),/09:37/);
+    assert.match(await passage.innerText(),/Named/);
+    assert.equal(await find('[data-plan-item]').count(),0);
+    assert.ok(await find('#plan_dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await screenshot('phone-schedule-preview');
     await click('pe-save');
     await find('#plan_dialog').waitFor({state:'hidden'});
     await create();
@@ -63,14 +71,82 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change})=>{
     await tap('.pe-duplicate');
     assert.equal(await find('.pe-row:last-child [name=destination]').inputValue(),'new');
     assert.equal(await find('#pe-save').innerText(),'Save 4 items');
+    await click('pe-preview');
+    assert.equal(await find('.pe-draft').count(),4);
+    assert.equal(await find('.pe-saved').count(),2);
+    assert.equal(await find('.pe-preview button,.pe-preview input').count(),0);
+    assert.match(await find('.pe-preview h3').innerText(),/4 items/);
+    await click('pe-back');
+    assert.equal(await find('.pe-row').count(),2);
+    assert.equal(await find('#pe-save').innerText(),'Save 4 items');
     await click('pe-save');
     await find('#plan_dialog').waitFor({state:'hidden'});
     await create();
     // Two earlier destinations plus four independent anonymous ones.
     await find('[name=group] option[value^="planned:"]').nth(5).waitFor({state:'attached'});
     assert.equal(await find('[name=group] option[value^="planned:"]').count(),6);
+    // Weeks without draft items are skipped. Undated tasks stay in the preview.
+    await page.setViewportSize({width:1280,height:820});
+    await change('[name=kind]','task');
+    await click('pe-preview');
+    assert.ok(await find('[name=title]:invalid').isVisible());
+    await change('[name=title]','Check notes');
+    await change('[name=group]','new');
+    await change('[name=planned_label]','Future group');
+    await change('[name=day]','2026-12-18');
+    await change('[name=time]','08:45');
+    await tap('.pe-dates-toggle');
+    await tap('.pe-month-next');
+    await tap('[data-pe-date="2027-01-03"]');
+    await tap('.pe-dates-toggle');
+    await click('pe-another');
+    await change('.pe-row:last-child [name=kind]','observe');
+    await tap('.pe-row:last-child .pe-clear');
+    await change('#pe-name','New year');
+    await click('pe-preview');
+    assert.equal(await find('.pe-preview h3').innerText(),'New year · 3 items');
+    assert.deepEqual(await find('.pe-week h4').allTextContents(),
+      ['2026-12-13 Sun – 2026-12-19 Sat','2027-01-03 Sun – 2027-01-09 Sat']);
+    assert.equal(await find('.pe-week [data-pe-day]').count(),14);
+    for (const day of ['2026-12-18','2027-01-03']) {
+      const card=find('[data-pe-day="'+day+'"] .pe-draft');
+      assert.match(await card.innerText(),/08:45/);
+      assert.match(await card.innerText(),/Future group/);
+      assert.match(await card.innerText(),/Check notes/);
+    }
+    assert.match(await find('.pe-unscheduled').innerText(),/Observation/);
+    await screenshot('desktop-schedule-preview');
+    await click('pe-back');
+    await tap('.pe-row:first-child .pe-row-toggle');
+    assert.equal(await find('.pe-row:first-child [name=title]').inputValue(),'Check notes');
+    assert.equal(await find('.pe-row:first-child [name=time]').inputValue(),'08:45');
+    assert.equal(await find('[data-pe-remove]').count(),2);
+    await tap('[data-pe-remove="2026-12-18"]');
+    await click('pe-preview');
+    assert.equal(await find('.pe-week').count(),1);
+    assert.equal(await find('.pe-draft').count(),2);
+    await click('pe-back');
+    await tap('.pe-row:first-child .pe-clear');
+    await click('pe-preview');
+    assert.equal(await find('.pe-week').count(),0);
+    assert.equal(await find('.pe-unscheduled .pe-draft').count(),2);
+    assert.doesNotMatch(await find('.pe-unscheduled').innerText(),/08:45/);
+    await click('pe-cancel');
+    await create();
+    assert.equal(await find('[name=group] option[value^="planned:"]').count(),6);
+    // A follow-up uses the earliest occurrence even if it was picked last.
+    await change('[name=kind]','passage');
+    await change('[name=day]','2027-01-10');
+    await tap('.pe-dates-toggle');
+    await tap('[data-pe-date="2027-01-07"]');
+    await click('pe-another');
+    await change('.pe-row:last-child [name=kind]','observe');
+    await click('pe-preview');
+    const followup=find('.pe-draft').filter({hasText:'Observation'});
+    assert.match(await followup.innerText(),/Destination 1 · Unassigned · 2027-01-07/);
+    await click('pe-cancel');
     assert.deepEqual(errors,[]);
-    console.log('PASS: schedule time preference, destination amounts, collapsed rows, errors, mobile layout.');
+    console.log('PASS: schedule calendar preview, time preference, destination amounts, collapsed rows, errors, mobile layout.');
   } catch(e) {
     console.error(errors,await find('#plan_error').textContent(),(await find('body').innerText()).slice(-310));
     throw e;

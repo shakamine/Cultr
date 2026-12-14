@@ -7,6 +7,13 @@ display_zone <- function() {
 # Performed times use UTC minutes. Audit times retain second precision.
 utc_minute <- function(x) sub(":[0-9]{2}Z$", ":00Z", x)
 day_only <- function(x) !is.null(x) && nchar(x)==10L
+
+# Use English weekdays on every server, including those with a non-English locale.
+date_with_weekday <- function(day) {
+  names <- c("Sun","Mon","Tue","Wed","Thu","Fri","Sat")
+  paste(day,names[as.POSIXlt(as.Date(day))$wday+1L])
+}
+
 performed_date <- function(x,field) {
   if (day_only(x)) calendar_date(x,field) else utc_instant(x,field)
 }

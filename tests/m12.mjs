@@ -117,7 +117,8 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     assert.match(await history.innerText(),/Editor/);
     assert.equal(await history.locator('.history-change').count(),1);
     assert.match(await history.innerText(),/Author/);
-    await observation.locator('[data-void-id]').click();
+    await observation.locator('[data-correct-id]').click();
+    await click('pick_void');
     await click('confirm_void');
     await find('#shiny-modal').waitFor({state:'detached'});
     await find('#details .history-voided').waitFor({state:'attached'});
@@ -130,6 +131,9 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await passage.locator('[data-correct-id]').click();
     await click('add_output');
     await change('#dest_2_label','Test04');
+    await click('pick_void');
+    await click('edit_record');
+    assert.equal(await find('#dest_2_label').inputValue(),'Test04');
     assert.equal(await find('#save_record').isVisible(),false);
     await click('preview');
     await find('#record-review .important-omission').waitFor();

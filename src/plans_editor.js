@@ -30,9 +30,8 @@
   const optional = () => el('span','pe-hint','Optional');
   // UTC here is only a calendar day index. Avoid converting through the browser zone.
   const dayNumber = day => Date.parse(day + 'T00:00:00Z') / 86400000;
-  const isoDay = n => new Date(n * 86400000).toISOString().slice(0,10);
-  const weekday = day => ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(day+'T00:00:00Z').getUTCDay()];
-  const stamp = row => row.day ? [weekday(row.day),row.day,row.time].filter(Boolean).join(' ') : 'Unscheduled';
+  const {weekday,dayText,weekStart,add:addDays} = window.cultrDates;
+  const stamp = row => [dayText(row.day),row.time].filter(Boolean).join(' ');
   const groupKey = item => item.planned_id ? 'planned:' + item.planned_id : item.group_id || '';
   const planLabel = item => item.plan_name || 'Unnamed plan · ' + item.plan_id.slice(0,6);
 
@@ -139,7 +138,7 @@
       expand(added,true);
       added.kind.focus();
     });
-    const showPreview = button('Preview','preview',()=>submit(true),'btn btn-primary');
+    const showPreview = button('Preview','preview',()=>submit(true),mode==='new'?'btn btn-default':'btn btn-primary');
     const save = button(copying ? 'Save copies' : editing ? 'Save changes' : 'Save schedule','save',
       ()=>submit(false),'btn btn-primary');
     const back = button('Back to edit','back',()=>togglePreview(false));
@@ -151,8 +150,8 @@
       const needsPreview = copying || (editing && draft.length > 1);
       const total = draft.reduce((n,r)=>n+(r.dates?.days().length || 1),0);
       if (mode==='new') save.textContent=total>1 ? 'Save '+total+' items' : 'Save schedule';
-      showPreview.hidden = !needsPreview || !preview.hidden;
-      save.hidden = !showPreview.hidden;
+      showPreview.hidden = !preview.hidden || (mode!=='new' && !needsPreview);
+      save.hidden = needsPreview && preview.hidden;
       back.hidden = preview.hidden;
       const existing = draft.filter(r=>r.source.id).length;
       draft.forEach((r,i) => {
@@ -235,7 +234,9 @@
       destinationLabels.clear();
       for (const r of draft) if (r.kind.value==='passage') r.outputs.forEach((t,j)=>{
         const source=r.target.group.selectedOptions[0]?.textContent || 'Unassigned';
-        if (t.group.value==='new') destinationLabels.set(t.key,'Destination '+(j+1)+' · '+source+' · '+(r.day.value || 'Unscheduled'));
+        // Follow-ups refer to the first occurrence after sorting, as in payload().
+        const first=r.dates?.days()[0] || r.day.value || 'Unscheduled';
+        if (t.group.value==='new') destinationLabels.set(t.key,'Destination '+(j+1)+' · '+source+' · '+first);
       });
       const labels=[...names.values()].map(normalized);
       for (const t of active) {
@@ -436,36 +437,77 @@
       if (!nameField.hidden && (copying || !plan || name !== (plan.plan_name || null))) request.name=name;
       return request;
     }
-    function describe(i) {
+    function targetName(i) {
       const group = byId(i.group_id);
       const linked=data.planned.find(g=>g.id===i.planned_id);
       const planned = i.planned_label || destinationLabels.get(i.planned_key) || linked?.label || linked?.display_label;
-      const target = planned ? planned+' · planned' : group ? groupText(group) : 'Unassigned';
-      const detail=div('pe-summary',el('strong','',i.title+' · '+target),el('span','',stamp(i)));
-      if (i.destinations?.length) detail.append(el('span','','→ '+i.destinations.map((d,j)=>
-        d.label || d.planned_label || data.planned.find(g=>g.id===d.planned_id)?.label || 'Destination '+(j+1)).join(', ')));
+      return planned ? planned+' · planned' : group ? groupText(group) : 'Unassigned';
+    }
+    const destinationNames = i => i.destinations?.map((d,j)=>
+      d.label || d.planned_label || data.planned.find(g=>g.id===d.planned_id)?.label || 'Destination '+(j+1)).join(', ');
+    function describe(i) {
+      const detail=div('pe-summary',el('strong','',i.title+' · '+targetName(i)),el('span','',stamp(i)));
+      if (i.destinations?.length) detail.append(el('span','','→ '+destinationNames(i)));
       if (i.amounts) detail.append(el('span','',window.cultrAmountText(i,data)));
       if (i.notes) detail.append(el('span','pe-hint',i.notes));
       return detail;
+    }
+    function calendarItem(i) {
+      const saved=i.status==='pending';
+      const group=targetName(i)+(i.destinations?.length?' → '+destinationNames(i):'');
+      const card=div('pv-item '+(saved?'pe-saved':'pe-draft')+(i.kind==='task'?' pv-task':''),
+        div('pv-open',div('pv-meta',el('strong','',saved?'Saved':'Draft'),i.time || ''),
+          div('pv-group',group),div('pv-title',window.cultrPlanIcon(i),i.title)));
+      card.title=[stamp(i),group,i.title,window.cultrAmountText(i,data),i.notes].filter(Boolean).join(' · ');
+      return card;
+    }
+    function calendarPreview(items) {
+      // Use only weeks touched by this draft, even if its dates are months apart.
+      const weeks=new Set(items.filter(i=>i.day).map(i=>weekStart(i.day)));
+      const saved=data.items.filter(i=>i.day && i.status==='pending');
+      const days=Map.groupBy([...items,...saved],i=>i.day);
+      for (const start of [...weeks].sort()) {
+        const calendar=div('pv-calendar panel-box');
+        const range=dayText(start)+' – '+dayText(addDays(start,6));
+        for (let n=0;n<7;n++) {
+          const day=addDays(start,n);
+          const box=el('section','pv-day'+(n===0 || n===6?' pv-weekend':''));
+          box.dataset.peDay=day;
+          box.setAttribute('aria-label',dayText(day));
+          if (day===data.today) box.setAttribute('aria-current','date');
+          const entries=days.get(day) || [];
+          entries.sort((a,b)=>(a.time || '').localeCompare(b.time || '') || a.title.localeCompare(b.title));
+          box.append(div('pv-day-head',el('span','pv-num',Number(day.slice(8))),el('span','pv-weekday',weekday(day))),
+            div('pv-slots',...entries.map(calendarItem)));
+          calendar.append(box);
+        }
+        preview.append(el('section','pe-week',el('h4','',range),calendar));
+      }
+      if (days.has(null)) preview.append(el('section','pe-unscheduled',el('h4','','Unscheduled'),
+        div('pv-slots',...days.get(null).map(calendarItem))));
+    }
+    function renderPreview() {
+      const request=payload();
+      const count=request.rows.length;
+      const name=nameField.hidden ? (plan_id && plan ? planLabel(plan) : 'Keep original grouping') :
+        planName.value.trim() || 'Unnamed plan';
+      preview.replaceChildren(el('h3','',name+' · '+count+(count===1?' item':' items')));
+      if (mode==='new') return calendarPreview(request.rows);
+      if (request.reason) preview.append(el('p','pe-hint',request.reason));
+      draft.forEach((r,i)=>{
+        const source=div('pe-before');
+        if (r.source.id) {
+          source.append(el('span','pe-hint',planLabel(r.source)),describe(r.source));
+        } else source.textContent='New item';
+        preview.append(div('pe-compare',source,el('span','pe-arrow','→'),describe(request.rows[i])));
+      });
     }
     function togglePreview(show) {
       form.hidden=show;
       preview.hidden=!show;
       heading.textContent=show?'Preview · '+title:title;
       updateActions();
-      if (show) {
-        const request=payload();
-        const name = nameField.hidden ? 'Keep original grouping' : request.name || planName.value || 'Unnamed plan';
-        preview.replaceChildren(el('h3','',name+' · '+draft.length+(draft.length===1?' item':' items')));
-        if (request.reason) preview.append(el('p','pe-hint',request.reason));
-        draft.forEach((r,i)=>{
-          const source=div('pe-before');
-          if (r.source.id) {
-            source.append(el('span','pe-hint',planLabel(r.source)),describe(r.source));
-          } else source.textContent='New item';
-          preview.append(div('pe-compare',source,el('span','pe-arrow','→'),describe(request.rows[i])));
-        });
-      }
+      if (show) renderPreview();
       editor.closest('dialog').scrollTop=0;
       (show?back:showPreview).focus({preventScroll:true});
     }
@@ -475,6 +517,7 @@
         r.task.setCustomValidity(r.task.required && !r.task.value.trim() ? 'Enter a value.' : '');
       }
       const invalid=draft.filter(r=>r.block.querySelector(':invalid'));
+      if (invalid.length && !preview.hidden) togglePreview(false);
       for (const r of invalid) {
         expand(r);
         for (const section of r.block.querySelectorAll('details:has(:invalid)')) section.open=true;
@@ -502,7 +545,7 @@
         const offset=dayNumber(start.value)-dayNumber(dated[0]);
         for (const r of draft) {
           if (r.source.day) {
-            r.day.value=isoDay(dayNumber(r.source.day)+offset);
+            r.day.value=addDays(r.source.day,offset);
             r.updateDay();
           }
         }
@@ -545,9 +588,11 @@
       const changed=JSON.stringify([data.groups,data.planned,data.vessels])!==
         JSON.stringify([latest.groups,latest.planned,latest.vessels]);
       data=latest;
-      if (!changed) return;
-      for (const r of draft) for (const t of [r.target,...r.outputs]) t.refreshChoices();
-      syncGroups();
+      if (changed) {
+        for (const r of draft) for (const t of [r.target,...r.outputs]) t.refreshChoices();
+        syncGroups();
+      }
+      if (!preview.hidden && mode==='new') renderPreview();
     };
   };
 })();

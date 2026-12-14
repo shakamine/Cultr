@@ -1,11 +1,13 @@
 # Inline symbols use the same ink as their button or label.
-culture_icon <- function(name) {
+culture_icon <- function(name, inline=FALSE) {
   path <- switch(name,
     operator = "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
     note = "M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5",
     list = "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11",
     grid = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
     clock = "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
+    register_group = "M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 2h6q1 0 1 1v3q0 1-1 1H9q-1 0-1-1V3q0-1 1-1ZM9 14h6M12 11v6",
+    thaw = "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5",
     observe = "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     feed = "M12 2C10 5 5 10 5 14a7 7 0 0 0 14 0c0-4-5-9-7-12ZM8.5 14a3.5 3.5 0 0 0 3.5 3.5",
     passage = "M10 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22 18a4 4 0 1 1-8 0 4 4 0 1 1 8 0M13 6h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3",
@@ -19,7 +21,8 @@ culture_icon <- function(name) {
     flask = "M8 3h8M10 3v6L3 19q-1 2 2 2h14q3 0 2-2L14 9V3M7 14h10",
     plate = "M2 5h20v14H2zM6 10h.5M12 10h.5M18 10h.5M6 14h.5M12 14h.5M18 14h.5",
     dish = "M22 9a10 4 0 1 1-20 0 10 4 0 1 1 20 0M2 9v6a10 4 0 0 0 20 0V9M8 9h.3M12 8h.3M15 10h.3")
-  tags$svg(viewBox="0 0 24 24",width=18,height=18,fill="none",stroke="currentColor",
+  if (is.null(path)) return(NULL)
+  tags$svg(class=if (inline) "operation-icon",viewBox="0 0 24 24",width=18,height=18,fill="none",stroke="currentColor",
     `stroke-width`=1.8,`stroke-linecap`="round",`stroke-linejoin`="round",`aria-hidden`="true",
     tags$path(d=path))
 }

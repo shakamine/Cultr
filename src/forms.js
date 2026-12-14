@@ -49,7 +49,21 @@ $(function () {
     refresh(format.value);
     try { localStorage.setItem(key, format.value); } catch { /* Session only. */ }
   });
-  window.addEventListener('storage', e => { if (e.key === key) refresh(e.newValue); });
+  const icons = document.getElementById('inline_icons');
+  const iconsKey = 'cultr.inlineIcons';
+  function showIcons(enabled) {
+    icons.checked = enabled;
+    document.documentElement.classList.toggle('hide-inline-icons', !enabled);
+  }
+  try { showIcons(localStorage.getItem(iconsKey) !== 'false'); } catch { showIcons(true); }
+  icons.addEventListener('change', () => {
+    showIcons(icons.checked);
+    try { localStorage.setItem(iconsKey, String(icons.checked)); } catch { /* Session only. */ }
+  });
+  window.addEventListener('storage', e => {
+    if (e.key === key) refresh(e.newValue);
+    if (e.key === iconsKey) showIcons(e.newValue !== 'false');
+  });
   // More actions is replaced whenever Shiny renders a different group.
   const menus = '.display-options[open], .more-actions[open]';
   document.addEventListener('click', e => {

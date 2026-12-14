@@ -4,6 +4,7 @@ source("src/ui.R")
 test_event_dates <- function() {
   zone <- "America/New_York"
   Sys.setenv(CULTR_TZ=zone)
+  stopifnot(identical(date_with_weekday(c("2026-12-18","2026-12-20")),c("2026-12-18 Fri","2026-12-20 Sun")))
   file <- tempfile(fileext=".sqlite")
   db <- open_database(file)
   on.exit(DBI::dbDisconnect(db))
