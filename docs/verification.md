@@ -397,3 +397,11 @@ Local Shiny checks used disposable databases. The browser showed the same demo d
 With a simulated New York clock, a preview made just before midnight on January 31, 2027 retained that date when confirmed on February 1. Generating a new demo on March 16 kept four active groups and moved the first pending item to March 16. The command-line generator refused to overwrite an existing database.
 
 Regression checks covered bulk date changes, copied destinations, renamed sources and stock, and the time order of notes around a date-only split. Browser checks also covered History, Lineage, Compare and export.
+
+## Generated demos and record corrections on macOS and a test server · December 14, 2026
+
+Application commit `fdc1766` passed all 44 R test files, both Node comparison suites and all 27 Chrome scenarios on macOS. The command-line generator created a temporary demo that Chrome and Codex opened on port 4317. The MCP branch and probe suites also passed across worker restarts.
+
+On a disposable route using the deployed Linux release, Chrome exercised schedule previews, bulk date shifts and copied destinations. Five Linux R regression suites covered branch corrections, event ordering, export fields, branch visibility and form times.
+
+Browser and MCP checks agreed on the generated demo inventory.
