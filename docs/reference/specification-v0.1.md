@@ -351,6 +351,8 @@ Keep structure where it supports retrieval, comparison, scheduling, group identi
 
 **Time zone.** Move the current lab time zone display from the header into **Options**. Keep the compact UTC offset and the existing zone name hint. This changes only where the information appears. Dates and times continue to use the configured lab time zone.
 
+**Theme.** Offer **Light**, **Dark** and **Auto** in **Options**. Default to Auto and follow the device's current color scheme, including changes while the page is open. Remember the choice for this installation in the same browser profile and apply it across tabs. Keep printed schedules on a white background.
+
 ##### M12-1b Save and preview
 
 **Shiny record forms.** The available actions depend on the operation. The table lists the buttons in display order from left to right. Bold indicates the primary action.

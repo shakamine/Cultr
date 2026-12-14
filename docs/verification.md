@@ -369,3 +369,7 @@ On macOS, all 44 R test files, both Node comparison suites and all 26 Chrome sce
 The original shared deployment layout omitted the packaged demo database, which prevented **Load demo data** from opening its review dialog. Release `c64f17c` includes the file in each shared app directory. On isolated routes using the deployed release, Chrome verified the two-step demo reset, a density correction and schedule previews. The reset review matched the ten groups in the bundled demo, and Codex read back its six active groups.
 
 The before and after checks agreed. No record changes were detected.
+
+## Display themes · December 14, 2026
+
+Local Shiny and Chrome checks on Windows covered Light, Dark and Auto, reloads, cross-tab updates, changes to the system preference while editing and the fallback when browser storage is disabled. Checked Options down to 320 CSS pixels, both charts, the calendar, forms, Help, export and backup using disposable data. The schedule preview and printed pages retain a white background.

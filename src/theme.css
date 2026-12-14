@@ -1,0 +1,120 @@
+/* Text accents and solid buttons have different contrast requirements. */
+:root {
+  color-scheme: light;
+  --canvas: #f3f6f3;
+  --surface: white;
+  --subtle: #f7faf8;
+  --ink: #173633;
+  --muted: #516862;
+  --teal: #155d50;
+  --line: #d5e0d9;
+  --border: #a4b9ae;
+  --button-border: #b0c2b7;
+  --tint: #edf4ef;
+  --hover: #e1eee8;
+  --selected: #dcf3eb;
+  --active-row: #f4faf6;
+  --accent: #155d50;
+  --accent-hover: #10483f;
+  --focus: #227e6c;
+  --shadow: #17363324;
+  --danger: #90371f;
+  --danger-bg: #ffebe4;
+  --warn: #72480e;
+  --warn-bg: #fff0cc;
+  --notice: #fff6da;
+  --info: #315e82;
+  --info-bg: #e7f0f7;
+  --ring: #28846c;
+  --track: #dde7e0;
+}
+
+/* Keep the printed schedule on light paper regardless of the screen theme. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --canvas: #101918;
+    --surface: #192625;
+    --subtle: #1e2e2c;
+    --ink: #e6f1ed;
+    --muted: #adc4bc;
+    --teal: #78dbc1;
+    --line: #344b47;
+    --border: #58736d;
+    --button-border: var(--border);
+    --tint: #243b36;
+    --hover: #29433d;
+    --selected: #21483f;
+    --active-row: #1e3933;
+    --accent: #167566;
+    --accent-hover: #106255;
+    --focus: #8de6d1;
+    --shadow: #0006;
+    --danger: #ffaf98;
+    --danger-bg: #482924;
+    --warn: #ffd68d;
+    --warn-bg: #443721;
+    --notice: #372f20;
+    --info: #abd6ff;
+    --info-bg: #20384b;
+    --ring: #63cbb0;
+    --track: #3d5650;
+  }
+
+  /* Override built-in colors on Bootstrap, Shiny and Selectize controls. */
+  :root[data-theme="dark"] {
+    & .mast { border-color: var(--line); }
+    & dialog::backdrop { background: #0008 !important; }
+    & .form-control, & .selectize-control .selectize-input, & .selectize-control.single .selectize-input.input-active,
+    & .selectize-dropdown, & .selectize-dropdown .optgroup-header {
+      color: var(--ink); background-color: var(--canvas); border-color: var(--border);
+    }
+    & .input-group-addon { background: var(--tint); color: var(--ink); border-color: var(--border); }
+    & .culture-search input.has-filter { background: var(--selected); border-color: var(--teal); }
+    & .form-control::placeholder, & .selectize-input input::placeholder { color: var(--muted); opacity: .85; }
+    & .form-control:is([disabled],[readonly]) { background-color: var(--subtle); color: var(--muted); }
+    & .form-control:focus, & .selectize-control .selectize-input.focus {
+      border-color: var(--teal); box-shadow: 0 0 0 2px #78dbc132;
+    }
+    & .selectize-input input { color: var(--ink); }
+    & .selectize-dropdown :is(.active,.selected), & .selectize-control.multi .selectize-input > div {
+      color: var(--ink); background: var(--selected);
+    }
+    & .selectize-dropdown .highlight { background: var(--accent); color: white; }
+    & .selectize-control.single .selectize-input::after { border-top-color: var(--muted); }
+    & .selectize-control.single .selectize-input.dropdown-active::after {
+      border-top-color: transparent; border-bottom-color: var(--muted);
+    }
+    & .btn-default:is(:hover,:focus,:active), & .nav > li:not(.active) > a:is(:hover,:focus) {
+      color: var(--ink); background-color: var(--hover); border-color: var(--border);
+    }
+    & .btn-warning { background: #8e5318; border-color: #c99351; }
+    & .btn-danger { background: #a43f33; border-color: #dd8879; }
+    & .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    & .datepicker-dropdown { color: var(--ink); background: var(--surface); border-color: var(--border); }
+    & .datepicker-dropdown::after { border-bottom-color: var(--surface); }
+    & .datepicker-dropdown.datepicker-orient-top::after { border-top-color: var(--surface); }
+    & .datepicker table tr td:is(.old,.new,.disabled), & .datepicker table tr td span:is(.old,.new,.disabled) {
+      color: var(--muted);
+    }
+    & .datepicker table tr :is(th,td.day,td span):is(:hover,.focused) {
+      background: var(--hover); color: var(--ink);
+    }
+    & .datepicker table tr td.today { color: var(--warn); background: var(--warn-bg); }
+    & .datepicker table tr td:is(.active,.active:hover), & .datepicker table tr td span.active {
+      background: var(--accent); color: white;
+    }
+    & .shiny-notification { color: var(--ink); background: var(--tint); border-color: var(--border); }
+    & .shiny-notification-error { color: var(--danger); background: var(--danger-bg); }
+    & .shiny-notification-warning { color: var(--warn); background: var(--warn-bg); }
+    & .shiny-notification-close { color: inherit; }
+  }
+}
+
+#theme_choice { display: flex; gap: 2px; padding: 3px; margin: 6px 0 12px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--tint); }
+#theme_choice button { flex: 1; border: 0; padding: 5px 0; border-radius: 4px;
+  background: transparent; color: var(--teal); font-size: 13px; font-weight: 600; }
+#theme_choice button:hover { background: var(--hover); }
+#theme_choice button[aria-pressed=true] { color: white; background: var(--accent); }
+#theme_choice button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

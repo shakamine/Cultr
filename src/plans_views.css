@@ -1,7 +1,23 @@
 #plans_view {
-  --pv-warm: #8b421c;
   container-type: inline-size;
   font-variant-numeric: tabular-nums;
+}
+#plans_view, .pe-preview {
+  --pv-warm: #8b421c;
+  --pv-today: #f4faf6;
+  --pv-operation: #e4f1e9;
+  --pv-hover: .97;
+}
+@media screen {
+  html[data-theme="dark"] :is(#plans_view,.pe-preview) {
+    --pv-warm: var(--warn);
+    --pv-today: var(--tint);
+    --pv-operation: var(--selected);
+    --pv-hover: 1.12;
+  }
+  html[data-theme="dark"] .pv-toggle { background: var(--tint); }
+  html[data-theme="dark"] .pv-closed { background: var(--subtle); }
+  html[data-theme="dark"] .pv-item.pv-selected { background: #205445; }
 }
 .pv-heading { gap: 8px 20px; justify-content: flex-start; }
 .pv-tools, .pv-print { display: inline-flex; align-items: center; gap: 6px; }
@@ -26,8 +42,8 @@
   border: 0; border-radius: 5px; background: none; padding: 6px 13px;
   font-size: 14px; font-weight: 600; color: var(--teal);
 }
-.pv-option:hover, .pv-link:hover { background: #dae8de; }
-.pv-option[aria-pressed=true] { background: var(--teal); color: white; }
+.pv-option:hover, .pv-link:hover { background: var(--hover); }
+.pv-option[aria-pressed=true] { background: var(--accent); color: white; }
 .pv-link { padding-inline: 8px; }
 .pv-link:disabled { opacity: .5; }
 .pv-section { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
@@ -84,11 +100,11 @@
   display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 1px;
   overflow: hidden; background: var(--line);
 }
-.pv-day { padding: 6px; min-height: clamp(145px,23vh,270px); background: white; }
+.pv-day { padding: 6px; min-height: clamp(145px,23vh,270px); background: var(--surface); }
 @container (min-width: 691px) {
   .pv-calendar[data-weeks="4"] .pv-day { min-height: clamp(100px,calc(25vh - 54px),180px); }
 }
-.pv-weekend { background: #f8faf8; }
+.pv-weekend { background: var(--subtle); }
 .pv-day-head {
   display: flex; gap: 7px; align-items: center; border: 0; border-radius: 6px;
   padding: 3px 5px; width: 100%; color: var(--ink); background: none;
@@ -97,11 +113,11 @@
 .pv-weekday { color: var(--muted); font-size: 13px; font-weight: 500; }
 .pv-num { display: grid; place-items: center; height: 25px; min-width: 25px; border-radius: 50%; }
 .pv-plus { font-weight: 400; color: var(--muted); font-size: 19px; margin-left: auto; }
-.pv-day-head:hover { background: var(--tint); }
-.pv-day[aria-current=date] { box-shadow: inset 0 3px 0 var(--teal); background: #f4faf6; }
+.pv-day-head:hover { background: var(--hover); }
+.pv-day[aria-current=date] { box-shadow: inset 0 3px 0 var(--teal); background: var(--pv-today); }
 .pv-day[aria-current=date] .pv-weekday { color: var(--teal); font-weight: 700; }
-.pv-day[aria-current=date] .pv-num { color: white; background: var(--teal); }
-.pv-day.pv-target { background: #d1ebdc; box-shadow: inset 0 0 0 2px var(--teal); }
+.pv-day[aria-current=date] .pv-num { color: white; background: var(--accent); }
+.pv-day.pv-target { background: var(--selected); box-shadow: inset 0 0 0 2px var(--teal); }
 .pv-slots { display: grid; gap: 5px; margin-top: 5px; grid-template-columns: minmax(0,1fr); }
 
 .pv-item { display: flex; align-items: center; font-size: 14px; overflow-wrap: anywhere; }
@@ -117,27 +133,27 @@
 #plans_view .pv-open[aria-pressed] { padding-left: 36px; }
 .pv-open[aria-pressed]::before {
   display: grid; place-items: center; margin-left: 10px; height: 16px; width: 16px;
-  border: 1px solid #78928c; border-radius: 4px; background: white; font-size: 12px;
+  border: 1px solid #78928c; border-radius: 4px; background: var(--surface); font-size: 12px;
   line-height: 1; font-weight: 700; position:absolute; top: 50%; left: 0; transform: translateY(-50%); content: "";
 }
-.pv-selected .pv-open::before { background: var(--teal); color: white; border-color: var(--teal); content: "✓"; }
+.pv-selected .pv-open::before { background: var(--accent); color: white; border-color: var(--teal); content: "✓"; }
 .pv-flags { display: flex; flex-wrap: wrap; gap: 3px; font-size: 12px; }
 .pv-flags > span { padding: 2px 6px; border-radius: 4px; font-weight: 600; }
-.pv-late { color: #9a341d; background: #ffe6dd; }
-.pv-review { color: #72480e; background: #fff0cc; }
+.pv-late { color: var(--danger); background: var(--danger-bg); }
+.pv-review { color: var(--warn); background: var(--warn-bg); }
 .pv-closed { color: var(--muted); background: #e9eeeb; }
 .pv-canceled .pv-title { text-decoration: line-through; }
 .pv-completed .pv-title, .pv-canceled .pv-title { color: var(--muted); font-weight: 400; }
 .pv-item.pv-selected { box-shadow: inset 0 0 0 2px var(--teal); }
 .pv-item.pv-dragging { opacity: .5; }
-#plans_view button:focus-visible, #plans_view .pv-open:focus { outline: 2px solid var(--teal); outline-offset: -2px; }
+#plans_view button:focus-visible, #plans_view .pv-open:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 .pv-slots .pv-item {
-  background: #e4f1e9; border-left: 3px solid #479179; border-radius: 5px;
+  background: var(--pv-operation); border-left: 3px solid #479179; border-radius: 5px;
   align-items: flex-start; font-size: 13px;
 }
-.pv-slots .pv-task { background: #e7f0f7; border-color: #6a94b3; }
-.pv-slots :is(.pv-completed,.pv-canceled) { background: #f1f4f2; border-color: #a0afa6; }
+.pv-slots .pv-task { background: var(--info-bg); border-color: #6a94b3; }
+.pv-slots :is(.pv-completed,.pv-canceled,.pe-saved) { background: var(--canvas); border-color: var(--border); }
 .pv-slots .pv-open { padding: 6px 7px; min-height: 32px; }
 .pv-slots .pv-check { min-width: 26px; padding-top: 8px; align-items: start; }
 .pv-slots .pv-check + .pv-open { padding-left: 0; }
@@ -146,7 +162,7 @@
 .pv-slots .pv-flags { margin-top: 3px; }
 .pv-slots .pv-flags span { padding: 1px 4px; }
 .pv-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; color: var(--muted); font-size: 12px; }
-.pv-slots .pv-item:hover { filter: brightness(.97); }
+.pv-slots .pv-item:hover { filter: brightness(var(--pv-hover)); }
 .pv-slots .pv-item[draggable=true] .pv-open { cursor: grab; }
 
 .pv-list-head { margin: 0 0 7px; justify-content: space-between; }

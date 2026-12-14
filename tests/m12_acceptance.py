@@ -21,6 +21,7 @@ SCENARIOS = {
     "backup": ("browser.mjs", "fixtures/browser.R"),
     "lineage": ("browser.mjs", "fixtures/browser.R"),
     "grid": ("browser.mjs", "fixtures/browser.R"),
+    "theme": ("theme.mjs", "fixtures/browser.R"),
     "two-tabs": ("browser.mjs", "fixtures/browser.R"),
     "edits": ("browser.mjs", "fixtures/browser.R"),
     "inventory": ("browser.mjs", "fixtures/browser.R"),

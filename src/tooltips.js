@@ -197,6 +197,7 @@
     ['[data-export-field="plans"]', 'Include schedule items linked to the exported records.'],
     ['[name="export-format"][value="json"]', 'Structured data for software to read.'],
     ['[name="export-format"][value="markdown"]', 'A text report with headings for reading and sharing.'],
+    ['#theme_choice [data-mode="auto"]', 'Follow the light or dark setting on this device.'],
     ['.cm-reference .cm-row-label, .cm-ref', 'The reference group stays on the chart and sets the basis for match scores.'],
     ['.cm-row-label input', 'Add or remove this group from the comparison chart.'],
     ['.cm-measured', 'Filled circles show observations recorded as measurements.'],
