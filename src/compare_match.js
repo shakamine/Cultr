@@ -1,5 +1,5 @@
-// Compare recorded fields against one reference. Only the reference and
-// priorities determine the denominator, so sparse candidates get no advantage.
+// Compare every displayed field for filtering and difference highlights.
+// Only checked fields with a known reference enter the score.
 window.cultrCompareMatch = (reference, candidate, settings = {}) => {
   const missing = value => value == null || (typeof value === 'string' && !value.trim());
   const fields = {};
@@ -23,12 +23,11 @@ window.cultrCompareMatch = (reference, candidate, settings = {}) => {
     return a === b ? 'same' : 'different';
   }
 
-  for (const key of ['passage', 'vessel', 'medium', 'treatment', 'initial', 'start_type', 'method']) {
+  for (const key of ['passage', 'vessel', 'medium', 'treatment', 'initial', 'start_type']) {
     fields[key] = compare(key);
-    if (fields[key] === 'unrated') continue;
-    const weight = settings.priority?.[key] ?? 1;
-    possible += weight;
-    if (fields[key] === 'same') earned += weight;
+    if (fields[key] === 'unrated' || settings.checked?.[key] === false) continue;
+    possible++;
+    if (fields[key] === 'same') earned++;
   }
   return {score: possible ? Math.round(100 * earned / possible) : null, fields, earned, possible};
 };

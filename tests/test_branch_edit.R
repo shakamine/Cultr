@@ -1,0 +1,179 @@
+source("src/load.R")
+source("src/ui.R")
+
+test_branch_edits <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  ctx <- list(channel="shiny",client="Branch edits")
+  save <- function(kind,...) {
+    d <- dispatch_tool(db,"preview_operation",list(operation=list(kind=kind,...)),ctx)
+    dispatch_tool(db,"commit_operation",list(draft_id=d$draft_id,request_id=new_id(db)),ctx)
+  }
+  reject <- function(expr,pattern=NULL) {
+    err <- tryCatch(force(expr),cultr_error=identity)
+    stopifnot(inherits(err,"cultr_error"),is.null(pattern) || grepl(pattern,err$message))
+  }
+  line <- save("register_cell_line",name="Fixture")$entity_id
+  vessel <- save("register_vessel",name="Fixture",unit="dish")$entity_id
+  group <- function(label) save("register_group",label=label,cell_line_id=line,vessel_id=vessel,
+    quantity=5L,passage=1L,started_on="2026-01-01")$entity_id
+  day <- "2026-01-02"
+  row <- function(label,n=1L) list(label=label,quantity=n)
+  dest <- function(label,n=1L) list(label=label,vessel_id=vessel,quantity=n,mode="ratio",dose=10)
+  form <- function(event) {
+    g <- group_snapshot(db,event$entity_id)
+    target <- edit_target(db,event$event_id,g)
+    target$detail <- read_detail(db,event$event_id)
+    ids <- vapply(target$detail$children,`[[`,"","group_id")
+    list(kind=event$kind,event_id=event$event_id,group=g,target=target,
+      destination_ids=c(ids,new_id(db)),version=change_version(db))
+  }
+  values <- function(f,positions,outputs) {
+    op <- f$target$detail$operation
+    op$outputs <- outputs
+    list(branch=op,dest_ids=positions,fields=list(),editor="Editor")
+  }
+  exists_group <- function(id) nrow(query(db,"SELECT id FROM culture_groups WHERE id=?",id))==1L
+  remaining <- function(id) group_snapshot(db,id)$quantity
+  source <- group("A")
+  observed <- save("observe",group_id=source,occurred_at=day,scope="representative",
+    sampled_quantity=3L,confluence_pct=70)
+  first <- save("split_group",group_id=source,occurred_at=day,outputs=list(row("B",2L),row("C",3L)))
+  b <- first$children[[1]]$group_id
+  c_id <- first$children[[2]]$group_id
+  later <- save("feed",group_id=c_id,occurred_at=day,medium="Recorded")
+  f <- form(first)
+  reject(review_edit(db,f,values(f,1L,list(row("B")))),substr(later$event_id,1,8))
+  reject(review_edit(db,f,values(f,2:3,list(row("C",3L),row("D",3L)))))
+  reject(review_edit(db,f,values(f,2L,list(row("C",5L)))))
+  v <- values(f,2:3,list(row("C",2L),row("D")))
+  d <- f$destination_ids[3]
+  preview <- review_edit(db,f,v)
+  effect <- Filter(function(i) grepl(substr(later$event_id,1,8),i$metric,fixed=TRUE),preview$impact)
+  stopifnot(preview$required,preview$removed[[1]]$group_id==b,preview$added[[1]]$group_id==d,
+    length(effect)==1L,effect[[1]]$previous==3L,effect[[1]]$replacement==2L,
+    remaining(source)==0L,remaining(c_id)==3L,exists_group(b),!exists_group(d))
+  # A plan added after preview must be detected without a culture revision.
+  p <- plan_insert(db,list(plan_id=new_plan(db,"Fixture"),kind="observe",group_id=b))
+  reject(commit_edit(db,f,v,ctx),"plan item")
+  stopifnot(exists_group(b),remaining(source)==0L)
+  plan_write(db,list(op="cancel",id=p,revision=1L))
+  commit_edit(db,f,v,ctx)
+  stopifnot(!exists_group(b),remaining(source)==2L,remaining(c_id)==2L,remaining(d)==1L,
+    group_snapshot(db,d)$episode_id==group_snapshot(db,source)$episode_id,
+    group_snapshot(db,d)$started_on=="2026-01-01",
+    query(db,"SELECT target_quantity FROM events WHERE id=?",later$event_id)$target_quantity==2L,
+    query(db,"SELECT target_quantity FROM events WHERE id=?",observed$event_id)$target_quantity==5L,
+    plan_item(db,p)$status=="canceled",is.null(plan_item(db,p)$group_id))
+  history <- record_changes(db,first$event_id)
+  stopifnot(length(history)==1L,history[[1]]$fields[[1]]$previous[[1]]$group_id==b)
+  reject(commit_edit(db,f,v,ctx),"changed")
+
+  primary <- group("E")
+  secondary <- group("F")
+  passage <- save("passage",group_id=primary,occurred_at=day,harvested=1L,
+    additional_pooled_sources=list(list(group_id=secondary,harvested=2L)),
+    outputs=list(dest("G"),dest("H")))
+  h <- passage$children[[2]]$group_id
+  old <- passage$children[[1]]$group_id
+  note <- save("note",group_id=h,occurred_at=day,note="Existing record")
+  f <- form(passage)
+  reject(review_edit(db,f,values(f,1L,list(dest("G")))),substr(note$event_id,1,8))
+  reject(review_edit(db,f,values(f,2:3,list(dest("H"),dest("I",31L)))))
+  v <- values(f,2:3,list(dest("H",2L),dest("I")))
+  v$branch$outputs[[2]]$dose <- NULL
+  v$fields <- list(list(field="note",replacement_note="Included another destination"))
+  added <- f$destination_ids[3L]
+  review_edit(db,f,v)
+  commit_edit(db,f,v,ctx)
+  stopifnot(!exists_group(old),remaining(h)==2L,remaining(added)==1L,remaining(primary)==4L,
+    remaining(secondary)==3L,group_snapshot(db,added)$passage==2L,
+    group_snapshot(db,added)$started_on==day,
+    query(db,"SELECT count(*) AS n FROM events WHERE kind='passage'")$n==1L,
+    query(db,"SELECT count(*) AS n FROM group_relations WHERE child_id=?",added)$n==2L,
+    is.na(query(db,"SELECT dose FROM allocations WHERE child_id=?",added)$dose),
+    length(record_changes(db,passage$event_id))==1L)
+  f <- form(passage)
+  v <- values(f,1:2,f$target$detail$operation$outputs)
+  reject(review_edit(db,f,v),"No changes")
+  v$branch$harvested <- 2L
+  v$branch$volume_ml <- 3
+  commit_edit(db,f,v,ctx)
+  stopifnot(remaining(primary)==3L,remaining(secondary)==3L,
+    !nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # Earlier edits use positions. A destination removed later must never give
+  # its correction history to the surviving row at that position.
+  src <- group("J")
+  split <- save("split_group",group_id=src,occurred_at=day,outputs=list(row("K"),row("L",2L)))
+  deleted <- split$children[[1]]$group_id
+  kept <- split$children[[2]]$group_id
+  quantities <- function(a,b) save("correct",group_id=src,event_id=split$event_id,
+    field="destination_quantities",replacement_quantities=list(list(quantity=a),list(quantity=b)))
+  hidden <- quantities(2L,2L)
+  shown <- quantities(1L,3L)
+  f <- form(split)
+  commit_edit(db,f,values(f,2L,list(row("L",2L))),ctx)
+  opts <- utils::modifyList(export_defaults(),list(corrections=TRUE))
+  rows <- export_snapshot(db,kept,fields=opts)$records
+  ids <- vapply(rows,`[[`,"","id")
+  old <- rows[[match(shown$event_id,ids)]]
+  recent <- Filter(function(e) identical(e$field,"destinations"),rows)[[1]]
+  stopifnot(!hidden$event_id %in% ids,!grepl(deleted,json(rows),fixed=TRUE),
+    length(old$previous)==1L,old$previous[[1]]$group_id==kept,
+    old$previous[[1]]$quantity==2L,old$replacement[[1]]$quantity==3L,
+    length(recent$previous)==1L,recent$previous[[1]]$group_id==kept,
+    recent$previous[[1]]$quantity==3L,recent$replacement[[1]]$quantity==2L,
+    recent$replacement[[1]]$label=="L")
+
+  # An inherited value is recorded once. Clearing it on a correction survives
+  # later changes to both source and destination quantities.
+  source <- save("register_group",label="M",cell_line_id=line,vessel_id=vessel,
+    quantity=5L,medium="Default",location="Room 1",started_on="2026-01-01")$entity_id
+  initial <- save("passage",group_id=source,occurred_at=day,harvested=1L,
+    outputs=list(dest("N"),dest("O")))
+  kept <- initial$children[[2]]$group_id
+  f <- form(initial)
+  stopifnot(f$target$detail$operation$outputs[[2]]$medium=="Default")
+  commit_edit(db,f,values(f,2L,list(dest("O",2L))),ctx)
+  save("correct",group_id=source,event_id=initial$event_id,field="destination_quantities",
+       replacement_quantities=list(list(quantity=3L)))
+  detail <- read_detail(db,initial$event_id)
+  stopifnot(is.null(detail$operation$outputs[[1]]$medium),is.null(detail$changes$allocations[[1]]$location),
+    is.null(group_snapshot(db,kept)$location),remaining(kept)==3L,!nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # A past instrument edit appended the field after consumed_ml in JSON.
+  # Reopening the passage must not invent a change to dependent measurements.
+  src <- group("Q")
+  prior <- save("passage",group_id=src,occurred_at=day,harvested=5L,count_mode="live",
+    concentration=100,volume_ml=2,consumed_ml=0.01,outputs=list(dest("Q")))
+  save("correct",group_id=src,event_id=prior$event_id,field="instrument",replacement_text="Recorded")
+  f <- form(prior)
+  v <- values(f,1L,list(dest("Q",2L)))
+  result <- commit_edit(db,f,v,ctx)
+  stopifnot(length(result$fields)==1L,result$fields[[1]]$field=="destinations",
+    read_detail(db,prior$event_id)$changes$measurement$input$instrument=="Recorded")
+  save("end",group_id=prior$children[[1]]$group_id,occurred_at=day,quantity=2L)
+  f <- form(prior)
+  v$branch$harvested <- 4L
+  reject(review_edit(db,f,v),"different destination label")
+  # Corrected entry conditions reach later splits without changing dated Treat records.
+  src <- group("Media source")
+  out <- c(dest("Original",2L),list(medium="One"))
+  parent <- save("passage",group_id=src,occurred_at=day,harvested=1L,outputs=list(out))
+  split <- save("split_group",group_id=parent$children[[1]]$group_id,occurred_at=day,
+                outputs=list(row("Copy")))
+  child <- split$children[[1]]$group_id
+  save("treat",group_id=child,occurred_at=day,treatment="Dated")
+  out$medium <- "Two"
+  out$treatment <- "Revised"
+  f <- form(parent)
+  revised <- values(f,1L,list(out))
+  stopifnot(review_edit(db,f,revised)$required)
+  commit_edit(db,f,revised,ctx)
+  conditions <- inventory_conditions(db,list(group_snapshot(db,child)))[[1]]
+  stopifnot(conditions$medium=="Two",conditions$initial_treatment=="Revised",conditions$treatment=="Dated")
+  cat("PASS: combined branch corrections, dependency checks, immutable source history and pooled destinations.\n")
+}
+
+test_branch_edits()

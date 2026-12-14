@@ -1,0 +1,75 @@
+source("src/load.R")
+source("src/ui.R")
+
+test_history_browser <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  zone <- "America/New_York"
+  ctx <- list(channel="shiny",client="History test")
+  call <- function(tool,...) dispatch_tool(db,tool,object(...),ctx)
+  save <- function(kind,...) {
+    d <- call("preview_operation",operation=list(kind=kind,...))
+    call("commit_operation",draft_id=d$draft_id,request_id=new_id(db))
+  }
+  line <- save("register_cell_line",name="Example")$entity_id
+  vessel <- save("register_vessel",name="Example",unit="dish")$entity_id
+  register <- function(label) save("register_group",label=label,quantity=3L,cell_line_id=line,vessel_id=vessel)
+  root <- register("Initial")$entity_id
+  source <- function(kind,...) save(kind,group_id=root,...)
+  day <- "2026-12-03"
+  timed <- "2026-12-04T01:30:00Z"
+  note <- source("note",occurred_at=day,note="Standalone")
+  feed <- source("feed",occurred_at=timed,note="Initial note",medium="Old")
+  # Include identical timestamps and enough entries to exceed MCP's default page.
+  for (i in 1:51) source("note",occurred_at=timed,note=paste("Memo",i))
+  split <- source("split_group",occurred_at="2026-12-05",outputs=list(list(label="Child",quantity=1L)))
+  child <- split$children[[1]]$group_id
+  unrelated <- source("note",occurred_at="2026-12-06",note="Source only")
+  history <- function(direction="asc") group_history(db,child,direction)$events
+  ids <- function(rows) vapply(rows,`[[`,"","id")
+  row <- function(rows,id) rows[[match(id,ids(rows))]]
+  before <- history()
+  stopifnot(length(before)==55L,!unrelated$event_id %in% ids(before),
+    length(call("get_culture_history",group_id=child)$events)==50L,
+    identical(ids(before),rev(ids(history("desc")))))
+
+  f <- list(group=group_snapshot(db,root),event_id=feed$event_id,
+    version=change_version(db),target=list(kind="feed",occurred_at=timed))
+  values <- list(editor="Editor",reason="Checked both",fields=list(
+    list(field="medium",replacement_text="New"),
+    list(field="note",replacement_note="Attached note")))
+  commit_edit(db,f,values,ctx)
+  edited <- row(history(),feed$event_id)
+  stopifnot(identical(ids(history()),ids(before)),edited$medium=="New",edited$note=="Attached note",
+    length(edited$edits)==1L,length(edited$edits[[1]]$fields)==2L,
+    edited$edits[[1]]$editor=="Editor",edited$edits[[1]]$reason=="Checked both")
+  group <- Filter(function(g) g$id==child,call("list_cultures")$cultures)[[1]]
+  markup <- function(rows,source=FALSE) as.character(history_list(rows,group,zone,source=source))
+  html <- markup(history())
+  stopifnot(grepl("history-edited",html),grepl("Checked both",html),
+    grepl("Initial note",html),grepl("Attached note",html),grepl("Memo 51",html),
+    grepl("Earlier · Initial",html),!grepl('data-event-kind="correct"',html,fixed=TRUE),
+    grepl('data-day="2026-12-03"',html,fixed=TRUE),!grepl('data-day="2026-12-04"',html,fixed=TRUE),
+    grepl("source-history-filters",markup(history(),TRUE)),!grepl("history_next",html))
+  commit_void(db,preview_void(db,feed$event_id),"Reviewer","Duplicate")
+  commit_void(db,preview_void(db,unrelated$event_id),"Reviewer")
+  shown <- history()
+  archived <- row(shown,feed$event_id)
+  archived_html <- as.character(history_event(archived,group,zone))
+  stopifnot(identical(ids(shown),ids(before)),identical(ids(shown),rev(ids(history("desc")))),
+    !feed$event_id %in% ids(call("get_culture_history",group_id=child)$events),
+    length(archived$edits[[1]]$fields)==2L,archived$voided$reason=="Duplicate",
+    grepl("Voided",archived_html),grepl("Reviewer",archived_html),grepl("Duplicate",archived_html),
+    !grepl("data-correct-id|data-void-id",archived_html))
+  orphan <- register("Withdrawn")
+  commit_void(db,preview_void(db,orphan$event_id),"Reviewer","Entered by mistake")
+  retired <- as.character(orphaned_history(orphaned_voids(db),zone))
+  stopifnot(grepl("Withdrawn",retired),grepl("Entered by mistake",retired),
+    !grepl("data-correct-id|data-void-id",retired),!nrow(query(db,"PRAGMA foreign_key_check")))
+  # Optional browser fixture. VACUUM INTO refuses to overwrite a database.
+  path <- Sys.getenv("CULTR_HISTORY_FIXTURE")
+  if (nzchar(path)) execute(db,"VACUUM INTO ?",path)
+}
+
+test_history_browser()
+cat("PASS: continuous History, local dates, grouped edits, inherited scope and read-only voids.\n")

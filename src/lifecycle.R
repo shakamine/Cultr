@@ -1,10 +1,10 @@
 lifecycle_kinds <- c("freeze", "thaw", "harvest_cells", "harvest_supernatant", "end", "correct")
 
 stock_select <- "SELECT s.*, e.group_id AS source_group_id, g.label AS source_label,
-  e.occurred_at AS frozen_at, p.cell_line_id, p.passage, l.name AS cell_line,
-  u.id AS source_unit_id FROM frozen_stocks s JOIN events e ON e.id=s.freeze_event_id
+  e.occurred_at AS frozen_at, p.cell_line_id, p.passage, l.name AS cell_line
+  FROM frozen_stocks s JOIN events e ON e.id=s.freeze_event_id
   JOIN culture_groups g ON g.id=e.group_id JOIN group_episodes p ON p.group_id=g.id
-  JOIN cell_lines l ON l.id=p.cell_line_id LEFT JOIN identified_units u ON u.group_id=g.id"
+  JOIN cell_lines l ON l.id=p.cell_line_id"
 
 validate_vial_contents <- function(op) {
   if (xor(is.null(op$wells_per_vial),is.null(op$confluence_pct)))
@@ -53,11 +53,9 @@ plan_lifecycle <- function(db, op) {
   check_time(db, group, op$occurred_at)
   if (op$quantity > group$quantity) cultr_error("INSUFFICIENT_QUANTITY", "Too few source vessels remain.", "quantity")
   remaining <- if (op$kind == "harvest_supernatant") group$quantity else group$quantity - op$quantity
-  changes <- list(source = group$label, source_unit_id = group$unit_id, quantity_before = group$quantity,
+  changes <- list(source = group$label, quantity_before = group$quantity,
                   affected_units = op$quantity, quantity_after = remaining, status_after = if (remaining) "active" else "ended")
   if (op$kind == "freeze") {
-    op$tracking <- op$tracking %||% "group"
-    if (op$tracking == "individual" && op$vials != 1L) invalid("vials", "An individually labeled stock contains one vial.")
     if (!is.null(op$label) && nrow(query(db, "SELECT 1 FROM frozen_stocks WHERE label=?", op$label)))
       invalid("label", "Frozen stock label already exists.")
     validate_vial_contents(op)
@@ -65,13 +63,10 @@ plan_lifecycle <- function(db, op) {
                  op[intersect(names(vial_fields), names(op))])
   }
   if (op$kind %in% harvest_kinds) {
-    if (!is.null(op$label) && nrow(query(db,"SELECT 1 FROM harvest_samples WHERE label=?",op$label)))
-      invalid("label","Sample label already exists.")
     if (is.null(op$volume_ml)) op$display_volume_unit <- NULL
     changes <- c(changes, list(sample=op$label,volume_ml=op$volume_ml,display_volume_unit=op$display_volume_unit))
   }
-  warnings <- if (op$kind == "freeze" && is.null(op$label))
-    list("No frozen stock label entered. This stock will appear as Unlabeled with its freeze date and any recorded time.")
+  warnings <- if (op$kind == "freeze" && is.null(op$label)) list("Missing stock label")
   list(operation = op, expected_revision = group$revision, changes = changes, warnings=warnings)
 }
 
@@ -110,8 +105,8 @@ apply_lifecycle <- function(db, plan, ctx, now) {
   if (kind == "freeze") {
     stock_id <- new_id(db)
     execute(db, "INSERT INTO frozen_stocks (id,freeze_event_id,label,storage_location,initial_vials,remaining_vials,
-            identified,revision,cells_per_vial,wells_per_vial,confluence_pct) VALUES (?,?,?,?,?,?,?,1,?,?,?)",
-            stock_id, event, op$label, op$storage_location, op$vials, op$vials, as.integer(op$tracking == "individual"),
+            revision,cells_per_vial,wells_per_vial,confluence_pct) VALUES (?,?,?,?,?,?,1,?,?,?)",
+            stock_id, event, op$label, op$storage_location, op$vials, op$vials,
             op$cells_per_vial, op$wells_per_vial, op$confluence_pct)
   }
   if (kind %in% c("harvest_cells", "harvest_supernatant")) {

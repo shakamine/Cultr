@@ -1,0 +1,33 @@
+.label-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  min-width: 0;
+  margin-bottom: 4px;
+}
+.label-heading .label-suggestions button {
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 12px;
+  padding: 3px 7px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.label-suggestions button:is(:hover,:focus-visible) { border-color: var(--teal); }
+.split-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(116px,27%) auto;
+  gap: 10px;
+  align-items: baseline;
+}
+.split-row + .split-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.split-row:only-child .remove-split { visibility: hidden; }
+.split-row > * { min-width: 0; }
+.split-row .remove-split { align-self: center; font-size: 13px; }
+@media (max-width: 490px) {
+  .split-row { grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; }
+  .split-row .group-label-field { grid-column: 1 / -1; }
+  .split-row .remove-split { align-self: end; min-height: 40px; }
+  .label-heading .label-suggestions button { min-height: 32px; }
+}

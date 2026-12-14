@@ -56,10 +56,12 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
     await evaluate(el('#details')+'.scrollIntoView({block:"start"})');
     await tap('.more-actions > summary');
     await until(visible('#action_end'),'last menu item visible');
-    assert.ok(await page.locator('.culture-actions .btn').evaluateAll(buttons => buttons.every(b=>{
+    const clipped = await page.locator('.culture-actions .btn').evaluateAll(buttons => buttons.flatMap(b=>{
       const r=b.getBoundingClientRect();
-      return r.left>=0 && r.right<=innerWidth && b.scrollWidth<=b.clientWidth+1;
-    })),name+' action labels and menu fit');
+      return r.left>=0 && r.right<=innerWidth && b.scrollWidth<=b.clientWidth+1 ? [] :
+        [{label:b.innerText,left:r.left,right:r.right,width:b.clientWidth,content:b.scrollWidth}];
+    }));
+    assert.deepEqual(clipped,[],name+' action labels and menu fit');
     if (width===320 || width===1366) await screenshot(name+'-actions');
     await tap('.more-actions > summary');
   }
@@ -78,6 +80,10 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
     {kind:'treat', button:'action_treat', field:'treatment', value:'Fixture beta', at:'2026-12-03T18:15:00Z'}
   ];
   const recorded=[];
+  const saveDirect = async () => {
+    await click('save_record');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
+  };
   const headlines=`Array.from(document.querySelectorAll('#details .history-item'))
     .filter(row=>row.querySelector('.history-kind').textContent.trim()==='Treat')
     .map(row=>row.querySelector('.history-headline').textContent.trim())`;
@@ -88,19 +94,12 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
     await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,3))).trigger('change')`);
     c.clock=await page.locator('#performed_slot option[value="'+c.at+'"]').textContent();
     await fill('performed_slot',c.at);
+    await saveDirect();
     if (c.kind==='treat') {
-      await click('preview');
-      await until(visible('#commit'),'treatment preview');
-      const preview=await page.locator('#record-review').innerText();
-      assert.ok(preview.includes(c.value));
-      assert.doesNotMatch(preview,/Untreated|→/);
-      for (const previous of recorded) assert.ok(!preview.includes(previous));
-      await click('commit');
-      await until('!'+el('#shiny-modal'),'saved treatment');
       recorded.push(c.value);
       await until(headlines+'.length==='+recorded.length,'independent treatment entries');
       assert.deepEqual(await evaluate(headlines),recorded,'one treatment per history headline');
-    } else await save();
+    }
     await until(el('#current_table')+'.innerText.includes('+JSON.stringify(c.value)+')','saved '+c.kind);
   }
   await tap('.more-actions > summary');
@@ -108,7 +107,7 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   for (const [id,label] of Object.entries({
     observe:'Observe',feed:'Feed',action_passage:'Passage',action_split_group:'Split',action_treat:'Treat',
     action_freeze:'Freeze',action_harvest_cells:'Harvest cells',action_harvest_supernatant:'Collect supernatant',
-    action_end:'End or dispose'
+    action_note:'Note',action_end:'End'
   })) {
     const selector='.culture-actions #'+id;
     assert.equal((await page.locator(selector).innerText()).trim(),label);
@@ -132,14 +131,14 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   const g02 = await evaluate(detail);
   await click('observe');
   await fill('confluence_pct','75');
-  await save();
+  await saveDirect();
   await until(el('#current_table') + '.innerText.includes("75%")','new observation in inventory');
   await click('new_group');
   await fill('label','G04');
   await fill('passage','8');
   await fill('quantity','2');
   await fill('location','Example incubator · shelf 2');
-  await save();
+  await saveDirect();
   await until(el('#details h2') + '?.textContent==="G04"','registered group');
   const g04 = await evaluate(detail);
   assert.match(await evaluate(heading),/\bP8\b/);
@@ -215,7 +214,7 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   await until(ordered(oldest) + ' && ' + selected(g02),'restore all cards and selection');
   for (const [inventory,title] of [['ended','Ended cultures'],['frozen','Frozen stock']]) {
     await fill('inventory',inventory);
-    await until(el('#inventory_title') + '.textContent===' + JSON.stringify(title) +
+    await until(el('#inventory_title h1') + '.textContent===' + JSON.stringify(title) +
       ' && ' + visible('#current_table .empty') + ' && !' + visible('#culture_view') + ' && !' + visible(cards),
       'no active culture view controls in ' + inventory);
   }
@@ -233,7 +232,7 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   await fill('performed_mode','day');
   await until(visible('#performed_day input'),'date-only picker');
   await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,28))).trigger('change')`);
-  await save();
+  await saveDirect();
   const datedItem = `Array.from(document.querySelectorAll('#details .history-item'))
     .find(row => row.querySelector('.history-headline').textContent.trim()==='Date fixture')`;
   const recordedTime = datedItem + `?.querySelector('.history-time').textContent`;
@@ -242,19 +241,18 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   await until(latest + '?.textContent==="Dec 28"','date-only card');
   const editTime = async () => {
     await tap('#details .history-item:has(.history-headline:text-is("Date fixture")) [data-correct-id]');
-    await fill('field','occurred_at');
     await until(visible('#performed_mode'),'correction precision');
   };
   await editTime();
   assert.equal(await page.locator('#performed_mode').inputValue(),'day');
   await fill('performed_mode','pick');
   await fill('performed_clock','938');
-  await save();
+  await saveDirect();
   await until(recordedTime + '==="2026-12-28 09:38"','corrected clock time');
   await until(latest + '?.textContent==="Dec 28, 09:38"','corrected card clock');
   await editTime();
   assert.equal(await page.locator('#performed_clock').inputValue(),'09:38');
   await fill('performed_mode','day');
-  await save();
+  await saveDirect();
   await until(recordedTime + '==="2026-12-28"','removed time without losing the date');
 }

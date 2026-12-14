@@ -5,10 +5,7 @@ test_m3 <- function() {
   dir.create(tmp)
   on.exit(unlink(tmp, recursive = TRUE))
   path <- file.path(tmp, "source.sqlite")
-  older <- file.path(tmp, "migrations")
-  dir.create(older)
-  stopifnot(all(file.copy(list.files("migrations", "^00[12]_", full.names=TRUE), older)))
-  db <- open_database(path, older)
+  db <- open_database(path)
   on.exit(DBI::dbDisconnect(db), add = TRUE, after = FALSE)
   ctx <- list(channel = "mcp", client = "Lifecycle test")
   api <- function(tool, ...) dispatch_tool(db, tool, object(...), ctx)
@@ -24,8 +21,7 @@ test_m3 <- function() {
   vessel <- save("register_vessel", name = "Fixture dish", unit = "dish")$entity_id
   group <- save("register_group", label = "Source", cell_line_id = line, vessel_id = vessel,
                 quantity = 5L, passage = 3L)$entity_id
-  observe <- save("observe", group_id = group, occurred_at = at, scope = "representative",
-                  confluence_pct = 60, method = "Visual", note = "First reading")
+  observe <- save("observe",group_id=group,occurred_at=at,confluence_pct=60,sampled_quantity=1L,note="First reading")
   earlier <- save("register_group", label="Earlier parent", cell_line_id=line, vessel_id=vessel, quantity=2L)
   save("passage", group_id=earlier$entity_id, occurred_at=at, harvested=1L,
        outputs=list(list(label="Earlier child", vessel_id=vessel, quantity=1L, mode="ratio", dose=2)))
@@ -33,11 +29,7 @@ test_m3 <- function() {
   snapshot <- stats::setNames(lapply(tables, function(t) DBI::dbReadTable(db, t)), tables)
   DBI::dbDisconnect(db)
   db <- open_database(path)
-  for (t in tables) {
-    after <- DBI::dbReadTable(db, t)
-    if (t == "schema_migrations") after <- after[after$version <= 2, ]
-    stopifnot(identical(snapshot[[t]], after))
-  }
+  for (t in tables) stopifnot(identical(snapshot[[t]], DBI::dbReadTable(db, t)))
   stopifnot(query(db, "PRAGMA foreign_keys")[[1]] == 1L, !nrow(query(db, "PRAGMA foreign_key_check")))
   freeze <- save("freeze", group_id = group, occurred_at = at, quantity = 1L, vials = 4L,
                  label = "Stock A", storage_location = "Box A")
@@ -73,9 +65,9 @@ test_m3 <- function() {
   splits <- save("split_group", group_id = group, occurred_at = at,
                  outputs = list(list(label="Left",quantity=2L),list(label="Right",quantity=2L)))
   left <- splits$children[[1]]$group_id
-  ended <- save("end", group_id = left, occurred_at = at, quantity = 2L, reason = "Completed", disposition = "disposed")
+  ended <- save("end", group_id = left, occurred_at = at, quantity = 2L, note = "Completed")
   save("correct", group_id = left, event_id = ended$event_id, field = "note",
-       replacement_note = "Disposal recorded", reason = "Add final note")
+       replacement_note = "Closed", reason = "Add final note")
   fix <- function(value) save("correct", group_id = group, event_id = observe$event_id,
                               field = "confluence_pct", replacement_pct = value, reason = "Transcription error")
   old_edit <- draft("correct", group_id=group, event_id=observe$event_id, field="note",
@@ -101,11 +93,12 @@ test_m3 <- function() {
             query(db, "SELECT count(*) AS n FROM observations")$n == 1)
   backup <- file.path(tmp, "backup.sqlite")
   restored <- file.path(tmp, "restored.sqlite")
-  copy_db <- function(mode, src, dst) system2("python3", c("scripts/copy-db.py", mode, shQuote(src), shQuote(dst)))
+  copy_db <- function(mode, src, dst) system2(Sys.getenv("PYTHON","python3"), c("scripts/copy-db.py", mode, shQuote(src), shQuote(dst)))
   stopifnot(copy_db("backup", path, backup) == 0)
-  rehearsal <- system2(file.path(R.home("bin"), "Rscript"),
-                       c("--vanilla", "scripts/check-upgrade.R", shQuote(backup)))
-  stopifnot(rehearsal == 0, copy_db("restore", backup, restored) == 0,
+  digest <- tools::md5sum(backup)
+  check <- system2(file.path(R.home("bin"), "Rscript"),
+                   c("--vanilla", "scripts/check-db.R", shQuote(backup)))
+  stopifnot(check == 0, identical(digest,tools::md5sum(backup)), copy_db("restore", backup, restored) == 0,
             copy_db("restore", backup, restored) != 0)
   copy <- open_database(restored)
   on.exit(DBI::dbDisconnect(copy), add = TRUE, after = FALSE)

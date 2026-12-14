@@ -133,7 +133,7 @@ backup_revision <- function(db) {
   execute(db,"SAVEPOINT backup_revision")
   on.exit(execute(db,"RELEASE backup_revision"))
   tables <- query(db,"SELECT name FROM main.sqlite_schema WHERE type='table'
-    AND name NOT LIKE 'sqlite_%' AND name NOT IN ('schema_migrations','change_state',
+    AND name NOT LIKE 'sqlite_%' AND name NOT IN ('change_state',
     'operation_drafts','draft_versions','draft_dependencies') ORDER BY name")$name
   hash <- function(x) digest::digest(x,algo="sha256",serializeVersion=2)
   hashes <- vapply(tables,function(table) {
@@ -167,8 +167,7 @@ backup_copy <- function(source,path,revision) {
   RSQLite::sqliteCopyDatabase(source,target)
   if (!identical(query(target,"PRAGMA journal_mode=DELETE")[[1]],"delete"))
     stop("Could not create a standalone SQLite backup.")
-  if (!nrow(query(target,"SELECT version FROM schema_migrations LIMIT 1")))
-    stop("Missing Cultr schema version.")
+  check_database_format(target)
   backup_check(target)
   if (!identical(backup_revision(target),revision)) stop("Backup contents differ from the snapshot.")
 }

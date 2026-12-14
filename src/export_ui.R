@@ -35,7 +35,8 @@ export_dialog <- function() {
             tags$option(value="ancestors","All ancestors"))),
           tags$label(id="export-depth",hidden="hidden","Passages",
             tags$input(type="number",id="export-passages",value=1,min=1,step=1,required="required"))),
-        tags$fieldset(tags$legend("Optional fields"),
+        tags$details(id="export-optional",
+          tags$summary("Optional fields",tags$span(id="export-field-summary")),
           div(class="ex-fields",lapply(names(fields),function(key)
             tags$label(tags$input(type="checkbox",'data-export-field'=key,
               checked=if (export_defaults()[[key]]) "checked"),fields[[key]])))),

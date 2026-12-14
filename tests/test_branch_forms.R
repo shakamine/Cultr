@@ -1,0 +1,65 @@
+source("src/load.R")
+source("src/ui.R")
+
+test_branch_forms <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  call <- function(tool,...) dispatch_tool(db,tool,object(...),list(channel="shiny",client="Branch fixture"))
+  draft <- function(...) call("preview_operation",operation=list(...))
+  commit <- function(d) call("commit_operation",draft_id=d$draft_id,request_id=new_id(db))
+  save <- function(...) commit(draft(...))
+  reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
+  line <- save(kind="register_cell_line",name="Example")$entity_id
+  vessel <- save(kind="register_vessel",name="Example",unit="dish")$entity_id
+  register <- function(label,...) save(kind="register_group",label=label,cell_line_id=line,
+    vessel_id=vessel,quantity=4L,passage=2L,...)$entity_id
+  id <- register("A",medium="Original",location="Room 1")
+  day <- "2026-12-11"
+  save(kind="feed",group_id=id,occurred_at=day,medium="Current")
+  source <- call("list_cultures")$cultures[[1]]
+  register("a-1")
+  plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="task",title="Review",planned_label="a-2"),
+    list(kind="passage",group_id=id,destinations=list(list(planned_label="a-3"))))))
+  checks <- function(labels,ended=TRUE) group_label_checks(db,"passage",seq_along(labels),
+    labels,source$label,if (ended) list(source) else list(),stored_group_labels(db),
+    planned_label_keys(db),reserved_plan_labels(db,id))
+  first <- checks(c("",""))
+  stopifnot(first[[1]]$suggestion=="A-4",first[[2]]$suggestion=="A-5",
+    identical(first[[1]]$keep,list("A")),!length(checks("",FALSE)[[1]]$keep),
+    checks("a",FALSE)[[1]]$conflict,!checks("a")[[1]]$conflict,
+    !length(checks(c("A",""))[[2]]$keep),checks("a-2")[[1]]$conflict,
+    !checks("a-3")[[1]]$conflict)
+  html <- as.character(destination_editor(list(list(id=vessel,name="Example",unit="dish")),vessel,source))
+  stopifnot(grepl('value="Current"',html),grepl('value="Room 1"',html),
+    !grepl('Physical label|value="500000"|value="10"',html),
+    !grepl('split_mode|destination_tabs',as.character(split_inputs(source))))
+
+  output <- function(label,mode="ratio",...) list(label=label,vessel_id=vessel,quantity=1L,mode=mode,...)
+  passage <- function(...) draft(kind="passage",group_id=id,occurred_at=day,harvested=1L,
+    volume_ml=10,outputs=list(...))
+  reject(passage(output("a-2")))
+  reject(passage(output("A-4",dose=0)))
+  reject(passage(output("A-4",dose=0.5),output("A-5")))
+  stale <- passage(output("A-4"))
+  plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_label="a-4"))))
+  reject(commit(stale))
+  d <- passage(output("A-3"),output("B","live_cells"),output("C",dose=2,location="Room 2"))
+  stopifnot(identical(missing_seeding_amounts(d$operation),c("A-3","B")),
+    important_omission(d$operation)$title=="Missing seeding amount",
+    is.null(d$changes$allocated_ml),
+    d$changes$allocations[[3]]$ml_per_unit==5)
+  saved <- commit(d)
+  stopifnot(group_snapshot(db,saved$children[[1]]$group_id)$medium=="Current",
+    group_snapshot(db,saved$children[[1]]$group_id)$location=="Room 1",
+    group_snapshot(db,saved$children[[3]]$group_id)$location=="Room 2",
+    query(db,"SELECT count(*) AS n FROM allocations WHERE dose IS NULL")$n==2L,
+    query(db,"SELECT parents FROM suspensions")$parents==1L)
+  save(kind="correct",field="destination_quantities",group_id=id,event_id=saved$event_id,
+    replacement_quantities=list(list(quantity=2L),list(quantity=1L),list(quantity=1L)))
+  detail <- read_detail(db,saved$event_id)
+  stopifnot(is.null(detail$changes$allocated_ml),
+    detail$changes$allocations[[3]]$ml_per_unit==5)
+  cat("PASS: branch suggestions, plan reservations, mixed known and blank destination amounts and corrections.\n")
+}
+test_branch_forms()

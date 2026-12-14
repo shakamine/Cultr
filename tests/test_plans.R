@@ -35,9 +35,9 @@ test_plans <- function() {
 
   # A33, A53. Creating plans and planned groups does not register actual cultures.
   single <- create(list(kind="observe"))
-  shared <- create(task("Review",planned_label="Future",day="2026-12-12",time="14:30"),
-    list(kind="feed",planned_label="Future",day="2026-12-12"),
-    task("Check",planned_label="Future"),name="Draft")
+  shared <- create(task("Review",planned_label="Future",planned_key="draft:shared",day="2026-12-12",time="14:30"),
+    list(kind="feed",planned_label="Future",planned_key="draft:shared",day="2026-12-12"),
+    task("Check",planned_label="Future",planned_key="draft:shared"),name="Draft")
   planned <- item(shared[1])$planned_id
   stopifnot(is.null(item(single)$plan_name),is.null(item(single)$group_id),
     !is.null(planned),all(vapply(shared,function(id) item(id)$planned_id==planned,TRUE)),
@@ -53,6 +53,8 @@ test_plans <- function() {
   reject(create(task("Missing local time",day="2026-03-08",time="02:15")))
   reject(create(task("First",planned_key="draft:1",planned_label="Repeated"),
                 task("Second",planned_key="draft:2",planned_label=" repeated ")))
+  reject(create(task("First",planned_label="Same name"),
+                task("Second",planned_label="Same name")))
   reject(create(task("Taken",planned_label="FUTURE")))
   reject(create(task("Taken",planned_label="Future\u3000")))
   same <- create(task("First",planned_key="draft:1",planned_label="Repeated"),
@@ -153,7 +155,7 @@ test_plans <- function() {
   appended <- write(op="save",mode="edit",rows=list(row(day),task("Extra")))$ids[[2]]
   stopifnot(item(appended)$plan_id==item(day)$plan_id)
 
-  # A41–A43. Preserve identities across same-name plans and two individual
+  # A41–A43. Preserve identities across same-name plans and two separate
   # unnamed items. Copies of completed work start pending with distinct IDs.
   other <- create(task("Separate"),name="Revised")
   alone <- create(task("Unassigned"))

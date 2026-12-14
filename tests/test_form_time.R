@@ -21,9 +21,10 @@ stopifnot(length(fall) == 100, !anyDuplicated(fall), length(spring) == 92,
           fall[["01:15 EDT"]] == "2026-11-01T05:15:00Z",
           fall[["01:15 EST"]] == "2026-11-01T06:15:00Z",
           winter[["10:15 EST"]] == "2026-12-10T15:15:00Z")
-manual <- list(performed_mode="pick", performed_day=as.Date("2026-11-01"), performed_slot=fall[["01:15 EST"]])
+manual <- list(performed_mode="pick", performed_day=as.Date("2026-11-01"), performed_clock="01:15 EST")
 stopifnot(performed_value(manual,zone) == fall[["01:15 EST"]])
-manual$performed_day <- as.Date("2026-11-02")
+manual$performed_slot <- fall[["01:15 EST"]]
+manual$performed_clock <- NULL
 err <- tryCatch(performed_value(manual,zone), cultr_error=identity)
 stopifnot(inherits(err,"cultr_error"), err$field=="occurred_at")
 stopifnot(grepl('value="day" selected',as.character(performed_input(zone)),fixed=TRUE))

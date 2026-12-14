@@ -2,8 +2,6 @@ reference_edits <- c("edit_cell_line","edit_vessel")
 destination_vessel <- function(db,id) {
   rows <- records(query(db,"SELECT name,unit,area_cm2 FROM vessels WHERE id=?",id))
   if (!length(rows)) invalid("vessel_id","Unknown vessel.")
-  if (!rows[[1]]$unit %in% vessel_units)
-    invalid("vessel_id","This vessel counts individual wells. Choose a current vessel for the destination.")
   rows[[1]]
 }
 
@@ -73,12 +71,10 @@ apply_reference <- function(db,plan,ctx,now) {
 }
 
 check_dependencies <- function(db,op,draft_id) {
-  # Older schemas are also exercised by the migration fixtures.
-  if (!DBI::dbExistsTable(db,"draft_dependencies")) return()
   state <- query(db,"SELECT data_version,reference_version,(SELECT COALESCE(max(seq),0) FROM reference_edits) AS latest
     FROM draft_dependencies WHERE draft_id=?",draft_id)
   if (!nrow(state) || (state$reference_version!=state$latest &&
-      op$kind %in% c("register_group","passage","seed_more","thaw",reference_edits)))
+      op$kind %in% c("register_group","passage","thaw",reference_edits)))
     cultr_error("CONFLICT","Reference data changed. Preview again.","draft_id")
   if ((op$kind %in% reference_edits || (op$kind=="correct" && op$field %in% inventory_fields)) &&
       state$data_version!=change_version(db))

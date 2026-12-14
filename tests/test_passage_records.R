@@ -4,11 +4,8 @@ test_passage_records <- function() {
   root <- tempfile()
   dir.create(root)
   on.exit(unlink(root, recursive=TRUE))
-  older <- file.path(root, "schema3")
-  dir.create(older)
-  stopifnot(all(file.copy(list.files("migrations", "^00[123]_", full.names=TRUE), older)))
   path <- file.path(root, "passages.sqlite")
-  db <- open_database(path, older)
+  db <- open_database(path)
   on.exit(DBI::dbDisconnect(db), add=TRUE, after=FALSE)
   call <- function(name, ...) dispatch_tool(db, name, object(...), list(channel="mcp",client="Passage test"))
   draft <- function(op) call("preview_operation", operation=op)
@@ -25,16 +22,16 @@ test_passage_records <- function() {
   source <- group("Series A", 2L)
   output <- function(label, dose=5e5, mode="live_cells") list(label=label,vessel_id=dish,quantity=1L,mode=mode,dose=dose)
   pass <- function(id,n,destination,...) list(kind="passage",group_id=id,harvested=n,outputs=list(destination),occurred_at=at,...)
-  legacy <- save(draft(pass(source,1L,output("Earlier"),count_mode="live",concentration=1e6,volume_ml=5)), "schema3")
+  initial <- save(draft(pass(source,1L,output("Earlier"),count_mode="live",concentration=1e6,volume_ml=5)), "initial-passage")
   DBI::dbDisconnect(db)
   db <- open_database(path)
-  stopifnot(call("get_operation_result", request_id="schema3")$result$event_id == legacy$event_id)
+  stopifnot(call("get_operation_result", request_id="initial-passage")$result$event_id == initial$event_id)
   other <- group("Other",2L)
   reject(pass(other,1L,output("Other")), "CONFLICT")
   reject(pass(source,1L,output("Other")), "CONFLICT")
   op <- pass(source,1L,output("Series A"))
   plan <- draft(op)
-  stopifnot(length(plan$warnings)>0, is.null(plan$changes$available_fraction))
+  stopifnot(length(plan$warnings)>0, is.null(plan$changes$allocated_ml))
   competing <- draft(op)
   execute(db,"CREATE TEMP TRIGGER fail_child BEFORE INSERT ON allocations BEGIN SELECT RAISE(ABORT,'fixture rollback'); END")
   stopifnot(inherits(try(save(plan,"full-passage"),silent=TRUE),"try-error"),
@@ -47,14 +44,15 @@ test_passage_records <- function() {
   child <- result$children[[1]]$group_id
   stopifnot(child != source, group_snapshot(db,child)$passage==4, group_snapshot(db,source)$status=="ended",
             call("get_culture_history",group_id=child)$parents[[1]]$id==source)
-  second <- save(draft(pass(child,1L,output("Series A"),count_mode="total",concentration=1e6,
-    viability_pct=80,consumed_ml=0.0125)))
-  later <- function(id,destination) list(kind="seed_more",suspension_id=id,occurred_at=at,outputs=list(destination))
-  inferred <- draft(later(second$suspension_id,output("From concentration",2e5)))
-  stopifnot(inferred$changes$allocations[[1]]$ml_per_unit==0.25, is.null(inferred$changes$available_fraction))
+  combined <- pass(child,1L,output("Series A"),count_mode="total",concentration=1e6,
+    viability_pct=80,consumed_ml=0.0125)
+  combined$outputs[[2]] <- output("From concentration",2e5)
+  combined$outputs[[3]] <- output("Known fraction",2,"ratio")
+  inferred <- draft(combined)
+  stopifnot(inferred$changes$allocations[[2]]$ml_per_unit==0.25,is.null(inferred$changes$allocated_ml))
+  combined$outputs[[4]] <- output("Excess known fraction",1,"ratio")
+  reject(combined,"INSUFFICIENT_QUANTITY")
   save(inferred)
-  save(draft(later(result$suspension_id,output("Known fraction",2,"ratio"))))
-  reject(later(result$suspension_id,output("Excess known fraction",1,"ratio")), "INSUFFICIENT_QUANTITY")
   reject(pass(other,1L,output("Impossible"),count_mode="live",concentration=0), "VALIDATION_ERROR")
   missing <- draft(pass(other,1L,output("Target only"),count_mode="live"))
   stopifnot(length(missing$warnings)>0L, is.null(missing$changes$measurement$counts))
@@ -70,6 +68,6 @@ test_passage_records <- function() {
   stopifnot(length(ended)==2L, query(db,"SELECT count(*) AS n FROM culture_groups WHERE label='Series A' AND status='active'")$n==1,
             is.na(query(db,"SELECT fraction_per_unit FROM allocations WHERE child_id=?",child)$fraction_per_unit),
             !nrow(query(db,"PRAGMA foreign_key_check")), query(db,"PRAGMA integrity_check")[[1]]=="ok")
-  cat("PASS: schema 3 upgrade, named passage generations, target-only seeding and partial measurements.\n")
+  cat("PASS: durable receipts, named passage generations, target-only seeding and partial measurements.\n")
 }
 test_passage_records()

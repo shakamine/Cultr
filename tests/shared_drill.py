@@ -28,8 +28,7 @@ def setup():
             raise RuntimeError("Cannot identify the deployed DB setting.")
         (site / "app.R").write_text(wrapper.replace(source_db, json.dumps(str(state / "data/cultures.sqlite"))))
         shutil.copyfile(live / ".Rprofile", site / ".Rprofile")
-        for name in ("src", "migrations"):
-            (site / name).symlink_to((live / name).resolve(strict=True))
+        (site / "src").symlink_to((live / "src").resolve(strict=True))
         link.symlink_to(site)
     except BaseException:
         shutil.rmtree(state)

@@ -32,21 +32,21 @@ const events=new Map();
 function record(id,date,kind,pct) {
   const occurred_at='2026-12-0'+date;
   events.set(id,{id,kind,occurred_at,time_label:occurred_at,sort_at:occurred_at+'T00:00:00Z',
-    confluence_pct:pct,value_basis:id==='b'?'estimate':'measured',method:'Reader',scope:'representative'});
+    confluence_pct:pct,value_basis:id==='b'?'estimate':'measured',scope:'representative'});
 }
 record('first',1,'observe',11);
 record('common',2,'observe',32);
 record('feed',2,'feed');
 record('split',3,'split_group');
 record('treat',4,'treat');
-record('identify',4,'identify');
+record('fork',4,'split_group');
 record('a',5,'observe',80);
 record('b',6,'observe',52);
 record('c',7,'observe',41);
 const a={id:'A',display:'A',reference:true,color:'teal',start_label:'2026-12-01',
   event_ids:['first','common','feed','split','a']};
 const b={...a,id:'B',display:'B',reference:false,color:'blue',
-  event_ids:['first','common','feed','split','treat','identify','b']};
+  event_ids:['first','common','feed','split','treat','fork','b']};
 const c={...b,id:'C',display:'C',color:'orange',event_ids:[...b.event_ids.slice(0,-1),'c']};
 let opened;
 const render=(series,options={})=>chart.update({series,events,axis:'elapsed',zone:'UTC',

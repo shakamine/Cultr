@@ -8,11 +8,12 @@ test_help <- function() {
   topics <- do.call(c, unname(lapply(guide, function(x) x$topics)))
   keys <- c(names(guide), names(topics))
   stopifnot(!anyDuplicated(keys), all(grepl("^[a-z][a-z-]*$", keys)))
-  operations <- c("register_group","observe","feed",branch_kinds,"treat",
+  operations <- c("register_group","observe","feed","note",branch_kinds,"treat",
                   setdiff(lifecycle_kinds, "correct"))
   stopifnot(all(vapply(operations, operation_help, "") %in% names(guide$cultures$topics)))
   stopifnot(all(c("scope","entry") %in% names(guide$glossary$topics)),
             all(c("corrections","passage-number") %in% names(guide$history$topics)))
+  stopifnot(all(c("note","void","plan-from-history") %in% keys))
   html <- as.character(help_page())
   for (key in keys) {
     stopifnot(grepl(sprintf('data-help-go="%s"',key),html,fixed=TRUE))

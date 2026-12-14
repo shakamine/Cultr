@@ -1,6 +1,5 @@
-# A passage from a suspension, including a later seed_more draw, has one
-# passage edge per contributor. Thaw crosses episodes without adding a
-# passage. Only Split and Identify can extend Current episode.
+# A pooled passage has one edge per contributor. Thaw crosses episodes
+# without adding a passage. Only a split continues the same episode.
 export_paths <- function(db,ids,scope,passages) {
   # NULL stays NULL under subtraction for All ancestors. UNION visits a
   # shared path once per selected root and remaining passage budget.
@@ -10,7 +9,7 @@ export_paths <- function(db,ids,scope,passages) {
       UNION
       SELECT p.root_id,r.parent_id,r.child_id,p.remaining-(r.relation='passage')
       FROM path p JOIN group_relations r ON r.child_id=p.gid
-      WHERE r.relation IN ('split','identify') OR (r.relation='thaw' AND ?)
+      WHERE r.relation='split' OR (r.relation='thaw' AND ?)
         OR p.remaining IS NULL OR p.remaining>0
     )
     SELECT DISTINCT root_id,gid,child_id FROM path",budget,json(as.list(ids)),scope!="current")
@@ -20,10 +19,9 @@ export_scope_groups <- function(db,ids,members) {
   rows <- query(db,"SELECT g.id,g.label,ep.cell_line_id,l.name AS cell_line,l.clone,g.episode_id,
       ep.passage,ep.passage_source,ep.started_at,ep.started_on,ep.start_precision,
       g.vessel_id,v.name AS vessel,v.unit AS quantity_unit,v.area_cm2,
-      g.medium AS entry_medium,u.id AS unit_id,u.unit_label,u.identified_at,
+      g.medium AS entry_medium,
       entry.id AS entry_event_id,entry.kind AS entry_kind,
       CASE entry.kind
-        WHEN 'identify' THEN 1
         WHEN 'split_group' THEN (SELECT json_extract(child.value,'$.quantity')
           FROM event_details d,json_each(d.detail_json,'$.children') child
           WHERE d.event_id=entry.id AND json_extract(child.value,'$.group_id')=g.id)
@@ -31,7 +29,6 @@ export_scope_groups <- function(db,ids,members) {
       END AS entry_quantity,g.quantity,g.status
     FROM culture_groups g JOIN group_episodes ep ON ep.group_id=g.id
     JOIN cell_lines l ON l.id=ep.cell_line_id JOIN vessels v ON v.id=g.vessel_id
-    LEFT JOIN identified_units u ON u.group_id=g.id
     LEFT JOIN allocations a ON a.child_id=g.id
     JOIN events entry ON entry.id=COALESCE(
       (SELECT event_id FROM group_relations WHERE child_id=g.id LIMIT 1),
@@ -60,7 +57,7 @@ export_scope_events <- function(db,paths) {
       SELECT e.id,m.root_id FROM members m JOIN events e ON e.group_id=m.gid
       JOIN culture_groups g ON g.id=m.gid JOIN culture_groups selected ON selected.id=m.root_id
       WHERE e.kind!='correct' AND (m.cutoff IS NULL OR
-        (e.rowid<m.cutoff AND e.kind NOT IN ('passage','seed_more','split_group','identify')
+        (e.rowid<m.cutoff AND e.kind NOT IN ('passage','split_group')
           AND (e.kind!='freeze' OR selected.episode_id=g.episode_id)))
       UNION
       SELECT e.id,p.root_id FROM paths p JOIN events e ON e.rowid=p.cutoff
@@ -81,7 +78,7 @@ export_scope_events <- function(db,paths) {
       SELECT id,json_group_array(root_id) AS applies_to FROM visible GROUP BY id
     )
     SELECT e.*,d.detail_json,o.confluence_pct AS original_confluence_pct,o.effective_pct AS confluence_pct,
-      o.scope,o.sampled_quantity,o.method,o.value_basis,owner.label AS owner_label,v.applies_to
+      o.scope,o.sampled_quantity,o.value_basis,owner.label AS owner_label,v.applies_to
     FROM grouped v JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     JOIN ordered_events ordered ON ordered.id=e.id
@@ -94,7 +91,6 @@ export_scope_events <- function(db,paths) {
     e$effective_note <- NULL
     if (!is.null(e$detail_json)) e$details <- decode(e$detail_json)
     e$detail_json <- NULL
-    if (e$kind=="treat") e$details$changes$previous_treatment <- NULL
     e
   })
 }
@@ -107,7 +103,7 @@ export_scope <- function(db,ids,scope="current",passages=NULL) {
   groups <- export_scope_groups(db,ids,members)
   edges <- lineage_edges(db,json(as.list(members)))
   # All parents of one destination share its collection or freeze record.
-  # A later allocation or thaw must not extend the source's history.
+  # A later thaw must not extend the source's history.
   paths$cutoff <- edges$source_order[match(paths$child_id,edges$child_id)]
   events <- export_scope_events(db,paths[c("root_id","gid","cutoff")])
   included <- vapply(events,`[[`,"","id")

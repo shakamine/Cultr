@@ -1,0 +1,21 @@
+.history-plan-actions { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap;
+  font-size: 13px; margin-left: auto; }
+.history-selection-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.history-browser:not(.history-planning) :is(.history-plan-actions,.history-select),
+.history-planning .history-plan-toggle { display: none; }
+.history-planning input.history-select { position: absolute; left: 14px; top: 13px; width: 17px;
+  height: 17px; margin: 0; accent-color: var(--teal); cursor: pointer; }
+.history-planning .history-event > summary { padding-left: 42px; }
+.history-item:has(.history-select:checked) { background: var(--tint); }
+.history-plan-settings h4 { margin: 12px 0; font-size: 16px; font-weight: 650; }
+.history-plan-settings .form-group { margin-bottom: 10px; }
+.history-plan-options { display: flex; gap: 6px 20px; align-items: center; flex-wrap: wrap; }
+.history-plan-options .shiny-input-container { width: auto; margin: 0; }
+.history-plan-options .checkbox, .history-plan-branch .checkbox { margin: 4px 0; }
+.history-plan-branch { padding: 10px 0; margin-top: 8px; border-block: 1px solid var(--line); }
+.history-plan-settings :is(strong,label) { overflow-wrap: anywhere; }
+@container (max-width: 580px) {
+  .history-planning input.history-select { left: 8px; top: 10px; }
+  .history-planning .history-event > summary { padding-left: 32px; }
+  .history-planning .history-item .history-actions { position: static; padding: 0 10px 0 48px; }
+}

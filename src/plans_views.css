@@ -31,6 +31,15 @@
 .pv-link { padding-inline: 8px; }
 .pv-link:disabled { opacity: .5; }
 .pv-section { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
+.pv-grouping { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+.pv-grouping .pv-toggle { padding: 2px; }
+.pv-grouping .pv-option { font-size: 13px; padding-block: 5px; }
+.pv-past { justify-self: start; padding: 5px 8px; }
+.pv-past::before { content: "▸"; margin-right: 8px; }
+.pv-past[aria-expanded=true]::before { content: "▾"; }
+.pv-overdue { color: var(--pv-warm); font-size: 18px; margin: 0; }
+.pv-planned { margin-left: 8px; background: var(--tint); color: var(--teal); border-radius: 4px;
+  padding: 3px 6px; font-size: 12px; vertical-align: middle; font-weight: 600; }
 .pv-navigation { gap: 10px 15px; }
 .pv-navigation h2 { font-size: 19px; }
 .pv-navigation .pv-toggle { margin-left: auto; }
@@ -210,9 +219,10 @@
   .pv-list-head .pv-print span { display: none; }
 }
 @container (max-width: 360px) {
+  .pv-grouping { gap: 6px; }
+  .pv-grouping .pv-option { padding-inline: 9px; }
   .pv-tools { gap: 0; }
   .pv-tools .pv-print span { display: none; }
-  .pv-tools .pv-templates { padding-inline: 5px; }
   .pv-filters { gap: 8px; }
   .pv-filters label { gap: 4px; }
   .pv-heading .btn { font-size: 13px; padding-inline: 7px; }

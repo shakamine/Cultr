@@ -1,19 +1,9 @@
 source("src/load.R")
 
 test_plan_amounts <- function() {
-  # Existing plans migrate without rewriting the rows or old audit entries.
-  old <- tempfile()
-  dir.create(old)
-  on.exit(unlink(old,recursive=TRUE))
-  stopifnot(all(file.copy(list.files("migrations","^0(0[1-9]|1[0-2])_",full.names=TRUE),old)))
-  db <- open_database(":memory:",old)
-  on.exit(DBI::dbDisconnect(db),add=TRUE)
-  plan <- new_plan(db,"Original")
-  original <- new_id(db)
-  execute(db,"INSERT INTO plan_items(id,plan_id,kind) VALUES (?,?,'freeze')",original,plan)
-  migrate(db,"migrations")
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
   item <- function(id) plan_item(db,id)
-  stopifnot(is.null(item(original)$amounts),item(original)$revision==1L)
   write <- function(...) plan_write(db,decode(json(list(...))))
   create <- function(kind,amounts,...) write(op="save",mode="new",rows=list(
     list(kind=kind,amounts=amounts,...)))$ids[[1]]
@@ -40,8 +30,6 @@ test_plan_amounts <- function() {
   stopifnot(identical(item(first)$amounts,quantities),
     identical(Filter(function(i)i$id==first,snapshot$items)[[1]]$amounts,quantities),
     snapshot$vessels[[1]]$id==vessel,snapshot$groups[[1]]$unit=="dish")
-  write(op="template_save",name="Template",versions=stats::setNames(list(1),first))
-  stopifnot(identical(plan_templates(db)[[1]]$rows[[1]]$amounts,quantities))
   current <- item(first)[c("id","revision",plan_fields)]
   dupe <- write(op="save",mode="duplicate",rows=list(current))$ids[[1]]
   stopifnot(identical(item(dupe)$amounts,quantities))
@@ -67,7 +55,6 @@ test_plan_amounts <- function() {
 
   cases <- list(
     observe=list(sampled_quantity=3L),split_group=list(quantity=2L),end=list(quantity=3L),
-    seed_more=list(outputs=list(list(quantity=2L))),
     freeze=list(quantity=2L,vials=4L,cells_per_vial=123456L),
     thaw=list(quantity=2L,vials=1L,vessel_id=vessel),
     register_group=list(quantity=2L,vessel_id=vessel,seed_live_per_unit=0L),
@@ -77,6 +64,8 @@ test_plan_amounts <- function() {
     values <- cases[[kind]]
     stopifnot(identical(item(create(kind,values))$amounts,values))
   }
+  reject(create("unknown",list(quantity=1L)))
+  stopifnot(snapshot$kinds$split_group=="Split",identical(names(snapshot$kinds),names(plan_kinds)))
   wells <- list(wells_per_vial=1.25,confluence_pct=0L)
   stopifnot(identical(item(create("freeze",wells))$amounts,wells),
             is.null(item(create("passage",list(outputs=list(NULL))))$amounts))
@@ -90,13 +79,16 @@ test_plan_amounts <- function() {
   reject(create("freeze",c(wells,list(cells_per_vial=1L))))
   reject(create("harvest_cells",list(volume_unit="mL")))
   reject(create("harvest_cells",list(volume=1,volume_unit="unknown")))
-  reject(create("passage",list(outputs=list(list(mode="ratio")))))
+  method_only <- item(create("passage",list(outputs=list(list(mode="ratio")))))
+  stopifnot(method_only$amounts$outputs[[1]]$mode=="ratio",is.null(method_only$amounts$outputs[[1]]$dose),
+    !nzchar(method_only$destinations[[1]]$label))
+  reject(create("passage",list(outputs=list(list(dose=2)))))
   reject(create("passage",list(outputs=list(list(mode="unknown",dose=1)))))
   reject(create("passage",list(outputs=list(list(quantity=2L,extra=1L)))))
   reject(create("passage",list(outputs=list(list(vessel_id=new_id(db))))))
   reject(create("passage",list(outputs=list(list(quantity=2L),NULL))))
   stopifnot(change_version(db)==version,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
-  cat("PASS: optional plan quantities, validation, upgrade, templates, routing, revision checks and audit.\n")
+  cat("PASS: optional plan quantities, validation, routing, revision checks and audit.\n")
 }
 
 test_plan_amounts()

@@ -10,7 +10,8 @@ $(function () {
   const dateLabel = day => day ? new Date(day+'T12:00:00Z').toLocaleDateString('en-US',
     {timeZone:'UTC',weekday:'short',year:'numeric',month:'short',day:'numeric'}) : 'Unscheduled';
   const when = i => [dateLabel(i.day),i.time].filter(Boolean).join(' ');
-  const destinations = i => i.destinations?.length ? ' → '+i.destinations.map(d=>d.label).join(', ') : '';
+  const destinations = i => i.destinations?.length
+    ? ' → '+i.destinations.map((d,j)=>d.label || d.display_label || 'Destination '+(j+1)).join(', ') : '';
   const group = i => (i.planned_id ? 'Planned · ' : '') + (i.group_label || 'Unassigned') + destinations(i);
   const text = (tag,value,cls='') => {
     const n = document.createElement(tag);
@@ -69,6 +70,7 @@ $(function () {
   }
   dialog.addEventListener('cancel',e=>{
     e.preventDefault();
+    if (dismissMenu(true)) return;
     if (!waiting) close();
   });
   // Browsers retarget backdrop events to the dialog. Require both ends
@@ -84,6 +86,10 @@ $(function () {
   });
   dialog.addEventListener('pointercancel',()=>{ backdropDown=false; });
   dialog.addEventListener('click',e=>{
+    if (!e.target.closest('#plan_more')) {
+      const hidden = dismissMenu(false);
+      if (hidden && onBackdrop(e)) { backdropDown=false; return; }
+    }
     const dismiss=backdropDown && !waiting && onBackdrop(e);
     backdropDown=false;
     if (dismiss) close();
@@ -120,6 +126,9 @@ $(function () {
     body.querySelector('.pe-header').append(helpButton('schedule'));
     show();
   }
+  Shiny.addCustomMessageHandler('cultr-plan-from-history',raw=>{
+    openEditor({mode:'history',rows:JSON.parse(raw)});
+  });
   function switchPage(plans) {
     notice.hidden=true;
     panel.hidden=!plans;
@@ -271,7 +280,7 @@ $(function () {
     request({op:'log',id:i.id},result=>{
       if (!dialog.open) return;
       const {content}=section('Schedule history',{back:backTo(i),allowBackdrop:true});
-      const describe=x=>[when(x),x.plan_name,group(x),x.title || data.kinds[x.kind],amountText(x),x.notes,x.status,
+      const describe=x=>[when(x),x.plan_name,group(x),x.title || data.kinds[x.kind] || i.title,amountText(x),x.notes,x.status,
         x.needs_review?'Needs review':'',x.event_id?'Record '+x.event_id.slice(0,8):''].filter(Boolean).join(' · ');
       for (const e of result.entries) {
         const entry=text('div','','plan-log');
@@ -282,6 +291,37 @@ $(function () {
         content.append(entry);
       }
     });
+  }
+  function dismissMenu(restoreFocus) {
+    const menu=el('plan_more_panel');
+    if (!menu || menu.hidden) return false;
+    menu.hidden=true;
+    const trigger=el('plan_more');
+    trigger.setAttribute('aria-expanded','false');
+    if (restoreFocus) trigger.focus();
+    return true;
+  }
+  function moreActions(content,actions) {
+    const menu=text('div','','plan-item-menu');
+    menu.id='plan_more_panel';
+    menu.hidden=true;
+    menu.setAttribute('role','group');
+    menu.setAttribute('aria-label','More actions');
+    menu.append(...actions);
+    content.append(menu);
+    const trigger=button('⋯',()=>{
+      if (dismissMenu(true)) return;
+      menu.hidden=false;
+      trigger.setAttribute('aria-expanded','true');
+      menu.firstElementChild.focus({preventScroll:true});
+      menu.scrollIntoView({block:'nearest'});
+    });
+    trigger.id='plan_more';
+    trigger.title='More actions';
+    trigger.setAttribute('aria-label','More actions');
+    trigger.setAttribute('aria-expanded','false');
+    trigger.setAttribute('aria-controls',menu.id);
+    return trigger;
   }
   function open(i) {
     if (!i) return;
@@ -295,47 +335,52 @@ $(function () {
     if (i.performed_at) line.append(' · Performed '+timestamp(i.performed_at));
     else if (i.completed_at) line.append(' · '+timestamp(i.completed_at));
     content.append(line);
+    footer.classList.add('plan-item-actions');
+    const actions=[];
+    let main;
     if (i.status==='pending') {
-      if (i.needs_review) content.append(text('div','Needs review · Check the assigned group.','record-warning'),
-        button('Keep on source',()=>saveAction(i,'keep')));
+      if (i.needs_review) {
+        content.append(text('div','Needs review · Check the assigned group.','record-warning'));
+        if (i.group_id) content.append(button('Keep on source',()=>saveAction(i,'keep')));
+      }
       const creation=['register_group','thaw'].includes(i.kind);
       const unassigned=!i.group_id && !i.planned_id;
       const normalTarget=i.group_status==='active';
-      const canRecord=!i.planned_id && (creation?unassigned:(normalTarget || i.kind==='seed_more'));
+      const single=i.kind==='split_group' && data.groups.find(g=>g.id===i.group_id)?.quantity===1;
+      const canRecord=!single && !i.planned_id && (creation?unassigned:normalTarget);
       if (i.kind!=='task' && !canRecord) {
-        const hint = i.planned_id ? 'Link this planned group to an active group when it is available.' :
+        const hint = single ? 'Split requires at least two vessels.' :
+          i.planned_id ? 'Link this planned group to an active group when it is available.' :
           creation ? 'Link a saved record, or clear the group in Edit to register a new group.' :
           'Assign an active group to record this operation.';
         content.append(text('div',hint,'plan-muted'));
       }
-      const actions=text('div','','plan-tools');
-      if (i.kind==='task') actions.append(primary('Complete task',()=>complete(i,true)));
-      else if (canRecord) actions.append(primary('Record now',()=>request({op:'record',...ref(i)},close)));
-      if (i.kind!=='task' && !i.planned_id) actions.append(button('Link existing record',()=>link(i)));
-      if (i.planned_id || !creation) actions.append(button(i.planned_id?'Link planned group':
-        unassigned?'Assign group':'Change group',()=>assign(i)));
-      content.append(actions);
+      const assignment=i.planned_id?'Link planned group':unassigned?'Assign group':'Change group';
+      if (i.kind==='task') main=primary('Complete task',()=>complete(i,true));
+      else if (canRecord) main=primary('Record now',()=>request({op:'record',...ref(i)},close));
+      else if (i.planned_id || !creation) main=primary(assignment,()=>assign(i));
+      else main=primary('Link existing record',()=>link(i));
       footer.append(button('Edit',()=>openEditor({mode:'edit',ids:[i.id]})));
-      if (i.day && data.can_postpone) footer.append(button('Postpone from here',()=>postpone(i)));
-      footer.append(button('Cancel item',()=>cancel(i)));
+      if (i.kind!=='task' && !i.planned_id && (canRecord || !creation))
+        actions.push(button('Link existing record',()=>link(i)));
+      if (canRecord && !creation || i.kind==='task') actions.push(button(assignment,()=>assign(i)));
+      if (i.day) actions.push(button('Postpone from here',()=>postpone(i)));
     } else if (i.status==='canceled') {
-      footer.append(primary('Restore',()=>saveAction(i,'restore')));
-    } else if (i.kind==='task') footer.append(button('Reopen task',()=>complete(i,false)));
-    footer.append(button('Duplicate',()=>openEditor({mode:'duplicate',ids:[i.id]})),
-      button('Schedule history',()=>changes(i),'group-link'));
+      main=primary('Restore',()=>saveAction(i,'restore'));
+    } else if (i.kind==='task') main=primary('Reopen task',()=>complete(i,false));
+    footer.append(button('Duplicate',()=>openEditor({mode:'duplicate',ids:[i.id]})));
+    actions.push(button('Schedule history',()=>changes(i)));
+    if (i.status==='pending') actions.push(button('Cancel item',()=>cancel(i),'btn plan-cancel-item'));
+    footer.append(moreActions(content,actions));
+    if (main) footer.append(main);
     show();
   }
-  const templates=window.cultrTemplates?.({section:(title,opts)=>section(title,{...opts,topic:'templates'}),
-    show,close,request,toast,error,openEditor,button,primary,
-    text,summary,revisions,dateLabel,choose,snapshot:()=>data});
   const views=window.cultrPlanViews(panel,{
     amountText,
-    print:window.cultrPlanPrint && (options=>{
+    print:options=>{
       prepare(true);
       printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group,helpButton});
-    }),
-    templates:()=>templates.library(),
-    saveTemplate:items=>templates.save(items),
+    },
     newItem:options=>openEditor({mode:'new',...options}),
     edit:ids=>openEditor({mode:'edit',ids}),
     duplicate:ids=>openEditor({mode:'duplicate',ids}),
@@ -369,7 +414,7 @@ $(function () {
   }
   $(document).on('shiny:bound change','#planned_choice',transferSummary);
   document.addEventListener('cultr-count-format',()=>{
-    if (data?.vessels) { views.render(data); refreshNext(); transferSummary(); }
+    if (data) { views.render(data); refreshNext(); transferSummary(); }
   });
   function renderPlans() {
     const count=data.items.filter(i=>i.day===data.today && i.status==='pending').length;

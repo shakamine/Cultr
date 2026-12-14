@@ -17,13 +17,12 @@ plan_record_bar <- function(db,f,scheduled) {
   duplicate <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
   keys <- vapply(items,function(i) paste(i$id,i$revision,sep=":"),"")
   if (any(duplicate)) labels[duplicate] <- paste(labels[duplicate],substr(keys[duplicate],1,6),sep=" · ")
-  control <- tags$div(class="wide-field plan-transfer",
+  tags$div(class="wide-field plan-transfer",
     div(class="plan-transfer-detail",
         selectInput("planned_choice","Planned quantities",choices=stats::setNames(keys,labels),
                     selected=keys[1],selectize=FALSE,width="100%"),
         tags$span(class="plan-transfer-summary")),
     actionButton("use_planned","As planned",title="Copy the planned quantities into this record"))
-  if (f$kind=="split_group") conditionalPanel("input.split_mode === 'groups'",control,class="wide-field") else control
 }
 
 record_amount_item <- function(db,key,f) {
@@ -32,17 +31,14 @@ record_amount_item <- function(db,key,f) {
   if (length(parts)!=2L) invalid("Schedule","Reopen the schedule item.")
   i <- plan_item(db,parts[1])
   plan_validate_revision(i,as.integer(parts[2]))
-  # Additional seeding picks a suspension rather than a group in the form.
-  # Its source is checked against that suspension by plan_link_preview.
-  seed <- f$kind=="seed_more" && identical(i$id,f$plan_item)
   if (i$status!="pending" || is.null(i$amounts) || !is.null(i$planned_id) ||
-      i$kind!=f$kind || (!seed && !identical(i$group_id,f$group$id)))
+      i$kind!=f$kind || !identical(i$group_id,f$group$id))
     invalid("Schedule","This item no longer matches. Reopen the record.")
   i
 }
 
 # Only fields present in the schedule are copied. In particular, no measured
-# values, timestamps, tracking choices, labels or comments are replaced.
+# values, timestamps, labels or comments are replaced.
 apply_record_amounts <- function(session,input,item,ids,add_destination) {
   a <- item$amounts
   number <- function(key,value) {
@@ -52,7 +48,6 @@ apply_record_amounts <- function(session,input,item,ids,add_destination) {
     if (!is.null(value)) updateSelectInput(session,key,selected=value)
   }
   if (item$kind=="split_group") {
-    if (!identical(input$split_mode,"groups")) invalid("Schedule","Choose New groups first.")
     number(paste0("dest_",ids[1],"_quantity"),a$quantity)
     return(invisible(NULL))
   }
@@ -69,6 +64,9 @@ apply_record_amounts <- function(session,input,item,ids,add_destination) {
     actual <- vapply(ids,function(id) normalize_text(input[[paste0("dest_",id,"_label")]] %||% ""),"")
     labels <- vapply(item$destinations,`[[`,"","label")
     mapped <- ids[match(tolower(labels),tolower(actual))]
+    # Several unnamed destinations must never all target the first blank tab.
+    # Their display names are local to the plan and cannot become group labels.
+    mapped[!nzchar(labels)] <- NA_integer_
     free <- setdiff(ids,mapped)
     available <- head(which(is.na(mapped)),length(free))
     mapped[available] <- head(free,length(available))
@@ -77,6 +75,7 @@ apply_record_amounts <- function(session,input,item,ids,add_destination) {
   for (j in seq_len(max(length(a$outputs),length(item$destinations)))) {
     out <- if (length(a$outputs)) a$outputs[[j]]
     label <- if (length(item$destinations)) item$destinations[[j]]$label
+    if (blank(label)) label <- NULL
     if (j>length(ids) || is.na(ids[j])) {
       add_destination(label,out)
       next

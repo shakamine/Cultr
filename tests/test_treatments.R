@@ -21,7 +21,7 @@ test_treatments <- function() {
 
   id <- group("Root",treatment="Initial note")
   first <- treat(id,3,"Alpha")
-  stopifnot(!"previous_treatment" %in% names(first$changes),!length(events(id)))
+  stopifnot(first$changes$treatment=="Alpha",!length(events(id)))
   original <- commit(first,"first-treatment")
   stopifnot(commit(first,"first-treatment")$event_id==original$event_id)
   repeat_entry <- commit(treat(id,3,"Alpha"))
@@ -57,29 +57,27 @@ test_treatments <- function() {
   stopifnot(plan_item(db,selected)$event_id==result$event_id,plan_item(db,other)$status=="pending",
             identical(recent(child),c("Alpha","Revised")),row(child)$treatment_count==4L)
 
-  # Recreate the old cache and event shape. A null previous value must not
-  # cause the cached label to appear twice or look like an initial condition.
-  for (baseline in list(NULL,"Earlier metadata")) {
-    legacy <- group(if (is.null(baseline)) "Legacy" else "Legacy with initial")
-    old <- commit(treat(legacy,3,"Stored text"))
-    details <- read_detail(db,old$event_id)
-    details$changes["previous_treatment"] <- list(baseline)
-    write_detail(db,old$event_id,details)
-    execute(db,"UPDATE culture_groups SET treatment=? WHERE id=?","Stored text",legacy)
-    stopifnot(identical(headlines(legacy),"Stored text"),
-              identical(row(legacy)$initial_treatment,baseline))
-    commit(treat(legacy,4,"Second"))
-    save("correct",group_id=legacy,event_id=old$event_id,field="treatment",replacement_text="Edited")
-    tracked <- save("identify",group_id=legacy,occurred_at=at(5),label=paste0("Copy-",legacy))$children[[1]]$group_id
-    stopifnot(identical(recent(legacy),c("Second","Edited")),
-              identical(recent(tracked),recent(legacy)),
-              identical(require_group(db,tracked)$treatment,baseline),
-              identical(row(legacy)$initial_treatment,baseline),
-              identical(require_group(db,legacy)$treatment,"Stored text"),
-              identical(read_detail(db,old$event_id)$changes$previous_treatment,baseline))
+  # An edit to the initial value reaches all members of the episode, leaving
+  # each group's dated treatment entries intact.
+  registration <- query(db,"SELECT id FROM events WHERE group_id=? AND kind='register_group'",id)$id
+  initial <- function(value) {
+    g <- group_snapshot(db,id)
+    target <- edit_target(db,registration,g)
+    target$initial_treatment <- g$treatment
+    form <- list(kind="correct",group=g,target=target,event_id=registration,version=change_version(db))
+    updates <- list(birth=list(initial_treatment=value))
+    before <- group_snapshot(db,child)
+    proposal <- review_edit(db,form,updates)
+    stopifnot(proposal$required,proposal$impact[[1]]$group_id==child,
+              identical(group_snapshot(db,child),before))
+    commit_edit(db,form,updates,list(channel="shiny",client="Treatment test"))
+    stopifnot(identical(row(id)$initial_treatment,value),identical(row(child)$initial_treatment,value),
+              row(child)$revision==before$revision+1L,identical(recent(child),c("Alpha","Revised")))
   }
-  # Legacy passage copied the last treatment when the destination field was
-  # omitted. An explicit entry with the very same name must still be kept.
+  initial("Revised entry")
+  initial(NULL)
+
+  # Each new episode takes its own initial condition.
   parent <- group("Before passage")
   commit(treat(parent,2,"Same label"))
   destination <- function(label,...) list(label=label,vessel_id=vessel,quantity=2L,mode="ratio",dose=10,...)
@@ -87,22 +85,15 @@ test_treatments <- function() {
                 outputs=list(destination("Implicit"),destination("Explicit",treatment="Same label")))
   implicit <- moved$children[[1]]$group_id
   explicit <- moved$children[[2]]$group_id
-  extra <- save("seed_more",suspension_id=moved$suspension_id,occurred_at=at(4),
-                outputs=list(destination("Extra")))$children[[1]]$group_id
-  for (id in c(implicit,extra))
-    execute(db,"UPDATE culture_groups SET treatment=? WHERE id=?","Same label",id)
-  stopifnot(is.null(row(implicit)$treatment),is.null(row(extra)$initial_treatment),
-            identical(row(explicit)$initial_treatment,"Same label"),
-            identical(require_group(db,implicit)$treatment,"Same label"))
-  first <- commit(treat(implicit,5,"First"))
-  details <- read_detail(db,first$event_id)
-  details$changes$previous_treatment <- "Same label"
-  write_detail(db,first$event_id,details)
+  stopifnot(is.null(row(implicit)$treatment),is.null(row(implicit)$initial_treatment),
+            identical(row(explicit)$initial_treatment,"Same label"))
+  commit(treat(implicit,5,"First"))
   commit(treat(implicit,6,"Latest"))
-  sub <- save("identify",group_id=implicit,occurred_at=at(7),label="Subset")$children[[1]]$group_id
+  sub <- save("split_group",group_id=implicit,occurred_at=at(7),
+              outputs=list(list(label="Subset",quantity=1L)))$children[[1]]$group_id
   stopifnot(is.null(row(sub)$initial_treatment),is.null(require_group(db,sub)$treatment),
             identical(row(sub)$treatment,"Latest"),identical(recent(sub),c("Latest","First")))
   stopifnot(nrow(query(db,"PRAGMA foreign_key_check"))==0L)
-  cat("PASS: repeated and backdated treatments, corrections, membership and legacy initial conditions.\n")
+  cat("PASS: repeated and backdated treatments, corrections and episode initial conditions.\n")
 }
 test_treatments()

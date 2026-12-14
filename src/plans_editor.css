@@ -1,4 +1,21 @@
 .pe-editor { container-type: inline-size; color: var(--ink); overflow-wrap: anywhere; }
+.option-menu .schedule-time-pref { display:flex; gap:8px; margin:12px 0 0; align-items:flex-start; font-weight:500; }
+.schedule-time-pref input { flex:none; accent-color:var(--teal); }
+.pe-more summary { color:var(--teal); cursor:pointer; font-size:14px; font-weight:600; }
+.pe-more label { margin-top:8px; }
+.pe-row.pe-collapsed > :not(.pe-row-header) { display:none; }
+.pe-row.pe-collapsed { padding-block:8px; background:#f8fbf9; }
+.pe-row-toggle { background:none; color:var(--teal); border:0; padding:4px 0; text-align:left; font-weight:600;
+  flex:1 1 120px; min-width:0; text-overflow:ellipsis; white-space:nowrap; overflow:hidden; }
+.pe-row-toggle::before { content:'▾'; display:inline-block; width:16px; }
+.pe-collapsed .pe-row-toggle::before { content:'▸'; }
+.pe-collapsed .pe-row-header .pe-hint { display:none; }
+.pe-row.pe-collapsed > .pe-row-header { flex-wrap:nowrap; }
+.pe-row-toggle:hover { text-decoration:underline; }
+.pe-amount-output .pe-destination { margin-bottom:10px; }
+@container (min-width:809px) {
+  .pe-row.pe-no-time { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 205px; }
+}
 .pe-editor [hidden] { display: none !important; }
 .pe-header, .pe-actions, .pe-row-header, .pe-caption, .pe-shift {
   display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;

@@ -1,0 +1,67 @@
+source("src/load.R")
+source("src/ui.R")
+test_edit_batches <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  ctx <- list(channel="shiny",client="Edit check")
+  save <- function(kind,...) {
+    draft <- dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
+    dispatch_tool(db,"commit_operation",object(draft_id=draft$draft_id,request_id=new_id(db)),ctx)
+  }
+  line <- save("register_cell_line",name="Test")$entity_id
+  vessel <- save("register_vessel",name="Test",unit="dish")$entity_id
+  registration <- save("register_group",label="A",cell_line_id=line,vessel_id=vessel,quantity=4L)
+  id <- registration$entity_id
+  record <- save("observe",group_id=id,scope="representative",sampled_quantity=3L,
+                 confluence_pct=23,occurred_at="2026-02-01",performed_by="Original")
+  draft <- function(receipt) {
+    g <- group_snapshot(db,id)
+    list(kind="correct",group=g,target=edit_target(db,receipt$event_id,g),
+         event_id=receipt$event_id,version=change_version(db))
+  }
+  form <- draft(record)
+  values <- list(performed_mode="day",performed_day="2026-02-01",edit_scope="group_estimate",
+                 edit_value_basis="estimate",performed_by="Original",note="Added note",
+                 editor_name="Editor",edit_sampled_quantity=NA)
+  edited <- record_edit_values(form,values,"UTC",integer(),character())
+  stopifnot(!review_edit(db,form,edited)$required,
+            !length(record_changes(db,record$event_id)),draft(record)$target$sampled_quantity==3)
+  commit_edit(db,form,edited,ctx)
+  current <- draft(record)$target
+  changes <- record_changes(db,record$event_id)
+  stopifnot(current$confluence_pct==23,current$scope=="group_estimate",
+            is.null(current$sampled_quantity),current$note=="Added note",current$performed_by=="Original",
+            length(changes)==1,length(changes[[1]]$fields)==3,changes[[1]]$editor=="Editor")
+  conflict <- tryCatch(commit_edit(db,form,edited,ctx),cultr_error=identity)
+  stopifnot(inherits(conflict,"cultr_error"))
+  source <- draft(registration)
+  quantity <- list(fields=list(list(field="quantity",replacement_quantity=6L)))
+  stopifnot(review_edit(db,source,quantity)$required,draft(record)$target$target_quantity==4)
+  commit_edit(db,source,quantity,ctx)
+  stopifnot(draft(record)$target$target_quantity==6)
+  invalid <- list(fields=list(list(field="performed_by",replacement_text="Changed"),
+                               list(field="sampled_quantity",replacement_quantity=7L)))
+  error <- tryCatch(commit_edit(db,draft(record),invalid,ctx),cultr_error=identity)
+  stopifnot(inherits(error,"cultr_error"),draft(record)$target$performed_by=="Original",
+            length(record_changes(db,record$event_id))==1L)
+  # Only the medium at each split is inherited. Child feeds stay independent.
+  feed <- save("feed",group_id=id,occurred_at="2026-02-02",medium="Old")
+  split <- function(group,name,n) save("split_group",group_id=group,occurred_at="2026-02-05",
+    outputs=list(list(label=name,quantity=n)))$children[[1]]$group_id
+  first <- split(id,"B",3L)
+  second <- split(first,"C",1L)
+  save("feed",group_id=first,occurred_at="2026-02-06",medium="Local")
+  third <- save("split_group",group_id=first,occurred_at="2026-02-07",
+    outputs=list(list(label="D",quantity=1L)))$children[[1]]$group_id
+  fix <- list(fields=list(list(field="medium",replacement_text="Revised")))
+  proposal <- review_edit(db,draft(feed),fix)
+  stopifnot(proposal$required,identical(vapply(proposal$impact,`[[`,"","group_id"),c(first,second)),
+            group_snapshot(db,second)$medium=="Old")
+  commit_edit(db,draft(feed),fix,ctx)
+  stopifnot(group_snapshot(db,second)$medium=="Revised",group_snapshot(db,first)$current_medium=="Local",
+            group_snapshot(db,third)$medium=="Local")
+  commit_edit(db,draft(feed),list(fields=list(list(field="performed_by",replacement_text="A name"))),ctx)
+  stopifnot(draft(feed)$target$performed_by=="A name")
+  cat("PASS: grouped changes, blank fields, inherited media, impact review, conflicts and rollback.\n")
+}
+test_edit_batches()

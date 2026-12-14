@@ -36,7 +36,7 @@ test_external_thaw <- function() {
   }
   reject(modifyList(other, list(cell_line_id=NULL)))
   unknown <- call("preview_operation",operation=modifyList(other, list(external_source=NULL)))
-  stopifnot(any(grepl("external vial source",unknown$warnings)))
+  stopifnot(!length(unknown$warnings))
   reject(modifyList(other, list(stock_id=new_id(db))))
   reject(modifyList(other, list(cell_line_id=new_id(db))))
   stock <- commit(preview("freeze", group_id=id, occurred_at=at, quantity=1L, vials=2L,

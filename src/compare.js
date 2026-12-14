@@ -4,13 +4,14 @@ $(function () {
   const page = document.getElementById('compare_page');
   const work = document.getElementById('cm-work');
   const defaults = () => ({
-    priority: Object.fromEntries(Object.keys(fields).map(k => [k, 1])),
+    checked: Object.fromEntries(matchFields.map(k => [k, true])),
     passage: 5, initial: 50, axis: 'elapsed', treat: true, feed: true, sort: 'match'
   });
   const fields = {
     passage:'Passage', vessel:'Vessel', medium:'Medium', treatment:'Treatment',
-    initial:'Initial quantity', start_type:'Start type', method:'Observation method'
+    initial:'Initial quantity', start_type:'Start type'
   };
+  const matchFields = Object.keys(fields);
   const sorts = {match:'Closest match', newest:'Newest start', oldest:'Oldest start',
     observations:'Most observations', name:'Group name'};
   const store = 'cultr.compare.v1';
@@ -19,8 +20,8 @@ $(function () {
     try {
       const saved = JSON.parse(localStorage.getItem(store));
       if (!saved) return s;
-      for (const k of Object.keys(fields)) {
-        if ([0,1,2].includes(saved.priority?.[k])) s.priority[k] = saved.priority[k];
+      for (const k of matchFields) {
+        if (typeof saved.checked?.[k]==='boolean') s.checked[k]=saved.checked[k];
       }
       for (const k of ['passage','initial']) {
         if (Number.isFinite(saved[k]) && saved[k]>=0) s[k] = saved[k];
@@ -115,10 +116,10 @@ $(function () {
   search.placeholder='Search candidates';
   search.addEventListener('input',()=>{session.search=search.value; renderTable();});
   const filters=button('Filters',()=>showPanel('filters'));
-  const priority=button('Match priority',()=>showPanel('priority'));
+  const matchOptions=button('Match fields',()=>showPanel('match'));
   const sort=select('Sort candidates',sorts,value=>{settings.sort=value;save();renderTable();});
   const options=el('div','cm-tools-right');
-  options.append(search,filters,priority,sort);
+  options.append(search,filters,matchOptions,sort);
   tools.append(collapse,total,options);
   const settingsPanel=el('div','cm-settings');
   const tableScroll=el('div','cm-scroll');
@@ -128,7 +129,7 @@ $(function () {
   const table=el('table','cm-table');
   table.setAttribute('aria-label','Candidate matches');
   const header=table.createTHead().insertRow();
-  for (const name of ['Group','Match','Started','Passage','Vessel','Medium','Treatment','Initial quantity','Method','Obs.']) {
+  for (const name of ['Group','Match','Started','Passage','Vessel','Medium','Treatment','Initial quantity','Obs.']) {
     const th=el('th','',name);
     th.scope='col';
     if (name==='Obs.') th.title='Observation count';
@@ -182,7 +183,7 @@ $(function () {
     settingsPanel.replaceChildren();
     settingsPanel.hidden=!panel;
     filters.setAttribute('aria-expanded',String(panel==='filters'));
-    priority.setAttribute('aria-expanded',String(panel==='priority'));
+    matchOptions.setAttribute('aria-expanded',String(panel==='match'));
     if (!panel) return;
     if (panel==='filters') {
       const addFilter=(k,name,choices)=>{
@@ -206,14 +207,21 @@ $(function () {
         renderTable();renderPanel();
       },'group-link'));
     } else {
-      for (const [k,name] of Object.entries(fields)) {
-        const weight=select(name+' priority',['Ignore','Normal','High'],value=>{
-          settings.priority[k]=Number(value);
+      const checks=el('div','cm-match-fields');
+      checks.setAttribute('role','group');
+      checks.setAttribute('aria-label','Match fields');
+      for (const k of matchFields) {
+        const check=input('checkbox',fields[k]);
+        check.checked=settings.checked[k];
+        check.addEventListener('change',()=>{
+          settings.checked[k]=check.checked;
           save();renderTable();
         });
-        weight.value=String(settings.priority[k]);
-        settingsPanel.append(labeled(name,weight));
+        const label=el('label','cm-check');
+        label.append(check,fields[k]);
+        checks.append(label);
       }
+      settingsPanel.append(checks);
       for (const k of ['passage','initial']) {
         const name=k==='passage'?'Passage ±':'Initial quantity ± (%)';
         const tolerance=input('number',name);
@@ -230,9 +238,9 @@ $(function () {
         });
         settingsPanel.append(labeled(name,tolerance));
       }
-      settingsPanel.append(button('Reset priorities',()=>{
-        const {priority,passage,initial}=defaults();
-        Object.assign(settings,{priority,passage,initial});
+      settingsPanel.append(button('Reset match settings',()=>{
+        const {checked,passage,initial}=defaults();
+        Object.assign(settings,{checked,passage,initial});
         save();renderTable();renderPanel();
       },'group-link'));
     }
@@ -299,7 +307,7 @@ $(function () {
     else {
       const {score,earned,possible}=g.match;
       const meter=el('span','cm-rating',score==null?'—':score+'%');
-      meter.title=possible?earned+' of '+possible+' weighted points':'No reference fields to score';
+      meter.title=earned+' of '+possible+' eligible fields match';
       if (score!=null) meter.style.setProperty('--match',score+'%');
       rating.append(meter);
     }
@@ -318,7 +326,7 @@ $(function () {
     const origin=el('small','',g.start_type || 'Unknown');
     mark(origin,'start_type');
     date.append(origin);
-    for (const k of ['passage','vessel','medium','treatment','initial','method']) {
+    for (const k of ['passage','vessel','medium','treatment','initial']) {
       const cell=tr.insertCell();
       const value=present(g,k);
       cell.textContent=value??'Unknown';

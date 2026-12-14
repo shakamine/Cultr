@@ -48,16 +48,16 @@
 .lineage-life.unknown::before { background: white; border: 2px dashed var(--link); }
 .lineage-life.ongoing::after { content: ""; position: absolute; right: -1px; top: -4px; height: 20px; border-right: 3px solid var(--teal); }
 .lineage-life.cutoff { border-radius: 4px 0 0 4px; }
-.lineage-lane:is(.split_group,.identify) .lineage-life::before { transform: rotate(45deg); border-radius: 2px; background: var(--split); }
+.lineage-lane.split_group .lineage-life::before { transform: rotate(45deg); border-radius: 2px; background: var(--split); }
 .lineage-lane.thaw .lineage-life::before { border-radius: 2px; background: var(--ice); }
 .lineage-joins { position: absolute; inset: 0 var(--gutter) 0 calc(var(--lane) + 16px); pointer-events: none; z-index: 1; }
 .lineage-link { position: absolute; color: var(--link); }
 .lineage-link::before, .lineage-link::after { content: ""; position: absolute; width: 100%; height: 50%; left: -1px; }
 .lineage-link::before { top: 0; border-left: 2px solid; }
 .lineage-link::after { right: -1px; left: auto; top: 50%; border-top: 2px solid; border-right: 2px solid; }
-.lineage-link:is(.split,.identify), .lineage-key .split { color: var(--split); }
-.lineage-link:is(.split,.identify)::before { border-left-style: dashed; }
-.lineage-link:is(.split,.identify)::after { border-right-style: dashed; }
+.lineage-link.split, .lineage-key .split { color: var(--split); }
+.lineage-link.split::before { border-left-style: dashed; }
+.lineage-link.split::after { border-right-style: dashed; }
 .lineage-link.thaw, .lineage-key .thaw { color: var(--ice); }
 .lineage-link.pool, .lineage-key .pool { color: var(--pool); }
 .lineage-point { position: absolute; z-index: 3; top: 50%; transform: translate(-50%,-50%); }
@@ -96,7 +96,7 @@
 .lineage-tree { position: relative; margin-inline: auto; }
 .lineage-tree svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lineage-tree path { stroke: var(--link); stroke-width: 2; fill: none; vector-effect: non-scaling-stroke; }
-.lineage-tree :is(path.split,path.identify) { stroke: var(--split); stroke-dasharray: 5 4; }
+.lineage-tree path.split { stroke: var(--split); stroke-dasharray: 5 4; }
 .lineage-tree path.pool { stroke: var(--pool); }
 .lineage-tree path.thaw { stroke: var(--ice); }
 .tree-group { position: absolute; transform: translateX(-50%); width: calc(var(--tree-step) - 20px);

@@ -22,8 +22,9 @@ def checked_copy(source, destination):
                 src.backup(dst)
                 if dst.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
                     raise ValueError("Could not finalize a standalone snapshot.")
-                if not dst.execute("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1").fetchone():
-                    raise ValueError("Missing Cultr schema version.")
+                if (dst.execute("PRAGMA application_id").fetchone() != (0x43554C54,)
+                        or dst.execute("PRAGMA user_version").fetchone() != (1,)):
+                    raise ValueError("Unsupported Cultr database format.")
                 if not dst.execute("SELECT version FROM change_state WHERE singleton=1").fetchone():
                     raise ValueError("Missing Cultr change counter.")
                 if dst.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or dst.execute("PRAGMA foreign_key_check").fetchone():

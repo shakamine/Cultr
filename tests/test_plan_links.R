@@ -94,7 +94,7 @@ test_plan_links <- function() {
             item(unmatched)$needs_review==0L,item(two)$event_id==first$event_id)
 
   # A51. Ending a group without successors never requires a routing decision.
-  d <- draft("end",group_id=g4,occurred_at=at,quantity=1L,disposition="ended")
+  d <- draft("end",group_id=g4,occurred_at=at,quantity=1L)
   closing <- plan_link_preview(db,d)
   stopifnot(!length(closing$targets),length(closing$affected)==2L)
   commit(d,plan_link_inputs(closing,list(plan_link=one)))
@@ -120,16 +120,16 @@ test_plan_links <- function() {
             item(future[[1]])$status=="pending",!is.null(item(future[[1]])$planned_id),
             !length(plan_link_candidates(db,future[[1]])))
 
-  # Identify shares Split's UI. Inherited history entries remain on the
-  # original group and do not qualify as late matches on its successor.
+  # Inherited history entries remain on the original group and do not qualify
+  # as late matches on its successor.
   g5 <- registration$entity_id
   save("feed",group_id=g5,occurred_at=at)
   split_plan <- add("split_group",g5)
-  d <- draft("identify",group_id=g5,label="G06",occurred_at=at)
+  d <- draft("split_group",group_id=g5,outputs=list(list(label="G06",quantity=1L)),occurred_at=at)
   prepared <- plan_link_preview(db,d,split_plan)
-  identified <- commit(d,plan_link_inputs(prepared,list(plan_link=split_plan)))
-  next_feed <- add("feed",identified$children[[1]]$group_id)
-  stopifnot(item(split_plan)$event_id==identified$event_id,!length(plan_link_candidates(db,next_feed)),
+  divided <- commit(d,plan_link_inputs(prepared,list(plan_link=split_plan)))
+  next_feed <- add("feed",divided$children[[1]]$group_id)
+  stopifnot(item(split_plan)$event_id==divided$event_id,!length(plan_link_candidates(db,next_feed)),
             nrow(query(db,"PRAGMA foreign_key_check"))==0L)
 
   # Planned destination labels express intent. Only an explicit mapping on
@@ -183,6 +183,13 @@ test_plan_links <- function() {
     item(ids[3])$planned_id==unchanged,is.null(item(ids[3])$group_id),item(ids[4])$planned_id==proposed,
     plan_log(db,ids[2])[[1]]$before$planned_id==proposed,plan_log(db,ids[2])[[1]]$after$group_id==target,
     commit(d,pick,key)$event_id==result$event_id,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+
+  # Duplicating a completed item schedules new work without copying the record link.
+  linked <- item(one)
+  copy <- plan_write(db,list(op="save",mode="duplicate",
+    rows=list(linked[c("id","revision","plan_id",plan_fields)])))$ids[[1]]
+  stopifnot(item(copy)$status=="pending",is.null(item(copy)$event_id),is.null(item(copy)$performed_at),
+            item(copy)$group_id==source,item(one)$event_id==confirmed$event_id,item(one)$status=="completed")
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

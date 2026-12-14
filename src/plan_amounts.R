@@ -3,7 +3,6 @@
 plan_amount_fields <- list(
   observe=list(sampled_quantity=int_field()),
   passage=list(harvested=int_field()),
-  seed_more=object(),
   split_group=list(quantity=int_field()),
   freeze=c(list(quantity=int_field(),vials=int_field()),vial_fields),
   thaw=list(quantity=int_field(),vials=int_field(),vessel_id=id_field),
@@ -31,7 +30,7 @@ plan_amounts <- function(db,kind,value,n_destinations) {
     if (xor(is.null(a),is.null(b))) invalid("amounts",message)
   }
   outputs <- NULL
-  if (kind %in% c("passage","seed_more")) {
+  if (kind=="passage") {
     outputs <- value[["outputs"]]
     value[["outputs"]] <- NULL
   }
@@ -48,7 +47,7 @@ plan_amounts <- function(db,kind,value,n_destinations) {
     outputs <- lapply(outputs,function(x) {
       if (is.null(x)) return(NULL)
       out <- check(x,spec)
-      pair(out$mode,out$dose,"Enter the planned value for the selected method.")
+      if (!is.null(out$dose) && is.null(out$mode)) invalid("amounts","Choose a method for the planned amount.")
       out
     })
     if (any(lengths(outputs)>0L)) result$outputs <- outputs

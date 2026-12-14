@@ -1,0 +1,234 @@
+# Only direct dependencies block withdrawing a destination. Inherited history
+# belongs to an earlier group, even when it appears in this group's History.
+check_destination_removal <- function(db,group_id,event_id,void=FALSE) {
+  group <- group_snapshot(db,group_id)
+  created <- query(db,"SELECT 1 FROM events e WHERE e.id=? AND (
+    (e.group_id=? AND e.kind IN ('register_group','thaw')) OR
+    EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.child_id=?))",
+    event_id,group_id,group_id)
+  if (!nrow(created)) invalid("record","The destination no longer belongs to this record.")
+  dependent <- records(query(db,"SELECT e.id,e.kind,e.occurred_at FROM events e WHERE e.id!=?
+    AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?))
+    AND NOT (? AND EXISTS (SELECT 1 FROM event_corrections c
+      WHERE c.correction_event_id=e.id AND c.target_event_id=?)) ORDER BY e.rowid",
+    event_id,group_id,group_id,void,event_id))
+  items <- plan_records(query(db,paste(plan_select,"WHERE i.group_id=? AND i.status!='canceled'
+    AND NOT (? AND i.event_id IS NOT NULL AND i.event_id=?) ORDER BY i.rowid"),group_id,void,event_id))
+  blockers <- c(vapply(dependent,function(e) paste(plan_kinds[[e$kind]] %||% e$kind,
+    e$occurred_at,substr(e$id,1,8)),""),
+    vapply(items,function(i) paste(i$status,"plan item",plan_link_label(i),substr(i$id,1,8)),""))
+  if (length(blockers))
+    invalid("record",paste(group$label,"is needed by",paste(blockers,collapse=", ")))
+  group
+}
+
+# The caller holds the write transaction and records the removed values in
+# its own audit entry. Always check again inside that transaction.
+remove_destination <- function(db,group_id,event_id) {
+  group <- check_destination_removal(db,group_id,event_id)
+  execute(db,"DELETE FROM allocations WHERE child_id=? AND event_id=?",group_id,event_id)
+  execute(db,"DELETE FROM group_relations WHERE child_id=? AND event_id=?",group_id,event_id)
+  withdraw_group(db,group)
+  group
+}
+
+withdraw_group <- function(db,group) {
+  # Keep canceled items and the original assignment in plan history. A later
+  # restore starts unassigned, even if the label is used by a different group.
+  canceled <- records(query(db,"SELECT id,revision FROM plan_items WHERE group_id=? AND status='canceled'",group$id))
+  for (i in canceled) plan_change(db,i$id,i$revision,list(group_id=NULL,needs_review=1L),"Destination removed")
+  execute(db,"DELETE FROM draft_versions WHERE group_id=?",group$id)
+  execute(db,"DELETE FROM correction_groups WHERE group_id=?",group$id)
+  execute(db,"DELETE FROM group_passages WHERE group_id=?",group$id)
+  execute(db,"DELETE FROM culture_groups WHERE id=?",group$id)
+  execute(db,"DELETE FROM episodes WHERE id=? AND NOT EXISTS
+    (SELECT 1 FROM culture_groups WHERE episode_id=episodes.id)",group$episode_id)
+}
+
+read_history_record <- function(db,id) {
+  owner <- query(db,"SELECT e.group_id,v.name AS vessel,v.unit FROM events e
+    JOIN culture_groups g ON g.id=e.group_id JOIN vessels v ON v.id=g.vessel_id
+    WHERE e.id=? AND e.kind!='correct'",id)
+  if (!nrow(owner)) invalid("record","Record unavailable. Refresh History.")
+  rows <- culture_history(db,list(group_id=owner$group_id),inline=TRUE)$events
+  record <- Filter(function(e) e$id==id,rows)[[1]]
+  record$vessel <- owner$vessel
+  record$quantity_unit <- owner$unit
+  record
+}
+
+# A registration or external thaw has no source to show its archive under.
+# The same can happen when a later cancellation withdraws the original group.
+orphaned_voids <- function(db) {
+  rows <- records(query(db,"SELECT * FROM voided_records v WHERE NOT EXISTS (
+    SELECT 1 FROM json_each(v.affected_json) a JOIN culture_groups g ON g.id=a.value)
+    ORDER BY sort_at,position"))
+  lapply(rows,function(v) {
+    record <- decode(v$record_json)
+    record$edits <- decode(v$changes_json)
+    record$voided <- list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason)
+    record
+  })
+}
+
+void_context <- function(db,id) {
+  record <- read_history_record(db,id)
+  kind <- record$kind
+  if (!kind %in% c("register_group","observe","feed","treat","note",branch_kinds,
+                   "thaw","freeze",harvest_kinds,"end"))
+    invalid("record","This record cannot be voided.")
+  relations <- query(db,"SELECT parent_id,child_id FROM group_relations WHERE event_id=?",id)
+  affected <- unique(c(record$group_id,relations$parent_id))
+  removed <- if (kind %in% c("register_group","thaw")) record$group_id else unique(relations$child_id)
+  groups <- lapply(removed,function(gid) check_destination_removal(db,gid,id,void=TRUE))
+  linked <- plan_records(query(db,paste(plan_select,"WHERE i.event_id=?"),id))
+  linked <- if (length(linked)) linked[[1]]
+  if (kind=="freeze") {
+    blockers <- query(db,"SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks s ON s.id=t.stock_id
+      WHERE s.freeze_event_id=?",id)
+    if (nrow(blockers)) invalid("record",paste("This record is needed by Thaw",
+      paste(substr(blockers$event_id,1,8),collapse=", ")))
+  }
+  list(record=record,affected=affected,groups=groups,removed_groups=removed,linked=linked,
+       unassigned=isTRUE(linked$group_id %in% removed),version=change_version(db))
+}
+
+# Earlier corrections are archived with their target. Remove only the exact
+# target and its audit rows, leaving separately saved companion records alone.
+withdraw_event <- function(db,id) {
+  ids <- query(db,"SELECT correction_event_id AS id FROM event_corrections WHERE target_event_id=?",id)$id
+  events <- json(as.list(c(ids,id)))
+  execute(db,"DELETE FROM event_corrections WHERE target_event_id=?",id)
+  execute(db,"DELETE FROM correction_groups WHERE event_id IN (SELECT value FROM json_each(?))",events)
+  execute(db,"DELETE FROM event_details WHERE event_id IN (SELECT value FROM json_each(?))",events)
+  execute(db,"DELETE FROM observations WHERE event_id=?",id)
+  execute(db,"DELETE FROM harvest_samples WHERE event_id=?",id)
+  execute(db,"DELETE FROM group_relations WHERE event_id=?",id)
+  execute(db,"DELETE FROM events WHERE id IN (SELECT value FROM json_each(?))",events)
+}
+
+reopen_void_plan <- function(db,linked,unassigned) {
+  if (is.null(linked)) return()
+  fields <- list(status="pending",event_id=NULL,completed_at=NULL)
+  if (unassigned) fields <- c(fields,list(group_id=NULL,needs_review=1L))
+  plan_change(db,linked$id,linked$revision,fields,"Reopened after record voided")
+}
+
+# A date-only entry can have borrowed its ordering key from this event.
+# Recompute later keys on the same calendar day without changing precision.
+refresh_day_order <- function(db,record) {
+  day <- record$occurred_at
+  if (!day_only(day)) day <- format(as.POSIXct(day,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),
+                                   "%Y-%m-%d",tz=display_zone())
+  ids <- query(db,"SELECT id FROM events WHERE rowid>? AND occurred_at=? ORDER BY rowid",record$event_order,day)$id
+  if (!length(ids)) return()
+  bounds <- day_bounds(day)
+  for (id in ids) execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",day_order_key(db,id,bounds),id)
+}
+
+# Both preview and commit execute the same writes. Preview is enclosed in a
+# rollback-only savepoint, including the changes to plans and stock balances.
+apply_void <- function(db,context) {
+  record <- context$record
+  id <- record$id
+  kind <- record$kind
+  gid <- record$group_id
+  detail <- record$details
+  impacts <- later <- list()
+  impact <- function(g,metric,old,new) {
+    impacts[[length(impacts)+1L]] <<- list(group_id=g$id,label=g$label,metric=metric,previous=old,replacement=new)
+  }
+  record_later <- function(e,g) {
+    later[[e$id]] <<- list(id=e$id,kind=e$kind,occurred_at=e$occurred_at,label=g$label)
+  }
+  restore <- function(group_id,n) {
+    if (!isTRUE(n>0)) invalid("record","The original inventory change is unavailable.")
+    adjust_group_inventory(db,group_id,n,record$event_order,impact,allow_split_change=TRUE,record_later=record_later)
+  }
+  reopen_void_plan(db,context$linked,context$unassigned)
+  if (kind %in% c("observe","feed","treat"))
+    before <- void_condition(db,gid,kind)
+  if (kind=="freeze") {
+    stock <- records(query(db,"SELECT * FROM frozen_stocks WHERE freeze_event_id=?",id))[[1]]
+    impact(group_snapshot(db,gid),"Vials remaining",stock$remaining_vials,0L)
+    execute(db,"DELETE FROM frozen_stocks WHERE id=?",stock$id)
+  }
+  if (kind=="thaw" && !is.null(detail$stock_id)) {
+    stock <- records(query(db,paste(stock_select,"WHERE s.id=?"),detail$stock_id))[[1]]
+    execute(db,"DELETE FROM thaw_draws WHERE event_id=?",id)
+    replay_stock_draws(db,stock,stock$initial_vials,impact,record_later=record_later)
+  }
+  if (kind=="passage") {
+    execute(db,"DELETE FROM allocations WHERE event_id=?",id)
+    execute(db,"DELETE FROM suspension_sources WHERE suspension_id=?",detail$suspension_id)
+    execute(db,"DELETE FROM suspensions WHERE event_id=?",id)
+  }
+  withdraw_event(db,id)
+  # Release reused labels before restoring quantities on the source groups.
+  for (group in context$groups) {
+    impact(group,"Group removed",group$quantity,0L)
+    withdraw_group(db,group)
+  }
+  if (kind=="passage")
+    for (s in detail$changes$sources) restore(s$group_id,s$harvested)
+  if (kind=="split_group") restore(gid,record$target_quantity-detail$changes$remaining)
+  if (kind %in% c("freeze","harvest_cells","end")) restore(gid,detail$changes$affected_units)
+  refresh_day_order(db,record)
+  if (kind=="feed") for (child in split_medium_changes(db,gid)) {
+    execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$id)
+    impact(child,"Initial medium",child$previous,child$replacement)
+    record_later(list(id=child$event_id,kind=child$kind,occurred_at=child$occurred_at),child)
+  }
+  if (kind %in% c("observe","feed","treat")) {
+    after <- void_condition(db,gid,kind)
+    if (!identical(before,after)) impact(group_snapshot(db,gid),
+      switch(kind,observe="Last observation",feed="Medium",treat="Most recent treatment"),before,after)
+  }
+  changed <- unique(c(context$affected,vapply(impacts,`[[`,"","group_id")))
+  for (group_id in setdiff(changed,context$removed_groups))
+    execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",group_id)
+  c(context[c("record","linked","unassigned","version","removed_groups")],
+    list(impact=impacts,later=unname(later)))
+}
+
+void_condition <- function(db,gid,kind) {
+  g <- group_snapshot(db,gid)
+  if (kind=="feed") return(g$current_medium)
+  if (kind=="treat") return(inventory_conditions(db,list(g))[[1]]$treatment)
+  reading <- records(query(db,paste0(membership_path("?"),"
+    SELECT e.occurred_at,o.effective_pct FROM path p JOIN ordered_events e ON e.group_id=p.gid
+    JOIN effective_observations o ON o.event_id=e.id WHERE p.cutoff IS NULL OR e.rowid<p.cutoff
+    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1"),gid))
+  if (length(reading)) paste0(reading[[1]]$effective_pct,"% · ",reading[[1]]$occurred_at)
+}
+
+preview_void <- function(db,id) {
+  execute(db,"SAVEPOINT void_preview")
+  on.exit({
+    execute(db,"ROLLBACK TO void_preview")
+    execute(db,"RELEASE void_preview")
+  })
+  apply_void(db,void_context(db,id))
+}
+
+commit_void <- function(db,preview,editor=NULL,reason=NULL) {
+  editor <- plan_text(editor,"Edited by")
+  reason <- plan_text(reason,"Reason",2000L)
+  write_transaction(db,{
+    id <- preview$record$id
+    context <- void_context(db,id)
+    if (context$version!=preview$version || !identical(context$linked,preview$linked))
+      cultr_error("CONFLICT","The record or linked plan changed. Preview again.","record")
+    changes <- record_changes(db,id)
+    actual <- apply_void(db,context)
+    if (!identical(preview,actual))
+      cultr_error("CONFLICT","The effects of this cancellation changed. Preview again.","record")
+    record <- context$record
+    execute(db,"INSERT INTO voided_records
+      (id,group_id,record_json,changes_json,voided_at,editor,reason,position,sort_at,affected_json)
+      VALUES (?,?,?,?,?,?,?,?,?,?)",id,record$group_id,json(record),json(changes),utc_now(),editor,reason,
+      record$event_order,record$sort_at,json(as.list(context$affected)))
+    execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
+    list(id=id,group_id=record$group_id,kind=record$kind,removed_groups=context$removed_groups)
+  })
+}

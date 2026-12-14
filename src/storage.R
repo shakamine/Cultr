@@ -24,66 +24,46 @@ write_transaction <- function(db, expr) {
   value
 }
 
-migration_hash <- function(sql) digest::digest(charToRaw(sql), algo = "sha256", serialize = FALSE)
+# SQLite header identifiers distinguish a current Cultr database from other
+# files before any persistent setting or application data is changed.
+cultr_id <- 0x43554c54L
+schema_version <- 1L
 
-migrate <- function(db, directory) {
-  files <- sort(list.files(directory, pattern = "^[0-9]{3}_[A-Za-z0-9_]+[.]sql$", full.names = TRUE))
-  if (!length(files)) stop("Migration files are missing.")
-  # A table rebuild can replace a referenced table. Validate every FK before publishing
-  # the schema and restore enforcement on this connection, including on rollback.
-  execute(db, "PRAGMA foreign_keys = OFF")
-  on.exit(execute(db, "PRAGMA foreign_keys = ON"))
-  write_transaction(db, {
-    execute(db, "CREATE TABLE IF NOT EXISTS schema_migrations
-      (version INTEGER PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT NOT NULL) STRICT")
-    applied <- query(db, "SELECT version, sha256 FROM schema_migrations ORDER BY version")
-    versions <- as.integer(substr(basename(files), 1, 3))
-    if (!identical(versions, seq_along(files)) || !identical(applied$version, seq_len(nrow(applied))) ||
-        nrow(applied) > length(files)) stop("Unsupported database migration history.")
-    upgrading <- nrow(applied) < length(files)
-    for (i in seq_along(files)) {
-      # Keep the final newline significant. Older checkouts hashed either LF or CRLF.
-      bytes <- readBin(files[i], "raw", n = file.size(files[i]))
-      if (any(bytes == 0L)) stop("Migration contains a NUL byte.")
-      sql <- gsub("\r\n", "\n", rawToChar(bytes), fixed = TRUE)
-      hash <- migration_hash(sql)
-      if (i <= nrow(applied)) {
-        if (applied$sha256[i] != hash &&
-            applied$sha256[i] != migration_hash(gsub("\n", "\r\n", sql, fixed = TRUE)))
-          stop("Previously applied migration has changed.")
-      } else {
-        # A semicolon at the end of a line terminates each top-level migration statement.
-        statements <- trimws(strsplit(sql, ";[[:blank:]]*(\n|$)", perl = TRUE)[[1]])
-        for (statement in statements[nzchar(statements)]) execute(db, statement)
-        execute(db, "INSERT INTO schema_migrations VALUES (?, ?, ?)", i, hash, utc_now())
-      }
+check_database_format <- function(db) {
+  if (!identical(query(db,"PRAGMA application_id")[[1]],cultr_id) ||
+      !identical(query(db,"PRAGMA user_version")[[1]],schema_version))
+    stop("Unsupported database format. Choose a new Cultr database or a current backup.")
+}
+
+initialize_database <- function(db) {
+  write_transaction(db,{
+    if (!nrow(query(db,"SELECT 1 FROM sqlite_schema LIMIT 1")) &&
+        query(db,"PRAGMA application_id")[[1]]==0 && query(db,"PRAGMA user_version")[[1]]==0) {
+      sql <- paste(readLines("src/schema.sql",encoding="UTF-8",warn=FALSE),collapse="\n")
+      # A top-level statement ends at the end of its line. Trigger statements
+      # keep the inner semicolon and END on the same line.
+      statements <- trimws(strsplit(sql,";[[:blank:]]*(\n|$)",perl=TRUE)[[1]])
+      for (statement in statements[nzchar(statements)]) execute(db,statement)
+      execute(db,paste("PRAGMA application_id =",cultr_id))
+      execute(db,paste("PRAGMA user_version =",schema_version))
     }
-    if (upgrading && nrow(query(db, "PRAGMA foreign_key_check")))
-      stop("Foreign-key check failed during migration.")
+    check_database_format(db)
   })
 }
 
 database_path <- function() Sys.getenv("CULTR_DB", file.path(tools::R_user_dir("cultr", "data"), "cultr.sqlite"))
-open_database <- function(path = database_path(), migrations = "migrations") {
+open_database <- function(path = database_path()) {
   path <- path.expand(path)
   if (!dir.exists(dirname(path)) && !dir.create(dirname(path), recursive = TRUE, mode = "0700"))
     stop("Could not create the database directory.")
   db <- DBI::dbConnect(RSQLite::SQLite(), path)
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(db))
-  if (path != ":memory:" && !Sys.chmod(path, "0600")) stop("Could not restrict database permissions.")
   execute(db, "PRAGMA busy_timeout = 5000")
   execute(db, "PRAGMA foreign_keys = ON")
+  initialize_database(db)
+  if (path != ":memory:" && !Sys.chmod(path, "0600")) stop("Could not restrict database permissions.")
   query(db, "PRAGMA journal_mode = WAL")
-  migrate(db, migrations)
-  # Upgrade fixtures also write records through this service before migrating.
-  if (!DBI::dbExistsTable(db,"event_day_order"))
-    execute(db,"CREATE TEMP VIEW ordered_events AS SELECT rowid AS rowid,*,occurred_at AS sort_at FROM events")
-  if (!DBI::dbExistsTable(db,"group_passages"))
-    execute(db,"CREATE TEMP VIEW group_episodes AS SELECT g.id AS group_id,e.id,e.cell_line_id,
-      e.started_at,e.started_on,e.start_precision,CAST(e.passage AS INTEGER) AS passage,
-      CAST(e.passage_source AS TEXT) AS passage_source
-      FROM culture_groups g JOIN episodes e ON e.id=g.episode_id")
   ready <- TRUE
   db
 }

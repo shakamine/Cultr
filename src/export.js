@@ -5,6 +5,8 @@ $(function () {
   const fields=[...dialog.querySelectorAll('[data-export-field]')];
   const storageKey='cultr.export.fields.v1';
   const fieldValues=()=>Object.fromEntries(fields.map(f=>[f.dataset.exportField,f.checked]));
+  const selectedFields=()=>fields.filter(f=>f.checked).map(f=>f.parentElement.textContent.trim());
+  const summarize=()=>{el('field-summary').textContent=selectedFields().join(' · ') || 'None';};
   try {
     const saved=JSON.parse(localStorage.getItem(storageKey));
     for (const f of fields) {
@@ -13,6 +15,7 @@ $(function () {
     }
   } catch { /* Storage is optional. */ }
   for (const f of fields) f.addEventListener('change',()=>{
+    summarize();
     try { localStorage.setItem(storageKey,JSON.stringify(fieldValues())); } catch { /* Session only. */ }
   });
   const format=()=>dialog.querySelector('[name="export-format"]:checked').value;
@@ -120,9 +123,9 @@ $(function () {
     for (const g of groups) g.display=g.label+(repeated.has(g.label)?' · '+g.id.slice(0,8):'');
   }
   const names={register_group:'Registration',observe:'Observation',feed:'Feed',treat:'Treatment',
-    passage:'Passage',seed_more:'Additional seeding',thaw:'Thaw',freeze:'Freeze',
-    identify:'Identify',split_group:'Split',end:'End or dispose',harvest_cells:'Harvest cells',
-    harvest_supernatant:'Collect supernatant',correct:'Correction'};
+    passage:'Passage',thaw:'Thaw',freeze:'Freeze',
+    split_group:'Split',end:'End',harvest_cells:'Harvest cells',
+    harvest_supernatant:'Collect supernatant',note:'Note',correct:'Correction'};
   function preview(data) {
     el('group-count').textContent=data.groups.length;
     el('record-count').textContent=data.count;
@@ -138,8 +141,7 @@ $(function () {
       row.append(node('strong',count));
       return row;
     }));
-    const included=fields.filter(f=>f.checked).map(f=>f.parentElement.textContent.trim());
-    el('description').textContent=[format()==='json'?'JSON':'Markdown',...included].join(' · ');
+    el('description').textContent=[format()==='json'?'JSON':'Markdown',...selectedFields()].join(' · ');
     stage(true);
   }
 
@@ -149,6 +151,8 @@ $(function () {
     choices=new Map();
     el('scope').value='current';
     el('passages').value='1';
+    el('optional').open=false;
+    summarize();
     dialog.querySelector('[value="json"]').checked=true;
     el('selected').replaceChildren();
     picker(false);

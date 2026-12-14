@@ -45,26 +45,9 @@ reference_fraction <- function(harvested_parents, denominator) {
   1 / harvested_parents / denominator
 }
 
-split_allocation <- function(harvested_parents, denominator, reference_ml, reference_live_cells = NA_real_,
-                             destinations = 1L, available_ml = reference_ml) {
-  quantity_value(reference_ml, "reference volume", positive = TRUE)
-  quantity_value(destinations, "destination count", positive = TRUE, whole = TRUE)
-  quantity_value(available_ml, "available volume", max = reference_ml)
-  reference_live_cells <- optional_quantity(reference_live_cells, "live cells")
-  fraction <- reference_fraction(harvested_parents,denominator)
-  ml <- reference_ml * fraction
-  total_ml <- ml * destinations
-  # Allow only floating-point representation error at the scale of these volumes.
-  if (!is.finite(total_ml) || total_ml - available_ml >
-      8 * .Machine$double.eps * max(total_ml, available_ml))
-    stop("Allocation exceeds the available volume.", call. = FALSE)
-  live <- reference_live_cells * fraction
-  list(parent_equivalent_per_destination = 1 / denominator, fraction_of_reference_pool = fraction,
-       ml_per_destination = ml, live_cells_per_destination = live, total_ml = total_ml,
-       total_live_cells = live * destinations)
-}
-
 allocation_per_unit <- function(mode, dose, parents, volume, live, area, live_concentration=NULL) {
+  if (is.null(dose)) return(list(fraction_per_unit=NULL,ml_per_unit=NULL,live_per_unit=NULL,
+                                 live_per_cm2=NULL,live_basis=NULL))
   quantity_value(dose, "seeding dose", positive = TRUE)
   if (mode == "ratio") {
     fraction <- reference_fraction(parents, dose)
@@ -85,14 +68,13 @@ allocation_per_unit <- function(mode, dose, parents, volume, live, area, live_co
   c(amounts, list(live_basis=if (mode == "live_cells") "target" else "from_count"))
 }
 
-allocation_balance <- function(fractions, quantities, available, volume, exact=TRUE, ml_per_unit=volume*fractions) {
+allocated_volume <- function(fractions, quantities, available, ml_per_unit) {
   used <- sum(fractions * quantities, na.rm=TRUE)
   if (!is.finite(used) || (anyNA(fractions) && used >= available) ||
       used - available > 8 * .Machine$double.eps * max(used, available))
     stop("Destinations exceed the available suspension.")
-  remaining <- if (exact && !anyNA(fractions)) max(0, available - used)
-  allocated <- if (length(ml_per_unit) && !anyNA(ml_per_unit)) sum(ml_per_unit * quantities)
-  if (isTRUE(is.infinite(allocated))) stop("Allocation exceeds the numeric range.")
-  list(available_fraction = remaining, allocated_ml = allocated,
-       available_ml = if (!is.null(volume) && !is.null(remaining)) volume * remaining)
+  if (anyNA(ml_per_unit)) return(NULL)
+  total <- sum(ml_per_unit * quantities)
+  if (!is.finite(total)) stop("Allocation exceeds the numeric range.")
+  total
 }

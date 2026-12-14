@@ -2,11 +2,13 @@
 
 [Product specification v0.1](docs/reference/specification-v0.1.md) · [Roadmap and acceptance criteria](docs/reference/roadmap.md)
 
-Cultr is a single-operator cell culture log. Register cell lines and vessel types, bring existing groups into the inventory, and record observations, feeds, passages, splits, treatments and individual identification. Manage frozen stock, thaw selected vials, collect samples and retain corrections to completed records. Shiny and Codex use the same R service, SQLite transactions and durable request receipts.
+Cultr is a cell culture log for a small lab. Track groups and frozen stock, record sample collections and build a schedule from past records. The Shiny app and Codex MCP tools use the same R service and SQLite database. Keep the app on a private computer or trusted lab network.
 
 ## Local launch
 
 From the checkout, use R 4.6.x with a working CRAN connection for the initial setup. On Linux, source builds may require a C/C++ toolchain and development headers. The lockfile pins all 39 application and setup packages.
+
+**Start with a new database for this release.** Cultr creates the [current schema](src/schema.sql) on first use. Databases and backups from before the reset cannot be opened or restored. If your configured path already holds an earlier file or a `.backups` directory, set `CULTR_DB` to a new path with no associated backups. Startup leaves unsupported databases untouched.
 
 ```sh
 Rscript --vanilla scripts/setup.R
@@ -15,11 +17,29 @@ Rscript --vanilla scripts/run.R
 
 Open [Cultr locally](http://127.0.0.1:4317/). The first command restores and checks the project library. Run it again after a dependency update. The second starts Shiny and MCP together. Stop the foreground app with Ctrl+C.
 
-Use **Reference data** to register a cell line and vessel. Select **Edit** beside an existing entry to revise its fields, review linked group counts and optionally record the reason. Open the entry again to see **Edit history**. Choose **Register group**, enter its label and quantity, and preview and save. Select the label in **Current cultures** to observe, feed or inspect history. For a representative reading of one dish in a five-dish group, leave the sampled quantity at one.
+### Local display demo
 
-Choose **Dish**, **Plate** or **Flask** as the vessel's **Culture unit**. For example, use **Plate** for a 96-well plate. **Register group** then asks for **Number of plates**. The quantity counts whole plates. Older groups recorded in individual wells retain their original quantities and units.
+After setup, run `Rscript --vanilla scripts/demo.R` once to create `.local/demo.sqlite`. The fictional records include six active groups, shared history, frozen stock and a schedule dated relative to the day of creation. The generator accepts a new output path as its only optional argument. It refuses to replace existing files.
 
-**Performed at** defaults to **Date only**, using the lab date when you open the form. Choose **Date and time** to add a local time such as `9:37` or `0937`, or use the arrow to choose a 15-minute interval. **Now** uses the minute when you preview the record. The lab time zone applies even if the browser uses a different zone. During a repeated hour, include the displayed zone abbreviation or select the desired occurrence. The entry timestamp is recorded separately.
+Start Shiny with that database in a separate shell. In PowerShell use
+
+```powershell
+$env:CULTR_DB = (Resolve-Path .local/demo.sqlite).Path
+Rscript --vanilla scripts/run.R
+```
+
+On macOS or Linux use `CULTR_DB="$PWD/.local/demo.sqlite" Rscript --vanilla scripts/run.R`. Close the demo shell after stopping Shiny. Normal startup uses the configured application database and never inserts examples.
+
+### First use
+
+1. Select **Unknown** in the header to set an optional operator name. This browser remembers it for this installation. The name supplies the default **Performed by** or **Edited by** value. You can override it for one entry or clear the preference. The name grants no permissions and MCP requests do not inherit it.
+2. In **Reference data**, register a cell line and a vessel. Choose **Dish**, **Plate** or **Flask** for the culture unit. For a 96-well plate, count whole plates. Select **Edit** beside a reference entry to update it or see its history.
+3. Choose **Register group**. Enter the group label, cell line, vessel type and a positive whole count. A group can contain one vessel. **Passage**, **Culture start** and **Note** are optional. Leave an unknown start as **Unknown**. Choose **Save**.
+4. Select the group in **Active cultures** to see its actions, History and next scheduled item.
+
+**Performed** defaults to today's lab date. Choose **Date and time** to type a local time such as `9:37` or `0937`, or select a 15-minute interval. During a repeated hour, include the zone abbreviation or choose the correct occurrence. **Now** uses the current minute. Cultr stores the entry timestamp separately. **Options** shows the lab's current UTC offset and the zone name on hover.
+
+### Configuration
 
 | Setting | Default and purpose |
 | --- | --- |
@@ -31,25 +51,28 @@ Choose **Dish**, **Plate** or **Flask** as the vessel's **Culture unit**. For ex
 
 SQLite, its journal files, backups and local configuration stay outside version control. Keep the database off shared or synchronized drives.
 
-Group labels are checked as you type from the third character, including other destination tabs. **Auto** increments a trailing number, preserving leading zeros when possible (`G009` → `G010`), or appends `-1`. With a blank field it uses the previous destination, the source group or the latest registration where available. It skips existing group labels, including ended groups, and names entered in the other destination tabs. **Split → Identify one** also checks physical labels. Preview and commit recheck the selected name.
+## Record work in Cultures
 
-**Sort by** orders all matching active or ended cultures before pagination. The default shows the newest observation first. After a split or identification, **Last observation** includes the latest earlier reading from the source, marked **From** and the source label. Its original time determines the sort order. A new passage or thaw starts a fresh observation history. Choose oldest first or sort by the longest or shortest time since start. Unknown dates appear last. Ties use the group label and ID.
+Use **Find a culture** to search the inventory and **×** to clear the search. **Sort by** applies to all matches before pagination. Active cultures open in **List view**. **Grid view** shows a card for each group, with a ring for its latest confluence reading. **P?** means the passage number is unknown. Switching views keeps the search, order, page and selection. The browser remembers the view.
 
-In **Active cultures**, use the **List view** and **Grid view** icons next to **Sort by**. Switching views keeps your search, sort order, page and selected group. The browser remembers your last layout for this site. The first visit opens the list. Select a card to see its history, or choose **Lineage** on the card. The ring shows the latest confluence reading. **P?** means the passage number is unknown.
+- **Observe** records one reading. Select **Confluence** and optionally add a note, including any method details. **More options** contains the scope, number of vessels observed, value basis and performer. The defaults are **Representative** and **Estimate**. The sampled count can stay blank.
+- **Feed** and **More actions → Treat** each have an optional confluence slider. An em dash means unset. **Clear** restores it. Selecting a percentage, including 0%, saves a separate observation at the same time. Both entries save together and can be edited independently. The note stays on the feed or treatment.
+- **Note** adds a dated entry to History. It leaves inventory, **Last observation**, sorting, Compare and Lineage unchanged.
 
-Use **More actions → Treat** to add one treatment to History. Each entry has a date, optional time and optional note. Repeating the same name creates a separate entry. To fix a mistake in a previous entry, use **Edit record** on that entry.
+Routine entries save directly. For Passage, Split, Freeze, Thaw, Harvest cells and End, choose **Preview** to check the result first or **Save** to submit directly. Both paths validate the draft. Cultr asks for confirmation when an important amount is unknown or a schedule needs a decision. **Back to edit** keeps the form entries.
 
-The list and grid show the two most recent treatments with local dates and times. A count points to older entries in History. The capsule marks treatment entries and the droplet on the card marks the medium. **Initial treatment** describes the starting conditions and stays separate from dated entries. Split and Identify retain earlier entries. Passage and Additional seeding start a new episode with only the initial treatment explicitly entered for that destination.
-
-**Find a culture** stays highlighted while a filter is active. Use **×** to clear it. In **Passage**, the **Max** beside each harvested quantity shows the available count for that source. Select confluence on the 0–100% slider in 5% steps. **Back to edit** returns from a preview to the same form, including its destination tabs and optional fields. Review the revised preview before saving.
-
-The header shows the current UTC offset of the configured lab time zone, such as `TZ: UTC-5`. Hover over it to see the zone name. Each record uses the offset in effect on its date.
+The inventory shows the two most recent treatments and sorts by latest observation by default. A split inherits earlier records, and **From** identifies the source of an inherited reading. Passage and Thaw start fresh observation histories. Initial treatment stays separate from dated entries.
 
 **Options → Cell count format** sets the display in forms, previews, history, schedules and printed checklists. The default is `5.0E5`. Other choices are `500,000`, `5.0 x 10^5` and `500K / 1M`. The compact format uses K for thousands and M for millions. Counts below 1,000 appear as plain numbers. You can type `5K`, `1M` or `1.25M` in any cell count field, regardless of the selected format. Lowercase k and m also work. The browser remembers the preference for this site. Stored numbers and API results keep their numeric values.
 
-**History** opens with the oldest event at the top. Select **Oldest first** to reverse the order. **Source history** opens the parent group. Follow **Earlier source** to go further back. **Back** restores the previous group, page and sort order. **Close** returns directly to the inventory.
+## History and corrections
 
-**History** shows the performed date, the time when supplied, the operation and its result. Expand a row for full-width tables and entry details. **Scope / quantity** identifies the observation scope and number sampled, or the affected vessels for an operation. **Entry** shows the input channel, named performer when supplied and time of entry.
+History groups records by performed date in one scrollable list. Choose **Oldest first** to reverse the order. The filter icon opens **Operation type** and **Search records**, including notes. **Oldest** and **Latest** jump to the first or last match in either order. Expand an entry for quantities and entry details. Follow **Source history** or **Earlier source** to inspect a parent, then use **Back** or **Close**.
+
+- **Edit** opens the latest saved values. Change several fields together and optionally enter a reason. The editor is recorded separately from the original performer. Minor changes can save directly. Preview changes that affect later records. If an edit conflicts with other work, review the affected entry before trying again.
+- **Edited** shows each saved correction with its time, editor, previous and replacement values, and reason. The entry stays in performed order. **Edit passage** reviews the selected group's number and the effect on descendants.
+- **Void** previews cancellation of an erroneous or duplicate record. Confirmation updates affected balances and returns the exact linked schedule item to **Pending**. Cultr blocks cancellation if another record would become invalid. Voiding has no undo.
+- **Show voided** includes read-only entries and their change history. If the group itself disappeared, check **Records from voided groups** under **Ended cultures**.
 
 ## Help
 
@@ -61,31 +84,34 @@ Pause over a field, term or action for a short hint. You can also tab to a contr
 
 ## Plans
 
-Open **Plans** in the header for the full schedule. **Cultures** remains the start page. The selected group's heading shows its passage number, current quantity and vessel name. Its details show the next dated item and a **+ Schedule** shortcut. The number beside Plans counts pending items dated today in the configured lab time zone.
+Open **Plans** for the schedule. The header counts pending items dated today in the lab time zone. **+ Schedule** on a culture starts a draft for that group. Scheduling alone leaves recorded work, inventory and Lineage unchanged.
 
-- Select a day in **Calendar** or use **+ Schedule**. Choose an operation or a free-text **Task**. The date defaults to today. Clear it to put the item under **Unscheduled**. Time and plan name are optional. **Add another** keeps multiple items in one plan.
-- **Item** starts with Task, Observation, Medium change, Passage and Freeze. Use **Show all 13** for the other operations. A selected operation stays available when you shorten the list again.
-- **Calendar** starts with two Monday-to-Sunday weeks. Switch to four weeks, **Agenda** for date order, or **By plan** for progress and plan-level actions. The browser remembers the view and calendar span. Drag a pending item to another day and use **Undo** to reverse the move. The date field also works on touch screens.
-- **Completed** starts checked and **Canceled** starts unchecked. Both filters apply to all three views until you reload the page. Hidden items are excluded from selection and duplication. Progress still counts all completed items in the plan.
-- Click outside an item or its **Schedule history** to close it. Input and confirmation dialogs stay open when you click outside. In Cultures, click outside **More actions** or press Escape to collapse the menu.
-- In **New schedule**, choose **+ Add dates** beside Date. Select any days, including days in other months. Saving creates a separate item per selected day in the same plan. **Duplicate item** copies the current draft row, including its dates, time, group and notes, so you can edit the copy before saving.
-- Choose **Select items** for bulk editing and duplication. Select individual items or a date range across plans. For copies, pick the first date and adjust the draft before saving. Copies keep the spacing between dated items, leave undated items unscheduled and start pending. Check **Combine into one plan** to merge the selected copies.
-- To move the rest of a plan, open a pending dated item and choose **Postpone from here**. Enter a positive number of calendar days and optionally a reason. **Preview** lists each old and new date. Use **Back** to adjust, **Close** to discard or **Confirm shift** to save. The selected item and later pending dates in that plan move together. A timed item includes other items at that time or later on the same day. A date-only item includes the whole day. Local times stay fixed. Unscheduled, completed and canceled items stay in place.
-- Use **Save as template** in **By plan** for the visible items in a plan, or use **Select items** to choose a subset. Give the template a unique name. It keeps tasks, notes, times and intervals. Group references become reusable roles such as Group A and Group B. Check the text of notes and tasks for names you may want to change.
-- Open **Templates → Use template**. Set the first date and assign each group once. A proposed destination and its follow-ups share the same assignment. **Review items** opens a draft for individual edits. Saving creates a separate pending schedule with an optional plan name. **Archive** removes a template from the list and leaves existing schedules in place.
-- A **planned group** is a placeholder shared by items in Plans. After registering the actual group, choose **Link planned group** on an item to preview and assign the pending items together. An unassigned item can also be linked individually. Matching names alone never assign a group.
-- New planned labels are checked against Cultures, saved plans and the current draft. To share a group across items, select it under **New in this plan** or **Planned groups**.
-- For **Passage**, use **After passage → + Add destination** to name one or more planned groups. With one destination, **Add another** selects it for the next item. **Record now** fills the proposed labels into the editable record form. In Preview, select the scheduled passage and choose where each planned group's pending items should go. **Keep planned group** defers the decision.
-- Expand **Planned quantities** to enter any known amounts. Passage supports separate counts and a ratio or cell count for each destination. Freeze supports a vial count and optional contents per vial. Copies, templates and printed checklists include planned quantities.
-- Open **Record now** or start the matching operation in Cultures. Select the schedule item if several match. **As planned** copies the entered quantities into the editable form. Review or change the values before Preview. No reason is required for a difference. Saving the record keeps the original quantities in Plans and uses the actual values for inventory.
-- Complete a task with its checkbox. For an operation, choose **Record now** on an eligible item or start in Cultures. Confirm the optional match in Preview when saving. **Link existing record** pairs an item with an unclaimed matching record later. One record completes one scheduled operation.
-- When a group branches or ends, Preview lets you keep, move, copy, cancel or defer its remaining scheduled items. **Decide later** leaves them in Plans marked **Needs review**. Open an item to review its group, restore a cancellation or inspect **Schedule history**.
+### Create or reuse a schedule
 
-Scheduling is available in Shiny. Schemas 10 through 13 store plans, proposed destinations, templates and planned quantities separately from actual records. Scheduling alone leaves inventory and Lineage unchanged. Back up an existing database before its first launch with this version.
+- Choose an operation or **Task**, group and date. **Add dates** creates one item per selected day. Clear the date for **Unscheduled**. Use **More options → Show time fields** for this draft, or **Options → Always show schedule time fields** for this browser. An existing time stays visible until you clear it.
+- **Add another** collapses earlier items into summaries. Select a summary to expand it. **Duplicate item** inserts an editable copy below the source. **Remove** drops an unsaved row. Cultr expands rows with errors before saving.
+- **Planned quantities** are optional. In Passage, enter quantities beside each destination. You can leave proposed group labels blank. **Destination 1**, **Destination 2** and similar names identify separate groups within the passage. Those names never fill an actual group label.
+- To reuse a schedule, select **Duplicate** for one item, a selection or a plan. Choose the first date and review the draft. Copies preserve calendar spacing and start pending. Undated items stay undated.
+
+### Plan from history
+
+1. In a group's **History**, choose **Plan from history**. Check one or more records, then **Create schedule**. You can select a feed or treatment and its observation separately. A standalone note becomes a task. Long or multiline notes keep their full text in the task's **Notes**.
+2. Choose a start date. The earliest performed date moves there. Other items keep their gaps in lab calendar days regardless of selection order. **Include quantities** starts on. **Include time** and **Include notes** start off. Date-only records stay date-only.
+3. Review one assignment per original group. Active groups start selected. Other groups start **Unassigned**, even if another group shares the name. A selected Passage automatically connects follow-ups to the matching new destination. You can override any assignment.
+4. From a destination's History, a Passage starts with the branch leading to that group. Choose **Include all destinations** to bring in siblings. From the original source, all destinations are included. Each keeps its own quantities and starts with a blank name.
+5. Choose **Open new schedule**. Review weekdays, dates, groups and individual items. Cancel to discard the draft or save to create pending items. The draft uses the latest corrected records and excludes voided entries.
+
+### Find and complete work
+
+- **Calendar** shows two or four weeks. Drag a pending item to another day and use **Undo** to reverse the move. In **List**, use **Group by** to organize the schedule by **Date**, **Plan** or **Culture**. List includes overdue pending items and undated work regardless of the calendar range.
+- **Completed** starts checked and **Canceled** starts unchecked. Expand **Past items** in List to review older completed or canceled entries. **Select items** works across plans. Hidden items stay outside selections and copies.
+- Open a pending item to **Edit**, **Duplicate**, complete a task or record an operation. Assign a group if needed. **Link planned group** previews the pending items that will move to an actual group. Matching names alone never assign a group.
+- **Record now** opens an editable form. **As planned** copies proposed quantities. Confirm the matching schedule item before saving. For a Passage, select an actual destination for each set of pending follow-ups or **Keep planned group** to defer. Existing plans retain proposed quantities when actual values differ.
+- **More actions** includes **Schedule history**, **Link existing record**, **Postpone from here** and **Cancel item** when applicable. Postponing moves the selected item and later pending dates in its plan together. Review the dates before confirming. Review unresolved assignments marked **Needs review** in Plans.
 
 ### Print a checklist
 
-Choose **Print** in the Plans header to preview today's pending items in the lab time zone. You can switch to a date range including both endpoints or choose a single plan. In **By plan**, choose **Print** beside a plan to start there. For a custom list, use **Select items → Print selected** across plans and views. Only explicitly selected undated items appear under **Unscheduled** at the end.
+Choose **Print** in Plans to preview today's pending items in the lab time zone, a date range or a single plan. In **List → Group by → Plan**, choose **Print** beside a plan to start there. For a custom list, use **Select items → Print selected**. Only explicitly selected undated items appear under **Unscheduled** at the end.
 
 **Notes** starts on. Enable **Plan name** or **Completed** as needed. Canceled items never print. Each day starts with its date and weekday. Items with a scheduled time come first, followed by those without a time. The checklist includes groups, proposed passage destinations and a checkbox for each item.
 
@@ -95,11 +121,11 @@ Choose Letter (default) or A4 in portrait orientation, then use the browser's pr
 
 Select **Lineage** on an active or ended culture row or in a History heading. The page starts in **Timeline** with the scope set to **Ancestors**. Follow the selected group back through its recorded sources. Ancestor tracks stop at the relevant transfer. **Family** includes other branches and continuing sources.
 
-Use **View** to switch between **Timeline** and **Family tree**. Both keep the selected group, scope, event filters and Back history. The tree reads from parents at the top to their children below. A pooled group connects to each of its sources. Dashed lines mark Split and Identify. Reused names show a short record ID. Scroll within a large tree to see other branches.
+Use **View** to switch between **Timeline** and **Family tree**. Both keep the selected group, scope, event filters and Back history. The tree reads from parents at the top to their children below. A pooled group connects to each of its sources. Dashed lines mark Split. Reused names show a short record ID. Scroll within a large tree to see other branches.
 
 Select a timeline row or tree node to focus that group. **Back** returns to the previous selection. **History** opens the selected group's records, using a dialog if the group is outside the current inventory page. Choose **Lineage** there to return to the same group with the same display settings. **Cultures** returns to the inventory and keeps the search and sort order.
 
-In the details below the chart, use **Edit passage** for the selected group's passage number. Choose **Edit record** beside an event to correct it. **Edit linked record** opens the original transfer on the group that recorded it. Preview and save the change to refresh the chart and keep your selection. History shows the audit trail.
+In the chart details, **Edit passage** adjusts the selected group's passage number. **Edit record** and **Edit linked record** open the original record for correction. Review the effects when prompted. History shows the changes.
 
 Turn on **Observation** or **Medium change** independently to see those events on the groups where they were recorded. Both start off. The timeline groups closely spaced events. A tree node shows the percentage for one observation and a count for multiple events of the same type. Select the group to see individual records with dates in the detail area. The settings affect only Lineage.
 
@@ -107,51 +133,47 @@ Turn on **Observation** or **Medium change** independently to see those events o
 
 Choose **Compare** on a culture row, a grid card, in History or in Lineage. The selected group is the reference. Check any active or ended group of the same cell line and clone to add its observations. Search, filter or sort the table without losing selections. Return through **History** or **Lineage** to keep the same reference.
 
-**Closest match** ranks groups using seven recorded fields. Open **Match priority** to change the weights or the default tolerances of ±5 passages and ±50% of the reference initial quantity. The percentage shows the share of available reference points earned. Unknown reference values are skipped. Unknown candidate values and quantities with different units or recording bases earn no points. All candidates remain selectable.
+**Closest match** gives equal weight to the six checked **Match fields** by default. Choose among passage, vessel, medium, treatment, initial quantity and start type. Adjust the passage and initial quantity tolerances from ±5 passages and ±50%. Cultr skips unknown reference values and counts missing or incompatible candidate values as nonmatches. Hover over a score for the number of matches. A dash means no fields qualified.
 
-The chart starts in **Elapsed days**. **Calendar** also shows groups with an unknown start. Filled points show measurements and open points show estimates. Split and Identify share earlier observations, while passage starts a new curve. Hover over a point or an event for details. Click to open the original record and use **Edit record** for an audited correction. A correction to a shared observation appears on every affected curve.
+The chart starts in **Elapsed days**. **Calendar** also includes groups with an unknown start. Filled points show measurements and open points show estimates. A split shares earlier readings. A passage starts a new curve. Open an observation to review its original record. A correction to a shared observation appears on every affected curve.
 
-Hover over a group in the legend to highlight it. Click to hold or release the highlight. Use **×** to remove one group or **Clear all** to keep just the reference. **Expand chart** keeps the axis and event controls available. The browser saves the axis, Treat and Feed visibility, sorting, weights and tolerances. **Reset to defaults** restores those preferences. Reloading clears selected overlays and temporary filters.
+Hover over a group in the legend to highlight it. Click to hold or release the highlight. Use **×** to remove one group or **Clear all** to keep the reference. The browser saves the axis, event visibility, sort order, match fields and tolerances. Reloading clears selected overlays and temporary filters.
 
 ## Export records
 
 Choose **Export** in History or Compare. History starts with the group currently open, including a source group opened from another history. Compare starts with the reference and every selected group, including groups hidden by filters. Use **Add groups** to search active and ended groups. Removing a group in this dialog leaves Compare unchanged.
 
-- **Current episode** includes earlier records inherited through Split and Identify. It stops at registration, thaw or the passage that started the episode.
-- **Previous N passages** follows up to the specified number of recorded passages on each source path. Enter a positive whole number. Unknown passage numbers work. Split, Identify and thaw do not use up a passage.
+- **Current episode** includes earlier records inherited through Split. It stops at registration, thaw or the passage that started the episode.
+- **Previous N passages** follows up to the specified number of recorded passages on each source path. Enter a positive whole number. Unknown passage numbers work. Split and thaw do not use up a passage.
 - **All ancestors** follows all source paths, including contributors to a shared suspension and the origin of managed frozen stock.
 
 The export stops each inherited history at the relevant transfer. A later seeding or thaw uses the original collection or freeze as the source cutoff. A source selected directly also contributes its own subsequent history. Shared records appear once, with the applicable selected group IDs in `applies_to`.
 
-Notes and treatment details start on. Correction history, performed by, storage location and linked plans start off. The browser remembers these six choices. Records contain corrected values even when edits are hidden. A disabled field also excludes its corrections. Linked plans include only completed items linked directly to included records, with planned amounts separate from actual amounts.
+Expand **Optional fields** to change the six export choices. The collapsed summary lists every selected field or **None**. Notes and treatment details start on. Correction history, performed by, storage location and linked plans start off. The browser remembers the choices. Records use corrected values even when edits are hidden. Omitting a field also excludes its corrections. Linked plans include only completed items linked directly to included records, with proposed amounts separate from actual amounts.
 
 Choose **JSON** (default) or **Markdown**, then **Preview**. Check the included groups, distinct record count, lab-local dates and event totals. **Download** uses that snapshot. To refresh it, choose **Back** and preview again. Both formats include a field guide, identifiers, units and time zone. Cultr does not send the file to an AI service. Review labels and free text for private information before sharing.
 
-## Passage, split and identify
+## Passage and Split
 
-1. Select the source and choose **Passage**. When the parent passage number is unknown, expand **Passage options** to enter the number for the new groups. The parent stays unchanged. Leaving it empty preserves the unknown value. A known parent number increments automatically. The optional total suspension volume is visible with the counter reading. With **Live** or **Total**, open **Counting details** to save a named preset for the volume taken for counting (µL), dilution multiplier and counter or method. Select a saved preset and press **Apply** to fill the three editable inputs. Use **Pool additional groups** only for a physical pool.
-2. Enter one destination group. Select its vessel and enter the number of dishes, plates or flasks. **1:r split ratio** starts at 1:10. **Live cells per dish/plate/flask** starts at `5.0E5`. Each method keeps its own entry while editing that destination. Only the selected method is saved. Use **+ Add destination** for another group and switch tabs to review it. On a phone, **Next: seeding** opens the destination fields and **Collection & count** returns to the source inputs.
-3. Choose **More actions → Split → New groups**. Enter the quantity to move. Moving two of four leaves two active under the original group ID and label. Use **+ Add group** to add more destinations. Assigning the full quantity across two or more destinations ends the source. The live balance and preview show the remainder.
-4. When you label one dish, plate or flask, choose **More actions → Split → Identify one** and enter the ID written on it. Labeling one dish in a group of five gives you one individually tracked dish and four dishes still in the original group. The labeled dish keeps its original passage and seeding time. Record future individual observations against its label. After **Split** or **Identify**, the new group's History includes earlier records, marked with the source label. It omits transfers to other branches and stops at the last passage or thaw. The original group retains its full history. You can also enter a physical label for a single vessel during registration or seeding.
+**Passage** records all destinations together. Choose **Add destination** for another group. Each destination has a vessel type, required count and editable label. The optional amount starts blank for both methods. An omitted amount stays unknown and requires confirmation under **Missing seeding amount**. Cultr lists the affected groups together. Calculations that require missing inputs stay blank.
 
-**Live cells per dish/plate/flask** records the target you enter. With no usable live concentration, the preview shows a warning and you can save the target. A live concentration, or a total concentration with viability, supports a calculation of mL per destination even when the tube volume is unknown. Whole-tube counts require a tube volume. The preview and history round density for display and label target densities. Stored values retain full precision.
+**New** suggests the next available name. It increments a trailing number, preserving padding where possible (`G009` → `G010`), or appends `-1`. **Keep** offers a source name when that source will end and another destination has not claimed the name. Choosing it creates a new group ID. Suggestions never replace a typed name automatically.
 
-When all vessels from a parent group are harvested in one passage, one destination can keep that group's label. **Use source label** below **Group label** fills the current destination with the primary parent's name. The new group and its episode receive new IDs. **Source history** opens the previous generation. A partially harvested parent keeps its label for the active vessels.
+**Counter reading** starts at **Uncounted**. In that mode, optional suspension volume appears under **More options**. Counted modes display the volume with the other measurement fields and retain access to **Counting details** and presets. Each destination's **More options** starts with the source medium and location. Initial treatment starts blank.
 
-A destination's passage summary shows its source, number of vessels and live cells per vessel. The measured suspension total is shown separately when available. Expand the row to see all destinations.
+**More actions → Split** is available for groups with at least two vessels. Enter a label and count on each destination row. The live balance shows what remains under the original ID and label. A full split needs at least two destinations. New groups inherit the source episode, passage, start date and earlier relevant History.
 
-**Record additional seeding** adds destinations to an earlier passage using its original measurement, if supplied. **Thaw** records seeding directly from frozen vials.
+To correct a missed destination, choose **Edit** on the saved Passage or Split and add the row. Removing a saved destination requires Preview. Later records, descendants and pending or completed assignments can block removal. Resolve pending items in Plans first. Retained destinations keep their IDs and later records.
 
-## Frozen stock, collection and corrections
+Use a group of one for a separately labeled vessel. Record all destinations together in Passage. To add a missed destination, edit the original entry in History.
 
-- Select an active culture and choose **More actions → Freeze**. Enter source vessels and frozen vials separately. **Contents per vial** accepts an optional cell count or well equivalents together with confluence. The storage location and stock label are optional. Preview warns about an empty label. **Inventory → Frozen stock** shows each unnamed lot as `Unlabeled YYYY-MM-DD` with the local time appended when recorded. Matching display names also include a short unique ID. The inventory shows the contents, original and remaining vial counts and a link to the source culture.
-- Use **Thaw** on the stock row. Enter the vials used and the occupied destination units separately. Preview the remaining stock. The new culture starts at the thaw time with the passage recorded at freezing. Enter current destination conditions as needed.
-- For vials kept outside Cultr, choose **Inventory → Frozen stock → Thaw external vials**. Enter the cell line and number thawed. Add the vial label, lot or source if known. Enter passage if known, then the destination vessel and quantity. This creates a culture with an external-source thaw event. The managed vial ledger is unchanged.
-- **Harvest cells** consumes the selected source vessels. **Collect supernatant** keeps them active. Both accept optional sample labels and volumes in mL (default) or μL. **End or dispose** records the disposition and affected count. The reason is optional. When the last vessel is used, find the group under **Ended cultures**.
-- Preview flags missing details such as a reason, observation method, feed medium or collection volume. You can save with those warnings. Conflicting labels, invalid quantities and incompatible lineage still block saving.
-- Select **Edit record** in history, including under **Ended cultures**. **Edit linked record** opens the original group's event from a related group. Choose a field, enter the revised value and an optional reason, then preview and save. Each change keeps the previous value, replacement, reason, channel and entry time. Every original event supports notes and performer edits. Other choices depend on the record, including observation method and percentage, feed medium, treatment, counter name, stock contents and location, sample details and end reason. Observation, feed and treatment times can move within the original group membership interval. Observation scope and the links between groups stay fixed.
-- Edit the initial or affected vessel quantity, passage inputs and destinations, sampled quantity or frozen and thawed vial counts on the relevant original record. Review the recalculated balances. A correction that leaves a subsequent draw, observation or allocation unsupported is rejected. Correcting a partial split updates the balance left in the original group. A partial split must still leave at least one vessel. When editing a full split, redistribute the entire quantity.
-- Use **Edit passage** in the History heading to correct the selected group and its descendants. This works even when the only record shown belongs to a parent. Ancestors, siblings and other sources in a pool keep their numbers. The preview lists affected groups and flags a downstream pool with other sources. A passage adds one generation. A split, individual identification or thaw preserves the generation. A pooled source requires a known number.
+## Frozen stock, collections and End
+
+- **Freeze** stores one stock with one or more vials. Record the source vessel count separately from the vial count. Use a separate stock for each separately labeled vial. **Unknown** contents require confirmation. A missing stock label gives a warning in Preview. Location and note are optional.
+- **Inventory → Frozen stock** shows original and remaining counts, contents and a link to the source group. Unnamed stocks show **Unlabeled** and the local date, with time when recorded. Short IDs distinguish duplicate names.
+- **Thaw** records the vials used separately from destination vessels. A managed thaw inherits the passage recorded at freezing. **Thaw external vials** creates a new group without affecting managed balances.
+- **Harvest cells** subtracts the affected vessels from the active count. **Collect supernatant** leaves the count unchanged. Both accept optional, repeatable sample labels and optional volumes in mL or μL.
+- **End** defaults to the full active count. Enter a smaller positive number to keep the rest active. Use **Note** for any explanation. Groups with no active vessels appear under **Ended cultures**.
 
 ## Codex MCP
 
@@ -163,7 +185,17 @@ codex mcp add cultr --url http://127.0.0.1:4317/mcp
 
 Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at` and `counted_at`. New inputs with seconds are truncated to minutes. Existing timestamps are preserved. Events in the same minute use entry order.
 
-Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `preview_operation` accepts one `operation`. The operation kinds are `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel`, `register_group`, `observe`, `feed`, `passage`, `seed_more`, `split_group`, `treat`, `identify`, `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end` and `correct`. Read frozen stock IDs and balances through `get_reference_data`. Pass `status="ended"` to `list_cultures` for the archive. Check the returned changes. Call `commit_operation` with the returned draft ID and a new request ID. After a lost response, call `get_operation_result` or resend the same draft and request ID. For a managed thaw, pass `stock_id`. For an external thaw, pass `external_source` and `cell_line_id`, plus `passage` if known. Both use `vials` for vials consumed and `quantity` for destination vessels. The built-in tool schemas describe all arguments. One example preview follows.
+Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `get_reference_data` includes frozen stock balances, reference IDs and supported operations. History and inventory results are paginated.
+
+For each write, send one `operation` to `preview_operation`, review the changes, then pass the draft ID and a new request ID to `commit_operation`. After a lost response, use `get_operation_result` or retry the same draft and request ID. The tool schemas describe all arguments.
+
+| Type | New operation kinds |
+| --- | --- |
+| Reference data | `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel` |
+| Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `note`, `passage`, `split_group` |
+| Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct` |
+
+A `feed` or `treat` with `confluence_pct` also saves an observation. A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`. To preview a vessel registration, send the following object.
 
 ```json
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
@@ -213,7 +245,7 @@ ssh my-server 'basename "$(readlink -f ~/ShinyApps/cultr)"'
 python3 tests/server_acceptance.py my-server --live-read-only
 ```
 
-Compare the published directory basename with the intended Git commit. The installer restores the pinned library, takes an online backup, rehearses migrations against a copy, checks the old rows and publishes an app-specific startup profile and release via an atomic symlink switch. The existing database remains at `~/.local/share/cultr/live/data/cultures.sqlite`. The shared server manages workers on demand. Refresh just Cultr with `ssh my-server touch ShinyApps/cultr/restart.txt`. The isolated acceptance instance retains its own DB and loopback port. [Deployment decision](docs/adr/0001-shiny-mcp.md)
+Compare the published directory basename with the intended Git commit. The installer restores the pinned library, takes an online backup, checks the snapshot against the current schema and publishes an app-specific startup profile and release via an atomic symlink switch. The existing database remains at `~/.local/share/cultr/live/data/cultures.sqlite`. The shared server manages workers on demand. Refresh just Cultr with `ssh my-server touch ShinyApps/cultr/restart.txt`. The isolated acceptance instance retains its own DB and loopback port. [Deployment decision](docs/adr/0001-shiny-mcp.md)
 
 ## Back up and restore in Shiny
 
@@ -225,7 +257,7 @@ Open **Options → Backup & restore** to see the last successful backup, the nex
 
 The app stores standalone SQLite files and a separate `catalog.db` beside the database in `<database path>.backups/`. Use **Download** to keep a copy on another device. A backup contains the entire database, including fields you may omit from record exports. Keep the files private. Restoring a backup preserves the local backup settings and history.
 
-To roll back, choose **Restore** in the history or **Restore from file** for a Cultr `.sqlite` file up to 128 MiB. Check the **Current** and **Restore target** counts and latest record times. Finish pending work in every tab before confirming. If the data has changed since the comparison, review a fresh preview.
+To roll back, choose **Restore** in the history or **Restore from file** for a current-format Cultr `.sqlite` file up to 128 MiB. Check the **Current** and **Restore target** counts and latest record times. Finish pending work in every tab before confirming. If the data has changed since the comparison, review a fresh preview.
 
 **Restore database** first saves and verifies a **Before restore** backup. If verification or replacement fails, the current data stays in place. After success, reload any other open tabs and create fresh previews for pending operations, including MCP requests. To undo the restore, select its **Before restore** copy in the history and restore it.
 
@@ -243,7 +275,7 @@ restore_dir=$(mktemp -d)
 python3 scripts/copy-db.py restore "$snapshot" "$restore_dir/restored.sqlite"
 ```
 
-Take a baseline after first setup and repeat the backup command in routine use. Each deployment also takes a pre-update online backup and rehearses migration against a copy. The copy utility includes committed WAL changes, verifies SQLite integrity and foreign keys, and requires a new destination for either operation. A restore can be exercised by starting a separate local worker with `CULTR_DB` set to the restored file and a free `CULTR_PORT`. The app applies any pending migrations on first open. Retain the original backup for repeat restores.
+Take a baseline after first setup and repeat the backup command in routine use. Each deployment also takes a pre-update online backup and checks its schema and integrity. The copy utility includes committed WAL changes, verifies SQLite integrity and foreign keys, and requires a new destination for either operation. A restore can be exercised by starting a separate local worker with `CULTR_DB` set to the restored file and a free `CULTR_PORT`. Retain the original backup for repeat restores.
 
 ### Return a recovered DB to service
 
@@ -267,7 +299,7 @@ work=$(mktemp -d "$state/recovery-XXXXXXXX")
 mkdir "$work/recovered"
 python3 "$release/scripts/copy-db.py" restore "${snapshot:?Select a backup}" "$work/recovered/cultures.sqlite"
 CULTR_LIBRARY=$(Rscript --vanilla -e 'source(path.expand("~/ShinyApps/cultr/.Rprofile")); cat(.libPaths()[1])')
-(cd "$release" && CULTR_LIBRARY="$CULTR_LIBRARY" Rscript --vanilla scripts/check-upgrade.R "$work/recovered/cultures.sqlite")
+(cd "$release" && CULTR_LIBRARY="$CULTR_LIBRARY" Rscript --vanilla scripts/check-db.R "$work/recovered/cultures.sqlite")
 mv -T "$public" "$work/published-link"
 ```
 
@@ -296,6 +328,8 @@ From the Mac, run `python3 tests/server_acceptance.py my-server --live-read-only
 
 ## M4 verification and remaining limits
 
+These results describe the original concurrency, recovery and access drills. See [verification notes](docs/verification.md) for checks by release.
+
 | Check | macOS local worker | Shared Shiny Server on my-server |
 | --- | --- | --- |
 | Concurrent tabs | Two Chrome tabs previewed changes at the same revision. One save succeeded. The other received a stale-preview error, saw the winning edit and saved a fresh preview. | Same result on the port 3838 user-directory route. MCP history contained exactly one winning feed and one subsequent reconciled feed. |
@@ -307,17 +341,9 @@ From the Mac, run `python3 tests/server_acceptance.py my-server --live-read-only
 
 **Recovery scope.** Production received read-only client checks. The shared-server recovery switched a synthetic database. Replacing live records, recovery after host reboot or disk loss, and restoring from off-host media remain untested. After an uncertain write, retain its draft and request ID, look up the result, and retry that same pair if necessary. On a stale preview, reload the affected record and review a fresh preview before saving.
 
-Repeat the M4 drills from the checkout. The shared drill creates and withdraws a unique synthetic app below the same user-directory route. Its files are removed after its workers exit.
-
-```sh
-python3 tests/operational_acceptance.py
-python3 tests/operational_acceptance.py --shared-server my-server
-python3 tests/server_acceptance.py my-server --live-read-only
-```
-
 ## Reproduce the checks
 
-Run from the project directory. Unit and service tests use the R packages from setup. The two Compare unit tests need only Node.js.
+Run from the project root after R setup. The R suites use temporary databases. The two Compare unit tests use Node.js.
 
 ```sh
 Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); options(warnPartialMatchDollar=TRUE); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
@@ -325,39 +351,23 @@ node tests/compare_match.mjs
 node tests/compare_chart.mjs
 ```
 
-### Browser acceptance
+### Current browser checks
 
-The Python 3 scripts drive the Codex CLI and launch Playwright with Node.js 20+ and an installed Google Chrome. For a custom Chrome installation, set `CULTR_CHROME` to the full executable path. Install the test dependencies with pnpm after checkout and whenever the lockfile changes. Running the app itself requires only the R setup.
+Install Python 3, Node.js 20+, pnpm and Google Chrome. Make sure `Rscript` and `node` are on the command path. Set `CULTR_CHROME` to the executable path for a custom Chrome installation.
 
 ```sh
 pnpm --dir tests install --frozen-lockfile
-python3 tests/probe.py
-python3 tests/acceptance.py
-python3 tests/branch_acceptance.py
-python3 tests/lifecycle_acceptance.py
-python3 tests/forms_acceptance.py
-python3 tests/review_acceptance.py
-python3 tests/backup_acceptance.py
-python3 tests/operational_acceptance.py
+python3 tests/m12_acceptance.py
 ```
 
-The local `forms_acceptance.py` suite checks immediate previews after label reuse or automatic naming. It also exercises Compare on a narrow screen, including a correction to a shared chart point and a round trip through History.
+This runner starts a local Shiny worker and a fresh temporary database for each scenario. It covers routine entry, editing and voiding, History, branching, schedules and follow-ups, Compare, export and Help. No running app or Codex CLI is required. Use `python3 tests/m12_acceptance.py --help` to list individual scenarios. To repeat just the schedule draft from History, run `python3 tests/m12_acceptance.py history-plan`.
 
-The Help scenario checks chapter navigation, glossary links, tooltip timing, keyboard dismissal and returning to unfinished Passage and New schedule forms.
+Set `CULTR_TRACES` to a local directory to capture a failed scenario or `CULTR_SCREENSHOTS` for supported layout checks. Diagnostic files can contain page contents and requests. Use disposable data. To inspect a saved trace, run `pnpm --dir tests exec playwright show-trace ../.local/traces/history-plan.zip` with the path to your trace.
 
-To debug a failure, set `CULTR_TRACES` to a local directory such as `.local/traces` before running the Python script. Open a saved trace with `pnpm --dir tests exec playwright show-trace ../.local/traces/forms.zip`, substituting the failing scenario name. The read-only inventory check skips tracing. Set `CULTR_SCREENSHOTS` separately to save layout screenshots and print PDFs. Use these options with disposable data because the files can include page contents and requests.
+### MCP and operational checks
 
-To repeat the form checks on my-server, run `python3 tests/forms_acceptance.py --shared-server my-server` after deployment. It uses the deployed code with a separate temporary database on the shared Shiny Server. The runner removes the test route after its clients disconnect.
+`python3 tests/branch_acceptance.py` additionally uses the installed Codex CLI to exercise a local browser write, receipt replay and a worker restart. Use `python3 tests/probe.py` for the isolated MCP connection probe. Server acceptance requires the separate deployment described [above](#shiny-server-deployment).
 
-The local acceptance runner allocates a private temporary DB, starts and stops two R workers, drives the real Codex client and opens an isolated headless browser. It checks that a live Shiny page reflects MCP commits and that a reopened browser renders the recovered records. The JSON fixture contains synthetic data only.
-
-For server acceptance, deploy `acceptance` in place of `live`. Run `python3 tests/server_acceptance.py my-server` to open a temporary SSH forward, run both clients, observe the old R worker exit via its systemd cgroup, and reconnect with Codex before opening Chrome. For manual phases, forward port 43839 on both ends. Use a fresh acceptance DB for the seed phase. The acceptance service has a 12-second worker idle timeout. On repeated runs, stop that service and archive its dedicated data directory before redeployment.
-
-```sh
-python3 tests/acceptance.py --test-url http://127.0.0.1:43839/acceptance/ --phase seed
-# Allow the worker to exit after the last browser disconnects.
-python3 tests/acceptance.py --test-url http://127.0.0.1:43839/acceptance/ --phase verify
-ssh my-server systemctl --user stop cultr-acceptance
-```
+See the [verification notes](docs/verification.md) for the environments and test results for each release. The shared operational drill creates and withdraws a temporary app on the server.
 
 [Schema and assumptions](docs/data_dictionary.md) · [Executed tests and verification boundaries](docs/verification.md)

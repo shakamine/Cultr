@@ -37,7 +37,7 @@ def exercise(c, db, group):
     fields = dict(label="G02", quantity=1, passage=4, started_at="2026-12-03T01:00:00Z",
                   cell_line_id=source["cell_line_id"], vessel_id=source["vessel_id"])
     other = commit(c, preview(c, "register_group", fields), "review-other")["entity_id"]
-    end = dict(group_id=other, quantity=1, disposition="ended", occurred_at=FIX["feed"]["occurred_at"])
+    end = dict(group_id=other, quantity=1, occurred_at=FIX["feed"]["occurred_at"])
     commit(c, preview(c, "end", end), "review-end")
     with unchanged(db):
         match, = c.call("list_cultures", status="all", search="G0", cell_line=FIX["cell_line"]["name"],

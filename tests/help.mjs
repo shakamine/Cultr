@@ -166,6 +166,8 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   await set(row(1,'title'),'Check records');
   await set(row(1,'group'),group);
   await set(row(1,'day'),days[8]);
+  await tap('.pe-more > summary');
+  await tap('[name=show_time]');
   await set(row(1,'time'),'14:30');
   await click('pe-another');
   await set(row(2,'kind'),'observe');

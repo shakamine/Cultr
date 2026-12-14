@@ -2,6 +2,7 @@
 from contextlib import closing, contextmanager
 import os
 from pathlib import Path
+import shutil
 import socket
 import sqlite3
 import subprocess
@@ -14,7 +15,16 @@ from codex_client import codex_client, reap
 
 @contextmanager
 def shiny_worker(script, env, port):
-    with subprocess.Popen(["Rscript", "--vanilla", script], env={**os.environ, **env, "CULTR_PORT": str(port)},
+    command = ["Rscript", "--vanilla", script]
+    if os.name == "nt":
+        # Rscript on Windows can launch a child that outlives the wrapper and
+        # retains the SQLite file. Start the worker itself so reap closes it.
+        folder = Path(shutil.which("Rscript") or "Rscript").parent
+        for binary in (folder / "Rterm.exe", folder / "x64" / "Rterm.exe"):
+            if binary.is_file():
+                command = [str(binary), "--vanilla", "--no-echo", "--file=" + script]
+                break
+    with subprocess.Popen(command, env={**os.environ, **env, "CULTR_PORT": str(port)},
                           stdout=subprocess.DEVNULL) as proc:
         try:
             for _ in range(200):

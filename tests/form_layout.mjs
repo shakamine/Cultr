@@ -32,14 +32,16 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
         .filter(r=>r.width>0 && r.height>0);
       return {width:v.clientWidth, height:v.clientHeight, pageWidth:v.scrollWidth,
         bodyWidth:body.clientWidth, bodyContentWidth:body.scrollWidth, bodyHeight:body.clientHeight,
-        contentHeight:body.scrollHeight, footerBottom:Math.ceil(button.bottom),
+        contentHeight:body.scrollHeight, scrollable:['auto','scroll'].includes(getComputedStyle(body).overflowY),
+        footerBottom:Math.ceil(button.bottom),
         overflow:controls.some(r=>r.right>v.clientWidth+1 || r.left < -1)};
     });
     console.log(name, JSON.stringify(sizes));
     assert.equal(sizes.pageWidth, sizes.width);
     assert.ok(sizes.bodyContentWidth <= sizes.bodyWidth + 1 && !sizes.overflow);
     assert.ok(sizes.footerBottom <= sizes.height + 1);
-    if (allFieldsFit) assert.ok(sizes.contentHeight <= sizes.bodyHeight + 1, 'Default fields require scrolling');
+    if (sizes.contentHeight > sizes.bodyHeight + 1) assert.ok(!allFieldsFit && sizes.scrollable,
+      name + ' fields need a scrollable modal body');
     await screenshot(name);
   }
 
@@ -49,10 +51,10 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.match(await page.locator('.mast-zone').textContent(), /^TZ: UTC-[45]$/);
   assert.ok((await page.locator('.history-time').allTextContents()).includes('2026-12-03 10:00'));
   await click('new_group');
+  assert.equal(await inputValue('quantity'),'');
+  await fill('quantity','1');
   await fill('label','G0');
-  // Wait for Shiny to acknowledge the short value, which deliberately has no status text.
-  await page.locator('#label[aria-invalid=false]').waitFor();
-  assert.equal(await page.locator('#label_status').textContent(),'');
+  await until(contains('#label_status','available'),'short label availability');
   await fill('label','g01');
   await until(contains('#label_status','already in use'),'existing group label');
   await tap('.auto-label');
@@ -64,27 +66,24 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('label','g00');
   await tap('.auto-label');
   await until('document.getElementById("label").value === "g02"', 'skip reserved G01');
-  await openPreview();
-  assert.ok((await page.locator('#record-review').innerText()).includes('g02'));
+  await checkFit('desktop-registration','#save_record');
   await tap('.modal-footer [data-dismiss="modal"]');
   await fill('search','No matching fixture');
   await until(contains('#current_table','No cultures match'), 'filtered inventory');
   await tap('#clear-search');
   await until(contains('#current_table','G01'), 'cleared inventory');
   assert.equal(await evaluate('document.activeElement.id'), 'search');
-  assert.equal(await evaluate('!!document.querySelector("#action_identify")'),false);
   await click('action_split_group');
-  await fill('split_mode','identify');
-  await until(contains('.modal-body', 'Track this dish individually'), 'tracking explanation');
-  await until(contains('#label-label','Label on the dish'), 'physical dish label');
-  await fill('label','Dish A');
+  await fill('dest_1_label','Dish A');
   await openPreview();
-  await until(contains('.modal-body','4 remaining in the source group'), 'tracking preview');
+  await until(contains('#record-review','4 of 5 remain in the source group'), 'split preview');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await click('action_freeze');
   await until(contains('#quantity-label','Dishes harvested for freezing'), 'freeze source quantity');
   await fill('quantity','2'); await fill('vials','3');
+  await fill('vial_mode','cells');
+  await fill('cells_per_vial','5.0E5');
   await fill('label','Freeze preview'); await fill('storage_location','Fixture box');
   await openPreview();
   await until(contains('.modal-body','2 dishes harvested for freezing'), 'freeze inputs in preview');
@@ -100,6 +99,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(visible('#harvested-limit'),'visible harvest limit');
   assert.equal(await page.locator('#harvested-limit').innerText(),'Max 5');
   assert.equal(await page.locator('#harvested').getAttribute('max'),'5');
+  await checkFit('desktop-passage');
   await fill('count_mode','live');
   await until(visible('#volume_ml'),'total suspension volume outside details');
   await fill('concentration','1200000');
@@ -107,16 +107,16 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await page.locator('input[name=count_mode]').count(),3);
   assert.equal(await page.locator('input[name=dest_1_mode]').count(),2);
   assert.equal(await evaluate(visible('#destination_tabs')), false);
-  await checkFit('desktop-passage');
+  await checkFit('desktop-counting','#preview',false);
 
   await viewport(390,844);
   await checkFit('phone-collection','.step-next');
   await tap('.step-next');
   await checkFit('phone-seeding');
   await viewport(320,568);
-  await checkFit('small-phone-seeding', '#preview');
+  await checkFit('small-phone-seeding', '#preview',false);
   await tap('[data-passage-step="collection"]');
-  await checkFit('small-phone-collection', '.step-next');
+  await checkFit('small-phone-collection', '.step-next',false);
   await viewport(390,844);
 
   await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
@@ -160,10 +160,11 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#dest_1_quantity-label','Number of plates'), 'plate quantity label');
   await until(contains('#dest_1_mode','Live cells per plate'), 'plate dose radio');
   await fill('dest_1_quantity','2');
-  assert.equal(await inputValue('dest_1_ratio'), '10');
+  assert.equal(await inputValue('dest_1_ratio'), '');
+  await fill('dest_1_ratio','10');
   await fill('dest_1_mode','live_cells');
   await until(visible('#dest_1_cells'), 'cell-count default');
-  assert.equal(await inputValue('dest_1_cells'), '5.0E5');
+  assert.equal(await inputValue('dest_1_cells'), '');
   await fill('dest_1_cells','120000');
   await fill('dest_1_mode','ratio');
   await until(visible('#dest_1_ratio'), 'ratio default');
@@ -174,6 +175,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('#add_output');
   await until(visible('#dest_2_ratio'), 'selected second destination');
   await fill('dest_2_label','Draft dish');
+  await fill('dest_2_ratio','10');
   await until(contains('#dest_2_mode','Live cells per dish'), 'independent second dose label');
   await tap('#add_output');
   await until(visible('#dest_3_ratio'), 'new third destination');
@@ -186,7 +188,6 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await previewTime(),'2026-12-10 10:15 EST');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
-  assert.ok(!await evaluate(contains('#record-review','Remaining (mL)')));
   await checkFit('phone-preview','#commit',false);
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'editing first destination again');
@@ -292,13 +293,6 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await inputValue(pooled),'1');
   await tap('.modal-footer [data-dismiss="modal"]');
 
-  await tap('#action_seed_more');
-  await until(contains('.modal-body','Suspension from an earlier passage'), 'remaining suspension');
-  assert.ok(!await evaluate(contains('#suspension_id','% remaining')));
-  await fill('dest_1_label','Later dish');
-  await save();
-  await until(contains('.detail h2','Later dish'), 'subsequent seeding');
-
   await fill('inventory','frozen');
   await until(contains('#current_table','No frozen stock'), 'empty managed stock');
   await tap('#external_thaw');
@@ -326,12 +320,12 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
     await until(contains('#seed_live_per_unit-label','Initial live cells per ' + unit), 'registration dose for ' + name);
     assert.equal(await inputValue('quantity'),'7');
   }
-  await checkFit('phone-registration');
+  await checkFit('phone-registration','#save_record');
   await tap('.modal-footer [data-dismiss="modal"]');
   await click('masters'); await click('add_vessel');
   await fill('unit', 'plate');
   await until(contains('#area_cm2-label','Culture area per plate'), 'vessel area label');
-  assert.equal(await evaluate('!!document.querySelector("#unit option[value=well]")'),false);
+  assert.deepEqual(await page.locator('#unit option').allTextContents(),['Dish','Plate','Flask']);
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await fill('search','Second dish');
@@ -340,6 +334,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await click('action_passage');
   await tap('.step-next');
   await fill('dest_1_mode','live_cells');
+  await fill('dest_1_cells','500000');
   // Preview immediately without waiting for the asynchronous label check.
   await tap('[data-reuse-label]');
   await openPreview();
@@ -370,5 +365,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await page.locator('#confluence_pct').getAttribute('step'), '5');
   await page.locator('#confluence_pct').press('ArrowRight');
   await until(contains('.confluence-field output','55%'),'keyboard slider step');
-  await save();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
+  await until(contains('#details .history-list','55% confluence'),'saved slider value');
 }
