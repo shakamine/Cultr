@@ -405,3 +405,11 @@ Application commit `fdc1766` passed all 44 R test files, both Node comparison su
 On a disposable route using the deployed Linux release, Chrome exercised schedule previews, bulk date shifts and copied destinations. Five Linux R regression suites covered branch corrections, event ordering, export fields, branch visibility and form times.
 
 Browser and MCP checks agreed on the generated demo inventory.
+
+## Observation entry, plan lists and Compare on macOS and a test server
+
+Release `fdc1a94` passed all 44 R test files, both Node comparison suites and all 27 Chrome scenarios on the Mac. A newly generated demo opened on port 4317. The local Codex tests covered writes, request replay and reads after restart.
+
+Browser and MCP checks agreed on the generated demo inventory.
+
+Three concurrent browser checks on disposable server routes timed out while waiting for the initial fixture. Each passed when run sequentially after seeding and verifying its fixture through MCP. They exercised observation input validation, scheduled record links and Compare controls.
