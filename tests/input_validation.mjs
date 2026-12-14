@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseInputValidation({page, click, tap}) {
+export async function exerciseInputValidation({page, click, tap, fill}) {
   const date = page.locator('#performed_day input');
   const note = page.locator('#note');
   const notes = page.locator('#details [data-event-kind=note]');
@@ -86,4 +86,31 @@ export async function exerciseInputValidation({page, click, tap}) {
   const changes = observation.locator('.history-change');
   assert.equal(await changes.count(), 1);
   assert.match(await changes.textContent(), /Sampled quantity\s*1\s*→\s*\(empty\)/);
+
+  // The first search result is selected implicitly. Follow a full-label
+  // search through a rename, even without a click on the group.
+  const search = page.locator('#search');
+  await search.fill('g01');
+  await search.blur();
+  await tap('#details [data-event-kind=register_group] [data-correct-id]');
+  await fill('edit_group_label', 'Renamed');
+  await click('save_record');
+  await modal.waitFor({state:'detached'});
+  const heading = page.locator('#details h2');
+  await heading.filter({hasText:/^Renamed$/}).waitFor();
+  assert.equal(await search.inputValue(), 'Renamed');
+
+  // Changing inventory must keep the new ID, even when an earlier match
+  // for the same substring sorts ahead of it.
+  await page.locator('#inventory').selectOption('ended');
+  await page.locator('#inventory_title').filter({hasText:'Ended'}).waitFor();
+  await click('new_group');
+  await fill('label', 'name');
+  await fill('quantity', '2');
+  await click('save_record');
+  await modal.waitFor({state:'detached'});
+  await heading.filter({hasText:/^name$/}).waitFor();
+  assert.equal(await page.locator('#current_table [data-culture-id]').count(), 2);
+  await click('action_note');
+  assert.match(await modal.locator('.modal-title').innerText(), /\bname\b/);
 }

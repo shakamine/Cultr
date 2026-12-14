@@ -25,7 +25,7 @@ const result = {
   lifecycle: 'freeze, partial thaw, live balance refresh, harvests, end and corrections',
   'two-tabs': 'one committed concurrent edit, one stale draft and a successful fresh entry',
   forms: 'responsive input, time selection, dose switching and external thaw',
-  'input-validation': 'strict calendar entries and incomplete numeric edits',
+  'input-validation': 'strict dates, incomplete numbers and selection after renaming or registering a group',
   edits: 'label conflicts, history edits and unlabeled frozen stock',
   inventory: 'reference, quantity, passage, duplicate frozen names and count format edits',
   collections: 'optional sample labels and collection volume editing in both units',

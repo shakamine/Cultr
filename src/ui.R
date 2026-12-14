@@ -273,15 +273,20 @@ mount_workspace <- function(input, output, session, db, zone) {
     zone_offset_label(zone)
   })
   call <- function(name, args = object()) dispatch_tool(db, name, args, ctx)
-  # A local commit and the next poll observe the same revision. Publish it
-  # only once so the next poll doesn't reset a newly opened history entry.
-  version <- reactiveVal(change_version(db))
+  # Publish both changes together. A plan-only change leaves History untouched.
+  version <- reactiveVal()
+  plan_revision <- reactiveVal()
+  refresh_versions <- function() {
+    version(change_version(db))
+    plan_revision(plan_version(db))
+  }
   observe({
     invalidateLater(900,session)
-    version(change_version(db))
-  })
+    refresh_versions()
+  },priority=30)
   session$userData$stock_names <- reactive({version(); stock_names(db,zone)})
   selected_id <- reactiveVal(NULL)
+  saved_group <- reactiveVal(NULL)
   page <- reactiveVal(0L)
   history_order <- reactiveVal("asc")
   form <- reactiveVal(NULL)
@@ -291,17 +296,23 @@ mount_workspace <- function(input, output, session, db, zone) {
     choices <- quarter_hours(input$performed_day, zone)
     updateSelectInput(session,"performed_slot",choices=time_choices(choices))
   })
-  observeEvent(input$search, page(0L), ignoreInit = TRUE)
+  observeEvent(input$search, page(0L), ignoreInit = TRUE, priority=20)
   observeEvent(input$culture_sort, page(0L), ignoreInit = TRUE)
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
   observeEvent(input$pick_group, selected_id(input$pick_group))
   inventory <- reactive(input$inventory %||% "active")
   output$inventory_title <- renderUI(tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures")))
-  observeEvent(input$inventory, {page(0L); selected_id(NULL)}, ignoreInit = TRUE)
+  observeEvent(input$inventory, {page(0L); selected_id(NULL)}, ignoreInit = TRUE, priority=20)
+  show_saved_group <- function(id,label,status="active") {
+    saved_group(list(id=id,label=label,status=status))
+    page(0L)
+    if (inventory()!=status) updateSelectInput(session,"inventory",selected=status)
+    updateTextInput(session,"search",value=label)
+  }
   stocks <- reactive({
     version()
-    call("get_reference_data", list(limit=21L, offset=page()))$frozen_stocks
+    reference_stocks(db, limit=21L, offset=page())
   })
   groups <- reactive({
     if (inventory() == "frozen") return(list())
@@ -318,6 +329,17 @@ mount_workspace <- function(input, output, session, db, zone) {
   selected <- reactiveVal(NULL)
   observe({
     rows <- visible()
+    # Wait for both browser inputs before choosing by ID. A label search can
+    # also match unrelated rows, even a full page of them.
+    target <- saved_group()
+    if (!is.null(target) && inventory()==target$status && identical(input$search,target$label)) {
+      if (length(groups())>20L && !any(vapply(rows,function(r) r$id==target$id,TRUE))) {
+        page(page()+20L)
+        return()
+      }
+      selected_id(target$id)
+      saved_group(NULL)
+    }
     matches <- Filter(function(r) identical(r$id, selected_id()), rows)
     selected(if (length(matches)) matches[[1L]] else if (length(rows)) rows[[1L]])
   },priority=10)
@@ -325,7 +347,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     row <- selected()
     if (is.null(row)) return(list(events=list(),parents=list()))
     version()
-    group_history(db,row$id,history_order())
+    group_history(db,row$id)
   })
   output$current_table <- renderUI({
     invalidateLater(60000, session)
@@ -390,7 +412,10 @@ mount_workspace <- function(input, output, session, db, zone) {
   # Each source link opens a new level. Keep the previous group's ID
   # and order together, even when successive labels are identical.
   source_cursor <- reactiveVal(NULL)
-  source_id <- reactive(req(source_cursor())$id)
+  source_id <- reactiveVal(NULL)
+  # Order and Back navigation belong to the cursor. Only an ID change
+  # needs a different source history.
+  observe({source_id(source_cursor()$id)},priority=10)
   open_history <- function(cursor,title="Source group history") {
     source_cursor(cursor)
     showModal(modalDialog(title=help_title(title,"history"),uiOutput("source_records"),
@@ -420,16 +445,17 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
   })
   source_history <- reactive({
-    current <- req(source_cursor())
+    id <- req(source_id())
     version()
-    group_history(db,current$id,current$order)
+    h <- group_history(db,id)
+    h$group <- records(query(db,"SELECT g.id,g.label,v.name AS vessel,v.unit AS quantity_unit,e.passage
+      FROM culture_groups g JOIN vessels v ON g.vessel_id=v.id JOIN group_episodes e ON g.id=e.group_id WHERE g.id=?",
+      id))[[1]]
+    h
   })
   output$source_records <- renderUI({
     h <- source_history()
-    row <- records(query(db,"SELECT g.id,g.label,v.name AS vessel,v.unit AS quantity_unit,e.passage
-      FROM culture_groups g JOIN vessels v ON g.vessel_id=v.id JOIN group_episodes e ON g.id=e.group_id WHERE g.id=?",
-      source_id()))[[1]]
-    tagList(history_list(h$events,row,zone,source=TRUE,order=source_cursor()$order),
+    tagList(history_list(h$events,h$group,zone,source=TRUE,order=source_cursor()$order),
       lapply(h$parents,function(parent) tags$button(type="button",class="group-link",`data-source-id`=parent$id,
         paste("Earlier source",parent$label,"·",substr(parent$id,1,8)))))
   })
@@ -437,16 +463,8 @@ mount_workspace <- function(input, output, session, db, zone) {
   group_context <- mount_group_views(input,output,session,db,zone,version,visible,selected_id,
                                    history_order,source_cursor,open_history)
 
-  # Each query stays within the service page limit. Master pickers include older entries.
   all_masters <- function() {
-    result <- list(cell_lines = list(), vessels = list())
-    offset <- 0L
-    repeat {
-      batch <- call("get_reference_data", list(limit = 100L, offset = offset))
-      for (k in names(result)) result[[k]] <- c(result[[k]], batch[[k]])
-      if (max(lengths(batch[names(result)])) < 100L) return(result)
-      offset <- offset + 100L
-    }
+    list(cell_lines = reference_cell_lines(db), vessels = reference_vessels(db))
   }
   observeEvent(input$masters, {
     m <- all_masters()
@@ -575,20 +593,23 @@ mount_workspace <- function(input, output, session, db, zone) {
     events <- if (source) source_history()$events else history()$events
     list(id=if (source) source_id() else selected()$id,events=Filter(function(e) is.null(e$voided),events))
   }
-  observeEvent(input$pick_passage, {
+  edit_unavailable <- function(e) {
+    refresh_versions()
+    info("This record changed or is no longer available. Check History.",TRUE)
+  }
+  observeEvent(input$pick_passage, tryCatch({
     pick <- input$pick_passage
     id <- edit_context(pick)$id
     req(identical(pick$id,id))
     row <- group_snapshot(db,id)
-    birth <- tryCatch(group_creation_event(db,id),cultr_error=function(e) {info(e$message,TRUE); NULL})
-    if (is.null(birth)) return()
+    birth <- group_creation_event(db,id)
     pending(NULL)
     form(list(kind="correct",group=row,event_id=birth$id,version=change_version(db)))
     record_modal(paste("Edit passage ·",row$label,"·",substr(id,1,8)),topic="passage-number",kind="passage_number",
       wide_field(numericInput("edit_passage","Passage number",row$passage %||% NA,min=0,step=1)),
       textInput("reason","Reason for edit (optional)"),operator_input("Edited by"))
-  })
-  observeEvent(input$pick_correction, {
+  },cultr_error=edit_unavailable))
+  observeEvent(input$pick_correction, tryCatch({
     pick <- input$pick_correction
     current <- edit_context(pick)
     matches <- Filter(function(e) e$id == pick$id && e$kind != "correct",current$events)
@@ -615,7 +636,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       record_modal(paste("Edit",title_for[[event$kind]],"·",row$label),topic="corrections",
                    record_edit_inputs(target,zone))
     }
-  })
+  },cultr_error=edit_unavailable))
   observeEvent(input$pick_void,{
     require_current_session(session)
     pick <- input$pick_void
@@ -635,7 +656,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch({
       result <- commit_void(db,f$preview,edit_text(input$editor_name,"performed_by"),edit_text(input$reason,"reason",2000L))
       if (isTRUE(selected_id() %in% result$removed_groups)) selected_id(NULL)
-      version(change_version(db))
+      refresh_versions()
       form(NULL)
       removeModal()
       info("Record voided.")
@@ -670,7 +691,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   # Refresh suggestions after fields bind and after either ledger changes.
   # An updated suggestion never changes the field itself.
   stored_labels <- reactive({ version(); stored_group_labels(db) })
-  planned_labels <- reactive({ session$userData$plan_revision(); planned_label_keys(db) })
+  planned_labels <- reactive({ plan_revision(); planned_label_keys(db) })
   reserved_labels <- reactive({
     f <- req(form())
     if (f$kind=="register_group") return(character())
@@ -715,10 +736,15 @@ mount_workspace <- function(input, output, session, db, zone) {
       return()
     }
     destinations <- if (editing) op$outputs else scheduled$destinations
-    m <- all_masters()
-    if (kind=="passage" && !length(m$vessels)) {
-      info("Register a destination vessel under Reference data first.")
-      return()
+    vessels <- source_vessel <- NULL
+    if (kind=="passage") {
+      vessels <- reference_vessels(db)
+      if (!length(vessels)) {
+        info("Register a destination vessel under Reference data first.")
+        return()
+      }
+      matching <- Filter(function(v) identical(v$name,row$vessel),vessels)
+      if (length(matching)) source_vessel <- matching[[1]]$id
     }
     pool_ids(character())
     pool_options(list())
@@ -742,10 +768,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
     }
     unit <- row$quantity_unit %||% "vessel"
-    matching <- Filter(function(v) identical(v$name,row$vessel),m$vessels)
-    source_vessel <- if (length(matching)) matching[[1]]$id
     begin_form(kind,row)
-    form(list(kind=kind,group=row,vessels=m$vessels,source_unit=unit,source_vessel=source_vessel,
+    form(list(kind=kind,group=row,vessels=vessels,source_unit=unit,source_vessel=source_vessel,
               target=target,event_id=target$id,version=change_version(db),
               destination_ids=if (editing) vapply(target$detail$children,`[[`,"","group_id")))
     initial <- max(1L,length(destinations))
@@ -805,7 +829,7 @@ mount_workspace <- function(input, output, session, db, zone) {
                     `aria-pressed`="true","Collection & count"),
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
-      div(class="passage-columns",collect,destination_editor(m$vessels,source_vessel,row,destinations,editing))),
+      div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing))),
       wide=TRUE,steps=TRUE)
   }
   output$split_balance <- renderText({
@@ -881,7 +905,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     observeEvent(input[[paste0("action_",kind)]],branch_form(kind),ignoreInit=TRUE)
   })
 
-  mount_plans(input,session,db,zone,version,function(item) {
+  mount_plans(input,session,db,zone,version,plan_revision,function(item) {
     kind <- item$kind
     row <- plan_record_group(db,item)
     form(NULL)
@@ -972,18 +996,18 @@ mount_workspace <- function(input, output, session, db, zone) {
       choices <- plan_link_inputs(draft$links,input)
       if (!is.null(draft$edit)) {
         f <- req(form())
+        shown <- selected()
         result <- commit_edit(db,f,draft$edit,ctx,choices$routes)
         removed <- vapply(result$removed,`[[`,"","group_id")
         if (isTRUE(selected_id() %in% removed)) selected_id(NULL)
-        if (!is.null(selected_id()) && !blank(input$search) &&
-            selected_id() %in% c(f$group$id,f$destination_ids)) {
-          label <- group_snapshot(db,selected_id())$label
-          original <- if (selected_id()==f$group$id) f$group$label else
-            f$target$detail$children[[match(selected_id(),f$destination_ids)]]$label
-          if (!identical(label,original) && identical(input$search,original))
-            updateTextInput(session,"search",value=label)
+        if (!is.null(shown) && !shown$id %in% removed &&
+            shown$id %in% c(f$group$id,f$destination_ids) &&
+            identical(label_keys(input$search %||% ""),label_keys(shown$label))) {
+          updated <- group_snapshot(db,shown$id)
+          if (!identical(updated$label,shown$label))
+            show_saved_group(updated$id,updated$label,updated$status)
         }
-        version(change_version(db))
+        refresh_versions()
         pending(NULL)
         form(NULL)
         removeModal()
@@ -992,15 +1016,11 @@ mount_workspace <- function(input, output, session, db, zone) {
       }
       saved <- dispatch_tool(db,"commit_operation",list(draft_id=draft$id,request_id=draft$key),
                              c(ctx,list(plan_links=choices)))
-      version(change_version(db))
-      if (saved$kind %in% c("thaw","register_group")) updateSelectInput(session,"inventory",selected="active")
-      if (saved$kind == "register_group") {
-        selected_id(saved$entity_id); page(0L)
-        updateTextInput(session, "search", value = draft$label)
-      }
+      refresh_versions()
+      if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)
       if (length(saved$children)) {
-        first <- saved$children[[1]]; selected_id(first$group_id); page(0L)
-        updateTextInput(session,"search",value=first$label)
+        first <- saved$children[[1]]
+        show_saved_group(first$group_id,first$label)
       }
       pending(NULL); form(NULL); removeModal(); info("Record saved.")
     }, cultr_error = function(e) {resume_editing(); info(e$message, TRUE)})

@@ -161,6 +161,7 @@ orphaned_history <- function(rows,zone) {
 
 history_list <- function(events,group,zone,source=FALSE,order="asc") {
   oldest <- order=="asc"
+  if (!oldest) events <- rev(events)
   prefix <- if (source) "source-history" else "history"
   filter_id <- paste0(prefix,"-filters")
   kinds <- unique(vapply(events,`[[`,"","kind"))

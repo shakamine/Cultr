@@ -95,7 +95,7 @@ edit_birth <- function(db,f,after) {
       precision <- if (is.null(value)) "unknown" else if (day_only(value)) "date" else "second"
       execute(db,"UPDATE episodes SET started_at=?,started_on=?,start_precision=? WHERE id=?",
               if (precision=="second") value,if (precision=="date") value,precision,g$episode_id)
-      refresh_edit_order(db,f$event_id,c(ch$previous,value),field)
+      refresh_day_order(db,target$event_order,c(ch$previous,value),field)
     } else if (field=="seed_live_per_unit") {
       if (!is.null(value)) validate_fields(list(amount=value),schema_object(list(amount=nonnegative_field)))
       detail <- detail %||% object()

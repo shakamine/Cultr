@@ -127,17 +127,30 @@ save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
   preset$name
 }
 
+# Shiny pickers need all master rows. MCP supplies a page limit and offset.
+reference_cell_lines <- function(db, limit = -1L, offset = 0L) {
+  records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset))
+}
+
+reference_vessels <- function(db, limit = -1L, offset = 0L) {
+  records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset))
+}
+
+reference_stocks <- function(db, limit, offset) {
+  records(query(db, paste(stock_select, "ORDER BY s.label, s.id LIMIT ? OFFSET ?"), limit, offset))
+}
+
 reference_data <- function(db, a) {
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
-  list(cell_lines = records(query(db, "SELECT * FROM cell_lines ORDER BY name, clone, id LIMIT ? OFFSET ?", limit, offset)),
-       vessels = records(query(db, "SELECT * FROM vessels ORDER BY name, id LIMIT ? OFFSET ?", limit, offset)),
-       frozen_stocks = records(query(db, paste(stock_select, "ORDER BY s.label, s.id LIMIT ? OFFSET ?"), limit, offset)),
+  list(cell_lines = reference_cell_lines(db, limit, offset),
+       vessels = reference_vessels(db, limit, offset),
+       frozen_stocks = reference_stocks(db, limit, offset),
        quantity_units = as.list(vessel_units), operations = as.list(names(operation_schemas)))
 }
 
 require_group <- function(db, id) {
-  rows <- records(query(db, "SELECT g.*, e.started_at FROM culture_groups g JOIN episodes e ON e.id=g.episode_id WHERE g.id=?", id))
+  rows <- records(query(db, "SELECT g.*, e.started_at, e.started_on FROM culture_groups g JOIN episodes e ON e.id=g.episode_id WHERE g.id=?", id))
   if (!length(rows)) cultr_error("NOT_FOUND", "Group does not exist.", "group_id")
   rows[[1L]]
 }
@@ -230,15 +243,15 @@ history_voids <- function(db,id) {
   })
 }
 
-# The browser uses one consistent snapshot of a branch, with each correction
-# attached to the original row. MCP keeps its paged record-by-record interface.
-group_history <- function(db,id,order="asc") {
+# The browser reverses this chronological snapshot locally. MCP keeps its
+# paged record-by-record interface and orders rows before pagination.
+group_history <- function(db,id) {
   DBI::dbWithTransaction(db,{
-    history <- culture_history(db,list(group_id=id,order=order),inline=TRUE,with_edits=TRUE)
+    history <- culture_history(db,list(group_id=id),inline=TRUE,with_edits=TRUE)
     removed <- history_voids(db,id)
     if (length(removed)) {
       rows <- c(history$events,removed)
-      position <- order(vapply(rows,`[[`,"","sort_at"),vapply(rows,`[[`,0,"event_order"),decreasing=order=="desc")
+      position <- order(vapply(rows,`[[`,"","sort_at"),vapply(rows,`[[`,0,"event_order"))
       history$events <- rows[position]
     }
     history
@@ -282,7 +295,7 @@ plan_operation <- function(db, op) {
     group <- require_group(db, op$group_id)
     if (group$status != "active") cultr_error("CONFLICT", "The group has ended.", "group_id")
     revision <- group$revision
-    check_time(db,group_snapshot(db,op$group_id),op$occurred_at,FALSE)
+    check_time(db,group,op$occurred_at,FALSE)
     if (kind == "observe") {
       op <- observation_defaults(op)
       if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
