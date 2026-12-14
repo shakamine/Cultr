@@ -1,0 +1,99 @@
+# Connect Codex to Cultr
+
+Cultr runs a Streamable HTTP Model Context Protocol (MCP) server alongside Shiny. Codex uses the same records you see in the browser. Backups and restores are available only in Shiny.
+
+## 1. Find the endpoint
+
+[Start Cultr](setup.md) or use a running instance. Append `/mcp` to the app URL, keeping the full app path. A browser tab can stay closed.
+
+- With the default [launcher](../../scripts/run.R) on the same computer as Codex, use `http://127.0.0.1:4317/mcp`.
+- For an app at `https://shiny.example.org/users/example/Cultr/`, use `https://shiny.example.org/users/example/Cultr/mcp`.
+
+## 2. Choose one Codex configuration
+
+**For review only**, add the following section to `~/.codex/config.toml` or edit the existing Cultr section. Replace the URL with your endpoint. The [tool allowlist](https://developers.openai.com/codex/mcp/) limits this Codex connection to group search and record review. Other clients keep their own settings.
+
+```toml
+[mcp_servers.cultr]
+url = "http://127.0.0.1:4317/mcp"
+enabled_tools = ["list_cultures", "get_review_snapshot"]
+```
+
+**For full access**, including drafts and saves, register the endpoint with the Codex CLI instead.
+
+```sh
+codex mcp add cultr --url http://127.0.0.1:4317/mcp
+```
+
+For an existing entry, remove the `enabled_tools` line to allow all seven tools. The [direct launch](../../config/codex.local.example.toml) and [hosted app](../../config/codex.server.example.toml) examples include startup timeouts.
+
+## 3. Verify the connection
+
+`codex mcp list` shows the saved configuration. Start a new Codex session and use `/mcp` to check the connection. With the [demo](../../README.md#demo) loaded, try these prompts.
+
+> Use Cultr to list the active groups for the Aster cell line. Return just the group labels.
+
+Expect **A02, A03 and A04**. A01 has ended.
+
+> Use Cultr to trace A04 through its ancestors. Summarize the group labels and record count. Exclude notes and treatment details.
+
+The demo has **9 records** along **A01 → A02 → A04**. Tool results become part of the Codex conversation. Use the demo first and select only the fields you need for real records.
+
+If the server appears in the list but tools fail, check that Codex can reach the running app and that the URL ends in `/mcp`. A browser GET to the endpoint returns HTTP 405 because the tools use POST.
+
+## 4. Preview a change with full access
+
+> In the Cultr demo, preview a note for A04 dated 2026-12-14 with the text “Reviewed shared history.” Show the proposed change and wait for my confirmation before saving.
+
+The preview stores a draft for 15 minutes. It leaves the group's history unchanged. Check the group, date and text before asking Codex to commit it. A client with full access can perform both steps.
+
+<details>
+<summary>MCP tool reference</summary>
+
+### Read and write records
+
+Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at` and `counted_at`. New inputs with seconds are truncated to minutes. Events in the same minute use entry order.
+
+Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `get_reference_data` includes frozen stock balances, reference IDs and supported operations. History and inventory results are paginated.
+
+For each write, send one `operation` to `preview_operation`, review the changes, then pass the draft ID and a new request ID to `commit_operation`. After a lost response, use `get_operation_result` or retry the same draft and request ID. The tool schemas describe all arguments.
+
+| Type | New operation kinds |
+| --- | --- |
+| Reference data | `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel` |
+| Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `note`, `passage`, `split_group` |
+| Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct` |
+
+A `feed` or `treat` with `confluence_pct` also saves an observation. A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`. To preview a vessel registration, send the following object.
+
+```json
+{"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
+```
+
+### Review records
+
+Use `list_cultures` to find group IDs. The default is `active`. Use `status="all"` to include ended groups. Combine the existing substring search with exact `cell_line` and `clone` filters, `passage_min` and `passage_max`, and `started_from` and `started_to` in the lab time zone. Either bound can stand alone. The bounds are inclusive and use the current corrected passage. A range excludes groups missing that value. For example, these arguments search both active and ended groups.
+
+```json
+{"status":"all","cell_line":"Aster","passage_min":3,"passage_max":8,"started_from":"2026-01-01"}
+```
+
+Pass up to 100 returned IDs to `get_review_snapshot` in `group_ids`. The default scope is `current`. Choose `previous` with a positive whole number of `passages`, or `ancestors` for all source paths. The scopes and data match the export options in **Help → Export & MCP**. Substitute actual group IDs in the example below.
+
+```json
+{
+  "group_ids": ["0123456789abcdef0123456789abcdef"],
+  "scope": "previous",
+  "passages": 2,
+  "fields": {"notes": false, "plans": true},
+  "summary_only": true
+}
+```
+
+The summary lists groups, distinct record count, date range and event counts. Set `summary_only` to false or omit it to fetch records. The client may request any combination of `notes` and `treatment` (on by default), and `corrections`, `operator`, `storage` and `plans` (off by default). Plans include completed items linked to the selected records. Browser preferences apply only to file exports. This tool reads data without creating drafts.
+
+1. Request a first page directly or pass the summary's `snapshot_id` to check that its selection is still current. The first page includes the field guide, groups and lineage links. The default `limit` is 25 records and the maximum is 100.
+2. While `has_more` is true, repeat the selection and `snapshot_id` with `offset` set to the returned `next_offset`. Append each page's `records` in order.
+3. On `CONFLICT`, discard earlier pages and restart without `offset` or `snapshot_id`. Each request rereads the selection. An unrelated edit can leave the ID unchanged.
+
+</details>

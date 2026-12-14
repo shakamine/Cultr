@@ -1,4 +1,4 @@
 [mcp_servers.cultr]
-url = "http://shiny.example.org:3838/users/example/cultr/mcp"
+url = "https://shiny.example.org/users/example/Cultr/mcp"
 startup_timeout_sec = 90
 tool_timeout_sec = 30

@@ -1,0 +1,42 @@
+# Starting Cultr
+
+Run the [setup command](../../README.md#setup) once from the checkout on the machine that runs R. Repeat it after changing R or [renv.lock](../../renv.lock). Setup needs CRAN access and may need build tools and development headers on Linux.
+
+[Setup](../../scripts/setup.R) restores the pinned packages into `.local/library/<platform>/<R major.minor>`. To use a different library, set `CULTR_LIBRARY` to the same absolute path during setup and startup.
+
+## Starting R directly
+
+`Rscript --vanilla scripts/run.R` loads the project library and starts [app.R](../../app.R). The default port is 4317. Set `CULTR_PORT` to change it.
+
+The launcher listens on the computer running R. To work from both a computer and a phone, open the same hosted Cultr instance in each browser.
+
+## Shiny Server user directories
+
+Check the [Shiny Server configuration](https://docs.posit.co/shiny-server/) for the account running R. With `user_apps` or `user_dirs` and `run_as :HOME_USER:`, the directory owner runs the app. For example, as that user on the server, run the following once.
+
+```sh
+cd ~/ShinyApps/Cultr
+Rscript --vanilla scripts/setup.R
+```
+
+Shiny Server starts R in the app directory. The worker needs the project library **before Shiny loads**. With [R startup profiles](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Startup.html) enabled, add this to the app directory's `.Rprofile`. Replace the origin with the scheme, host and optional port that users see, without a path or trailing slash.
+
+```r
+local({
+  source("scripts/library.R", local = TRUE)
+  use_cultr_library()
+})
+Sys.setenv(
+  CULTR_ORIGINS = "https://shiny.example.org",
+  CULTR_DB = path.expand("~/.local/share/cultr/cultr.sqlite")
+)
+```
+
+If the server runs apps under a shared account, ask the administrator to provision a library readable by that account and a separate writable database directory for each installation. If app profiles are disabled, configure the worker's R library path and environment before launch. Restart the worker after changes.
+
+## Data and time zone
+
+- `CULTR_DB` selects a SQLite file. The default is `file.path(tools::R_user_dir("cultr", "data"), "cultr.sqlite")`. All sessions using the same file share the same records. The R process needs write access to the parent directory for SQLite journals and backups. Use persistent storage outside the checkout and avoid synchronized folders.
+- `CULTR_TZ` sets the lab's IANA time zone. The default is `America/New_York`.
+
+The [downloadable demo](../../README.md#demo) has fixed dates. To generate a new example dated relative to today, run `Rscript --vanilla scripts/demo.R` from the checkout. It creates `.local/demo.sqlite` and refuses to overwrite an existing file. Set `CULTR_DB` to its absolute path before starting the app.
