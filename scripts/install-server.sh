@@ -41,6 +41,8 @@ if [[ $instance == live ]]; then
   if [[ ! -d $site ]]; then
     stage=$(mktemp -d "$sites/.build-XXXXXXXX")
     ln -s "$release/src" "$stage/"
+    mkdir -p "$stage/docs/demo"
+    cp "$release/docs/demo/demo.sqlite" "$stage/docs/demo/"
     cat > "$stage/.Rprofile" <<PROFILE
 .libPaths(c("$lib", .libPaths()))
 PROFILE
