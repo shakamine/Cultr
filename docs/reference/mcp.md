@@ -31,19 +31,35 @@ For an existing entry, remove the `enabled_tools` line to allow all seven tools.
 
 `codex mcp list` shows the saved configuration. Start a new Codex session and use `/mcp` to check the connection. With the [demo](../../README.md#demo) loaded, try these prompts.
 
-> Use Cultr to list the active groups for the Aster cell line. Return just the group labels.
+> Use Cultr to list the active groups for HEK999 (Demo). Return just the group labels.
 
-Expect **A02, A03 and A04**. A01 has ended.
+Expect **H11 and H13**. The other two active groups belong to different demo lines.
 
-> Use Cultr to trace A04 through its ancestors. Summarize the group labels and record count. Exclude notes and treatment details.
+> Use Cultr to trace H13 through its ancestors. Summarize the group labels and record count. Exclude notes and treatment details.
 
-The demo has **9 records** along **A01 → A02 → A04**. Tool results become part of the Codex conversation. Use the demo first and select only the fields you need for real records.
+The demo has **10 records** along **H10 → H11 → H13**. Tool results become part of the Codex conversation. Use the demo first and select only the fields you need for real records.
 
 If the server appears in the list but tools fail, check that Codex can reach the running app and that the URL ends in `/mcp`. A browser GET to the endpoint returns HTTP 405 because the tools use POST.
 
+### Compare growth across past logs
+
+This advanced example uses only the two read-only tools. The four fictional groups share a cell line, passage number and vessel type. H11 is active, and H01–H03 are archived.
+
+> In Cultr, find H11 and the ended groups H01, H02 and H03 for HEK999 (Demo). Use each group's own log. Compare recorded confluence on days 2, 4 and 6, counting the start date in the lab time zone as day 0. Make a table with one column per group. Leave missing observations blank. For each day, show the median of the available archived readings and H11 minus that median in percentage points. Exclude notes and treatment details. Leave the records unchanged.
+
+| Day | H11 | H01 | H02 | H03 | Archived median | H11 minus median |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 24% | 25% | 23% | 27% | 25% | −1 pp |
+| 4 | 48% | 53% | 50% | | 51.5% | −3.5 pp |
+| 6 | 65% | 76% | 72% | 74% | 74% | −9 pp |
+
+To check the result visually, open **Compare** for H11, select H01, H02 and H03, and choose **Confluence → Elapsed days**. Only the markers are observations. The line for H03 connects days 2 and 6 across the missing day 4 reading.
+
+![H11 and three archived groups plotted by days since start. H03 has no marker on day 4.](../demo/compare.png)
+
 ## 4. Preview a change with full access
 
-> In the Cultr demo, preview a note for A04 dated 2026-12-14 with the text “Reviewed shared history.” Show the proposed change and wait for my confirmation before saving.
+> In the Cultr demo, preview a note for H13 dated 2026-12-14 with the text “Reviewed shared history.” Show the proposed change and wait for my confirmation before saving.
 
 The preview stores a draft for 15 minutes. It leaves the group's history unchanged. Check the group, date and text before asking Codex to commit it. A client with full access can perform both steps.
 
@@ -75,7 +91,7 @@ A `feed` or `treat` with `confluence_pct` also saves an observation. A `note` re
 Use `list_cultures` to find group IDs. The default is `active`. Use `status="all"` to include ended groups. Combine the existing substring search with exact `cell_line` and `clone` filters, `passage_min` and `passage_max`, and `started_from` and `started_to` in the lab time zone. Either bound can stand alone. The bounds are inclusive and use the current corrected passage. A range excludes groups missing that value. For example, these arguments search both active and ended groups.
 
 ```json
-{"status":"all","cell_line":"Aster","passage_min":3,"passage_max":8,"started_from":"2026-01-01"}
+{"status":"all","cell_line":"HEK999 (Demo)","passage_min":3,"passage_max":8,"started_from":"2026-01-01"}
 ```
 
 Pass up to 100 returned IDs to `get_review_snapshot` in `group_ids`. The default scope is `current`. Choose `previous` with a positive whole number of `passages`, or `ancestors` for all source paths. The scopes and data match the export options in **Help → Export & MCP**. Substitute actual group IDs in the example below.

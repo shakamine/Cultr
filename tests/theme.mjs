@@ -15,13 +15,23 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,tap,click,screen
     }, [mode,scheme]);
   };
   const background = (tab,selector) => tab.locator(selector).first().evaluate(el=>getComputedStyle(el).backgroundColor);
-  await page.emulateMedia({colorScheme:'light'});
-  await expectTheme(page,'auto','light');
-  const light = await background(page,'body');
   await page.emulateMedia({colorScheme:'dark'});
+  await page.reload();
+  await expectTheme(page,'light','light');
+  const tabIcon = await page.locator('head link[rel="icon"]').evaluate(link=>link.href);
+  const logos = await page.locator('.brand img').evaluateAll(images=>
+    images.map(img=>img.naturalWidth>0 && img.naturalHeight>0 ? img.currentSrc : null));
+  assert.deepEqual(logos,[tabIcon,tabIcon],'Main and Help headers load the tab icon');
+  const light = await background(page,'body');
+  await choose('Auto');
+  await page.reload();
   await expectTheme(page,'auto','dark');
   const dark = await background(page,'body');
   assert.notEqual(dark,light);
+  await page.emulateMedia({colorScheme:'light'});
+  await expectTheme(page,'auto','light');
+  await page.emulateMedia({colorScheme:'dark'});
+  await expectTheme(page,'auto','dark');
 
   await choose('Light');
   await expectTheme(page,'light','light');
@@ -55,5 +65,14 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,tap,click,screen
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).colorScheme),'light');
   await page.emulateMedia({media:'screen'});
   await expectTheme(page,'auto','dark');
-  console.log('PASS: automatic theme, manual overrides, reload, shared tabs, phone, form and print colors.');
+  await other.evaluate(()=>localStorage.removeItem('cultr.theme.' + location.pathname));
+  await expectTheme(page,'light','light');
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'localStorage',{get() { throw new DOMException('Storage disabled','SecurityError'); }});
+  });
+  await page.reload();
+  await expectTheme(page,'light','light');
+  await choose('Dark');
+  await expectTheme(page,'dark','dark');
+  console.log('PASS: Light default, Auto, manual overrides, reload, shared tabs, disabled storage, phone, form and print colors.');
 });

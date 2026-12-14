@@ -6,7 +6,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 - **Desktop and mobile** — Check the same cultures, add observations and update plans in a browser on your PC or phone.
 - **AI integration** — [Connect Codex](#ai-integration) to the built-in MCP server and ask questions about your records without exporting files.
 
-![Lineage timeline showing A01 branching into A02 and A03, with A04 split from A02. Dots show confluence readings.](docs/demo/lineage.png)
+![Current cultures in the default Light theme. Four active demo groups appear in one row, with H11 selected and its history below.](docs/demo/cultures.png)
 
 ## From records to plans
 
@@ -16,14 +16,14 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.
 
 <details>
-<summary>Desktop and phone screenshots, family tree and calendar</summary>
+<summary>Lineage timeline, family tree, phone view and calendar</summary>
+
+![Timeline showing H10 branching into H11 and H12, with H13 split from H11. Dots show recorded confluence.](docs/demo/lineage.png)
 
 <p>
-  <img src="docs/demo/cultures.png" width="71%" alt="Desktop inventory with six active groups and their latest observations">
-  <img src="docs/demo/phone.png" width="24%" alt="Group A03 on a phone, with quick actions, a scheduled task and its history">
+  <img src="docs/demo/tree.png" width="75%" alt="Family tree with H13 selected and its source H11 above it">
+  <img src="docs/demo/phone.png" width="20%" alt="Two-column grid on a phone with quick actions for H13">
 </p>
-
-![Family tree showing the shared origin of A02 and A03](docs/demo/tree.png)
 
 ![Two-week calendar with scheduled and completed tasks](docs/demo/plans.png)
 
@@ -33,7 +33,11 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 The Model Context Protocol (MCP) server starts with Shiny. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves. Try this with the [demo](#demo).
 
-> Which active Aster groups are in Cultr? Trace A04 back to its original group. Leave the records unchanged.
+> Which HEK999 (Demo) groups are active in Cultr? Trace H13 back to its original group. Leave the records unchanged.
+
+**Advanced · [Compare growth across past logs](docs/reference/mcp.md#compare-growth-across-past-logs)**
+
+> Compare H11's recorded confluence with H01, H02 and H03 from the Cultr demo. Align the groups by days since start. Show days 2, 4 and 6, keep missing readings blank and compare H11 with the historical median in percentage points. Leave the records unchanged.
 
 ## Demo
 
