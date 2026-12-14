@@ -373,3 +373,11 @@ The before and after checks agreed. No record changes were detected.
 ## Display themes · December 14, 2026
 
 Local Shiny and Chrome checks on Windows covered Light, Dark and Auto, reloads, cross-tab updates, changes to the system preference while editing and the fallback when browser storage is disabled. Checked Options down to 320 CSS pixels, both charts, the calendar, forms, Help, export and backup using disposable data. The schedule preview and printed pages retain a white background.
+
+## Theme, density and undated plans on macOS and a test server · December 14, 2026
+
+Application commit `8e832e1` passed all 44 R test files, both Node comparison suites and all 27 Chrome scenarios on macOS 26.7.3 with R 4.6.1. Chrome opened the default local installation on port 4317. The Codex branch and probe suites verified writes, idempotent replay and reads after a worker restart.
+
+The hosted UI passed the theme selection and cross-tab checks.
+
+The before and after checks agreed. No record changes were detected.
