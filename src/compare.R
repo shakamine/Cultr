@@ -31,16 +31,6 @@ compare_groups <- function(db,group_id) {
     ORDER BY g.label,g.id"),group_id)
 }
 
-# Time labels retain calendar precision. An ordering key is never a displayed time.
-compare_labels <- function(values,zone) {
-  timed <- !is.na(values) & nchar(values)>10L
-  if (any(timed)) {
-    instants <- as.POSIXct(values[timed],format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
-    values[timed] <- format(instants,"%Y-%m-%d %H:%M",tz=zone)
-  }
-  values
-}
-
 # A split inherits the original entry, including its quantity. Each destination
 # has its own seed point even when a single passage created several groups.
 compare_seeds <- function(groups,zone) {
@@ -80,7 +70,7 @@ compare_passages <- function(db,ids,zone) {
       AND v.area_cm2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM suspension_sources other
         WHERE other.suspension_id=s.id AND other.group_id!=src.group_id)
     ORDER BY e.sort_at,e.rowid",ids)
-  points$time_label <- compare_labels(points$occurred_at,zone)
+  points$time_label <- local_time(points$occurred_at,zone)
   points$density <- points$live_cells/points$quantity/points$area_cm2
   points <- points[is.finite(points$density),]
   split(records(points),points$group_id)
@@ -92,7 +82,7 @@ compare_data <- function(db,group_id,zone) {
   DBI::dbWithTransaction(db,{
     groups <- compare_groups(db,group_id)
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
-    groups$start_label <- compare_labels(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
+    groups$start_label <- local_time(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
     ids <- json(as.list(groups$id))
     passages <- compare_passages(db,ids,zone)
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
@@ -116,7 +106,7 @@ compare_data <- function(db,group_id,zone) {
   })
   seeds <- compare_seeds(groups,zone)
   rows <- records(groups[!startsWith(names(groups),"seed_")])
-  events$time_label <- compare_labels(events$occurred_at,zone)
+  events$time_label <- local_time(events$occurred_at,zone)
   index <- if (nrow(links)) split(match(links$id,events$id),links$root_id) else list()
   combined <- function(values) {
     values <- values[!is.na(values)]

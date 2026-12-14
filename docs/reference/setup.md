@@ -39,4 +39,8 @@ If the server runs apps under a shared account, ask the administrator to provisi
 - `CULTR_DB` selects a SQLite file. The default is `file.path(tools::R_user_dir("cultr", "data"), "cultr.sqlite")`. All sessions using the same file share the same records. The R process needs write access to the parent directory for SQLite journals and backups. Use persistent storage outside the checkout and avoid synchronized folders.
 - `CULTR_TZ` sets the lab's IANA time zone. The default is `America/New_York`.
 
-The [downloadable demo](../../README.md#demo) has fixed dates. To generate a new example dated relative to today, run `Rscript --vanilla scripts/demo.R` from the checkout. It creates `.local/demo.sqlite` and refuses to overwrite an existing file. Set `CULTR_DB` to its absolute path before starting the app.
+## Demo database
+
+To try Cultr in a separate database, run `Rscript --vanilla scripts/demo.R` from the checkout. Set `CULTR_DB` to the absolute path of the resulting `.local/demo.sqlite` before starting the app. You can pass a new file path to the script. It refuses to overwrite an existing file.
+
+The script and [Load demo data](../../README.md#demo) both use today's date in the configured lab time zone. Dates stay fixed after generation. Generate a fresh demo to bring the plans back to the current week.

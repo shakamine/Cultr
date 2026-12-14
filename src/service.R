@@ -226,26 +226,40 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
   })
 }
 
-# A registration or thaw can be renamed after a transfer. Use current names
-# in History without rewriting the original details or archived records.
+# Resolve current labels for display and validation without rewriting the
+# original transfer details or any archived records.
+source_group_labels <- function(db,ids) {
+  if (!length(ids)) return(character())
+  groups <- query(db,"SELECT id,label FROM culture_groups WHERE id IN (SELECT value FROM json_each(?))",
+                  json(as.list(unique(ids))))
+  stats::setNames(groups$label,groups$id)
+}
+
+label_passage_sources <- function(sources,labels) {
+  lapply(sources,function(s) {
+    s$label <- labels[[s$group_id]]
+    s
+  })
+}
+
 history_source_labels <- function(db,events) {
   ids <- unlist(lapply(events,function(e) {
     if (e$kind=="passage") vapply(e$details$changes$sources,`[[`,"","group_id")
     else if (e$kind=="thaw") e$details$changes$source_group_id
   }))
-  if (length(ids)) {
-    sources <- query(db,"SELECT id,label FROM culture_groups WHERE id IN (SELECT value FROM json_each(?))",
-                     json(as.list(unique(ids))))
-    labels <- stats::setNames(sources$label,sources$id)
+  labels <- source_group_labels(db,ids)
+  stock_ids <- unlist(lapply(events,function(e) if (e$kind=="thaw") e$details$stock_id))
+  if (length(stock_ids)) {
+    rows <- query(db,"SELECT id,label FROM frozen_stocks WHERE id IN (SELECT value FROM json_each(?))",
+                  json(as.list(unique(stock_ids))))
+    stocks <- stats::setNames(records(rows),rows$id)
   }
   lapply(events,function(e) {
     if (e$kind=="passage") {
-      e$details$changes$sources <- lapply(e$details$changes$sources,function(s) {
-        s$label <- labels[[s$group_id]]
-        s
-      })
+      e$details$changes$sources <- label_passage_sources(e$details$changes$sources,labels)
     } else if (e$kind=="thaw" && !is.null(e$details$changes$source_group_id)) {
       e$details$changes$source <- labels[[e$details$changes$source_group_id]]
+      e$details$changes["stock_label"] <- list(stocks[[e$details$stock_id]]$label)
     } else if (e$kind %in% c("split_group","freeze",harvest_kinds,"end"))
       e$details$changes$source <- e$owner_label
     e

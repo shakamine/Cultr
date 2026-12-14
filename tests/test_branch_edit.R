@@ -186,6 +186,26 @@ test_branch_edits <- function() {
   f <- form(prior)
   v$branch$harvested <- 4L
   reject(review_edit(db,f,v),"different destination label")
+
+  # The successor keeps its label and later records. Renaming the exhausted
+  # source makes it possible to reopen that source under its current name.
+  src <- group("Reuse")
+  transfer <- save("passage",group_id=src,occurred_at=day,harvested=5L,outputs=list(dest("Reuse")))
+  successor <- transfer$children[[1]]$group_id
+  save("note",group_id=successor,occurred_at=day,note="Later")
+  registration <- list(entity_id=src,event_id=group_creation_event(db,src)$id)
+  commit_edit(db,form(registration),list(birth=list(group_label="Prior")),ctx)
+  f <- form(transfer)
+  v <- values(f,1L,list(dest("Reuse")))
+  v$branch$harvested <- 4L
+  preview <- review_edit(db,f,v)
+  stopifnot(preview$required,remaining(src)==0L,preview$fields[[1]]$previous[[1]]$label=="Prior",
+            preview$fields[[1]]$replacement[[1]]$label=="Prior")
+  commit_edit(db,f,v,ctx)
+  stopifnot(remaining(src)==1L,group_snapshot(db,src)$label=="Prior",
+            remaining(successor)==1L,group_snapshot(db,successor)$label=="Reuse",
+            read_detail(db,transfer$event_id)$changes$sources[[1]]$label=="Reuse")
+
   # Corrected entry conditions reach later splits without changing dated Treat records.
   src <- group("Media source")
   out <- c(dest("Original",2L),list(medium="One"))

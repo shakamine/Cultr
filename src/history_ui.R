@@ -38,8 +38,7 @@ history_headline <- function(e,group,zone) {
     harvest_cells=,harvest_supernatant=paste(c(ch$sample,collection_volume(ch),
       if (e$kind=="harvest_supernatant" && is.null(ch$volume_ml)) "Volume unknown",
       if (e$kind=="harvest_cells") paste(ch$quantity_before,"→",ch$quantity_after,"active vessels")),collapse=" · "),
-    end=paste(ch$affected_units,unit_name(group$quantity_unit,ch$affected_units!=1L),"ended ·",ch$quantity_after,"remaining"),
-    correct=tagList(if (!is.null(ch$anchor)) paste0(ch$anchor," · "),correction_line(ch,zone)))
+    end=paste(ch$affected_units,unit_name(group$quantity_unit,ch$affected_units!=1L),"ended ·",ch$quantity_after,"remaining"))
 }
 
 history_kind <- function(kind) {

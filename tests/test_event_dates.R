@@ -133,6 +133,26 @@ test_event_dates <- function() {
   reject(review_edit(db,form(pool),count_edit(changed)))
   check_order(day_bounds(day)[1])
 
+  # A note belongs to the source's lifetime. It bounds a date-only transfer
+  # without changing how earlier or later observations are ranked.
+  parent <- group("Note source",started_on=day)
+  note <- save("note",group_id=parent,occurred_at=changed,note="Time recorded")
+  save("observe",group_id=parent,occurred_at=day,confluence_pct=15)
+  save("observe",group_id=parent,occurred_at=morning,confluence_pct=20)
+  stopifnot(entry(parent)$last_observed_at==morning)
+  fork <- save("split_group",group_id=parent,occurred_at=day,
+    outputs=list(list(label="Note child",quantity=4L),list(label="Note sibling",quantity=4L)))
+  child <- fork$children[[1]]$group_id
+  reject(draft("observe",group_id=child,occurred_at=morning,confluence_pct=30))
+  save("observe",group_id=child,occurred_at=limit,confluence_pct=30)
+  move_note <- function(at) list(fields=list(list(field="occurred_at",replacement_at=at)))
+  reject(review_edit(db,form(note),move_note(too_late)))
+  reject(commit_edit(db,form(note),move_note(too_late),ctx))
+  stopifnot(edit_target(db,note$event_id,group_snapshot(db,parent))$occurred_at==changed)
+  commit_edit(db,form(note),move_note(limit),ctx)
+  stopifnot(match(note$event_id,ids(child))<match(fork$event_id,ids(child)),
+            entry(fork$children[[2]]$group_id)$last_observed_at==morning)
+
   passage <- save("passage",group_id=sub,occurred_at=day,harvested=2L,outputs=list(dest("Later"),dest("Other")))
   child <- passage$children[[1]]$group_id
   stopifnot(is.null(entry(child)$started_at),entry(child)$started_on==day,entry(child)$start_precision=="date",

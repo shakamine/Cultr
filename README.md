@@ -41,9 +41,9 @@ The Model Context Protocol (MCP) server starts with Shiny. [Set up Codex](docs/r
 
 ## Demo
 
-In a test instance, choose **Options → Backup & restore → Load demo data**. Both confirmations are required. **This replaces the entire database for all users.** Cultr saves a **Before reset** backup first.
+Choose **Options → Backup & restore → Load demo data** to generate fictional records and plans around today's date in the lab time zone. **This replaces the entire database for all users.** Cultr requires two confirmations and saves a **Before reset** backup first.
 
-To keep demo data separate, point `CULTR_DB` to a writable copy of [demo.sqlite](docs/demo/demo.sqlite) before starting Cultr.
+To keep the demo separate, [generate a new SQLite file](docs/reference/setup.md#demo-database).
 
 ## Setup
 

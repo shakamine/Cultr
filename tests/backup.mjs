@@ -88,6 +88,7 @@ export async function exerciseBackup(tab) {
     await tap('#backup_cancel');
     await dialog.waitFor({state:'hidden'});
   }
+  const demoDate = async () => (await dialog.innerText()).match(/relative to (\d{4}-\d{2}-\d{2} [A-Z][a-z]{2})/)?.[1];
   async function reviewReset(target) {
     await tap('#backup_reset_'+target);
     await dialog.getByText('Review reset (1 of 2)').waitFor();
@@ -96,12 +97,17 @@ export async function exerciseBackup(tab) {
     assert.match(await dialog.innerText(),/pending previews/);
     const groups=dialog.getByRole('row',{name:/Total groups/}).locator('td').last();
     if (target==='empty') assert.equal(await groups.innerText(),'0');
-    else assert.ok(Number(await groups.innerText())>0);
+    else {
+      assert.ok(Number(await groups.innerText())>0);
+      assert.ok(await demoDate());
+    }
   }
   async function confirmChoice(target) {
+    const day=await demoDate();
     await dialog.getByRole('button',{name:'Confirm choice'}).click();
     await dialog.getByText(/\(2 of 2\)/).waitFor();
     assert.equal(await page.locator('#backup_confirm').innerText(),target);
+    assert.equal(await demoDate(),day);
     assert.ok(await page.locator('#backup_cancel').evaluate(el=>el===document.activeElement));
   }
   async function reloadAfter(browser,selector,medium) {
@@ -232,6 +238,10 @@ export async function exerciseBackup(tab) {
   await reviewReset('demo');
   await confirmChoice('Reset to demo data');
   await reloadAfter(tab,'#backup_confirm','HEK999 (Demo)');
+  await page.locator('#plans_count').filter({hasText:'1 today'}).waitFor();
+  await tap('#tab_plans');
+  await page.locator('#plans_view .pv-day[aria-current=date] .pv-pending').filter({hasText:'H13'}).waitFor();
+  await tap('#tab_cultures');
   await observer.page.locator('#backup_reload_title').filter({hasText:'Demo data loaded'}).waitFor();
   await reloadAfter(observer,'#backup_reload_now','HEK999 (Demo)');
   await observer.page.close();

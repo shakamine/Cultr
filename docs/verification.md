@@ -389,3 +389,11 @@ Application commit `523fedb` passed all 44 R test files, both Node comparison su
 Browser and MCP checks agreed on the generated demo inventory.
 
 Chrome loaded the same icon in the tab and both app headers and showed Light on first use with a dark system preference. On the live MCP endpoint, Codex found the four active groups C02, H11, H13 and U01. The documented HEK999 (Demo) filter returned H11 and H13. The ancestor review for H13 returned ten records across H10, H11 and H13.
+
+## Generated demos and record corrections on Windows · December 14, 2026
+
+Local Shiny checks used disposable databases. The browser showed the same demo date in both confirmations, displayed H13 on today's calendar and reloaded a second tab after reset. Canceling left the original data intact. Restoring the **Before reset** backup recovered it after replacement.
+
+With a simulated New York clock, a preview made just before midnight on January 31, 2027 retained that date when confirmed on February 1. Generating a new demo on March 16 kept four active groups and moved the first pending item to March 16. The command-line generator refused to overwrite an existing database.
+
+Regression checks covered bulk date changes, copied destinations, renamed sources and stock, and the time order of notes around a date-only split. Browser checks also covered History, Lineage, Compare and export.

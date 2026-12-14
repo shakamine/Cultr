@@ -283,7 +283,7 @@ help_content <- function() {
           " copy and choose ", label("Restore"), ".")),
       reset = topic("Reset current data",
         p("Finish work in every tab. Under ", label("Reset current data"), " choose ", label("Load demo data"),
-          " for fictional records with fixed dates or ", label("Start empty"), " for a blank database. Both replace all saved data for everyone, including plans and reference data."),
+          " to generate fictional records and plans around today's date in the lab time zone, or ", label("Start empty"), " for a blank database. Both replace all saved data for everyone, including plans and reference data."),
         p("Compare the counts and choose ", label("Confirm choice"), ". Review the target again and confirm the reset. You can cancel at either step. ",
           "Cultr must first save and verify a ", label("Before reset"), " backup. Existing backups and settings stay in place."),
         p("Reload other tabs after the reset. To recover the previous data, restore the ", label("Before reset"), " copy."))

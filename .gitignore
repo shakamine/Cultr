@@ -7,8 +7,6 @@
 .env*
 config/local.*
 *.sqlite*
-# Only the synthetic example built by scripts/demo.R belongs in Git.
-!/docs/demo/demo.sqlite
 *.db
 *.db-*
 *.bak

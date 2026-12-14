@@ -11,8 +11,6 @@ test_backup_reset <- function() {
     err <- tryCatch(force(expr),cultr_error=identity)
     stopifnot(inherits(err,"cultr_error"),identical(err$code,code))
   }
-  demo_hash <- function() tools::sha256sum(reset_demo)[[1]]
-  original <- demo_hash()
   plan_write(db,list(op="save",mode="new",rows=list(list(kind="task",title="Review"))),"UTC")
   backup_configure(store,FALSE,2,"weeks",1)
   settings <- backup_settings(store)
@@ -35,22 +33,17 @@ test_backup_reset <- function() {
   store$dir <- dir
   stopifnot(identical(backup_revision(db),saved),identical(backup_history(store),initial))
 
-  # Simulate a changed read-only installation using only a disposable copy.
-  local({
-    sys.source("src/backup_restore.R",envir=environment())
-    clone <- file.path(root,"bundle.sqlite")
-    stopifnot(file.copy(reset_demo,clone))
-    reset_demo <- clone
-    prior <- backup_preview(store,reset="demo")
-    edit <- DBI::dbConnect(RSQLite::SQLite(),clone)
-    execute(edit,"UPDATE cell_lines SET name='Altered' WHERE name='HEK999 (Demo)'")
-    DBI::dbDisconnect(edit)
-    stopifnot(Sys.chmod(clone,"0444"))
-    revised <- backup_preview(store,reset="demo")
-    stopifnot(identical(revised$target,prior$target),revised$sha256!=prior$sha256)
-    reject(backup_restore(store,prior),"CONFLICT")
-    stopifnot(Sys.chmod(clone,"0600"))
-  })
+  # The session keeps exactly the database reviewed, even across midnight.
+  today <- function() as.Date(Sys.time(),tz=display_zone())
+  start <- today()
+  demo <- backup_preview(store,reset="demo")
+  day <- as.Date(substr(demo$demo_day,1,10))
+  stopifnot(day %in% c(start,today()),is.raw(demo$demo_image),is.null(demo$path),
+            identical(stages(),before))
+  changed <- demo
+  changed$demo_image[1L] <- as.raw(0L)
+  reject(backup_restore(store,changed),"CONFLICT")
+  stopifnot(identical(backup_revision(db),saved),identical(backup_history(store),initial))
 
   # Repeated and canceled confirmation keys must never complete the reset.
   runtime <- backup_runtime()
@@ -73,7 +66,10 @@ test_backup_reset <- function() {
     request("confirm",key=first$key)
     stopifnot(grepl("expired",reply$error))
     request("reset",target="demo")
-    request("confirm",key=reply$offer$key)
+    first <- reply$offer
+    request("confirm",key=first$key)
+    stopifnot(is.null(first$demo_image),is.null(reply$offer$demo_image),
+              nzchar(first$demo_day),identical(first$demo_day,reply$offer$demo_day))
     key <- reply$offer$key
     request("cancel")
     request("confirm",key=key)
@@ -82,12 +78,12 @@ test_backup_reset <- function() {
   stopifnot(identical(backup_revision(db),saved),identical(backup_history(store),initial))
 
   # Both targets use the same transactional restore path and durable safety copies.
-  demo <- backup_preview(store,reset="demo")
   recovery <- backup_restore(store,demo)
   active <- list_cultures(db,list())$cultures
+  pending <- query(db,"SELECT day FROM plan_items WHERE status='pending' ORDER BY day")$day
   stopifnot(recovery$kind=="before_reset",identical(restore_summary(db),demo$target),
             identical(sort(vapply(active,`[[`,"","label")),c("C02","H11","H13","U01")),
-            nrow(query(db,"SELECT id FROM plan_items"))>0L)
+            identical(as.Date(pending),day+c(0,1,1,2,3,3,7,9,10)))
   reject(backup_restore(store,empty),"CONFLICT")
   undo <- backup_restore(store,backup_preview(store,reset="empty"))
   stopifnot(undo$kind=="before_reset",identical(backup_revision(db),""),
@@ -95,7 +91,7 @@ test_backup_reset <- function() {
   backup_restore(store,backup_preview(store,backup_path(store,recovery$id)))
   stopifnot(identical(backup_revision(db),saved),identical(backup_settings(store),settings),
             length(backup_history(store))==4L,file.exists(backup_path(store,manual$id)),
-            identical(demo_hash(),original),identical(stages(),before))
+            identical(stages(),before))
 }
 
 test_backup_reset()

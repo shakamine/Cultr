@@ -47,9 +47,11 @@ stopifnot(typed("00:00")=="2026-12-10T05:00:00Z",
           typed("01:39 EST","2026-11-01")=="2026-11-01T06:39:00Z",
           performed_value(list(performed_mode="day",performed_day=as.Date("2026-11-01"),
                                performed_clock="01:39"),zone)=="2026-11-01",
-          identical(local_time(c("2026-12-10","2026-12-10T05:00:00Z"),zone),
-                    c("2026-12-10","2026-12-10 00:00")),
-          local_time("2026-12-10",zone,TRUE)=="Dec 10")
+          local_time(NULL,zone)=="Unknown")
+dates <- c("2026-12-10",NA_character_,"2026-12-10T05:00:00Z")
+stopifnot(identical(local_time(dates,zone),c("2026-12-10",NA,"2026-12-10 00:00")),
+          identical(local_time(dates,zone,compact=TRUE),c("Dec 10",NA,"Dec 10, 00:00")),
+          identical(local_time(character(),zone,compact=TRUE),character()))
 reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
 for (bad in c("","13:60","24:00","10:15:01","test")) reject(typed(bad))
 reject(typed("02:30","2026-03-08"))

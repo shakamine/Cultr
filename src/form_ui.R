@@ -81,8 +81,6 @@ history_scope <- function(event, group) {
   if (event$kind == "observe")
     return(paste(gsub("_", " ", event$scope),
       if (!is.null(event$sampled_quantity)) paste0(" · ",event$sampled_quantity," sampled out of ",event$target_quantity)))
-  ch <- event$details$changes
-  if (event$kind == "correct") return(edit_labels[[ch$field]])
   if (event$kind %in% branch_kinds) {
     n <- length(event$details$children)
     return(paste(n,ngettext(n,"destination","destinations")))

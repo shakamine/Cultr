@@ -14,8 +14,8 @@ branch_row_values <- function(ids,rows) {
   lapply(seq_along(rows),function(i) c(list(group_id=ids[i]),rows[[i]]))
 }
 
-branch_source_values <- function(sources) {
-  lapply(sources,function(s) list(group_id=s$group_id,label=s$label,quantity=s$harvested))
+branch_source_values <- function(sources,labels) {
+  lapply(sources,function(s) list(group_id=s$group_id,label=labels[[s$group_id]],quantity=s$harvested))
 }
 
 # Called by both review_edit's rolled-back savepoint and commit_edit's write
@@ -83,20 +83,23 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     parents <- vapply(sources,`[[`,"","group_id")
     if (!identical(parents,vapply(entered,`[[`,"","group_id")))
       invalid("group_id","Keep the original source groups.")
+    parent_labels <- source_group_labels(db,parents)
     for (i in seq_along(sources)) {
       s <- sources[[i]]
       delta <- entered[[i]]$harvested-s$harvested
       if (!delta) next
-      if (delta>s$remaining) invalid("harvested",paste("Insufficient vessels in",s$label))
-      if (!s$remaining && delta<0 && label_keys(s$label) %in% label_keys(labels))
-        invalid("label",paste("Choose a different destination label before reopening",s$label))
+      label <- parent_labels[[s$group_id]]
+      if (delta>s$remaining) invalid("harvested",paste("Insufficient vessels in",label))
+      if (!s$remaining && delta<0 && label_keys(label) %in% label_keys(labels))
+        invalid("label",paste("Choose a different destination label before reopening",label))
       adjust(s$group_id,-delta)
       sources[[i]]$harvested <- entered[[i]]$harvested
       sources[[i]]$remaining <- s$remaining-delta
       execute(db,"UPDATE suspension_sources SET harvested=? WHERE suspension_id=? AND group_id=?",
         entered[[i]]$harvested,detail$suspension_id,s$group_id)
     }
-    record("source_quantities",branch_source_values(ch$sources),branch_source_values(sources))
+    record("source_quantities",branch_source_values(ch$sources,parent_labels),
+           branch_source_values(sources,parent_labels))
     ch$sources <- sources
     exhausted <- parents[vapply(sources,function(s) s$remaining==0L,TRUE)]
     stored <- stored_group_labels(db)

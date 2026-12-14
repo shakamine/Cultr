@@ -129,7 +129,7 @@ mount_backups <- function(input,session,db,zone,runtime) {
       x$latest <- if (is.null(x$latest)) "None" else local_time(x$latest,zone)
       x
     }
-    send(offer=list(kind=kind,title=title,key=key,reset=preview$reset,
+    send(offer=list(kind=kind,title=title,key=key,reset=preview$reset,demo_day=preview$demo_day,
                     current=if (!is.null(preview)) describe(preview$current),
                     target=if (!is.null(preview)) describe(preview$target)))
   }

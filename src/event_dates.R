@@ -20,13 +20,19 @@ performed_date <- function(x,field) {
 
 local_time <- function(x, zone, compact = FALSE, show_zone = FALSE) {
   if (is.null(x)) return("Unknown")
-  date <- nchar(x)==10L
-  pattern <- if (show_zone) "%Y-%m-%d %H:%M %Z" else "%Y-%m-%d %H:%M"
-  shown <- format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),pattern,tz=zone)
-  shown[date] <- x[date]
-  if (!compact) return(shown)
-  paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
-         ifelse(date,"",paste0(", ",substr(shown,12,16))))
+  # Keep calendar dates and missing values unchanged when converting instants.
+  timed <- !is.na(x) & nchar(x)>10L
+  shown <- x
+  if (any(timed)) {
+    pattern <- if (show_zone) "%Y-%m-%d %H:%M %Z" else "%Y-%m-%d %H:%M"
+    instants <- as.POSIXct(x[timed],format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
+    shown[timed] <- format(instants,pattern,tz=zone)
+  }
+  if (!compact || !length(shown)) return(shown)
+  labels <- paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
+                   ifelse(timed,paste0(", ",substr(shown,12,16)),""))
+  labels[is.na(shown)] <- NA_character_
+  labels
 }
 
 local_day_instants <- function(day,zone,step=60L) {
@@ -70,7 +76,9 @@ day_order_key <- function(db,id,bounds) {
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON b.stock_id=a.stock_id WHERE b.event_id=?
     ), times(at) AS (
       SELECT e.sort_at FROM ordered_events e,target t WHERE e.rowid<t.position
-        AND ((e.group_id IN participants AND e.kind NOT IN ('correct','register_group','note'))
+        AND ((e.group_id IN participants AND e.kind NOT IN ('correct','register_group')
+              -- Notes constrain membership changes, not routine readings.
+              AND (e.kind!='note' OR t.kind IN ('split_group','passage','freeze','harvest_cells','end')))
              OR e.id IN related)
       UNION ALL SELECT started_at FROM group_episodes WHERE group_id IN participants
       UNION ALL SELECT json_extract(d.detail_json,'$.operation.counted_at')

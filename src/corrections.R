@@ -49,6 +49,11 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   event <- rows[[1]]
   if (event$kind=="correct") invalid("event_id","Apply a further correction to the original event.")
   detail <- if (!is.null(event$detail_json)) decode(event$detail_json)
+  if (event$kind=="passage") {
+    sources <- detail$changes$sources
+    labels <- source_group_labels(db,vapply(sources,`[[`,"","group_id"))
+    detail$changes$sources <- label_passage_sources(sources,labels)
+  }
   event$detail_json <- NULL
   event$detail <- detail
   op <- detail$operation

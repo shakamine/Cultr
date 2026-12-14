@@ -1,3 +1,22 @@
+# Lineage and export both need the quantity at entry, before later changes.
+# A split stores each child's share in the record, a passage in allocations.
+group_entries_sql <- "group_entries AS (
+    SELECT g.*,g.rowid AS group_order,
+      e.id AS entry_event_id,e.kind AS entry_kind,e.occurred_at AS entry_at,
+      e.sort_at AS entry_position,e.rowid AS entry_order,
+      CASE e.kind
+        WHEN 'split_group' THEN (SELECT json_extract(child.value,'$.quantity')
+          FROM event_details d,json_each(d.detail_json,'$.children') child
+          WHERE d.event_id=e.id AND json_extract(child.value,'$.group_id')=g.id)
+        ELSE COALESCE(a.quantity,e.target_quantity)
+      END AS entry_quantity
+    FROM culture_groups g
+    LEFT JOIN allocations a ON a.child_id=g.id
+    JOIN ordered_events e ON e.id=COALESCE(
+      (SELECT event_id FROM group_relations WHERE child_id=g.id LIMIT 1),
+      (SELECT id FROM events WHERE group_id=g.id AND kind IN ('register_group','thaw') LIMIT 1))
+  )"
+
 # Each transfer creates a new group. Following incoming links therefore includes
 # all contributors to a pool, even when several paths share an earlier source.
 # UNION visits each stable group ID once, including in the bidirectional view.
@@ -8,36 +27,26 @@ lineage_groups <- function(db, group_id, family) {
       SELECT ? UNION SELECT r.parent_id FROM members m
       JOIN group_relations r ON r.child_id=m.id
       ",downstream,"
-    )
+    ), ",group_entries_sql,"
     SELECT g.id,g.label,g.episode_id,g.quantity,g.status,v.name AS vessel,v.unit AS quantity_unit,
       l.name AS cell_line,l.clone,ep.passage,ep.started_at,ep.started_on,ep.start_precision,
-      b.id AS entry_event_id,b.kind AS entry_kind,b.occurred_at AS entry_at,b.sort_at AS entry_position,
-      CASE b.kind
-        WHEN 'split_group' THEN (SELECT json_extract(child.value,'$.quantity')
-          FROM event_details d,json_each(d.detail_json,'$.children') child
-          WHERE d.event_id=b.id AND json_extract(child.value,'$.group_id')=g.id)
-        ELSE COALESCE(a.quantity,b.target_quantity)
-      END AS entry_quantity,
-      CASE WHEN b.kind='register_group' THEN (
+      g.entry_event_id,g.entry_kind,g.entry_at,g.entry_position,g.entry_quantity,
+      CASE WHEN g.entry_kind='register_group' THEN (
         SELECT min(e.sort_at) FROM ordered_events e WHERE
           (e.group_id=g.id AND e.kind NOT IN ('correct','note')) OR
           (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
-      ) ELSE b.sort_at END AS first_record_at,
+      ) ELSE g.entry_position END AS first_record_at,
       z.id AS exit_event_id,z.kind AS exit_kind,z.occurred_at AS exit_at,z.sort_at AS exit_position
-    FROM culture_groups g
+    FROM group_entries g
     JOIN group_episodes ep ON ep.group_id=g.id JOIN cell_lines l ON l.id=ep.cell_line_id
     JOIN vessels v ON v.id=g.vessel_id
-    LEFT JOIN allocations a ON a.child_id=g.id
-    JOIN ordered_events b ON b.id=COALESCE(
-      (SELECT event_id FROM group_relations WHERE child_id=g.id LIMIT 1),
-      (SELECT id FROM events WHERE group_id=g.id AND kind IN ('register_group','thaw') LIMIT 1))
     LEFT JOIN ordered_events z ON z.rowid=CASE WHEN g.status='ended' THEN (
       SELECT max(e.rowid) FROM events e WHERE
         (e.group_id=g.id AND e.kind IN ('freeze','harvest_cells','end','split_group')) OR
         (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
     ) END
     WHERE g.id IN (SELECT id FROM members)
-    ORDER BY b.rowid,g.rowid"),group_id)
+    ORDER BY g.entry_order,g.group_order"),group_id)
 }
 
 # A thaw can occur after the source group ends. Stop its history at the freeze.

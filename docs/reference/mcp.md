@@ -59,7 +59,7 @@ To check the result visually, open **Compare** for H11, select H01, H02 and H03,
 
 ## 4. Preview a change with full access
 
-> In the Cultr demo, preview a note for H13 dated 2026-12-14 with the text “Reviewed shared history.” Show the proposed change and wait for my confirmation before saving.
+> In the Cultr demo, preview a note for H13 dated today in the lab time zone with the text “Reviewed shared history.” Show the proposed change and wait for my confirmation before saving.
 
 The preview stores a draft for 15 minutes. It leaves the group's history unchanged. Check the group, date and text before asking Codex to commit it. A client with full access can perform both steps.
 

@@ -26,7 +26,7 @@ history_plan_context <- function(db,group_id,ids,zone) {
   destination_names <- character()
   for (i in seq_along(rows)) {
     e <- rows[[i]]
-    e$local <- compare_labels(e$occurred_at,zone)
+    e$local <- local_time(e$occurred_at,zone)
     if (e$kind=="register_group") e$vessel_id <- groups$vessel_id[match(e$group_id,groups$id)]
     if (e$kind=="passage") {
       children <- vapply(e$details$children,`[[`,"","group_id")
