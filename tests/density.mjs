@@ -18,6 +18,16 @@ export async function exerciseDensity({page, tap, fill, click, screenshot}) {
   await button('Cell density').click();
   await chart.locator('.cp-plot-empty').waitFor();
   assert.equal(await chart.locator('.cp-mark').count(),0);
+  await candidate('G05').check();
+  const split = chart.locator('.cp-mark[data-kind=split_group]');
+  assert.match(await split.getAttribute('aria-label'),/Day 1\.25/);
+  assert.match(await passage.getAttribute('aria-label'),/2026-12-02 · Date only · Day 1(?: · |$)/);
+  assert.equal(await x(passage),await x(split),'The date-only passage must not precede the split');
+  await button('Calendar').click();
+  assert.equal(await x(passage),await x(split));
+  await button('Elapsed days').click();
+  await candidate('G05').uncheck();
+
   await candidate('G03').check();
   const id = await seeds.getAttribute('data-event-id');
   assert.ok(id);
