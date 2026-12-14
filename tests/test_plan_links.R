@@ -255,6 +255,31 @@ test_plan_links <- function() {
   move <- stats::setNames(list("move_2"),paste0("plan_route_",task))
   commit_edit(db,f,edits,ctx,plan_link_inputs(links,move)$routes)
   stopifnot(item(task)$group_id==split$children[[2]]$group_id,!item(task)$needs_review)
+
+  # Copying a scheduled passage to successors keeps its anonymous follow-ups
+  # on the first branch. A deliberately named planned group stays shared.
+  parent <- group("Before split")
+  ids <- unlist(plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="passage",group_id=parent,destinations=list(
+      list(planned_key="draft:1"),list(planned_label="Shared"))),
+    list(kind="task",title="Review first branch",planned_key="draft:1"))))$ids)
+  first <- item(ids[1])
+  d <- draft("split_group",group_id=parent,occurred_at=at,
+    outputs=list(list(label="Branch A",quantity=1L),list(label="Branch B",quantity=1L)))
+  route <- list(id=first$id,revision=first$revision,action="copy",targets=1:2)
+  split <- commit(d,list(routes=list(route)))
+  copy <- item(query(db,"SELECT item_id FROM plan_history WHERE source_id=?",first$id)$item_id)
+  stopifnot(item(first$id)$group_id==split$children[[1]]$group_id,
+    copy$group_id==split$children[[2]]$group_id,
+    item(ids[2])$planned_id==first$destinations[[1]]$planned_id,
+    copy$destinations[[1]]$planned_id!=first$destinations[[1]]$planned_id,
+    identical(copy$destinations[[2]],first$destinations[[2]]))
+  edit <- copy[c("id","revision",plan_fields)]
+  edit$destinations[[1]]$planned_label <- "Branch B only"
+  plan_write(db,list(op="save",mode="edit",rows=list(edit)))
+  stopifnot(item(copy$id)$destinations[[1]]$label=="Branch B only",
+    identical(item(first$id)$destinations,first$destinations),
+    grepl("Destination 1 · Branch A",item(ids[2])$group_label,fixed=TRUE))
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

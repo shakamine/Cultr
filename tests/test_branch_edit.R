@@ -14,7 +14,7 @@ test_branch_edits <- function() {
     stopifnot(inherits(err,"cultr_error"),is.null(pattern) || grepl(pattern,err$message))
   }
   line <- save("register_cell_line",name="Fixture")$entity_id
-  vessel <- save("register_vessel",name="Fixture",unit="dish")$entity_id
+  vessel <- save("register_vessel",name="Fixture",unit="dish",area_cm2=10,area_source="Fixture")$entity_id
   group <- function(label) save("register_group",label=label,cell_line_id=line,vessel_id=vessel,
     quantity=5L,passage=1L,started_on="2026-01-01")$entity_id
   day <- "2026-01-02"
@@ -51,6 +51,7 @@ test_branch_edits <- function() {
   effect <- Filter(function(i) grepl(substr(later$event_id,1,8),i$metric,fixed=TRUE),preview$impact)
   stopifnot(preview$required,preview$removed[[1]]$group_id==b,preview$added[[1]]$group_id==d,
     length(effect)==1L,effect[[1]]$previous==3L,effect[[1]]$replacement==2L,
+    grepl(paste0(day," · "),effect[[1]]$metric,fixed=TRUE),
     remaining(source)==0L,remaining(c_id)==3L,exists_group(b),!exists_group(d))
   # A plan added after preview must be detected without a culture revision.
   p <- plan_insert(db,list(plan_id=new_plan(db,"Fixture"),kind="observe",group_id=b))
@@ -100,6 +101,35 @@ test_branch_edits <- function() {
   commit_edit(db,f,v,ctx)
   stopifnot(remaining(primary)==3L,remaining(secondary)==3L,
     !nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # Removing the first destination shifts the second into its position. Compare
+  # the retained ID once, using the final inputs for the entire edit.
+  src <- group("Allocation source")
+  first <- dest("Removed")
+  first$dose <- 5
+  entry <- save("passage",group_id=src,occurred_at=day,harvested=1L,count_mode="live",
+    concentration=100,volume_ml=10,outputs=list(first,dest("Retained")))
+  kept <- entry$children[[2]]$group_id
+  f <- form(entry)
+  v <- values(f,2:3,list(dest("Retained"),dest("Added")))
+  v$branch$harvested <- 2L
+  v$branch$volume_ml <- 8
+  proposal <- review_edit(db,f,v)
+  effects <- Filter(function(i) i$group_id!=src,proposal$impact)
+  saved_ml <- function() query(db,"SELECT ml_per_unit FROM allocations WHERE child_id=?",kept)$ml_per_unit
+  stopifnot(proposal$required,saved_ml()==1,all(vapply(effects,function(i) i$group_id==kept,TRUE)),
+    identical(vapply(effects,`[[`,"","metric"),c("Live cells per unit","mL per unit","Live cells per cm²")),
+    identical(vapply(effects,`[[`,0,"previous"),c(100,1,10)),
+    identical(vapply(effects,`[[`,0,"replacement"),c(40,0.4,4)))
+  saved <- commit_edit(db,f,v,ctx)
+  stopifnot(identical(saved$impact,proposal$impact),saved_ml()==0.4)
+  # A measurement change alone also requires review. Volume is unchanged.
+  f <- form(entry)
+  v <- values(f,1:2,f$target$detail$operation$outputs)
+  v$branch$concentration <- 200
+  proposal <- review_edit(db,f,v)
+  stopifnot(proposal$required,length(proposal$impact)==4L,
+    !any(vapply(proposal$impact,function(i) i$metric=="mL per unit",TRUE)))
 
   # Earlier edits use positions. A destination removed later must never give
   # its correction history to the surviving row at that position.

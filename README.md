@@ -1,34 +1,108 @@
 # Cultr
 
-[Product specification v0.1](docs/reference/specification-v0.1.md) · [Roadmap and acceptance criteria](docs/reference/roadmap.md)
+Cultr is a cell culture log for a small lab. Track groups and frozen stock, review past records and use them to plan upcoming work. Cultr runs in a browser, with R and Shiny serving the app and SQLite storing the records. Keep it on a private computer or trusted lab network.
 
-Cultr is a cell culture log for a small lab. Track groups and frozen stock, record sample collections and build a schedule from past records. The Shiny app and Codex MCP tools use the same R service and SQLite database. Keep the app on a private computer or trusted lab network.
+[Install and run](#local-launch) · [Try the demo](#local-display-demo) · [First use](#first-use) · [Plans](#plans) · [Backups](#back-up-and-restore-in-shiny) · [Update](#update-a-local-installation)
+
+[Product specification](docs/reference/specification-v0.1.md) · [Roadmap](docs/reference/roadmap.md) · [Codex MCP](#codex-mcp) · [Shiny Server](#shiny-server-deployment)
 
 ## Local launch
 
-From the checkout, use R 4.6.x with a working CRAN connection for the initial setup. On Linux, source builds may require a C/C++ toolchain and development headers. The lockfile pins all 39 application and setup packages.
+### What you need
 
-**Start with a new database for this release.** Cultr creates the [current schema](src/schema.sql) on first use. Databases and backups from before the reset cannot be opened or restored. If your configured path already holds an earlier file or a `.backups` directory, set `CULTR_DB` to a new path with no associated backups. Startup leaves unsupported databases untouched.
+- [Git](https://git-scm.com/downloads) and a GitHub account with access to this private repository.
+- [R 4.6.x](https://cran.r-project.org/) and an internet connection to CRAN for the first setup. The R installer includes `Rscript`. You can use Cultr without RStudio, Codex or a separate database server.
+- A current desktop browser. Use the following versions or newer.
+
+| Browser | Minimum recommended version |
+| --- | --- |
+| Mozilla Firefox | 121 |
+| Google Chrome | 117 |
+| Microsoft Edge | 117 |
+| Safari on macOS | 17.4 |
+
+These versions are based on browser support for [grouping schedule items](https://caniuse.com/mdn-javascript_builtins_map_groupby) and [finding invalid fields in forms](https://caniuse.com/css-has). The [automated browser checks](#current-browser-checks) run in Google Chrome. The minimum versions have not been tested individually.
+
+### 1. Download Cultr
+
+Open **PowerShell** on Windows or **Terminal** on macOS or Linux. Start in the folder where you want to keep the project. If prompted, [sign in to GitHub](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git) with the account that has access to Cultr.
+
+```sh
+git clone https://github.com/shakamine/Cultr.git
+cd Cultr
+Rscript --version
+```
+
+The last command should print an R version starting with `4.6`. Keep this terminal open for the next steps.
+
+<details>
+<summary>My terminal cannot find Rscript</summary>
+
+Open the R console and run `R.home("bin")` to find the folder containing `Rscript`. Add that folder to your user `PATH`, reopen the terminal and return to the `Cultr` folder.
+
+On Windows, you can also set the path for just the current PowerShell window. Replace the example folder with the one R printed.
+
+```powershell
+$env:Path = "C:\Program Files\R\R-4.6.2\bin;$env:Path"
+Rscript --version
+```
+
+</details>
+
+### 2. Install the R packages
+
+Run the setup once from the `Cultr` folder, where you can see `app.R` and `renv.lock`.
 
 ```sh
 Rscript --vanilla scripts/setup.R
+```
+
+Wait for **Cultr library is ready**. The [setup script](scripts/setup.R) installs `renv` if needed, restores the packages under `.local/library` and checks each version against [renv.lock](renv.lock). You do not need to install packages individually. On Linux, building packages from source may require a C/C++ compiler and development headers.
+
+The app directly uses `shiny` and `htmltools` for the interface, `DBI` and `RSQLite` for storage, and `jsonlite` and `digest` for data exchange and hashing. The lockfile lists all dependencies and exact versions.
+
+### 3. Start the app
+
+To explore fictional records first, skip to the [demo](#local-display-demo).
+
+**Upgrading from before the database reset?** This release only opens databases and restores backups in the [current format](src/schema.sql). If you have an older database or its `.backups` directory, set `CULTR_DB` to a new file path with no associated backups before starting the app. Keep the old files separately.
+
+For your own records, run the following command from the `Cultr` folder each time you want to start the app.
+
+```sh
 Rscript --vanilla scripts/run.R
 ```
 
-Open [Cultr locally](http://127.0.0.1:4317/) in a current browser with `Map.groupBy` support. The first command restores and checks the project library. Run it again after a dependency update. The second starts Shiny and MCP together. Stop the foreground app with Ctrl+C.
+When the terminal shows **Listening on**, open [http://127.0.0.1:4317/](http://127.0.0.1:4317/). Keep the terminal open while you work. Press **Ctrl+C** in that terminal to stop the app. Closing a browser tab leaves the app running.
+
+Cultr creates a database in your [user data folder](#configuration) on first launch and reopens it on subsequent launches. The [Codex MCP](#codex-mcp) endpoint starts with Shiny and shares the same records. Connecting a client is optional.
 
 ### Local display demo
 
-After setup, run `Rscript --vanilla scripts/demo.R` once to create `.local/demo.sqlite`. The fictional records include six active groups, shared history, frozen stock and a schedule dated relative to the day of creation. The generator accepts a new output path as its only optional argument. It refuses to replace existing files.
+After setup, stop any local Cultr app on port 4317. Open a new terminal in the `Cultr` folder and run this command **once**.
 
-Start Shiny with that database in a separate shell. In PowerShell use
+```sh
+Rscript --vanilla scripts/demo.R
+```
+
+This creates `.local/demo.sqlite` with six active groups, shared history, frozen stock and a schedule relative to today. The generator refuses to overwrite existing files. You can supply a different file path as its only argument.
+
+To open the demo now or on a later visit, use the commands for your system.
+
+**Windows PowerShell**
 
 ```powershell
 $env:CULTR_DB = (Resolve-Path .local/demo.sqlite).Path
 Rscript --vanilla scripts/run.R
 ```
 
-On macOS or Linux use `CULTR_DB="$PWD/.local/demo.sqlite" Rscript --vanilla scripts/run.R`. Close the demo shell after stopping Shiny. Normal startup uses the configured application database and never inserts examples.
+**macOS or Linux**
+
+```sh
+CULTR_DB="$PWD/.local/demo.sqlite" Rscript --vanilla scripts/run.R
+```
+
+Open [Cultr locally](http://127.0.0.1:4317/). When you are done, press **Ctrl+C** and close the demo terminal. To return to your own records, open a fresh terminal in the `Cultr` folder and run `Rscript --vanilla scripts/run.R`.
 
 ### First use
 
@@ -50,6 +124,18 @@ On macOS or Linux use `CULTR_DB="$PWD/.local/demo.sqlite" Rscript --vanilla scri
 | `CULTR_TZ` | America/New_York. The IANA time zone controls display and calendar-day boundaries. Calendar dates stay dates. Timed entries use UTC. |
 
 SQLite, its journal files, backups and local configuration stay outside version control. Keep the database off shared or synchronized drives.
+
+### Update a local installation
+
+Finish any edits, [make a backup](#back-up-and-restore-in-shiny) and stop the app with **Ctrl+C**. For a checkout on `main` with no local changes, run these commands from the `Cultr` folder. Wait for each command to finish successfully before continuing.
+
+```sh
+git pull --ff-only
+Rscript --vanilla scripts/setup.R
+Rscript --vanilla scripts/run.R
+```
+
+Use the same database path as before. Reopen Cultr and check the inventory and a familiar History entry.
 
 ## Record work in Cultures
 
@@ -234,7 +320,7 @@ The summary lists groups, distinct record count, date range and event counts. Se
 
 Open [Cultr on a private network](http://shiny.example.org:3838/users/example/cultr/). Codex uses `http://shiny.example.org:3838/users/example/cultr/mcp`. The shared Shiny Server serves the app from `~/ShinyApps/cultr/` under its existing user-directory route. Anyone with network access to the endpoint can read and write. Keep port 3838 within the trusted lab network.
 
-For a local update, finish pending edits, take an online backup and stop the foreground worker. Check out the release, run `Rscript --vanilla scripts/setup.R`, then start `scripts/run.R` against the same DB. Check the inventory and a known history entry after startup.
+For a personal installation, follow [Update a local installation](#update-a-local-installation).
 
 For a shared-server update, finish pending operator edits and retain the current release ID. From the Mac, check out the desired revision and run:
 

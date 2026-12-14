@@ -175,7 +175,13 @@ await runBrowser(url, mode, async controls => {
       await fill('reason','Corrected worksheet');
       await save();
     }
-    await correct('register_group','edit_quantity','7');
+    await openEdit('register_group');
+    await fill('edit_quantity','7');
+    await click('preview');
+    const observation=page.locator('#record-review tr').filter({hasText:'Vessels at Observation'});
+    await observation.waitFor();
+    assert.deepEqual((await observation.locator('td').allTextContents()).slice(-2),['5','7']);
+    await closeRecord('commit');
     await until(text('7 × Revised dish'), 'updated group');
     await page.locator('.history-event summary').filter({hasText:'60% confluence'}).click();
     await until(text('sampled out of 7') + ' && ' + text('Entry'), 'updated observation details');
@@ -415,6 +421,15 @@ await runBrowser(url, mode, async controls => {
   }
   if (mode === 'branch') {
     await selected('G01');
+    // A later entry now depends on the unit. Even direct Save must show the review.
+    await openEdit('register_group');
+    await page.locator('#edit_vessel').selectOption({label:'Example plate'});
+    await click('save_record');
+    const review=await page.locator('#record-review').innerText();
+    assert.match(review,/Example 10 cm dish \(dish\)[\s\S]*Example plate \(plate\)/);
+    assert.match(review,/Unit · Observation.*dish\s+plate/);
+    await tap('#record-review [data-dismiss=modal]');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
     await click('action_passage');
     await fill('volume_ml', '5'); await fill('count_mode', 'live'); await fill('concentration','1200000');
     await fill('viability_pct','80'); await fill('dest_1_label','Child plates'); await fill('dest_1_quantity','3');
@@ -480,11 +495,16 @@ await runBrowser(url, mode, async controls => {
     await fill('reason','Unit correction');
     await direct();
     await media.filter({hasText:'0.5 mL'}).waitFor();
-    assert.match(await changes('harvest_supernatant'),/0\.25 mL\s*→\s*0\.5 mL/);
+    assert.match(await changes('harvest_supernatant'),/250 μL\s*→\s*0\.5 mL/);
     await openEdit('harvest_supernatant');
     assert.equal(await page.locator('#edit_volume_unit').inputValue(),'mL');
     assert.equal(await page.locator('#edit_volume_ml').inputValue(),'0.5');
-    await tap('.modal-footer [data-dismiss=modal]');
+    await fill('edit_volume_unit','uL');
+    await fill('edit_volume_ml','500');
+    await fill('edit_sample_label','Renamed');
+    await direct();
+    await media.locator('.history-headline').filter({hasText:'500 μL'}).waitFor();
+    assert.match(await changes('harvest_supernatant'),/0\.5 mL\s*→\s*500 μL/);
     await click('action_harvest_cells');
     await save();
     await until(text('5 → 4 active vessels'),'unlabeled cell harvest with no volume');

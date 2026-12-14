@@ -156,6 +156,13 @@ plan_group <- function(db,id,previous=NULL) {
     invalid("Group","Select an active group or leave the item unassigned.")
   id
 }
+
+new_planned_group <- function(db,label) {
+  id <- new_id(db)
+  execute(db,"INSERT INTO planned_groups VALUES (?,?)",id,label)
+  id
+}
+
 # Capture all destination keys before saving any item. A follow-up can appear
 # before the passage that defines the key, including when the name is blank.
 plan_draft_groups <- function(db,rows,previous,copying) {
@@ -179,10 +186,8 @@ plan_draft_groups <- function(db,rows,previous,copying) {
       # Duplicating an anonymous passage gets independent destination IDs.
       # All copied references to the same original ID share its replacement.
       id <- d$planned_id
-      if (copying && scalar_text(id) && id %in% anonymous && is.null(created$copies[[id]])) {
-        created$copies[[id]] <- new_id(db)
-        execute(db,"INSERT INTO planned_groups VALUES (?,'')",created$copies[[id]])
-      }
+      if (copying && scalar_text(id) && id %in% anonymous && is.null(created$copies[[id]]))
+        created$copies[[id]] <- new_planned_group(db,"")
     }
   }
   created
@@ -224,8 +229,7 @@ plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
   key <- draft %||% new_id(db)
   if (is.null(created$groups[[key]])) {
     reserve_planned_name(created,label)
-    created$groups[[key]] <- list(id=new_id(db),label=label)
-    execute(db,"INSERT INTO planned_groups VALUES (?,?)",created$groups[[key]]$id,label)
+    created$groups[[key]] <- list(id=new_planned_group(db,label),label=label)
   }
   if (created$groups[[key]]$label!=label) invalid("Group","Check the planned group names.")
   created$groups[[key]]$id

@@ -99,21 +99,21 @@ edit_omission <- function(f,values) {
     important_omission(list(kind="freeze"))
 }
 
-impact_ui <- function(impact) {
+impact_ui <- function(impact,show_ids=FALSE) {
   if (!length(impact)) return(NULL)
   data_table(c("Group","Change","Before","After"),lapply(impact,function(i) {
-    display <- function(x) if (i$metric=="Live cells per unit") cell_count(x) else x %||% "—"
-    tags$tr(tags$td(i$label),tags$td(i$metric),tags$td(display(i$previous)),tags$td(display(i$replacement)))
+    display <- function(x) if (i$metric %in% c("Live cells per unit","Live cells per cm²")) cell_count(x) else x %||% "—"
+    tags$tr(tags$td(i$label,if (show_ids) tags$small(substr(i$group_id,1,8))),tags$td(i$metric),
+            tags$td(display(i$previous)),tags$td(display(i$replacement)))
   }))
 }
 
 review_edit_ui <- function(result,zone) {
   tagList(lapply(result$fields,function(ch) {
     label <- change_label(ch$field)
-    display <- function(value) change_value(value,ch$field,zone)
     div(tags$strong(label),
-        div(class="edit-comparison",div(tags$small("Before"),p(display(ch$previous))),
-          div(tags$small("After"),p(display(ch$replacement)))))
+        div(class="edit-comparison",div(tags$small("Before"),p(change_display(ch,"previous",zone))),
+          div(tags$small("After"),p(change_display(ch,"replacement",zone)))))
   }),impact_ui(result$impact))
 }
 

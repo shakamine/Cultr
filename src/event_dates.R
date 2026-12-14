@@ -11,6 +11,17 @@ performed_date <- function(x,field) {
   if (day_only(x)) calendar_date(x,field) else utc_instant(x,field)
 }
 
+local_time <- function(x, zone, compact = FALSE, show_zone = FALSE) {
+  if (is.null(x)) return("Unknown")
+  date <- nchar(x)==10L
+  pattern <- if (show_zone) "%Y-%m-%d %H:%M %Z" else "%Y-%m-%d %H:%M"
+  shown <- format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),pattern,tz=zone)
+  shown[date] <- x[date]
+  if (!compact) return(shown)
+  paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
+         ifelse(date,"",paste0(", ",substr(shown,12,16))))
+}
+
 local_day_instants <- function(day,zone,step=60L) {
   noon <- as.POSIXct(paste(day,"12:00"),format="%Y-%m-%d %H:%M",tz=zone)
   if (is.na(noon)) return(noon[FALSE])

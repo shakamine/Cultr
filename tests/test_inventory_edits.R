@@ -35,6 +35,19 @@ test_inventory_edits <- function() {
   reject(edit(source,"quantity",replacement_quantity=5L))
   change <- edit(source,"quantity",replacement_quantity=8L)
   stopifnot(qty(id)==0,detail(lot)$changes$quantity_before==6L,change$changes$impact[[1]]$replacement==2L)
+  later <- change$changes$impact[-1L]
+  labels <- vapply(later,`[[`,"","metric")
+  ids <- vapply(list(obs,lot,sample,end),function(e) substr(e$event_id,1,8),"")
+  stamp <- format(as.POSIXct("2026-12-10 15:05",tz="UTC"),"%Y-%m-%d %H:%M",tz=display_zone())
+  stopifnot(length(later)==4L,all(endsWith(labels,ids)),all(grepl(stamp,labels,fixed=TRUE)),
+    identical(vapply(later,`[[`,0,"previous"),c(6,4,4,0)),
+    identical(vapply(later,`[[`,0,"replacement"),c(8,6,6,2)))
+  # Editing a note alongside the quantity must keep the same per-record effects.
+  form <- list(kind="correct",group=group(id),event_id=source$event_id,version=change_version(db))
+  batch <- list(fields=list(list(field="note",replacement_note="Updated"),
+                            list(field="quantity",replacement_quantity=8L)))
+  preview <- review_edit(db,form,batch)
+  stopifnot(preview$required,identical(preview$impact,change$changes$impact),qty(id)==0)
   # Simulate a failure after reconciliation, before the audit write succeeds.
   execute(db,"CREATE TEMP TRIGGER fail_edit BEFORE INSERT ON event_corrections BEGIN SELECT RAISE(ABORT,'audit failed'); END")
   failed <- tryCatch(commit(change,"once"),error=identity)
@@ -142,10 +155,16 @@ test_inventory_edits <- function() {
   commit(edit(child_stock,"passage",clear_value=TRUE))
   stopifnot(group(left)$passage==12L,is.null(group(unit)$passage),is.null(group(th$entity_id)$passage))
   a <- register("Pool A")
-  b <- register("Pool B")
+  b <- register("Pool B",7L)
   pooled <- save("passage",group_id=a$entity_id,occurred_at=at,harvested=2L,
     additional_pooled_sources=list(list(group_id=b$entity_id,harvested=2L)),outputs=list(output("Pooled"),output("Other pooled")))
-  commit(edit(b,"quantity",replacement_quantity=5L))
+  # The pooled record belongs to A, but the changed balance is B's.
+  update <- edit(b,"quantity",replacement_quantity=5L)
+  later <- update$changes$impact[-1L]
+  stopifnot(length(later)==1L,later[[1]]$group_id==b$entity_id,
+    endsWith(later[[1]]$metric,substr(pooled$event_id,1,8)),
+    later[[1]]$previous==5L,later[[1]]$replacement==3L)
+  commit(update)
   stopifnot(detail(pooled)$changes$sources[[2]]$remaining==3L)
   commit(edit(pooled,"source_quantities",replacement_quantities=rows(1L,3L)))
   stopifnot(qty(a$entity_id)==5L,qty(b$entity_id)==2L)

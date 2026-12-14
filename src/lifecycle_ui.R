@@ -105,33 +105,24 @@ lifecycle_inputs <- function(kind, group, zone) {
 }
 
 correction_line <- function(ch,zone) {
-  show_value <- function(value,unit) {
-    if (ch$field=="volume_ml")
-      return(collection_volume(list(volume_ml=value,display_volume_unit=unit)) %||% "(empty)")
+  show_value <- function(side) {
+    value <- ch[[side]]
     if (ch$field %in% c("source_quantities","destination_quantities"))
       return(paste(vapply(seq_along(value),function(i) paste(ch$labels[[i]],value[[i]]$quantity),""),collapse=", "))
     if (ch$field=="vial_contents") return(vial_description(value) %||% "Unknown")
-    if (ch$field=="occurred_at") return(local_time(value,zone,show_zone=TRUE))
-    value %||% "(empty)"
+    change_display(ch,side,zone)
   }
-  tagList(edit_labels[[ch$field]], " · ", show_value(ch$previous,ch$previous_unit), " → ",
-          show_value(ch$replacement,ch$replacement_unit))
+  tagList(change_label(ch$field), " · ", show_value("previous"), " → ", show_value("replacement"))
 }
 
 lifecycle_summary <- function(kind, detail, unit="vessel", zone=display_zone(), history=FALSE) {
   ch <- detail$changes
   if (kind == "correct") {
-    metric_value <- function(i,value) {
-      if (i$metric=="Live cells per unit") return(cell_count(value))
-      value %||% "Unknown"
-    }
     return(tagList(
       if (!is.null(ch$anchor)) p(paste("Starting group ·",ch$anchor)) else
         p(paste(c(title_for[[ch$target_kind]],if (!is.null(ch$target_at)) local_time(ch$target_at,zone)),collapse=" · ")),
       if (!history) p(correction_line(ch,zone)),
-      if (length(ch$impact)) data_table(c("Group","Field","Before","After"),lapply(ch$impact,function(i)
-        tags$tr(tags$td(i$label,tags$small(substr(i$group_id,1,8))),tags$td(i$metric),
-          tags$td(metric_value(i,i$previous)),tags$td(metric_value(i,i$replacement))))),
+      impact_ui(ch$impact,show_ids=TRUE),
       if (!history && !is.null(ch$reason)) p(paste("Reason ·", ch$reason))))
   }
   if (kind == "thaw") {

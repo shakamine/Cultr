@@ -271,6 +271,10 @@ route_pending_items <- function(db,affected,children,routes) {
       for (g in groups[-1L]) {
         values <- item[c("plan_id","kind","title","notes","day","time","destinations","amounts")]
         values$group_id <- g
+        # Follow-ups for unnamed destinations stay with the first successor.
+        for (j in seq_along(values$destinations))
+          if (!nzchar(values$destinations[[j]]$label))
+            values$destinations[[j]]$planned_id <- new_planned_group(db,"")
         plan_insert(db,values,"Copied to successor",source_id=id)
       }
     } else invalid("schedule","Unknown schedule action.")
