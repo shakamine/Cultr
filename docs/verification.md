@@ -21,13 +21,13 @@
 
 The acceptance instance used the committed application and a disposable SQLite database.
 
-`python3 tests/server_acceptance.py my-server` passed at the real `/acceptance/` subpath through SSH. The first client was Codex. It created the masters, group and observation, replayed the commit and recovered the receipt. A live browser saw a subsequent external feed, completed its own registration and observation flow, and exposed the same fields to Codex. With no browser open, the initial worker disappeared from the acceptance unit's cgroup after its 12-second idle timeout. Codex then read the records through a new R worker before a fresh browser rendered the result. The direct SQLite check found two groups, two episodes, two observations, six events and ten committed operations. Integrity check returned ok and foreign-key check returned no rows.
+`python3 tests/server_acceptance.py <ssh-alias>` passed at the real `/acceptance/` subpath through SSH. The first client was Codex. It created the masters, group and observation, replayed the commit and recovered the receipt. A live browser saw a subsequent external feed, completed its own registration and observation flow, and exposed the same fields to Codex. With no browser open, the initial worker disappeared from the acceptance unit's cgroup after its 12-second idle timeout. Codex then read the records through a new R worker before a fresh browser rendered the result. The direct SQLite check found two groups, two episodes, two observations, six events and ten committed operations. Integrity check returned ok and foreign-key check returned no rows.
 
 Two deployment findings were incorporated. The server's R startup settings overrode the intended package search path, so the worker wrapper now starts R with `--vanilla` and validates its library before activation. Shiny Server creates its own WebSocket to R, so the browser now obtains a one-use ticket with its original Host and Origin before its session can access any records. HTTP checks passed for invalid Host and Origin, tickets without a matching Origin, media type, request size and method. Socket inspection confirmed a loopback-only listener.
 
 ## Original loopback deployment
 
-The deployment checks passed on a separate server instance.
+The loopback service was checked with a browser and the MCP client.
 
 The numeric, service and browser-boundary tests also passed in the deployed Linux worker library using disposable databases. Redeploying the populated acceptance instance created an online backup. All ten tables, including schema hashes, observation history and receipts, matched the updated database when the backup was opened separately. Its integrity and foreign-key checks passed. The existing system Shiny Server stayed active. During an intentional stop, the Shiny Server launcher closed its listener and returned 143. The user units accept that SIGTERM exit status as a clean shutdown.
 
@@ -45,13 +45,13 @@ The schema-2 service test upgrades a populated schema-1 fixture and replays its 
 
 The same suite tests a five-parent pool across two groups, a stale secondary-parent revision, an injected allocation failure and complete rollback, two seeding methods, fixed-reference follow-up allocation, overdraw rejection, stale suspension previews and uncounted passage with an identified source. Separate pure-function tests cover live, total, zero/missing viability, dilution, density and available volume.
 
-On macOS, the M1 service and browser/MCP acceptance suites passed alongside the M2 tests. In the M2 browser scenario, Chrome performed passage, split, treatment and identification; the installed Codex client retrieved the records and committed a subsequent live-cell allocation. A fresh R worker recovered the same episodes and quantities. Both integration suites used disposable databases. Repeat with the commands in the README.
+On macOS, the M1 service and browser/MCP acceptance suites passed alongside the M2 tests. In the M2 browser scenario, Chrome performed passage, split, treatment and identification; the installed Codex client retrieved the records and committed a subsequent live-cell allocation. A fresh R worker recovered the same episodes and quantities. Both integration suites used disposable databases. See the [developer checks](reference/checks.md) for the current test commands.
 
 Live deployment rehearses the migration on a separate copy of its online backup before switching the published release. The live read-only check requires the five new operation kinds to be discoverable over MCP.
 
 ## M2 on the shared Shiny Server
 
-The deployment checks passed on a separate server instance.
+The installer backed up the database and verified the upgrade separately.
 
 The numeric and M2 service suites also passed on Linux using the deployed R library and temporary databases. The service suite covered the five-dish scenario, receipt replay, rollback and reopen. A separate read-only comparison against the pre-update backup found the original rows and columns preserved across all ten schema-1 tables, including prior migration records. The live DB contained migrations 1 and 2, passed the SQLite integrity check and had no foreign-key violations. All synthetic writes ran against disposable databases.
 
@@ -65,7 +65,7 @@ Supernatant collection kept both vessels active. Two one-vessel cell harvests le
 
 On macOS, Chrome and the installed Codex client worked against the same disposable DB. Codex thawed one of four vials while the frozen inventory was open. Chrome displayed the new balance, thawed a second vial, recorded both sample types, ended the last vessel and corrected an end note and an observation. The online backup was taken with the worker running. A fresh worker opened a separate restored file and Codex recovered the two remaining vials, original and effective values, source relation, histories and receipt. The service suite also compared every table and read view with the restored DB, checked SQLite integrity and foreign keys and confirmed that later writes to the source left the restored balance intact. A second restore to an existing path was rejected.
 
-The numeric, M1 service, browser boundary and M2 branching suites passed, as did the M1 and M2 Chrome/Codex scenarios. Run the five R test files and three acceptance scripts listed in the README. The production URL uses read-only acceptance checks.
+The numeric, M1 service, browser boundary and M2 branching suites passed, as did the M1 and M2 Chrome/Codex scenarios. The production URL uses read-only acceptance checks.
 
 ## M3 on the shared Shiny Server
 
@@ -77,7 +77,7 @@ Read-only checks covered tool discovery, inventory and reference data.
 
 The same test driver exercised the Mac loopback worker and a temporary app on the existing Linux port 3838 user-directory route. The temporary app used deployed application revision `30e9a89`, the pinned server library and a unique synthetic DB. Two Chrome tabs submitted competing previews. Two independent Codex app-server clients submitted the same freeze. After a live backup and a later marker, both environments reopened the original URL against a restored DB. The read-back included the surviving source quantity, remaining vials, thaw ancestry, full fixture histories and the original request receipt. All rehearsal clients exited and the temporary server route and files were removed.
 
-The M0 probe, the M1 through M3 local Chrome/Codex scenarios and the five R test suites also passed. The production route accepted the lab Mac and rejected invalid Host and Origin requests with HTTP 403. These checks cover the revised A24. Network reachability testing belongs to network operations. The [README](../README.md#m4-verification-and-remaining-limits) records results by environment, recovery scope and repeatable commands.
+The M0 probe, the M1 through M3 local Chrome/Codex scenarios and the five R test suites also passed. The production route accepted the lab Mac and rejected invalid Host and Origin requests with HTTP 403. These checks cover the revised A24. Network reachability testing belongs to network operations. The [M4 summary](reference/checks.md#m4-operational-drills) records results by environment, recovery scope and repeatable commands.
 
 ## Responsive entry and external thaw • December 11, 2026
 
@@ -95,13 +95,13 @@ The browser recorded two externally supplied vials seeded into three flasks with
 
 The phone checks used Chrome viewport emulation. Physical iOS and Android devices, their on-screen keyboards, and mobile Safari remain untested. Expanded optional fields or a long list of destinations can scroll inside the form while its footer stays visible.
 
-The deployment checks passed on a separate server instance.
+The installer backed up the database and verified the upgrade separately.
 
 The same form scenario then passed on a temporary sibling route using that deployed code and R library. It reproduced the viewport measurements above. The Codex client read back the browser's two seeding destinations, later seeding and external flask group, and replayed its own external thaw successfully. The synthetic route and database were removed after the clients disconnected. Production checks used reads only.
 
 ### Individual tracking, freeze quantities and counting volume
 
-On December 11, 2026, Chrome exercised these forms on the Mac and on my-server using release `95d3e97` with a separate synthetic DB. The identification form explained when individual tracking begins. Its preview left four of five dishes in the original group. A freeze preview showed two dishes harvested, three of five dishes still active, and three vials frozen. The source labels also matched well and flask cultures.
+On December 11, 2026, Chrome exercised these forms on the Mac and on the shared server using release `95d3e97` with a separate synthetic DB. The identification form explained when individual tracking begins. Its preview left four of five dishes in the original group. A freeze preview showed two dishes harvested, three of five dishes still active, and three vials frozen. The source labels also matched well and flask cultures.
 
 Entering 12.5 µL for counting showed 12.5 µL in both the preview and saved history. Codex read 0.0125 mL from the committed operation and measurement. The 5 mL fixture had 4.2875 mL available after counting and allocating 0.7 mL for seeding. The local branch scenario also verified that a blank counting volume stays omitted. All seven local R suites and the branch and lifecycle browser scenarios passed. The production URL passed read-only Chrome and Codex checks.
 
@@ -293,7 +293,7 @@ Read-only checks covered tool discovery, inventory and reference data.
 
 These results describe the development build before the database reset. See the [current format checks](#fresh-database-format) for the current build.
 
-Windows, December 13, 2026. R 4.6.2, SQLite schema 21, local Shiny workers and disposable data. The [current browser runner](../README.md#current-browser-checks) covers 15 scenarios. All 15 passed, including the Help scenario run separately. Both Node comparison tests and 39 R test files passed. The R checks covered the local application suites except the separate HTTP boundary test. Affected cases were repeated after fixes.
+Windows, December 13, 2026. R 4.6.2, SQLite schema 21, local Shiny workers and disposable data. The [current browser runner](reference/checks.md#browser-checks) covers 15 scenarios. All 15 passed, including the Help scenario run separately. Both Node comparison tests and 39 R test files passed. The R checks covered the local application suites except the separate HTTP boundary test. Affected cases were repeated after fixes.
 
 | Stage | Checks and results |
 | --- | --- |
@@ -314,7 +314,7 @@ Windows, December 13, 2026. Local Shiny, R 4.6.2 and fictional data. These check
 
 - Checked empty initialization, reopening saved data, rejection of unrecognized application IDs and versions without changing file contents, and SQLite integrity. Verified current-format backup, restore and rollback on disposable databases, including rejection of invalid snapshots and preservation of committed receipts.
 - Exercised the local browser runner across routine entry, edits, inventory, two tabs, split and passage, History, Lineage, Compare, export, schedules, links, date shifts, printing and Help. Tested the action menu at phone widths. For separate lifecycle and live refresh checks, a second local R process supplied the external writes.
-- Created the [display demo](../README.md#local-display-demo) from scratch through the service. Confirmed six active groups, two ended groups, two stocks, a linked completed item and seven pending items. In the browser, followed A04 through A02 to A01, checked the frozen inventory and opened the calendar.
+- Created the [display demo](../README.md#demo) from scratch through the service. Confirmed six active groups, two ended groups, two stocks, a linked completed item and seven pending items. In the browser, followed A04 through A02 to A01, checked the frozen inventory and opened the calendar.
 - No shared deployment, network boundary verification, external Codex client or physical device was part of this run.
 
 ## M12 regression checks
