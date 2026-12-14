@@ -29,9 +29,6 @@ def setup():
         (site / "app.R").write_text(wrapper.replace(source_db, json.dumps(str(state / "data/cultures.sqlite"))))
         shutil.copyfile(live / ".Rprofile", site / ".Rprofile")
         (site / "src").symlink_to((live / "src").resolve(strict=True))
-        demo = Path("docs/demo/demo.sqlite")
-        (site / demo.parent).mkdir(parents=True)
-        shutil.copyfile(live / demo, site / demo)
         link.symlink_to(site)
     except BaseException:
         shutil.rmtree(state)

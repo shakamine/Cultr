@@ -147,6 +147,7 @@
     root.append(editor);
 
     function updateActions() {
+      syncStart?.();
       const needsPreview = copying || (editing && draft.length > 1);
       const total = draft.reduce((n,r)=>n+(r.dates?.days().length || 1),0);
       if (mode==='new') save.textContent=total>1 ? 'Save '+total+' items' : 'Save schedule';
@@ -213,6 +214,8 @@
     }
     const targets = r => r.kind.value==='passage' ? [r.target,...r.outputs] : [r.target];
     const normalized = label=>label.trim().toLowerCase();
+    const destinationLabel=(index,source,day)=>
+      'Destination '+(index+1)+' · '+source+' · '+(day || 'Unscheduled');
     // Draft references are identities, not labels. If a defining row is removed,
     // let a remaining reference own its editable name instead of losing it.
     function syncGroups(submitting=false) {
@@ -235,8 +238,8 @@
       for (const r of draft) if (r.kind.value==='passage') r.outputs.forEach((t,j)=>{
         const source=r.target.group.selectedOptions[0]?.textContent || 'Unassigned';
         // Follow-ups refer to the first occurrence after sorting, as in payload().
-        const first=r.dates?.days()[0] || r.day.value || 'Unscheduled';
-        if (t.group.value==='new') destinationLabels.set(t.key,'Destination '+(j+1)+' · '+source+' · '+first);
+        const first=r.dates?.days()[0] || r.day.value;
+        if (t.group.value==='new') destinationLabels.set(t.key,destinationLabel(j,source,first));
       });
       const labels=[...names.values()].map(normalized);
       for (const t of active) {
@@ -345,7 +348,7 @@
         syncTimes();
       });
       const dayName = el('span','pe-weekday');
-      const clear = button('Clear',null,()=>{ day.value=''; updateDay(); day.focus(); },'pe-clear');
+      const clear = button('Clear',null,()=>{ day.value=''; updateDay(); syncStart?.(); day.focus(); },'pe-clear');
       clear.setAttribute('aria-label','Clear date');
       const dateLabel = labeled('Date',day,'pe-day',dayName);
       const updateDay = () => {
@@ -354,7 +357,7 @@
         clear.hidden = !day.value;
       };
       day.addEventListener('input',updateDay);
-      day.addEventListener('change',()=>{ updateDay(); syncGroups(); });
+      day.addEventListener('change',()=>{ updateDay(); syncStart?.(); syncGroups(); });
       updateDay();
       const notes = Object.assign(el('textarea','form-control'),{name:'notes',maxLength:2000,rows:2,value:source.notes || ''});
       const noteLabel = labeled('Notes',notes,'pe-notes',optional());
@@ -486,6 +489,21 @@
       if (days.has(null)) preview.append(el('section','pe-unscheduled',el('h4','','Unscheduled'),
         div('pv-slots',...days.get(null).map(calendarItem))));
     }
+    // plan_draft_groups copies an unnamed destination only if its original
+    // passage is also copied with that destination. Follow-ups can come first.
+    function copyPreview(rows) {
+      const labels=new Map();
+      rows.forEach((row,i)=>{
+        const original=draft[i].source.destinations;
+        row.destinations.forEach((d,j)=>{
+          if (!original?.some(o=>o.planned_id===d.planned_id && !o.label)) return;
+          const source=byId(row.group_id)?.label || row.planned_label ||
+            data.planned.find(g=>g.id===row.planned_id)?.label || 'Unassigned';
+          labels.set(d.planned_id,d.planned_label || destinationLabel(j,source,row.day));
+        });
+      });
+      return rows.map(row=>labels.has(row.planned_id) ? {...row,planned_label:labels.get(row.planned_id)} : row);
+    }
     function renderPreview() {
       const request=payload();
       const count=request.rows.length;
@@ -494,12 +512,13 @@
       preview.replaceChildren(el('h3','',name+' · '+count+(count===1?' item':' items')));
       if (mode==='new') return calendarPreview(request.rows);
       if (request.reason) preview.append(el('p','pe-hint',request.reason));
+      const after=copying ? copyPreview(request.rows) : request.rows;
       draft.forEach((r,i)=>{
         const source=div('pe-before');
         if (r.source.id) {
           source.append(el('span','pe-hint',planLabel(r.source)),describe(r.source));
         } else source.textContent='New item';
-        preview.append(div('pe-compare',source,el('span','pe-arrow','→'),describe(request.rows[i])));
+        preview.append(div('pe-compare',source,el('span','pe-arrow','→'),describe(after[i])));
       });
     }
     function togglePreview(show) {
@@ -533,22 +552,29 @@
     });
     form.addEventListener('input',e=>{ if (e.target.name==='title') e.target.setCustomValidity(''); });
 
-    const dated=sources.map(i=>i.day).filter(Boolean).sort();
-    if ((copying || sources.length>1) && dated.length) {
-      const start=field('start',{type:'date',id:'pe-start',value:dated[0],required:true,max:'9999-12-31'});
-      const week=el('span','pe-weekday',weekday(start.value));
+    let syncStart;
+    if (copying || editing) {
+      const start=field('start',{type:'date',id:'pe-start',required:true,max:'9999-12-31'});
+      const week=el('span','pe-weekday');
       const shift = div('pe-shift',labeled(copying?'First date for copies':'Move first date to',start,'',week),
         el('span','pe-hint','Shift all dated items together. Times and spacing stay the same.'));
+      const firstDay=()=>draft.map(r=>r.day.value).filter(Boolean).sort()[0];
+      syncStart=()=>{
+        const first=firstDay();
+        shift.hidden=start.disabled=!first || (editing && draft.length===1);
+        start.value=first || '';
+        week.textContent=first ? weekday(first) : '';
+      };
       start.addEventListener('change',()=>{
-        week.textContent=start.value ? weekday(start.value) : '';
-        if (!start.value) return;
-        const offset=dayNumber(start.value)-dayNumber(dated[0]);
+        if (!start.validity.valid) { week.textContent=''; return; }
+        const offset=dayNumber(start.value)-dayNumber(firstDay());
         for (const r of draft) {
-          if (r.source.day) {
-            r.day.value=addDays(r.source.day,offset);
-            r.updateDay();
-          }
+          if (!r.day.value) continue;
+          r.day.value=addDays(r.day.value,offset);
+          r.updateDay();
         }
+        syncGroups();
+        updateActions();
       });
       form.append(shift);
     }

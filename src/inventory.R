@@ -251,7 +251,7 @@ reconcile_inventory <- function(db,changes,group_id) {
       delta <- n-changes$previous[[i]]$quantity
       if (field=="source_quantities") {
         s <- d$changes$sources[[i]]
-        if (delta>s$remaining) invalid("quantity",paste("Insufficient vessels in",s$label))
+        if (delta>s$remaining) invalid("quantity",paste("Insufficient vessels in",changes$labels[[i]]))
         adjust(s$group_id,-delta)
         d$changes$sources[[i]]$remaining <- s$remaining-delta
         d$changes$sources[[i]]$harvested <- n

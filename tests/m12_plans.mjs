@@ -144,9 +144,70 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await click('pe-preview');
     const followup=find('.pe-draft').filter({hasText:'Observation'});
     assert.match(await followup.innerText(),/Destination 1 · Unassigned · 2027-01-07/);
+    await click('pe-back');
+    await change('#pe-name','January');
+    await change('.pe-row:last-child [name=day]','2027-01-11');
+    await click('pe-save');
+    await find('#plan_dialog').waitFor({state:'hidden'});
+    await tap('[data-plan-view=list]');
+    await tap('[data-plan-grouping=plan]');
+    const january=find('.pv-block').filter({hasText:'January'});
+    const open=name=>january.getByRole('button',{name,exact:true}).click();
+    const first=find('#pe-start');
+    const dates=()=>find('.pe-row [name=day]').evaluateAll(nodes=>nodes.map(n=>n.value));
+    const targets=()=>find('.pe-compare:last-child .pe-summary strong').allTextContents();
+    const original='Observation · Destination 1 · Unassigned · 2027-01-07 · planned';
+
+    // Omitting the defining passage leaves its follow-up on the original group.
+    await open('Duplicate');
+    await tap('.pe-row:first-child .pe-row-header .pe-remove');
+    assert.equal(await first.inputValue(),'2027-01-10');
+    await change('#pe-start','2027-01-20');
+    assert.deepEqual(await dates(),['2027-01-20','2027-01-21']);
+    await click('pe-preview');
+    assert.deepEqual(await targets(),[original,original]);
+    await click('pe-back');
+    await tap('.pe-row:first-child .pe-row-header .pe-remove');
+    await tap('.pe-row-toggle');
+    await tap('.pe-clear');
+    assert.ok(await first.isHidden());
+    await click('pe-preview');
+    assert.match(await find('.pe-compare > .pe-summary').innerText(),/Unscheduled/);
+    await click('pe-cancel');
+
+    // Only the right side describes the copied destination, including a new label.
+    await open('Duplicate');
+    await change('#pe-start','2027-01-21');
+    await click('pe-preview');
+    assert.deepEqual(await targets(),[original,'Observation · Destination 1 · Unassigned · 2027-01-21 · planned']);
+    await click('pe-back');
+    await change('.pe-row:first-child [name=destination_label]','Named copy');
+    await click('pe-preview');
+    assert.deepEqual(await targets(),[original,'Observation · Named copy · planned']);
+    await click('pe-cancel');
+
+    // Shift the dates currently in the form, including newly added items.
+    await open('Edit');
+    await tap('.pe-row:first-child .pe-clear');
+    assert.equal(await first.inputValue(),'2027-01-10');
+    await tap('.pe-row:nth-child(2) .pe-row-toggle');
+    await change('.pe-row:nth-child(2) [name=day]','2027-01-09');
+    assert.equal(await first.inputValue(),'2027-01-09');
+    await click('pe-another');
+    await change('.pe-row:last-child [name=kind]','feed');
+    await change('.pe-row:last-child [name=day]','2027-01-08');
+    assert.equal(await first.inputValue(),'2027-01-08');
+    await change('#pe-start','2027-01-20');
+    assert.deepEqual(await dates(),['','2027-01-21','2027-01-23','2027-01-20']);
+    assert.match(await find('.pe-row:nth-child(2) .pe-row-toggle').innerText(),/^2027-01-21 Thu/);
+    await click('pe-preview');
+    await click('pe-save');
+    await find('#plan_dialog').waitFor({state:'hidden'});
+    await open('Edit');
+    assert.deepEqual(await dates(),['2027-01-20','2027-01-21','2027-01-23','']);
     await click('pe-cancel');
     assert.deepEqual(errors,[]);
-    console.log('PASS: schedule calendar preview, time preference, destination amounts, collapsed rows, errors, mobile layout.');
+    console.log('PASS: schedule previews, date shifts, copied destinations, time preference, quantities, collapsed rows, errors, mobile layout.');
   } catch(e) {
     console.error(errors,await find('#plan_error').textContent(),(await find('body').innerText()).slice(-310));
     throw e;

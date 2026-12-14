@@ -33,7 +33,7 @@ $(function () {
   function action(op, data) {
     if (busy) return;
     activeOp=op;
-    message('');
+    message(op==='reset' && data.target==='demo'?'Preparing demo data…':'');
     loading(true);
     request(op,data);
   }
@@ -141,7 +141,7 @@ $(function () {
     if (data.reset) {
       const final=data.kind==='reset_final';
       el('action').textContent=final?data.title+'? (2 of 2)':'Review reset (1 of 2)';
-      const target=data.reset==='demo'?'fictional demo data with fixed dates':'an empty database';
+      const target=data.reset==='demo'?'fictional demo data dated relative to '+data.demo_day:'an empty database';
       description='Everyone will see '+target+'. This replaces all cultures, history, frozen stock, samples, plans, reference data and counter presets.';
       el('notice').textContent='Cultr will save and verify a “Before reset” backup. Existing backups and backup settings stay in place. All tabs must reload. Unsaved input and pending previews will be lost.';
       el('confirm').textContent=final?data.title:'Confirm choice';

@@ -186,6 +186,20 @@ test_export_fields <- function() {
                          outputs=list(list(label="Blank",vessel_id=vessel,quantity=1L,mode="ratio")))
   row <- find(snapshot(flags,without_amount$children[[1]]$group_id),without_amount)$destinations[[1]]
   stopifnot(row$mode=="ratio",is.null(row$dose),is.null(row$live_basis))
+
+  # A draw follows the stock ID even after the original label is reused or
+  # the corrected label is cleared. Its stored description stays untouched.
+  event("freeze",quantity=1L,vials=1L,label="OldLot")
+  draw <- function(group) find(call("get_culture_history",group_id=group)$events,thaw)$details
+  stopifnot(draw(root)$changes$stock_label=="NewLot",draw(thaw$entity_id)$changes$stock_label=="NewLot")
+  edit(lot,"stock_label",clear_value=TRUE)
+  stopifnot(is.null(draw(thaw$entity_id)$changes$stock_label),
+            is.null(find(snapshot(),thaw)$stock_label),
+            read_detail(db,thaw$event_id)$changes$stock_label=="OldLot")
+  commit_void(db,preview_void(db,thaw$event_id))
+  archived <- find(group_history(db,root)$events,thaw)
+  stopifnot(!is.null(archived$voided),archived$details$changes$stock_label=="OldLot")
+
   execute(db,"PRAGMA query_only=ON")
   boundary <- snapshot(all_on,branch)
   adjusted <- find(boundary,transfer)

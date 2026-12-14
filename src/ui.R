@@ -768,12 +768,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
       pool_ids(names(pool_options()))
     } else if (kind=="passage") {
-      parents <- list()
-      repeat {
-        batch <- call("list_cultures",list(limit=100L,offset=length(parents)))$cultures
-        parents <- c(parents,batch)
-        if (length(batch)<100L) break
-      }
+      parents <- list_cultures(db,list(limit=-1L))$cultures
       parents <- Filter(function(x) x$id!=row$id,parents)
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
     }

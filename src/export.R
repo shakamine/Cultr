@@ -50,7 +50,7 @@ export_snapshot <- function(db, ids, scope="current", passages=NULL, fields=expo
 export_summary <- function(snapshot) {
   events <- snapshot$records
   dates <- vapply(events,'[[',"","occurred_at")
-  days <- substr(compare_labels(dates,snapshot$time_zone),1,10)
+  days <- substr(local_time(dates,snapshot$time_zone),1,10)
   counts <- table(vapply(events,'[[',"","kind"))
   list(groups=lapply(snapshot$groups,function(g) g[c("id","label","cell_line","clone","passage")]),
        count=length(events),dates=if (length(days)) as.list(range(days)) else list(),

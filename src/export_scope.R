@@ -16,24 +16,14 @@ export_paths <- function(db,ids,scope,passages) {
 }
 
 export_scope_groups <- function(db,ids,members) {
-  rows <- query(db,"SELECT g.id,g.label,ep.cell_line_id,l.name AS cell_line,l.clone,g.episode_id,
+  rows <- query(db,paste0("WITH ",group_entries_sql,"
+    SELECT g.id,g.label,ep.cell_line_id,l.name AS cell_line,l.clone,g.episode_id,
       ep.passage,ep.passage_source,ep.started_at,ep.started_on,ep.start_precision,
       g.vessel_id,v.name AS vessel,v.unit AS quantity_unit,v.area_cm2,
-      g.medium AS entry_medium,
-      entry.id AS entry_event_id,entry.kind AS entry_kind,
-      CASE entry.kind
-        WHEN 'split_group' THEN (SELECT json_extract(child.value,'$.quantity')
-          FROM event_details d,json_each(d.detail_json,'$.children') child
-          WHERE d.event_id=entry.id AND json_extract(child.value,'$.group_id')=g.id)
-        ELSE COALESCE(a.quantity,entry.target_quantity)
-      END AS entry_quantity,g.quantity,g.status
-    FROM culture_groups g JOIN group_episodes ep ON ep.group_id=g.id
+      g.medium AS entry_medium,g.entry_event_id,g.entry_kind,g.entry_quantity,g.quantity,g.status
+    FROM group_entries g JOIN group_episodes ep ON ep.group_id=g.id
     JOIN cell_lines l ON l.id=ep.cell_line_id JOIN vessels v ON v.id=g.vessel_id
-    LEFT JOIN allocations a ON a.child_id=g.id
-    JOIN events entry ON entry.id=COALESCE(
-      (SELECT event_id FROM group_relations WHERE child_id=g.id LIMIT 1),
-      (SELECT id FROM events WHERE group_id=g.id AND kind IN ('register_group','thaw') LIMIT 1))
-    WHERE g.id IN (SELECT value FROM json_each(?)) ORDER BY g.rowid",json(as.list(members)))
+    WHERE g.id IN (SELECT value FROM json_each(?)) ORDER BY g.group_order"),json(as.list(members)))
   # A continuing source may have changed after its last included transfer.
   # Retain entry quantities for all groups and current balances only on request.
   rows$truncated <- !rows$id %in% ids

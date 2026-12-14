@@ -116,11 +116,18 @@ test_view_scope <- function() {
   }
   branch <- transfer_html(fork)
   pooled <- transfer_html(pool)
+  target <- edit_target(db,pool$event_id,group_snapshot(db,contributor$entity_id))
+  excess <- tryCatch(save("correct",group_id=contributor$entity_id,event_id=pool$event_id,
+    field="source_quantities",replacement_quantities=list(list(quantity=1L),list(quantity=5L))),
+    cultr_error=identity)
   thawed <- group_history(db,thaw$entity_id)$events[[1]]
   stopifnot(grepl("From Renamed",branch),grepl("Renamed · 4 of 5",branch),
             grepl("From Contributor + Renamed",pooled,fixed=TRUE),
             grepl('data-column="Parent group">Renamed</td>',pooled,fixed=TRUE),
             !grepl("Original",branch),!grepl("Original",pooled),
+            target$detail$changes$sources[[2]]$label=="Renamed",
+            identical(target$source_labels,list("Contributor","Renamed")),
+            inherits(excess,"cultr_error"),grepl("Renamed",excess$message),
             thawed$details$changes$source=="Renamed",
             read_detail(db,fork$event_id)$changes$source=="Original",
             read_detail(db,pool$event_id)$changes$sources[[2]]$label=="Original",
