@@ -8,6 +8,9 @@
 }
 body { margin: 0; background: #f3f6f3; color: var(--ink); font: 15px/1.45 Inter, "Helvetica Neue", Arial, sans-serif; }
 body > .container-fluid { padding: 0; }
+/* Let clicks in the space around a notification reach the form underneath. */
+#shiny-notification-panel { pointer-events: none; }
+#shiny-notification-panel .shiny-notification { pointer-events: auto; }
 .mast { background: #173d36; color: white; border-bottom: 3px solid #96bb9e; }
 .mast-inner, .workspace { width: min(1400px, calc(100% - 48px)); margin: 0 auto; }
 .mast-inner { min-height: 45px; display: flex; align-items: center; gap: 18px; }
