@@ -168,7 +168,12 @@ document.addEventListener('click', event => {
     if (field.matches(calendarField)) {
       const picked = $(field).bsDatepicker('getFormattedDate');
       field.setCustomValidity(field.value && field.value !== picked ? 'Enter a valid date (YYYY-MM-DD).' : '');
-    } else if (!field.matches('.confluence-slider') && !field.validity.badInput) continue;
+    } else if (!field.matches('.confluence-slider') && !field.validity.badInput) {
+      // Activating a button need not blur the field. Flush Shiny's pending
+      // number update before the action reads the previous value.
+      if (field === document.activeElement) $(field).trigger('change');
+      continue;
+    }
     if (field.validity.valid) continue;
     event.preventDefault();
     event.stopPropagation();
@@ -331,6 +336,29 @@ $(document).on('shiny:bound change', '#count_mode', function () {
 });
 $(document).on('click', '[data-remove-split]', function () {
   Shiny.setInputValue('remove_split', Number(this.dataset.removeSplit), {priority:'event'});
+});
+
+$(document).on('click', '.quantity-max', function () {
+  const field = document.getElementById(this.getAttribute('aria-controls'));
+  $(field).val(field.max).trigger('input').trigger('change');
+});
+
+// Keep one vessel in the source for a single destination. Otherwise each
+// destination needs at least one, including a row still being filled out.
+$(document).on('input change shiny:bound shiny:unbound', '#split_destinations input[type=number]', function () {
+  const rows = this.closest('#split_destinations');
+  const fields = [...rows.querySelectorAll('input[type=number].shiny-bound-input')];
+  const original = Number(rows.dataset.quantity);
+  const total = Math.min(Number(rows.dataset.available ?? original), original - (fields.length === 1 ? 1 : 0));
+  const reserved = fields.map(el => Math.min(total, Math.max(1, Math.ceil(el.valueAsNumber) || 1)));
+  const used = reserved.reduce((sum, n) => sum + n, 0);
+  fields.forEach((field, i) => {
+    const maximum = Math.max(0, total - used + reserved[i]);
+    const button = document.getElementById(field.id + '-limit');
+    field.max = maximum;
+    button.textContent = 'Max ' + maximum;
+    button.disabled = maximum === 0;
+  });
 });
 
 $(document).on('click', '.recent-media button', function () {

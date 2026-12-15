@@ -82,6 +82,10 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await find('#details').getByText('Example',{exact:true}).first().waitFor();
     assert.equal(await find('#details [data-event-kind=observe]').count(),1);
     await click('action_freeze');
+    await find('#cells_per_vial').waitFor();
+    assert.deepEqual(await find('#vial_mode .radio-inline').allInnerTexts(),['Cell count','Well equivalents']);
+    assert.equal(await find('#vial_mode input:checked').inputValue(),'cells');
+    assert.equal(await find('#cells_per_vial').inputValue(),'');
     await click('save_record');
     await find('.important-omission').waitFor();
     assert.equal(await find('#commit').innerText(),'Save with unknown contents');

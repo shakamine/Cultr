@@ -131,10 +131,15 @@ test_edit_batches <- function() {
   preview <- review_edit(db,form,values)
   check_warning(preview,"Missing stock label")
   stopifnot(!preview$required,is.null(edit_omission(values)),draft(frozen)$target$stock_label=="Lot")
-  input$vial_mode <- "unknown"
+  input$cells_per_vial <- NA_real_
   values <- record_edit_values(form,input,"UTC",integer(),character())
   check_warning(review_edit(db,form,values),"Missing stock label")
-  stopifnot(edit_omission(values)$title=="Unknown contents per vial")
+  stopifnot(identical(edit_omission(values)$title,"Unknown contents per vial"))
+  commit_edit(db,form,values,ctx)
+  cleared <- draft(frozen)
+  stock <- query(db,"SELECT cells_per_vial FROM frozen_stocks WHERE freeze_event_id=?",frozen$event_id)
+  stopifnot(is.null(cleared$target$vial_contents),nrow(stock)==1L,is.na(stock$cells_per_vial),
+            is.null(edit_omission(record_edit_values(cleared,input,"UTC",integer(),character()))))
 
   # Correct either parent in History. Only its branch follows the correction.
   a <- save("register_group",label="Parent A",cell_line_id=line,vessel_id=vessel,quantity=2L,passage=2L)

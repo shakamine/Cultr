@@ -263,11 +263,11 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .extra-fields[open] > summary::after { transform: rotate(225deg); }
 .extra-fields[open] > summary { margin-bottom: 6px; }
-.modal-body .shiny-options-group { display: flex; flex-wrap: wrap; gap: 4px; }
-.modal-body .radio-inline { display: inline-flex; align-items: center; gap: 6px; min-height: 33px;
+.modal-body .shiny-options-group, .pe-vial-mode { display: flex; flex-wrap: wrap; gap: 4px; }
+:is(.modal-body,.pe-vial-mode) .radio-inline { display: inline-flex; align-items: center; gap: 6px; min-height: 33px;
   margin: 0; padding: 4px 9px; border: 1px solid var(--button-border); border-radius: 5px; font-size: 13px; }
-.modal-body .radio-inline:has(input:checked) { background: var(--selected); border-color: #649a7d; color: var(--ink); }
-.modal-body .radio-inline input[type=radio] { position: static; margin: 0; accent-color: var(--teal); }
+:is(.modal-body,.pe-vial-mode) .radio-inline:has(input:checked) { background: var(--selected); border-color: #649a7d; color: var(--ink); }
+:is(.modal-body,.pe-vial-mode) .radio-inline input[type=radio] { position: static; margin: 0; accent-color: var(--teal); }
 .passage-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; align-items: start; }
 .freeze-destination { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 .modal-content:not(:has(#include_freeze:checked)) .freeze-prefix { display: none; }
@@ -277,8 +277,14 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
 .collection-section, .destination-editor, .inset-section { padding: 13px; border: 1px solid var(--line); border-radius: 7px; min-width: 0; }
 .collection-section { background: var(--subtle); }
 .collection-section label { overflow-wrap: anywhere; }
-.harvest-quantity { display: flex; align-items: center; gap: 7px; }
-.harvest-quantity span { white-space: nowrap; color: var(--teal); font-size: 13px; font-weight: 600; }
+.limited-quantity { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.limited-quantity input { flex: 1 1 64px; padding-inline: 7px; }
+.quantity-max {
+  white-space: nowrap; min-height: 34px; padding: 3px 7px; font-size: 13px; font-weight: 600;
+  color: var(--teal); background: var(--tint); border: 1px solid var(--line); border-radius: 5px;
+}
+.quantity-max:enabled:is(:hover,:focus-visible) { background: var(--selected); border-color: var(--teal); }
+.quantity-max:disabled { color: var(--muted); cursor: not-allowed; }
 .collection-section > h3, .inset-section > h3, .section-head h3 { margin: 0; font-size: 17px; }
 .collection-section > h3, .inset-section > h3, .section-head { margin-bottom: 10px; }
 .section-head .btn, .remove-row { font-size: 12px; padding: 5px 8px; }
@@ -325,8 +331,8 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
   .modal-body { padding: 10px 12px; }
   .modal-title { font-size: 19px; }
   .modal-body input.form-control, .modal-body select, .modal-body textarea, .modal-body .selectize-input { font-size: 16px; min-height: 40px; }
-  .optional-time:not([open]) summary, .start-unknown .checkbox { min-height: 40px; }
-  .modal-body .radio-inline { min-height: 38px; }
+  .optional-time:not([open]) summary, .start-unknown .checkbox, .quantity-max { min-height: 40px; }
+  :is(.modal-body,.pe-vial-mode) .radio-inline { min-height: 38px; }
   .btn { min-height: 38px; }
   .field-grid { gap: 9px 10px; }
   .collection-section, .destination-editor { padding: 10px; }
@@ -344,7 +350,7 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
   .field-grid { gap: 7px 8px; }
   .collection-section, .destination-editor { padding: 8px; }
   .modal-body { padding: 8px; }
-  .modal-body .radio-inline { padding: 4px 6px; }
+  :is(.modal-body,.pe-vial-mode) .radio-inline { padding: 4px 6px; }
   .passage-steps button { font-size: 13px; }
   .collection-section > .field-grid { row-gap: 5px; }
   .collection-section .control-label { display: block; margin-bottom: 2px; }

@@ -17,7 +17,7 @@
 .label-suggestions button:is(:hover,:focus-visible) { border-color: var(--teal); }
 .split-row {
   display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(116px,27%) auto;
+  grid-template-columns: minmax(0,1fr) minmax(155px,31%) auto;
   gap: 10px;
   align-items: baseline;
 }

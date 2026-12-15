@@ -61,7 +61,7 @@
     destination_passage: 'Enter the reported passage number for the new groups if the source number is unknown.',
     count_mode: 'Choose whether the reading counts live cells or all cells, or leave it uncounted.',
     concentration: 'Enter the counter reading in cells per mL for the selected count type.',
-    viability_pct: 'Percentage of counted cells that were live.',
+    viability_pct: 'Percentage of counted cells that were live. Needed to calculate live cells from a Total reading.',
     volume_ml: 'Total suspension volume in mL before subtracting the amount taken for counting.',
     consumed_ul: 'Volume used for counting in µL. This reduces the amount available for destinations.',
     uncorrected_dilution: 'Cultr multiplies the reading by this value. A value of 1 leaves it unchanged.',
@@ -77,7 +77,7 @@
     cells: 'Target number of live cells for each vessel in this destination.',
     vials: 'Enter the number of frozen vials involved in this record.',
     storage_location: 'Freezer, box or position used to find the frozen stock.',
-    vial_mode: 'Describe each vial by cell count or by well equivalents and confluence.',
+    vial_mode: 'Enter a cell count or well equivalents with confluence. Leave the fields blank if unknown.',
     cells_per_vial: 'Cell count for one vial, independent of the number of vials in the lot.',
     wells_per_vial: 'Number of wells represented by the contents of one vial. Fractions are allowed.',
     external_source: 'Label, lot or origin of vials that came from outside Cultr.',
@@ -226,6 +226,8 @@
   ];
 
   function describe(control) {
+    if (control.matches('.quantity-max')) return 'Use the maximum available quantity.';
+    if (control.closest('.pe-vial-mode')) return hints.vial_mode;
     if (control.id === 'pick_void') return control.getAttribute('aria-description') ||
       'Check the effects of voiding this record before confirming.';
     const key = (control.id || control.name || control.closest('.shiny-date-input')?.id || '')

@@ -46,6 +46,25 @@ for (kind in c("freeze","thaw")) {
 inputs$volume_ml <- 5
 stopifnot(identical(measurement_input(collect(character())),list(volume_ml=5)))
 
+# Blank contents need confirmation. Hidden values from the other mode never count.
+stock <- list(vials=1L,vial_mode="cells",cells_per_vial="",wells_per_vial=1,confluence_pct=0)
+freeze <- form_operation(list(kind="freeze"),c(list(performed_mode="day",performed_day=day),stock),"UTC")
+stopifnot(!any(names(vial_fields) %in% names(freeze)),
+          identical(important_omission(freeze)$title,"Unknown contents per vial"))
+stock$vial_mode <- "wells"
+stock$cells_per_vial <- 100
+stopifnot(identical(vial_values(stock),list(wells_per_vial=1,confluence_pct=0)))
+for (key in c("wells_per_vial","confluence_pct")) {
+  partial <- stock
+  partial[[key]] <- NA_real_
+  error <- tryCatch(vial_values(partial),cultr_error=identity)
+  stopifnot(inherits(error,"cultr_error"),grepl("both well equivalents and confluence",error$message))
+}
+stock$wells_per_vial <- stock$confluence_pct <- NA_real_
+combined <- form_operation(f,c(inputs,stock,list(include_freeze=TRUE)),"UTC",dest_ids=2L)
+stopifnot(identical(combined$freeze,list(vials=1L)),
+          identical(important_omission(combined)$title,"Unknown contents per vial"))
+
 edit <- list(kind="correct",group=list(id="source"),event_id="record")
 op <- form_operation(edit,list(edit_passage=0L),"UTC")
 stopifnot(op$field=="passage",identical(op$replacement_passage,0L))

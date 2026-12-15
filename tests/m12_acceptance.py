@@ -34,6 +34,7 @@ SCENARIOS = {
     "split-sort": ("browser.mjs", "fixtures/browser.R"),
     "branch": ("browser.mjs", "fixtures/browser.R"),
     "passage-shortfall": ("passage_shortfall.mjs", "fixtures/browser.R"),
+    "passage-counts": ("passage_counts.mjs", "fixtures/browser.R"),
     "plans": ("browser.mjs", "fixtures/browser.R"),
     "plan-links": ("browser.mjs", "fixtures/browser.R"),
     "plan-shift": ("browser.mjs", "fixtures/browser.R"),

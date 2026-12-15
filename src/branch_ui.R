@@ -31,15 +31,9 @@ group_label_checks <- function(db,kind,ids,labels,base,parents,stored,planned,re
 
 harvest_quantity_input <- function(row,pooled=FALSE,value=1L) {
   id <- if (pooled) paste0("harvest_",row$id) else "harvested"
-  limit <- paste0(id,"-limit")
   label <- paste("Harvested",unit_name(row$quantity_unit %||% "vessel",TRUE))
   if (pooled) label <- paste(label,"from",row$label)
-  div(id=if (pooled) paste0(id,"_row"),class="form-group shiny-input-container",
-    tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
-    div(class="harvest-quantity",
-      tags$input(type="number",class="form-control",id=id,value=value,min=1,max=row$quantity,
-        step=1,`aria-describedby`=limit),
-      tags$span(id=limit,paste("Max",row$quantity))))
+  quantity_input(id,label,value,row$max_quantity %||% row$quantity,row_id=if (pooled) paste0(id,"_row"))
 }
 
 destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,saved=FALSE,added=FALSE,media=character()) {
@@ -89,7 +83,7 @@ split_row <- function(i,source,saved=NULL,added=FALSE) {
   div(id=paste0(prefix,"row"),class=paste("split-row",if (added) "added-destination"),
     role="group",`aria-label`=paste("Destination",i),
     group_label_input(paste0(prefix,"label"),base=source$label,value=saved$label),
-    vessel_quantity(paste0(prefix,"quantity"),source$quantity_unit,saved$quantity %||% 1L),
+    vessel_quantity(paste0(prefix,"quantity"),source$quantity_unit,saved$quantity %||% 1L,source$quantity-1L),
     tags$button(type="button",class="group-link remove-split",`data-remove-split`=i,
       `aria-label`=paste("Remove destination",i),"Remove"))
 }
@@ -97,8 +91,9 @@ split_row <- function(i,source,saved=NULL,added=FALSE) {
 split_inputs <- function(source,destinations=NULL) {
   tags$section(class="destination-editor split-editor wide-field",
     div(class="section-head",tags$h3("New groups"),actionButton("add_output","+ Add group")),
-    div(id="split_destinations",if (length(destinations))
-      lapply(seq_along(destinations),function(i) split_row(i,source,destinations[[i]])) else split_row(1L,source)),
+    div(id="split_destinations",`data-quantity`=source$quantity,`data-available`=source$max_quantity,
+      if (length(destinations))
+        lapply(seq_along(destinations),function(i) split_row(i,source,destinations[[i]])) else split_row(1L,source)),
     div(class="split-balance",`aria-live`="polite",textOutput("split_balance")))
 }
 
@@ -125,7 +120,7 @@ allocation_values <- function(a) {
        "Volume to seed"=seed_volume(a$ml_per_unit,a$unit),
        "Live cells"=tagList(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
                             if (target && !is.null(a$dose)) tags$small("Target")),
-       "Live cells/cm²"=tagList(cell_count(a$live_per_cm2),if (target && !is.null(a$live_per_cm2)) tags$small("Target")))
+       "Live cells/cm²"=tagList(cell_density(a$live_per_cm2),if (target && !is.null(a$live_per_cm2)) tags$small("Target")))
 }
 
 split_balance <- function(changes) {

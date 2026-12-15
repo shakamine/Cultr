@@ -17,10 +17,16 @@
 }
 .pe-amount-fields:empty { display: none; }
 .pe-amount-fields:has(> :only-child) { max-width: 210px; }
+.pe-amount-fields:has(.pe-vial-mode) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.pe-vial-mode { grid-column: 1 / -1; }
+.pe-vial-mode legend { border: 0; color: inherit; }
 .pe-amount-output { border-top: 1px solid var(--line); padding: 8px 0; }
 .pe-amount-output > strong { display: block; font-size: 13px; color: var(--teal); margin-bottom: 5px; }
 .pe-amount-output:last-child { padding-bottom: 0; }
 @container (max-width: 520px) {
   .pe-amount-fields:has(> :only-child) { max-width: none; }
   .pe-amounts summary { padding-block: 6px; }
+}
+@container (max-width: 380px) {
+  .pe-amount-fields:has(.pe-vial-mode) { grid-template-columns: minmax(0,1fr); }
 }

@@ -412,7 +412,7 @@
         block.append(r.dates.root);
       }
       block.append(taskLabel,target.plannedLabel,destinations);
-      r.amounts=window.cultrPlanAmounts(source,{el,div,field,select,labeled,optional});
+      r.amounts=window.cultrPlanAmounts(source,{el,div,field,select,labeled,optional,rowKey:target.key});
       block.append(r.amounts.root);
       block.append(noteLabel);
       if (after) {

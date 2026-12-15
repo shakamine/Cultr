@@ -129,11 +129,11 @@ vial_count_details <- function(ch) {
 }
 
 vial_inputs <- function(values=list()) {
-  selected <- values$vial_mode %||% if (!is.null(values$cells_per_vial)) "cells" else if (!is.null(values$wells_per_vial)) "wells" else "unknown"
+  selected <- values$vial_mode %||% if (!is.null(values$wells_per_vial)) "wells" else "cells"
   pct <- numericInput("confluence_pct","Confluence (%)",values$confluence_pct %||% NA,min=0,max=100,step="any")
   tagList(
-    wide_field(selectInput("vial_mode","Contents per vial",
-      c("Unknown"="unknown","Cell count"="cells","Well equivalents and confluence"="wells"),selected=selected,selectize=FALSE)),
+    wide_field(radioButtons("vial_mode","Contents per vial",
+      c("Cell count"="cells","Well equivalents"="wells"),selected=selected,inline=TRUE)),
     conditionalPanel("input.vial_mode === 'cells'",class="wide-field",
       count_input("cells_per_vial","Cells per vial",values$cells_per_vial)),
     conditionalPanel("input.vial_mode === 'wells'",class="wide-field",
@@ -142,12 +142,10 @@ vial_inputs <- function(values=list()) {
 }
 
 vial_values <- function(input) {
-  keys <- switch(input$vial_mode, cells="cells_per_vial",wells=c("wells_per_vial","confluence_pct"),character())
+  keys <- if (identical(input$vial_mode,"wells")) c("wells_per_vial","confluence_pct") else "cells_per_vial"
   values <- list()
-  for (key in keys) {
-    if (blank(input[[key]])) input_error(key,"Enter a value or choose Unknown under Contents per vial.")
-    values[[key]] <- input[[key]]
-  }
+  for (key in keys) if (!blank(input[[key]])) values[[key]] <- input[[key]]
+  validate_vial_contents(values)
   values
 }
 
@@ -182,8 +180,7 @@ lifecycle_inputs <- function(kind, group, zone, presets=character(), freezing_me
   quantity_label <- if (kind == "freeze") paste(tools::toTitleCase(units), "harvested for freezing") else paste("Number of", units)
   tagList(
     performed_input(zone),
-    numericInput("quantity", paste0(quantity_label," (",group$quantity," available)"), if (kind == "end") group$quantity else 1L,
-                 min = 1L, max = group$quantity, step = 1L),
+    quantity_input("quantity",quantity_label,if (kind=="end") group$quantity else 1L,group$quantity),
     if (kind == "freeze") tagList(
       wide_field(actionLink("freeze_to_passage",tagList(culture_icon("passage")," Switch to Freeze & Passage"))),
       stock_inputs(freezing_media=freezing_media),counter_inputs(NULL,presets)),
