@@ -77,6 +77,9 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await until(visible('#details .history-head'), 'initial history');
   const root = await evaluate(detailId);
   await click('feed');
+  const media = page.locator('.recent-media button');
+  await media.first().waitFor();
+  assert.deepEqual(await media.allTextContents(),['Example medium']);
   await fill('medium','Fixture change');
   await performAfterObservation(1);
   await click('save_record');
@@ -132,6 +135,10 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await until(selected(root),'root selected in Family');
   await switchMode('timeline', root, 'family', true, true);
   await tap(edit('feed'));
+  await media.first().waitFor();
+  assert.deepEqual(await media.allTextContents(),['Fixture change','Example medium']);
+  await media.last().click();
+  assert.equal(await page.locator('#edit_medium').inputValue(),'Example medium');
   await fill('edit_medium','Revised fixture');
   await click('save_record');
   await click('commit');

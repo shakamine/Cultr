@@ -315,6 +315,11 @@ $(document).on('click', '[data-remove-split]', function () {
   Shiny.setInputValue('remove_split', Number(this.dataset.removeSplit), {priority:'event'});
 });
 
+$(document).on('click', '.recent-media button', function () {
+  const input = document.getElementById(this.getAttribute('aria-controls'));
+  $(input).val(this.textContent).trigger('input').trigger('change');
+});
+
 $(document).on('shiny:bound', '.group-label-field input', function () {
   Shiny.setInputValue('label_context', this.closest('.group-label-field').dataset.sourceLabel || 'Group',
     {priority:'event'});

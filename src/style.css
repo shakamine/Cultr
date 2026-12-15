@@ -241,6 +241,12 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
   width: 8px; height: 8px; border: solid var(--teal); border-width: 0 2px 2px 0;
   transform: rotate(45deg); pointer-events: none; }
 .field-hint { display: block; margin-top: 3px; font-size: 12px; }
+.recent-media { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.recent-media button {
+  max-width: 100%; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px;
+  color: var(--teal); background: var(--tint); font-size: 13px; overflow-wrap: anywhere;
+}
+.recent-media button:hover, .recent-media button:focus-visible { background: var(--selected); border-color: var(--teal); }
 .extra-fields { min-width: 0; border-top: 1px solid var(--line); }
 .extra-fields > summary { cursor: pointer; color: var(--teal); font-weight: 600; font-size: 13px; padding: 7px 0 3px; }
 .extra-fields > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; list-style: none; }

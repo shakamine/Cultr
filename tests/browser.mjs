@@ -444,6 +444,11 @@ await runBrowser(url, mode, async controls => {
     }
     await click('add_output');
     await fill('dest_2_label','Extra plate');
+    await tap('.destination details:has(#dest_2_medium) > summary');
+    await fill('dest_2_medium','');
+    await tap('.recent-media button[aria-controls=dest_2_medium]');
+    assert.equal(await page.locator('#dest_2_medium').inputValue(),'Example medium');
+    assert.equal(await page.locator('#dest_1_medium').inputValue(),'');
     await page.locator('#dest_2_vessel_id').selectOption({label:'Example plate'});
     await fill('dest_2_mode','live_cells');
     await fill('dest_2_cells','600000');

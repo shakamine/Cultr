@@ -534,7 +534,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       performed_input(zone,registration=TRUE),
       record_notes(
         count_input("seed_live_per_unit",tagList("Initial live cells per ",unit_text(unit))),
-        textInput("medium","Medium"),textInput("treatment","Initial treatment"),textInput("location","Location")))))
+        medium_input(recent_media(db)),textInput("treatment","Initial treatment"),textInput("location","Location")))))
   }
   observeEvent(input$new_group,register_form())
   event_form <- function(kind, r=req(selected()),scheduled=NULL) {
@@ -542,7 +542,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
       performed_input(zone,observation=kind=="observe"),
       if (kind=="treat") textInput("treatment","Treatment"),
-      if (kind=="feed") textInput("medium","Medium used (optional)",r$medium %||% ""),
+      if (kind=="feed") medium_input(recent_media(db),label="Medium used (optional)",value=r$medium),
       if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=kind!="observe"),
       if (kind=="note") wide_field(textAreaInput("note","Note",rows=4,width="100%"))
       else if (kind=="observe") record_notes(
@@ -586,7 +586,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       tags$section(class="vessel-scope inset-section wide-field", tags$h3("Seeding destination"),
         field_grid(group_label_input(title="New culture label",base=stock$source_label), vessel_picker("vessel_id",m$vessels,"Seed into"),
                    vessel_quantity("quantity",m$vessels[[1]]$unit))),
-      record_notes(textInput("medium","Medium"),textInput("treatment","Initial treatment"),
+      record_notes(medium_input(recent_media(db)),textInput("treatment","Initial treatment"),
                    textInput("location","Culture location")))
   }
   observeEvent(input$external_thaw, thaw_form())
@@ -643,7 +643,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     } else {
       form(list(kind="correct",group=row,event_id=event$id,target=target,version=change_version(db)))
       record_modal(paste("Edit",title_for[[event$kind]],"·",row$label),topic="corrections",
-                   record_edit_inputs(target,zone),void_action=void_button(db,form()))
+                   record_edit_inputs(target,zone,recent_media(db)),void_action=void_button(db,form()))
     }
   },cultr_error=edit_unavailable))
   observeEvent(input$pick_void,{
@@ -835,7 +835,7 @@ mount_workspace <- function(input, output, session, db, zone) {
                     `aria-pressed`="true","Collection & count"),
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
-      div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing))),
+      div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing,recent_media(db)))),
       wide=TRUE,steps=TRUE)
   }
   output$split_balance <- renderText({
@@ -872,7 +872,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       form(f)
     }
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,added=editing))
-    else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,added=editing),select=select)
+    else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,
+                   added=editing,media=recent_media(db)),select=select)
   }
   observeEvent(input$add_output,add_destination())
   observeEvent(input$use_planned, {
