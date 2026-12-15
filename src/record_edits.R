@@ -237,6 +237,8 @@ review_edit <- function(db,f,values) {
     execute(db,"RELEASE record_review")
   })
   result <- apply_edit_fields(db,f,values)
+  for (ch in result$fields)
+    result$warnings <- c(result$warnings,correction_warnings(db,ch))
   result$required <- isTRUE(result$required) || !is.null(result$shortfall) ||
     length(result$removed)>0 || length(result$impact)>0
   result$links <- edit_plan_preview(db,edit_plan_scope(db,f$event_id,result$impact))

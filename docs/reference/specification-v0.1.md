@@ -403,7 +403,7 @@ Retire **Method** as a separate field for new observations. Use **Note** for any
 
 **Volume to seed.** In Preview, use μL below 1 mL and mL otherwise. Show at most one decimal place and use `<0.1 μL` for positive volumes below 0.1 μL. Keep calculations at full precision.
 
-**Chronology and selection.** Explain date conflicts using the action, the affected group or stock, the conflicting record and its local date and time when available. When the last active vessel leaves a group, clear the automatic search for that group. Preserve manual searches.
+**Chronology and selection.** Explain date conflicts using the action, the affected group or stock, the conflicting record and its local date and time when available. Clear the automatic search for a group when its last active vessel leaves or an edit or cancellation removes the group. Preserve manual searches.
 
 **Validation messages.** Name the affected field and group or destination. Give the allowed range or conflicting record when known. Keep MCP error codes and field keys separate from the message. Show the latest error above the record form buttons and keep the draft intact.
 
@@ -426,7 +426,7 @@ Check a selected suggestion immediately, even for short names. Recheck availabil
 
 **Freeze inventory.** Use one stock record for one or more vials. Record separately labeled vials as separate stocks with one vial each. Keep the number of source vessels separate from the number of vials frozen. Keep the stock label and storage location optional. Preserve the existing dated **Unlabeled** display and short IDs for duplicate display names.
 
-Keep each stock linked to its source and thaw history by ID. In **Frozen stock**, show the source group link, passage at freezing (`P?` if unknown) and local freeze date with weekday under **Source culture**. A combined Freeze & Passage uses the source passage number. Recalculate remaining counts after corrections and reject changes that cannot cover recorded thaws.
+Keep each stock linked to its source and thaw history by ID. In **Frozen stock**, show the source group link, passage at freezing (`P?` if unknown) and local freeze date with weekday under **Source culture**. For a pooled Freeze & Passage, link every source and show the pool's passage separately as **Pooled · P4**. Correcting one branch can change the pool's passage while other sources retain their numbers. Recalculate remaining counts after corrections and reject changes that cannot cover recorded thaws.
 
 **Freeze warnings.** Treat **Unknown** in **Contents per vial** as an important omission. Show **Unknown contents per vial** and offer **Back to edit** or **Save with unknown contents**. Require one confirmation on direct **Save** or in **Preview**. A blank **Frozen stock label** gets an ordinary **Missing stock label** warning in Preview only. If both are missing, show the contents warning first and require no additional confirmation for the label. Leave **Storage location** and **Note** optional without warnings. Incomplete entries for a selected contents type still require correction or an explicit switch to **Unknown**.
 
@@ -442,7 +442,7 @@ Keep each stock linked to its source and thaw history by ID. In **Frozen stock**
 
 Keep **Thaw external vials** available for sources outside the inventory. These entries leave managed stock balances unchanged. On both forms, group **Medium**, **Initial treatment** and **Culture location** under **More options**. Add no important omission warnings for Thaw.
 
-**Harvest cells and Collect supernatant.** Require the number of affected vessels and show the available count beside the field. **Harvest cells** subtracts that number from the active count. **Collect supernatant** leaves the active count unchanged. Tracking sample inventory after collection is outside scope.
+**Harvest cells and Collect supernatant.** Require the number of affected vessels and show the available count beside the field. **Harvest cells** subtracts that number from the active count. **Collect supernatant** leaves the active count unchanged. Allow a collection to be logged before an existing routine entry if the same vessels were active at the time. Tracking sample inventory after collection is outside scope.
 
 Keep **Sample label** and **Collected volume** optional. Allow repeated sample labels within and across both operations, including when editing earlier records. Use stable IDs to distinguish records. Retain a separate volume unit selector with **mL** as the default and **μL** as the other choice. Omitting or clearing either optional field produces no warning.
 

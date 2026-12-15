@@ -201,9 +201,10 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
   }
   qty <- g$quantity+delta
   if (qty<0) invalid("quantity",sprintf('Group "%s" has %s left. This change would remove %d.',g$label,vessel_count(g$quantity),-delta))
-  if (qty>0) {
-    clash <- query(db,"SELECT id FROM culture_groups WHERE id!=? AND label=? AND status='active'",gid,g$label)
-    if (nrow(clash)) invalid("quantity",sprintf('Reopening "%s" would duplicate the active group label. Rename one group first.',g$label))
+  if (qty>0 && g$status=="ended") {
+    active <- query(db,"SELECT label FROM culture_groups WHERE status='active'")$label
+    if (label_keys(g$label) %in% label_keys(active))
+      invalid("quantity",sprintf('Reopening "%s" would duplicate the active group label. Rename one group first.',g$label))
   }
   execute(db,"UPDATE culture_groups SET quantity=?,status=? WHERE id=?",qty,if (qty) "active" else "ended",gid)
 }

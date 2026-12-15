@@ -116,6 +116,66 @@ test_edit_batches <- function() {
                              list(field="volume_ml",replacement_volume_ml=0.5,replacement_volume_unit="uL")))
   preview <- check_units(sample,change,"0.5 mL","500 μL")
   stopifnot(draft(sample)$target$volume_ml==0.5,draft(sample)$target$display_volume_unit=="uL")
+
+  # A warning in Preview alone must not force another confirmation on Save.
+  check_warning <- function(preview,message) {
+    html <- as.character(review_edit_ui(preview,"UTC"))
+    stopifnot(identical(preview$warnings,list(message)),grepl(message,html,fixed=TRUE),
+              grepl('class="record-warning"',html,fixed=TRUE),grepl('role="alert"',html,fixed=TRUE))
+  }
+  day <- "2026-03-04"
+  frozen <- save("freeze",group_id=id,occurred_at=day,quantity=1L,vials=1L,label="Lot",cells_per_vial=10)
+  form <- draft(frozen)
+  input <- list(edit_quantity=1L,edit_vials=1L,edit_stock_label="",vial_mode="cells",cells_per_vial=10)
+  values <- record_edit_values(form,input,"UTC",integer(),character())
+  preview <- review_edit(db,form,values)
+  check_warning(preview,"Missing stock label")
+  stopifnot(!preview$required,is.null(edit_omission(values)),draft(frozen)$target$stock_label=="Lot")
+  input$vial_mode <- "unknown"
+  values <- record_edit_values(form,input,"UTC",integer(),character())
+  check_warning(review_edit(db,form,values),"Missing stock label")
+  stopifnot(edit_omission(values)$title=="Unknown contents per vial")
+
+  # Correct either parent in History. Only its branch follows the correction.
+  a <- save("register_group",label="Parent A",cell_line_id=line,vessel_id=vessel,quantity=2L,passage=2L)
+  b <- save("thaw",label="Parent B",cell_line_id=line,vessel_id=vessel,quantity=2L,passage=2L,
+            occurred_at=day,vials=1L)
+  id <- a$entity_id
+  passage <- list(field="passage",replacement_passage=4L)
+  values <- list(fields=list(passage,list(field="note",replacement_note="Checked")))
+  stopifnot(!length(review_edit(db,draft(a),values)$warnings))
+  pool <- save("passage",group_id=id,occurred_at=day,harvested=1L,
+    additional_pooled_sources=list(list(group_id=b$entity_id,harvested=1L)),
+    count_mode="live",concentration=100,volume_ml=1,freeze=list(label="Pooled lot",cells_per_vial=10,vials=1L),
+    outputs=list(list(label="Pooled",quantity=1L,vessel_id=vessel,mode="live_cells",dose=50)))
+  child <- pool$children[[1]]$group_id
+  for (parent in list(a,b)) {
+    id <- parent$entity_id
+    form <- draft(parent)
+    standalone <- plan_correction(db,c(list(kind="correct",group_id=id,event_id=form$event_id),passage),form$group)
+    before <- runs
+    preview <- review_edit(db,form,values)
+    check_warning(preview,standalone$warnings[[1]])
+    stopifnot(runs==before+1L,preview$required,identical(preview$impact,standalone$changes$impact),
+              identical(vapply(preview$impact,`[[`,"","group_id"),c(id,child)),group_snapshot(db,child)$passage==3L)
+  }
+
+  # A combined destination can lose its label without losing the stock.
+  id <- a$entity_id
+  form <- draft(pool)
+  form$kind <- "passage"
+  form$destination_ids <- child
+  values <- list(branch=form$target$detail$operation,dest_ids=1L)
+  values$branch$freeze$label <- NULL
+  preview <- review_edit(db,form,values)
+  check_warning(preview,"Missing stock label")
+  stopifnot(!preview$required,is.null(edit_omission(values)))
+  values$branch$freeze$cells_per_vial <- 80
+  preview <- review_edit(db,form,values)
+  check_warning(preview,"Missing stock label")
+  stopifnot(preview$required,!is.null(preview$shortfall))
+  values$branch$freeze <- NULL
+  stopifnot(!length(review_edit(db,form,values)$warnings))
   cat("PASS: grouped changes, blank fields, inherited media, impact review, conflicts and rollback.\n")
 }
 test_edit_batches()

@@ -64,7 +64,6 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
   target <- f$target
   values <- list(editor=edit_text(input$editor_name,"performed_by"),reason=edit_text(input$reason,"reason",2000L))
   if (!is.null(target$group)) {
-    birth <- target$group
     group <- list(group_label=input$edit_group_label,vessel_id=input$edit_vessel,
                   initial_treatment=edit_text(input$edit_initial_treatment,"treatment"))
     if (target$kind=="register_group" || is.null(target$detail$stock_id)) group$cell_line_id <- input$edit_line
@@ -106,7 +105,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
   values
 }
 
-edit_omission <- function(f,values) {
+edit_omission <- function(values) {
   if (!is.null(values$branch)) return(important_omission(values$branch))
   if (any(vapply(values$fields,function(v) v$field=="vial_contents" && isTRUE(v$clear_value),TRUE)))
     important_omission(list(kind="freeze"))
@@ -126,7 +125,8 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
 }
 
 review_edit_ui <- function(result,zone) {
-  tagList(lapply(result$fields,function(ch) {
+  warnings <- lapply(result$warnings,function(w) p(class="record-warning",role="alert",w))
+  tagList(warnings,lapply(result$fields,function(ch) {
     label <- if (ch$field=="occurred_at" && identical(ch$target_kind,"thaw"))
       "Thaw and culture start" else change_label(ch$field)
     div(tags$strong(label),

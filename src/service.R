@@ -64,7 +64,9 @@ inventory_filters <- function(a,hide_archived=FALSE) {
   if (!identical(a$status,"all")) add("g.status=?",a$status %||% "active")
   if (hide_archived) add(paste(archive_original_sql,"IS NULL"))
   if (!is.null(a$search)) add(paste0("instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
-    || ' ' || COALESCE(g.location,'') || ' ' || COALESCE(",archive_original_sql,",'')), lower(?)) > 0"),a$search)
+    || ' ' || COALESCE(g.location,'')",
+    if (!hide_archived) paste0(" || ' ' || COALESCE(",archive_original_sql,",'')"),
+    "), lower(?)) > 0"),a$search)
   # Both master columns use COLLATE NOCASE. group_episodes includes passage corrections.
   if (!is.null(a$cell_line)) add("l.name=?",a$cell_line)
   if (!is.null(a$clone)) add("l.clone=?",a$clone)

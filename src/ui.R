@@ -269,7 +269,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
     input_key <- if (key=="name") switch(kind,edit_cell_line=,register_cell_line="line_name",
       edit_vessel=,register_vessel="vessel_name") else key
     value <- input[[input_key]]
-    if (!blank(value)) op[[key]] <- if (key=="started_on") as.character(value) else value
+    if (!blank(value)) op[[key]] <- value
   }
   if (kind %in% harvest_kinds && !is.null(op$volume_ml)) {
     op$display_volume_unit <- req(input$volume_unit)
@@ -353,8 +353,12 @@ mount_workspace <- function(input, output, session, db, zone) {
   keep_observation_selection <- function(shown) {
     if (!is.null(shown)) show_saved_group(shown$id,input$search,inventory(),filter_by_label=FALSE)
   }
-  clear_ended_filter <- function(id) {
-    if (identical(auto_filter_id(),id)) updateTextInput(session,"search",value="")
+  clear_ended_filter <- function(ids) {
+    if (isTRUE(auto_filter_id() %in% ids)) updateTextInput(session,"search",value="")
+  }
+  forget_removed_groups <- function(ids) {
+    if (isTRUE(selected_id() %in% ids)) selected_id(NULL)
+    clear_ended_filter(ids)
   }
   # Filtering the inventory can leave the selected row unchanged, including
   # when a newly saved group's label arrives in the search box a moment later.
@@ -385,18 +389,20 @@ mount_workspace <- function(input, output, session, db, zone) {
     group_history(db,row$id)
   })
   output$current_table <- renderUI({
-    invalidateLater(60000, session)
     if (inventory() == "frozen") {
-      if (!length(stocks())) return(p(class = "empty", "No frozen stock on this page."))
+      rows <- head(stocks(),20L)
+      if (!length(rows)) return(p(class = "empty", "No frozen stock on this page."))
+      sources <- stock_pool_sources(db,rows)
       return(data_table(c("Stock / cell line", "Remaining / frozen", "Location", "Source culture", "Action"),
-        lapply(head(stocks(),20L), function(s) tags$tr(
+        lapply(rows, function(s) tags$tr(
           tags$td(stock_display(s$label,s$id), tags$small(s$cell_line)),
           tags$td(paste(s$remaining_vials, "/", s$initial_vials),tags$small(vial_description(s)),
                   freezing_description(s,tags$small)), tags$td(s$storage_location %||% "—"),
-          tags$td(stock_source(s,zone)),
+          tags$td(stock_source(s,zone,sources[[s$freeze_event_id]])),
           tags$td(if (s$remaining_vials) tags$button(type="button", class="btn btn-default", `data-thaw-id`=s$id, "Thaw")
                   else "Exhausted")))))
     }
+    invalidateLater(60000, session)
     rows <- visible()
     if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
@@ -694,7 +700,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch({
       shown <- selected()
       result <- commit_void(db,preview,edit_text(input$void_editor,"performed_by"),edit_text(input$void_reason,"reason",2000L))
-      if (isTRUE(selected_id() %in% result$removed_groups)) selected_id(NULL)
+      forget_removed_groups(result$removed_groups)
       refresh_versions()
       if (result$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
       pending(NULL)
@@ -960,7 +966,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(f$target)) {
         values <- record_edit_values(f,input,zone,dest_ids(),pool_ids())
         result <- review_edit(db,f,values)
-        omission <- edit_omission(f,values)
+        omission <- edit_omission(values)
         pending(list(edit=values,links=result$links,return_to=if (preview) "preview" else "save_record"))
         if (!preview && !result$required && is.null(omission)) return(commit_record())
         return(show_review(paste("Preview edit ·",f$group$label),
@@ -1038,7 +1044,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         f <- req(form())
         result <- commit_edit(db,f,draft$edit,ctx,choices$routes)
         removed <- vapply(result$removed,`[[`,"","group_id")
-        if (isTRUE(selected_id() %in% removed)) selected_id(NULL)
+        forget_removed_groups(removed)
         refresh_versions()
         if (f$target$kind %in% c("observe","feed","treat")) {
           keep_observation_selection(shown)

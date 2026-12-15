@@ -80,7 +80,7 @@ test_void <- function() {
   stopifnot(reopened$status=="pending",is.null(reopened$completed_at),is.null(reopened$event_id),
     reopened$notes=="Updated",reopened$time=="09:20",reopened$day==at,reopened$amounts$quantity==2L,
     reopened$group_id==g,item(two)$revision==1L,qty(g)==5L,!length(plan_matching_events(db,reopened)),
-    plan_log(db,one)[[1]]$before$event_id==end$event_id)
+    identical(plan_log(db,one)[[1]]$before,preview$linked))
 
   cells <- save("harvest_cells",group_id=g,occurred_at=at,quantity=2L,label="Repeated")
   sample <- save("harvest_supernatant",group_id=g,occurred_at=at,quantity=2L,label="Repeated")

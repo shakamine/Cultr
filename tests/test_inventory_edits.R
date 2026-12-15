@@ -245,6 +245,16 @@ test_inventory_edits <- function() {
   stopifnot(qty(single$entity_id)==1L,
             detail(frozen)$changes$quantity_before==2L,detail(frozen)$changes$vials_frozen==2L)
 
+  # A destination can inherit its parent's label with different casing.
+  parent <- register("Α1",1L)
+  transfer <- save("passage",group_id=parent$entity_id,occurred_at=at,harvested=1L,outputs=list(output("α1")))
+  successor <- transfer$children[[1]]$group_id
+  reject(edit(parent,"quantity",replacement_quantity=2L),"duplicate the active group label",field="quantity")
+  stopifnot(qty(parent$entity_id)==0L,qty(successor)==1L,detail(transfer)$changes$sources[[1]]$remaining==0L)
+  save("end",group_id=successor,occurred_at=at,quantity=1L)
+  commit(edit(parent,"quantity",replacement_quantity=2L))
+  stopifnot(qty(parent$entity_id)==1L,qty(successor)==0L)
+
   pending <- draft("register_group",label="Old",quantity=1L,cell_line_id=line,vessel_id=vessel)
   old <- draft("edit_cell_line",name="Stale",reference_id=line,reason="Check")
   save("edit_cell_line",reference_id=line,name="Revised",clone="Example clone",reason="Confirmed")

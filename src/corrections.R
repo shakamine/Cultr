@@ -160,8 +160,20 @@ prepare_correction <- function(db, op, group) {
   if (field=="source_quantities") changes$labels <- target$source_labels
   if (field=="destination_quantities") changes$labels <- target$destination_labels
   if (field=="passage") changes$anchor <- group$label
-  warnings <- if (field=="stock_label" && clear) list("Missing stock label")
-  list(operation=op,expected_revision=group$revision,changes=changes,warnings=warnings)
+  list(operation=op,expected_revision=group$revision,changes=changes)
+}
+
+# Check each field's own impact after replay, while the preview still holds
+# its proposed values. A combined Freeze & Passage edits the whole stock.
+correction_warnings <- function(db,ch) {
+  if (ch$field=="passage" && has_external_pool_source(db,ch$impact))
+    return(list("A downstream pool also has sources outside this branch. Its destinations follow the corrected branch. Other sources keep their recorded passage."))
+  if ((ch$field=="stock_label" && is.null(ch$replacement)) ||
+      (ch$field=="freeze" && !is.null(ch$previous$label) && !is.null(ch$replacement) && is.null(ch$replacement$label)))
+    return(list("Missing stock label"))
+  if (identical(ch$target_kind,"passage") && ch$field %in% c("source_quantities","destination_quantities"))
+    return(allocation_warnings(read_detail(db,ch$target_event_id)$changes))
+  list()
 }
 
 # Standalone drafts must leave the stored values untouched. Shiny batches
@@ -175,11 +187,8 @@ plan_correction <- function(db,op,group) {
       execute(db,"RELEASE correction_review")
     })
     plan$changes$impact <- apply_correction(db,plan$changes,group$id,preview=TRUE)
-    if (plan$changes$target_kind=="passage" && op$field %in% c("source_quantities","destination_quantities"))
-      plan$warnings <- allocation_warnings(read_detail(db,op$event_id)$changes)
   }
-  if (op$field=="passage" && has_external_pool_source(db,plan$changes$impact))
-    plan$warnings <- list("A downstream pool also has sources outside this branch. Its destinations follow the corrected branch. Other sources keep their recorded passage.")
+  plan$warnings <- correction_warnings(db,plan$changes)
   plan
 }
 

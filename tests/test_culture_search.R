@@ -31,6 +31,32 @@ test_culture_search <- function() {
     session$setInputs(search="\t\u3000")
     stopifnot(!session$isClosed(),table_has("Group A"),table_has("Group B"))
   })
+  # Voiding an accidental registration removes its automatic filter only.
+  testServer(server,{
+    updates <- list()
+    session$sendInputMessage <- function(name,message) updates[[name]] <<- message$value
+    session$setInputs(inventory="active",search="")
+    for (i in 1:2) {
+      name <- paste("Group Wrong",i)
+      session$setInputs(new_group=i)
+      session$setInputs(label=name,cell_line_id=line,vessel_id=vessel,quantity=1L,performed_mode="unknown")
+      session$setInputs(save_record=i)
+      stopifnot(identical(updates$search,name))
+      session$setInputs(search=name)
+      if (i==2L) session$setInputs(search="Wrong")
+      updates <- list()
+      id <- query(db,"SELECT id FROM culture_groups WHERE label=?",name)$id
+      session$setInputs(pick_correction=list(id=group_creation_event(db,id)$id,source=FALSE))
+      session$setInputs(pick_void=i)
+      session$setInputs(confirm_void=i)
+      stopifnot(!nrow(query(db,"SELECT id FROM culture_groups WHERE id=?",id)))
+      if (i==1L) {
+        stopifnot(identical(updates$search,""))
+        session$setInputs(search=updates$search)
+        stopifnot(grepl("Group A",output$current_table$html,fixed=TRUE))
+      } else stopifnot(is.null(updates$search))
+    }
+  })
   # Twenty earlier matches fill the first page. The browser can acknowledge
   # the search text and the inventory switch in different input batches.
   for (label in sprintf("A%02d-target",1:20))

@@ -75,7 +75,8 @@ read_history_record <- function(db,id) {
     JOIN culture_groups g ON g.id=e.group_id JOIN vessels v ON v.id=g.vessel_id
     WHERE e.id=? AND e.kind!='correct'",id)
   if (!nrow(owner)) invalid("record","Record unavailable. Refresh History.")
-  record <- history_events(db,list(group_id=owner$group_id),inline=TRUE,ids=id)[[1]]
+  events <- history_events(db,list(group_id=owner$group_id),inline=TRUE,ids=id)
+  record <- history_source_labels(db,events)[[1]]
   record$vessel <- owner$vessel
   record$quantity_unit <- owner$unit
   # The group and episode are withdrawn with the registration. Keep their
@@ -162,7 +163,7 @@ reopen_void_plan <- function(db,linked,unassigned) {
   if (is.null(linked)) return()
   fields <- list(status="pending",event_id=NULL,completed_at=NULL)
   if (unassigned) fields <- c(fields,list(group_id=NULL,needs_review=1L))
-  plan_change(db,linked$id,linked$revision,fields,"Reopened after record voided")
+  plan_change(db,linked$id,linked$revision,fields,"Reopened after record voided",before=linked)
 }
 
 # Both preview and commit execute the same writes. Preview is enclosed in a

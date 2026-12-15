@@ -315,6 +315,14 @@ await runBrowser(url, mode, async controls => {
     await direct();
     await history('freeze').filter({hasText:'Lot A'}).waitFor();
     await openEdit('freeze');
+    await fill('edit_stock_label','');
+    await fill('edit_vials','2');
+    await click('preview');
+    await page.locator('#record-review .record-warning').filter({hasText:'Missing stock label'}).waitFor();
+    await click('edit_record');
+    await page.locator('#record-review').waitFor({state:'detached'});
+    await fill('edit_stock_label','Lot A');
+    await fill('edit_vials','1');
     await fill('vial_mode','cells');
     await fill('cells_per_vial','4.5K');
     await direct();
@@ -513,12 +521,15 @@ await runBrowser(url, mode, async controls => {
   if (mode === 'collections') {
     await click('action_harvest_supernatant');
     await until('!!document.querySelector("#volume_unit")','collection unit selector');
+    // Log the collection before the existing Dec 3 observation in this same group.
+    await controls.set('#performed_day input','2026-12-02');
     assert.equal(await evaluate('document.querySelector("#volume_unit").value'),'mL');
     await fill('volume_unit','uL');
     await fill('volume_ml','250');
     await direct();
     const media = history('harvest_supernatant');
     await media.filter({hasText:'250 μL'}).waitFor();
+    assert.equal(await media.locator('.history-time').innerText(),'2026-12-02');
     assert.match(await page.locator('#current_table').innerText(),/5 ×/);
     assert.doesNotMatch(await media.innerText(),/active vessels/);
     await openEdit('harvest_supernatant');

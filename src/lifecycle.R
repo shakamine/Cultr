@@ -83,7 +83,7 @@ plan_lifecycle <- function(db, op) {
   if (op$kind == "correct") return(plan_correction(db, op, group))
   if (group$status != "active")
     cultr_error("CONFLICT",sprintf('Group "%s" has ended. Choose an active group.',group$label),"group_id")
-  check_time(db,group,op)
+  check_time(db,group,op,structural=op$kind!="harvest_supernatant")
   if (op$quantity > group$quantity)
     cultr_error("INSUFFICIENT_QUANTITY",inventory_limit(op$kind,group$label,op$occurred_at,group$quantity,op$quantity),"quantity")
   remaining <- if (op$kind == "harvest_supernatant") group$quantity else group$quantity - op$quantity

@@ -119,6 +119,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.equal(await find(card('timed')+' .pv-late').count(),1);
   assert.match(await find('.pv-block:has('+card('timed')+') h3').innerText(),/Today/);
   assert.match(await find(card('later')).innerText(),/Same → Branch, Destination 2/);
+  assert.equal(await find(card('unassigned')+' .pv-group').innerText(),'Unassigned');
   assert.ok(await find(card('later')+' .pv-title .operation-icon').isVisible());
   assert.equal(await find(card('task')+' .operation-icon').count(),0);
   assert.equal(await find('.pv-past').innerText(),'Past items (1)');
@@ -154,6 +155,8 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await tap('[data-plan-view=calendar]');
   assert.ok(Math.abs((await find('#plans_view').boundingBox()).width-listWidth)<1);
   assert.equal(await find('#plans_view .pv-notes').count(),0);
+  assert.equal(await find(card('unassigned')+' .pv-meta').count(),0);
+  assert.equal(await find(card('planned')+' .pv-group').innerText(),'Planned · Branch');
   assert.ok(await find(card('creation')+' .pv-title .operation-icon').isVisible());
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   assert.equal(await find('[data-plan-status=canceled]').isChecked(),true);
@@ -179,6 +182,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     unassigned:'Assign group',external:'Record now',creation:'Record now',task:'Complete task',finished:'Reopen task'})) {
     await open(id);
     if (id==='timed') assert.equal(await find('#plan_dialog .plan-notes').textContent(),notes);
+    if (id==='unassigned') assert.match(await find('.plan-focus').innerText(),/^Unassigned · /);
     assert.equal(await find('.plan-head .operation-icon').isVisible(),!['task','finished'].includes(id));
     const footer=await find('.plan-actions button').allInnerTexts();
     assert.deepEqual(footer,id==='finished'?['Duplicate','⋯',primary]:['Edit','Duplicate','⋯',primary]);
@@ -221,6 +225,9 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     const box=n.getBoundingClientRect();
     return box.top>=0 && box.bottom<=innerHeight;
   }),'Today brings the date heading into view');
+
+  await render([item('passage',{...none,kind:'passage',destinations:[{label:''}]})]);
+  assert.equal(await find(card('passage')+' .pv-group').innerText(),'Unassigned → Destination 1');
 
   // Same names, different IDs. Changing one set must leave all choices in the other.
   const groups=[...base.groups,{...base.groups[0],id:'d'},{...base.groups[0],id:'e',label:'Empty'}];

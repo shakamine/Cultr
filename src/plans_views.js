@@ -40,12 +40,10 @@ window.cultrPlanViews = function (root, api) {
   const isEarlier = i => i.day && i.day<data.today;
   const isPast = i => isEarlier(i) && !isPending(i);
   const end = () => add(start, weeks*7 - 1);
-  function group(i) {
-    const source = i.planned_id ? 'Planned · ' + i.group_label : i.group_label;
-    if (!i.destinations?.length) return source;
-    return (source || 'Unassigned') + ' → ' + i.destinations.map((d,j)=>d.label || d.display_label || 'Destination '+(j+1)).join(', ');
+  function itemLabels(i) {
+    const group = i.group_label || i.destinations?.length ? api.group(i) : '';
+    return {group, label:[group,i.title].filter(Boolean).join(' · ')};
   }
-  const label = i => [group(i),i.title].filter(Boolean).join(' · ');
   function node(tag,cls,...children) {
     const el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -92,7 +90,7 @@ window.cultrPlanViews = function (root, api) {
     planRows = Map.groupBy(allItems,planKey);
     setChoices(plans,Array.from(planRows,([id,rows])=>{
       const first = rows[0];
-      const name = first.plan_name || (rows.length===1 ? label(first) : dayText(first.day)+' · '+rows.length+' items');
+      const name = first.plan_name || (rows.length===1 ? itemLabels(first).label : dayText(first.day)+' · '+rows.length+' items');
       return [id,name];
     }));
     setChoices(activeGroups,data.groups.filter(g=>g.status==='active').map(g=>[g.id,g.label]));
@@ -307,12 +305,12 @@ window.cultrPlanViews = function (root, api) {
     return labels.length ? span('pv-flags',labels) : null;
   }
 
-  function taskBox(i) {
+  function taskBox(i,label) {
     const check = node('input');
     check.type = 'checkbox';
     check.dataset.planTask = i.id;
     check.checked = i.status === 'completed';
-    check.setAttribute('aria-label',(check.checked?'Reopen ':'Complete ')+label(i));
+    check.setAttribute('aria-label',(check.checked?'Reopen ':'Complete ')+label);
     check.addEventListener('change',()=>{
       const value = check.checked;
       check.checked = !value; // Wait for a successful save to update the check.
@@ -323,10 +321,11 @@ window.cultrPlanViews = function (root, api) {
   function item(i, compact=false) {
     const task = i.kind === 'task';
     const status = isPending(i);
+    const {group,label} = itemLabels(i);
     const entry = div('pv-item pv-'+i.status + (task?' pv-task':''));
     entry.dataset.planItem = i.id;
     if (selecting) entry.classList.toggle('pv-selected',selected.has(i.id));
-    else if (task && i.status!=='canceled') entry.append(taskBox(i));
+    else if (task && i.status!=='canceled') entry.append(taskBox(i,label));
     const open = button([],()=>{
       if (!selecting) return api.open(i.id);
       if (selected.has(i.id)) selected.delete(i.id);
@@ -336,10 +335,10 @@ window.cultrPlanViews = function (root, api) {
     open.dataset.planOpen = i.id;
     if (selecting) open.setAttribute('aria-pressed',String(selected.has(i.id)));
     const amounts=api.amountText(i);
-    open.title = [label(i),dayText(i.day),i.time,i.plan_name,amounts,i.notes].filter(Boolean).join(' · ');
+    open.title = [label,dayText(i.day),i.time,i.plan_name,amounts,i.notes].filter(Boolean).join(' · ');
     const title = span('pv-title',api.icon(i),i.title);
     if (compact) {
-      if (i.time || group(i)) open.append(span('pv-meta',i.time,group(i)&&span('pv-group',group(i))));
+      if (i.time || group) open.append(span('pv-meta',i.time,group && span('pv-group',group)));
       open.append(title);
     } else {
       const timing = (view==='list' && grouping!=='date') || (view==='calendar' && i.day) ?
@@ -347,7 +346,7 @@ window.cultrPlanViews = function (root, api) {
         (i.time || (i.day?'Any time':''));
       const content = span('pv-content',title);
       if (amounts) content.append(span('pv-plan-label',amounts));
-      open.append(span('pv-time',timing),span('pv-group',group(i)||'Unassigned'),content);
+      open.append(span('pv-time',timing),span('pv-group',group || 'Unassigned'),content);
       if ((view!=='list' || grouping!=='plan') && i.plan_name) open.append(span('pv-plan-label pv-plan-name',i.plan_name));
       if (view==='list' && i.notes) open.append(span('pv-notes',i.notes));
     }

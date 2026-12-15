@@ -60,6 +60,19 @@ test_event_dates <- function() {
     'Feed for "Subset"','before Split for "First" (2026-03-08)')
   save("treat",group_id=sub,occurred_at=day,treatment="Second")
   stopifnot(entry(sub)$treatment_count==2L)
+
+  # A collection can precede a logged Feed, but cannot cross a vessel removal.
+  samples <- group("Samples",started_on=day)
+  save("harvest_cells",group_id=samples,quantity=1L,occurred_at="2026-03-08T08:30-04:00")
+  feed <- save("feed",group_id=samples,occurred_at="2026-03-08T10:00-04:00")
+  collected <- "2026-03-08T09:00-04:00"
+  sample <- save("harvest_supernatant",group_id=samples,quantity=1L,occurred_at=collected)
+  ordered <- ids(samples)
+  stopifnot(match(sample$event_id,ordered)<match(feed$event_id,ordered),entry(samples)$quantity==7L)
+  reject(draft("harvest_supernatant",group_id=samples,quantity=1L,occurred_at="2026-03-08T08:29-04:00"),
+    "occurred_at","before Harvest cells")
+  reject(draft("harvest_cells",group_id=samples,quantity=1L,occurred_at=collected),"occurred_at","before Feed")
+
   dest <- function(label) list(label=label,vessel_id=vessel,quantity=2L,mode="ratio",dose=10)
   # A date-only transfer can move on its own day until it reaches a known
   # time in the branch. Neither a preview nor a rejected edit shifts a key.
