@@ -35,6 +35,10 @@ test_external_thaw <- function() {
     stopifnot(inherits(err, "cultr_error"), err$code == "VALIDATION_ERROR")
   }
   reject(modifyList(other, list(cell_line_id=NULL)))
+  reject(modifyList(other, list(cells_per_vial=-1)))
+  reject(modifyList(other, list(concentration=120)))
+  reject(modifyList(other, list(count_mode="total",viability_pct=101)))
+  reject(modifyList(other, list(count_mode="live",volume_ml=0)))
   unknown <- call("preview_operation",operation=modifyList(other, list(external_source=NULL)))
   stopifnot(!length(unknown$warnings))
   reject(modifyList(other, list(stock_id=new_id(db))))

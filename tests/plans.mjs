@@ -92,6 +92,8 @@ export async function exercisePlans(controls) {
   await tap(day(dates[8])+' .pv-day-head');
   assert.equal(await value(row(1,'day')),dates[8]);
   await set(row(1,'kind'),'task');
+  await click('pe-save');
+  assert.match(await page.locator(row(1,'title')).evaluate(input=>input.validationMessage),/task description/);
   await set(row(1,'title'),'Review records');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'Future G02');
@@ -275,7 +277,7 @@ export async function exercisePlans(controls) {
   await set(row(1,'time'),'12:30');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'g01');
-  assert.match(await page.locator('.pe-label-status').textContent(),/Cultures/);
+  assert.match(await page.locator('.pe-label-status').textContent(),/Cultures.*different label/);
   await set(row(1,'planned_label'),'Shared draft');
   await tap('.pe-dates-toggle');
   assert.deepEqual(await page.locator('.pe-month-grid > span').allTextContents(),['Su','Mo','Tu','We','Th','Fr','Sa']);
@@ -297,6 +299,7 @@ export async function exercisePlans(controls) {
   await set(row(2,'group'),'new');
   await set(row(2,'planned_label'),' shared DRAFT ');
   assert.equal(await page.locator('.pe-new [aria-invalid=true]').count(),2);
+  assert.match(await page.locator(row(2,'planned_label')).evaluate(input=>input.validationMessage),/New in this plan/);
   await click('pe-save');
   assert.ok(await dialog.isVisible());
   await set(row(2,'group'),await page.locator(row(2,'group')+' optgroup option').first().getAttribute('value'));
@@ -316,7 +319,7 @@ export async function exercisePlans(controls) {
   await tap(day(today)+' .pv-day-head');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'Shared draft');
-  assert.match(await page.locator('.pe-label-status').textContent(),/Already planned/);
+  assert.match(await page.locator('.pe-label-status').textContent(),/already in use.*Planned groups/);
   await click('pe-cancel');
 
   // The short list never replaces a less common kind in an existing schedule.
@@ -346,7 +349,7 @@ export async function exercisePlans(controls) {
     await page.locator(item(id)+' .pv-open[title*="Changed '+status+'"]').waitFor();
     await press(where,action);
     await page.locator('#plan_error').waitFor();
-    assert.match(await page.locator('#plan_error').textContent(),/Item changed/);
+    assert.match(await page.locator('#plan_error').textContent(),/Check calendar.*changed.*Reopen it in Plans/);
     await press('.plan-head','Close');
     assert.ok(await page.locator(item(id)+'.pv-'+status).isVisible());
   }

@@ -52,8 +52,8 @@ inventory_conditions <- function(db,rows) {
 
 inventory_filters <- function(a) {
   for (field in intersect(c("started_from","started_to"),names(a))) calendar_date(a[[field]],field)
-  if (isTRUE(a$started_from > a$started_to)) invalid("started_to","started_to must be on or after started_from.")
-  if (isTRUE(a$passage_min > a$passage_max)) invalid("passage_max","passage_max must be at least passage_min.")
+  if (isTRUE(a$started_from > a$started_to)) invalid("started_to","The end of the date range cannot be before its start.")
+  if (isTRUE(a$passage_min > a$passage_max)) invalid("passage_max","Maximum passage cannot be lower than minimum passage.")
 
   clauses <- character()
   params <- list()
@@ -120,7 +120,7 @@ save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
   preset <- validate_fields(values, schema_object(fields,c("name","uncorrected_dilution")))
   write_transaction(db, {
     if (nrow(query(db,"SELECT 1 FROM counter_presets WHERE name=?",preset$name)))
-      invalid("name","Preset name already exists. Choose a different name.")
+      invalid("name",sprintf('A counting preset named "%s" already exists. Choose another name.',preset$name))
     execute(db,"INSERT INTO counter_presets (name,consumed_ul,uncorrected_dilution,instrument) VALUES (?,?,?,?)",
             preset$name,preset$consumed_ul,preset$uncorrected_dilution,preset$instrument)
   })
@@ -147,6 +147,16 @@ reference_vessels <- function(db, limit = -1L, offset = 0L) {
     ORDER BY u.position DESC NULLS LAST, v.name, v.id LIMIT ? OFFSET ?", limit, offset))
 }
 
+recent_medium_names <- function(media) {
+  media <- normalize_text(as.character(media[!is.na(media)]))
+  head(media[nzchar(media) & !duplicated(tolower(media))],3L)
+}
+
+recent_freezing_media <- function(db) {
+  stocks <- query(db,paste(stock_select,"ORDER BY e.rowid DESC"))
+  recent_medium_names(stocks$freezing_medium)
+}
+
 recent_media <- function(db) {
   # Edits update the saved values in place. Keep the original entry order,
   # using destination order within a passage and skipping inherited splits.
@@ -161,8 +171,7 @@ recent_media <- function(db) {
     )
     SELECT medium FROM choices WHERE medium IS NOT NULL
     ORDER BY position DESC,destination DESC")$medium
-  media <- normalize_text(media)
-  head(media[nzchar(media) & !duplicated(tolower(media))],3L)
+  recent_medium_names(media)
 }
 
 reference_stocks <- function(db, limit, offset) {
@@ -180,7 +189,7 @@ reference_data <- function(db, a) {
 
 require_group <- function(db, id) {
   rows <- records(query(db, "SELECT g.*, e.started_at, e.started_on FROM culture_groups g JOIN episodes e ON e.id=g.episode_id WHERE g.id=?", id))
-  if (!length(rows)) cultr_error("NOT_FOUND", "Group does not exist.", "group_id")
+  if (!length(rows)) cultr_error("NOT_FOUND", "This group is unavailable. Select a group in Cultures and try again.", "group_id")
   rows[[1L]]
 }
 
@@ -347,28 +356,29 @@ plan_operation <- function(db, op) {
   observation <- NULL
   if (kind == "register_cell_line") {
     if (nrow(query(db, "SELECT 1 FROM cell_lines WHERE name=? AND COALESCE(clone,'')=? COLLATE NOCASE",
-                   op$name, op$clone %||% ""))) cultr_error("CONFLICT", "Cell line and clone already exist.", "name")
+                   op$name, op$clone %||% ""))) cultr_error("CONFLICT", duplicate_reference(op), "name")
   } else if (kind == "register_vessel") {
     if (nrow(query(db, "SELECT 1 FROM vessels WHERE name=?", op$name)))
-      cultr_error("CONFLICT", "Vessel name already exists.", "name")
+      cultr_error("CONFLICT", duplicate_reference(op), "name")
     if (is.null(op$area_cm2) && !is.null(op$area_source))
-      invalid("area_source", "Enter the area described by this source.")
+      invalid("area_source", "Enter the culture area in cm² or clear the area source.")
   } else if (kind == "register_group") {
     if (group_label_status(db, op$label) == "taken")
-      cultr_error("CONFLICT", "Group label already exists.", "label")
-    if (!nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id))) invalid("cell_line_id", "Unknown cell line.")
+      cultr_error("CONFLICT", sprintf('Group label "%s" is already in use. Choose another label.',op$label), "label")
+    if (!nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id)))
+      invalid("cell_line_id", "Select an existing cell line or add it under Reference data.")
     destination_vessel(db, op$vessel_id)
-    if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Choose one start precision.")
+    if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Supply either a start date or a start date and time.")
     changes <- list(label = op$label, quantity_before = 0L, quantity_after = op$quantity)
   } else {
     group <- require_group(db, op$group_id)
-    if (group$status != "active") cultr_error("CONFLICT", "The group has ended.", "group_id")
+    if (group$status != "active") cultr_error("CONFLICT",sprintf('Group "%s" has ended. Select an active group.',group$label),"group_id")
     revision <- group$revision
-    check_time(db,group,op$occurred_at,FALSE)
+    check_time(db,group,op,structural=FALSE)
     if (kind == "observe") {
       op <- observation_defaults(op)
       if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
-        invalid("sampled_quantity", "Sample exceeds the number of vessels in the group.")
+        invalid("sampled_quantity",inventory_limit("observe",group$label,op$occurred_at,group$quantity,op$sampled_quantity))
     } else if (kind %in% c("feed","treat") && !is.null(op$confluence_pct)) {
       observation <- observation_defaults(list(kind="observe",group_id=op$group_id,
         occurred_at=op$occurred_at,confluence_pct=op$confluence_pct))
@@ -390,7 +400,7 @@ missing_detail_warnings <- function(plan) {
   op <- plan$operation
   kind <- op$kind
   missing <- c(
-    if (kind=="passage" && !is.null(op$count_mode) && is.null(op$concentration)) "counter reading",
+    if (kind %in% counter_kinds && !is.null(op$count_mode) && is.null(op$concentration)) "counter reading",
     if (kind %in% c("register_vessel","edit_vessel") && !is.null(op$area_cm2) && is.null(op$area_source)) "area source"
   )
   if (length(missing)) list(paste0("Saving without ",paste(missing,collapse=", "),"."))
@@ -482,12 +492,18 @@ commit_operation <- function(db, draft_id, key, ctx) {
       op <- decode(d$operation_json)
       validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
       check_dependencies(db,op,draft_id)
-      if (!is.null(op$group_id) && require_group(db, op$group_id)$revision != d$expected_revision)
-        cultr_error("CONFLICT", "Group changed after preview. Preview again.", "group_id")
-      if (op$kind=="passage" && nrow(query(db,"SELECT 1 FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
-          WHERE v.draft_id=? AND v.revision!=g.revision",draft_id))) cultr_error("CONFLICT","A pooled parent changed.","group_id")
+      if (!is.null(op$group_id)) {
+        group <- require_group(db,op$group_id)
+        if (group$revision != d$expected_revision)
+          cultr_error("CONFLICT",sprintf('Group "%s" changed after preview. Review it and preview again.',group$label),"group_id")
+      }
+      if (op$kind=="passage") {
+        changed <- query(db,"SELECT g.label FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
+          WHERE v.draft_id=? AND v.revision!=g.revision LIMIT 1",draft_id)
+        if (nrow(changed)) cultr_error("CONFLICT",sprintf('Pooled source "%s" changed. Preview again.',changed$label),"group_id")
+      }
       if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
-        cultr_error("CONFLICT", "Vial balance changed. Preview again.", "stock_id")
+        cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
       plan <- plan_operation(db, op)
       if (!identical(op,plan$operation))
         cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")

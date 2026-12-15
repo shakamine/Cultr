@@ -2,14 +2,16 @@
 # can include inherited events, so use the actual participants for matching.
 plan_matching_events <- function(db,item,event_id=NULL) {
   if (item$status!="pending" || item$kind=="task" || !is.null(item$planned_id)) return(list())
-  records(query(db,"SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind FROM ordered_events e
+  records(query(db,"SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind,f.id AS stock_id FROM ordered_events e
     JOIN culture_groups g ON g.id=e.group_id
-    WHERE e.kind=? AND (? IS NULL OR e.id=?)
+    LEFT JOIN frozen_stocks f ON f.freeze_event_id=e.id
+    WHERE (e.kind=? OR (?='freeze' AND e.kind='passage' AND f.id IS NOT NULL))
+      AND (? IS NULL OR e.id=?)
       AND (? IS NULL OR e.group_id=? OR (e.kind='passage'
         AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
       AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.event_id=e.id)
     ORDER BY e.sort_at DESC,e.rowid DESC",
-    item$kind,event_id,event_id,item$group_id,item$group_id,item$group_id))
+    item$kind,item$kind,event_id,event_id,item$group_id,item$group_id,item$group_id))
 }
 
 plan_link_candidates <- function(db,id) {
@@ -18,8 +20,8 @@ plan_link_candidates <- function(db,id) {
   lapply(plan_matching_events(db,item),function(e) {
     local <- local_time(e$occurred_at,zone)
     when <- paste0(date_with_weekday(substr(local,1,10)),substring(local,11))
-    list(id=e$id,label=paste(when,
-      e$label,plan_kinds[[e$kind]],substr(e$id,1,8),sep=" · "))
+    action <- if (e$kind=="passage" && !is.null(e$stock_id)) "Freeze & Passage" else plan_kinds[[e$kind]]
+    list(id=e$id,label=paste(when,e$label,action,substr(e$id,1,8),sep=" · "))
   })
 }
 
@@ -28,7 +30,14 @@ plan_link_saved <- function(db,item,revision,event_id) {
   if (!scalar_text(event_id)) invalid("schedule","Choose a record to link.")
   plan_validate_revision(item,revision)
   events <- plan_matching_events(db,item,event_id)
-  if (!length(events)) invalid("schedule","The record does not match this item or is already linked.")
+  if (!length(events)) {
+    if (item$kind=="task") invalid("schedule","Tasks cannot link to performed records. Choose Complete task in Plans.")
+    if (!is.null(item$planned_id)) invalid("schedule","Link the planned group to an active group before choosing a record.")
+    if (nrow(query(db,"SELECT 1 FROM plan_items WHERE event_id=?",event_id)))
+      invalid("schedule","Another scheduled item already links to this record. Choose an unlinked record.")
+    target <- if (is.null(item$group_label)) "" else sprintf(" for “%s”",item$group_label)
+    invalid("schedule",sprintf("Choose an unlinked %s record%s.",plan_kinds[[item$kind]],target))
+  }
   plan_change(db,item$id,revision,list(status="completed",needs_review=0L,event_id=event_id,
     completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record",before=item)
 }
@@ -84,13 +93,14 @@ edit_plan_preview <- function(db,scope) {
 plan_link_preview <- function(db,draft,preferred=NULL,from_plan=FALSE) {
   scope <- plan_link_scope(draft)
   kind <- draft$operation$kind
+  types <- c(kind,if (!is.null(draft$operation$freeze)) "freeze")
   # Feed or Treat may add an observation. Suggest its own plans alongside
   # the primary choices, with no implicit selection or completion.
   companion <- draft$observation$kind
-  rows <- pending_for_groups(db,unique(c(scope$sources,scope$affected)),c(kind,companion))
+  rows <- pending_for_groups(db,unique(c(scope$sources,scope$affected)),c(types,companion))
   matches <- function(types) Filter(function(i) i$kind %in% types &&
     (is.null(i$group_id) || i$group_id %in% scope$sources),rows)
-  candidates <- matches(kind)
+  candidates <- matches(types)
   observations <- matches(companion)
   affected <- Filter(function(i) !is.null(i$group_id) && i$group_id %in% scope$affected,rows)
   if (!is.null(preferred)) {
@@ -207,7 +217,7 @@ plan_link_inputs <- function(links,input) {
       target <- input[[plan_assignment_key(candidate,d)]] %||% "none"
       if (identical(target,"none")) next
       if (!scalar_text(target) || !target %in% as.character(seq_along(links$targets)))
-        invalid("schedule","Choose a follow-up destination from this preview.")
+        invalid("schedule",sprintf("Choose a destination from this preview for follow-ups to “%s”.",planned_display(d)))
       versions <- stats::setNames(lapply(items,`[[`,"revision"),vapply(items,`[[`,"","id"))
       link$assignments[[d$planned_id]] <- list(target=as.integer(target),versions=versions)
     }
@@ -215,17 +225,19 @@ plan_link_inputs <- function(links,input) {
   routes <- lapply(Filter(function(i) !identical(i$id,link$id),links$affected),function(i) {
     key <- paste0("plan_route_",i$id)
     choice <- input[[key]] %||% "later"
-    if (!scalar_text(choice)) invalid("schedule","Choose one action for each item.")
+    if (!scalar_text(choice)) invalid("schedule",sprintf("Choose one action for %s.",plan_item_summary(i)))
     destinations <- character()
     if (startsWith(choice,"move_")) {
       destinations <- substring(choice,6L)
       choice <- "move"
     } else if (choice=="copy") {
       destinations <- unique(input[[paste0(key,"_targets")]])
-      if (length(destinations)<2L) invalid("schedule","Choose at least two destinations for Copy.")
-    } else if (!choice %in% c("later","keep","cancel")) invalid("schedule","Unknown schedule action.")
+      if (length(destinations)<2L)
+        invalid("schedule",sprintf("To copy %s, choose at least two destinations.",plan_item_summary(i)))
+    } else if (!choice %in% c("later","keep","cancel"))
+      invalid("schedule",sprintf("Choose an action from the list for %s.",plan_item_summary(i)))
     if (length(setdiff(destinations,as.character(seq_along(links$targets)))))
-      invalid("schedule","Choose destinations from this preview.")
+      invalid("schedule",sprintf("Choose destinations from this preview for %s.",plan_item_summary(i)))
     list(id=i$id,revision=i$revision,action=choice,targets=as.integer(destinations))
   })
   if (is.null(link) && is.null(observation) && !length(routes)) return(NULL)
@@ -281,7 +293,7 @@ route_pending_items <- function(db,affected,children,routes) {
     } else if (action %in% c("move","copy")) {
       targets <- route$targets
       if (!length(targets) || !all(targets %in% seq_along(children)))
-        invalid("schedule","Choose destinations from this record.")
+        invalid("schedule",sprintf("Choose destinations from this record for %s.",plan_item_summary(item)))
       groups <- vapply(children[targets],`[[`,"","group_id")
       change(list(group_id=groups[[1]],needs_review=0L),"Moved to successor")
       for (g in groups[-1L]) {
@@ -293,7 +305,7 @@ route_pending_items <- function(db,affected,children,routes) {
             values$destinations[[j]]$planned_id <- new_planned_group(db,"")
         plan_insert(db,values,"Copied to successor",source_id=id)
       }
-    } else invalid("schedule","Unknown schedule action.")
+    } else invalid("schedule",sprintf("Choose an action from the list for %s.",plan_item_summary(item)))
   }
   invisible(NULL)
 }

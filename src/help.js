@@ -60,6 +60,7 @@ $(function () {
     const key=destination(button);
     // A second native modal leaves the original Shiny or Plans form mounted.
     // Its values and scroll containers never have to be serialized or rebuilt.
+    page.querySelector('.brand').disabled=!!button.closest('.modal,dialog');
     page.showModal();
     show(key);
   });
@@ -74,6 +75,11 @@ $(function () {
       .scrollIntoView({block:'nearest'});
   });
   byId('help_back').addEventListener('click',()=>page.close());
+  page.querySelector('.brand').addEventListener('click',()=>{
+    opener=null;
+    page.close();
+    document.querySelector('.mast .brand').click();
+  });
   // Bootstrap traps focus inside its own modal. Keep focus and Escape on the
   // top dialog so the underlying form or expanded chart stays open.
   page.addEventListener('focusin',event=>event.stopPropagation());

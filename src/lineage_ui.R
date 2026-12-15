@@ -59,8 +59,9 @@ lineage_event_label <- function(e,stocks,zone) {
     observe=paste0(e$confluence_pct,"% · ",gsub("_"," ",e$scope),
                    if (!is.null(e$sampled_quantity)) paste(" ·",e$sampled_quantity,"sampled")),
     feed=e$medium %||% "Medium unknown",
-    freeze=stocks[[e$stock_id]])
-  paste(c(local_time(e$occurred_at,zone),lineage_kind(e$kind),value),collapse=" · ")
+    freeze=,passage=stocks[[e$stock_id]])
+  action <- if (e$kind=="passage") "Freeze & Passage" else lineage_kind(e$kind)
+  paste(c(local_time(e$occurred_at,zone),action,value),collapse=" · ")
 }
 
 # Put descendants next to their source and draw later branches above earlier
@@ -82,15 +83,16 @@ lineage_order <- function(groups,edges) {
   groups[sequence]
 }
 
-lineage_marker <- function(e) e$kind %in% c("observe","feed","freeze")
+lineage_marker_groups <- function(e) {
+  if (e$kind %in% c("observe","feed","freeze")) e$group_id else unlist(e$freeze_sources,use.names=FALSE)
+}
 
 # Restrict edits to records shown in the focused group's detail area. The
 # arrival and final transfer can belong to a different group.
 lineage_detail_records <- function(data,id) {
   group <- data$groups[[match(id,vapply(data$groups,`[[`,"","id"))]]
   transfers <- c(group$entry_event_id,group$exit_event_id)
-  events <- Filter(function(e) e$id %in% transfers ||
-    (e$group_id==id && lineage_marker(e)),data$events)
+  events <- Filter(function(e) e$id %in% transfers || id %in% lineage_marker_groups(e),data$events)
   stats::setNames(events,vapply(events,`[[`,"","id"))
 }
 
@@ -103,8 +105,8 @@ lineage_view <- function(data,id,zone,mode="timeline") {
   stocks <- stats::setNames(lapply(data$stocks,function(s)
     stock_display(s$label,s$id,s$frozen_at,zone)),vapply(data$stocks,`[[`,"","id"))
   entries <- split(data$edges,vapply(data$edges,`[[`,"","child_id"))
-  markers <- Filter(lineage_marker,data$events)
-  by_group <- split(markers,vapply(markers,`[[`,"","group_id"))
+  marker_groups <- lapply(data$events,lineage_marker_groups)
+  by_group <- split(rep(data$events,lengths(marker_groups)),as.character(unlist(marker_groups,use.names=FALSE)))
   entry <- function(g) {
     links <- entries[[g$id]]
     pooled <- length(links) && links[[1]]$pooled
@@ -123,6 +125,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     g$hint <- paste(c(labels[[g$id]],note,paste(c(end,if (!is.null(g$exit_at)) local_time(g$exit_at,zone)),collapse=" ")),collapse=" · ")
     g$markers <- lapply(by_group[[g$id]],function(e) {
       e$description <- lineage_event_label(e,stocks,zone)
+      e$marker_kind <- if (e$kind=="passage") "freeze" else e$kind
       e
     })
     g
@@ -133,6 +136,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     div(class="lineage-record",`data-lineage-kind`=event$kind,div(...),edit_record_button(event,id))
   }
   parents <- entries[[id]]
+  arrival <- records[[current$entry_event_id]]
   info <- paste(c(current$cell_line,current$clone,current$vessel,substr(id,1,8)),collapse=" · ")
   origin <- if (length(parents)) {
     edge <- parents[[1]]
@@ -141,8 +145,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
       if (!is.null(edge$stock_id)) paste("via",stocks[[edge$stock_id]]),
       if (edge$source_at!=edge$occurred_at) paste("· Frozen",local_time(edge$source_at,zone))),collapse=" ")
   } else if (current$entry_kind=="thaw") {
-    event <- records[[current$entry_event_id]]
-    paste("External source ·",event$external_source %||% "Unknown")
+    paste("External source ·",arrival$external_source %||% "Unknown")
   }
   kinds <- unique(vapply(data$edges,`[[`,"","relation"))
   tagList(
@@ -158,15 +161,17 @@ lineage_view <- function(data,id,zone,mode="timeline") {
         if (current$status=="active") "Active" else "Ended"),tags$span(class="lineage-info",info),
         tags$span(class="lineage-number",short_passage(current),
           tags$button(type="button",class="group-link",`data-passage-group`=id,"Edit passage"))),
-      record(records[[current$entry_event_id]],
+      record(arrival,
         p(culture_icon(current$entry_kind,inline=TRUE),paste(c(current$entry,local_time(current$entry_at,zone),
                   paste(current$entry_quantity,unit_name(current$quantity_unit,current$entry_quantity!=1L),"at entry"),
                   if (!identical(current$started_at %||% current$started_on,current$entry_at))
                     paste("Episode start",lineage_start(current,zone))),collapse=" · ")),
-        if (!is.null(origin)) p(origin)),
-      lapply(current$markers,function(e) record(e,p(class=paste("lineage-event",e$kind),
+        if (!is.null(origin)) p(origin),
+        if (arrival$kind=="passage" && !is.null(arrival$stock_id))
+          p(paste("Frozen stock ·",stocks[[arrival$stock_id]]))),
+      lapply(current$markers,function(e) record(e,p(class=paste("lineage-event",e$marker_kind),
         e$description,if (identical(e$id,current$exit_event_id)) " · Ended"))),
-      if (!is.null(current$exit_event_id) && current$exit_kind!="freeze")
+      if (!is.null(current$exit_event_id) && !current$exit_event_id %in% vapply(current$markers,`[[`,"","id"))
         record(records[[current$exit_event_id]],p(culture_icon(current$exit_kind,inline=TRUE),
                                                    paste("Ended",local_time(current$exit_at,zone),
                                                         "·",lineage_kind(current$exit_kind))))))
@@ -201,8 +206,8 @@ lineage_timeline <- function(groups,edges,id,zone) {
         lapply(g$markers,function(e) {
           label <- e$description
           pos <- scale$at(e$sort_at)
-          tags$span(class=paste("lineage-point",e$kind,if (pos>75) "near-end"),
-            `data-lineage-event`=e$kind,style=sprintf("left:%.7f%%",pos),title=label,
+          tags$span(class=paste("lineage-point",e$marker_kind,if (pos>75) "near-end"),
+            `data-lineage-event`=e$marker_kind,style=sprintf("left:%.7f%%",pos),title=label,
             tags$span(class="sr-only",label),
             if (e$kind=="observe") tags$span(class="lineage-value",`aria-hidden`="true",paste0(e$confluence_pct,"%")))
         })))

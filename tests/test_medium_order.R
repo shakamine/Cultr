@@ -80,6 +80,28 @@ test_medium_order <- function() {
   stopifnot(identical(recent_media(db),c("Second","First","x")))
   commit_void(db,preview_void(db,passage$event_id))
   stopifnot(identical(recent_media(db),c("x","Revised","Initial")))
+
+  # The two kinds of frozen stock share their own entry-ordered suggestions.
+  source <- save("register_group",label="Stock source",cell_line_id=line,vessel_id=vessel,quantity=6L)$entity_id
+  freeze <- function(name) save("freeze",group_id=source,quantity=1L,vials=1L,
+                                occurred_at="2025-01-20",freezing_medium=name)
+  stopifnot(!length(recent_freezing_media(db)))
+  freeze("One")
+  two <- freeze("Two")
+  freeze("Three")
+  freeze("Four")
+  freeze("  ")
+  stopifnot(identical(recent_freezing_media(db),c("Four","Three","Two")))
+  earlier <- save("passage",group_id=child,occurred_at="2025-01-11",harvested=1L,
+                  outputs=list(dest("D","")),freeze=list(vials=1L,freezing_medium=" three "))
+  stopifnot(identical(recent_freezing_media(db),c("three","Four","Two")))
+  save("correct",group_id=source,event_id=two$event_id,field="freezing_medium",replacement_text="Second")
+  stopifnot(identical(recent_freezing_media(db),c("three","Four","Second")))
+  save("correct",group_id=source,event_id=two$event_id,field="freezing_medium",clear_value=TRUE)
+  stopifnot(identical(recent_freezing_media(db),c("three","Four","One")),
+            identical(recent_media(db),c("x","Revised","Initial")))
+  commit_void(db,preview_void(db,earlier$event_id))
+  stopifnot(identical(recent_freezing_media(db),c("Four","Three","One")))
 }
 
 test_medium_order()

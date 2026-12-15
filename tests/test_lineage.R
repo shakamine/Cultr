@@ -31,7 +31,8 @@ test_lineage <- function() {
               identical(attrs(find(".lineage-summary"),"data-selected-id"),id))
     focused <- one(view$groups,id)
     detail_ids <- c(focused$entry_event_id,focused$exit_event_id,
-      ids(Filter(function(e) e$group_id==id && e$kind %in% c("observe","feed","freeze"),view$events)))
+      ids(Filter(function(e) (e$group_id==id && e$kind %in% c("observe","feed","freeze")) ||
+        id %in% e$freeze_sources,view$events)))
     edits <- find(".lineage-record button")
     edit_ids <- attrs(edits,"data-correct-id")
     stopifnot(!anyDuplicated(edit_ids),setequal(edit_ids,detail_ids),
@@ -214,6 +215,41 @@ test_lineage <- function() {
   save("freeze",group_id=joined,quantity=1L,vials=1L,occurred_at=at(13))
   # The final freeze serves as both a marker and the group's exit.
   render(lineage_data(db,joined),joined,"tree")
+
+  # A stock produced at passage has one event even for a pooled harvest.
+  parent <- function(label,n) save("register_group",label=label,quantity=n,vessel_id=dish,
+    cell_line_id=line,started_on="2026-01-01",passage=2L)$entity_id
+  a <- parent("Input A",2L)
+  b <- parent("Input B",1L)
+  combined <- save("passage",group_id=a,occurred_at=at(14),harvested=1L,
+    additional_pooled_sources=list(list(group_id=b,harvested=1L)),
+    freeze=list(label="Joint stock",vials=2L),outputs=list(output("Seeded")))
+  for (id in c(a,b)) {
+    view <- lineage_data(db,id)
+    stopifnot(identical(ids(view$groups),id),identical(ids(view$stocks),combined$stock_id),
+      identical(one(view$events,combined$event_id)$group_id,a))
+    for (mode in c("timeline","tree")) {
+      html <- render(view,id,mode)
+      stopifnot(grepl("Joint stock",html,fixed=TRUE),grepl('data-lineage-event="freeze"',html,fixed=TRUE))
+    }
+  }
+  seeded <- child(combined)
+  after <- reading(a,15,30)
+  drawn <- save("thaw",stock_id=combined$stock_id,vials=1L,quantity=1L,vessel_id=dish,
+    label="From joint stock",occurred_at=at(16))$entity_id
+  path <- lineage_data(db,drawn,observe=TRUE)
+  stopifnot(setequal(ids(path$groups),c(a,b,drawn)),length(path$edges)==2L,
+    identical(ids(path$stocks),combined$stock_id),!after$event_id %in% ids(path$events),
+    setequal(unlist(one(path$events,combined$event_id)$freeze_sources),c(a,b)),
+    setequal(ids(lineage_data(db,drawn,"family")$groups),c(a,b,drawn,seeded)))
+  for (e in path$edges) stopifnot(e$relation=="thaw",e$pooled,e$source_at==at(14),
+    identical(e$source_event_id,combined$event_id),identical(e$suspension_id,combined$suspension_id))
+  for (mode in c("timeline","tree")) {
+    html <- render(path,drawn,mode)
+    stopifnot(grepl("Pooled from",html,fixed=TRUE),grepl("via Joint stock",html,fixed=TRUE),
+      !grepl("Seeded",html,fixed=TRUE),
+      grepl("Frozen stock · Joint stock",render(lineage_data(db,seeded),seeded,mode),fixed=TRUE))
+  }
   cat("PASS: timeline and tree selection, scopes, event filters, corrections, pooled paths and stock links.\n")
 }
 test_lineage()

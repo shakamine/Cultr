@@ -1,8 +1,15 @@
 lifecycle_kinds <- c("freeze", "thaw", "harvest_cells", "harvest_supernatant", "end", "correct")
 
 stock_select <- "SELECT s.*, e.group_id AS source_group_id, g.label AS source_label,
-  e.occurred_at AS frozen_at, p.cell_line_id, p.passage, l.name AS cell_line
+  e.occurred_at AS frozen_at, p.cell_line_id, l.name AS cell_line,
+  coalesce(json_extract(d.detail_json,'$.operation.freezing_medium'),
+           json_extract(d.detail_json,'$.operation.freeze.freezing_medium')) AS freezing_medium,
+  coalesce(json_extract(d.detail_json,'$.operation.volume_per_vial_ml'),
+           json_extract(d.detail_json,'$.operation.freeze.volume_per_vial_ml')) AS volume_per_vial_ml,
+  CASE WHEN sus.id IS NULL THEN p.passage ELSE json_extract(sus.template_json,'$.passage') END AS passage
   FROM frozen_stocks s JOIN events e ON e.id=s.freeze_event_id
+  LEFT JOIN event_details d ON d.event_id=e.id
+  LEFT JOIN suspensions sus ON sus.event_id=e.id
   JOIN culture_groups g ON g.id=e.group_id JOIN group_episodes p ON p.group_id=g.id
   JOIN cell_lines l ON l.id=p.cell_line_id"
 
@@ -11,6 +18,31 @@ validate_vial_contents <- function(op) {
     invalid("wells_per_vial","Enter both well equivalents and confluence.")
   if (!is.null(op$cells_per_vial) && !is.null(op$wells_per_vial))
     invalid("cells_per_vial","Choose either a cell count or well equivalents with confluence.")
+}
+
+check_stock_label <- function(db,label,event=NULL,field="label") {
+  if (!is.null(label) && nrow(query(db,
+      "SELECT 1 FROM frozen_stocks WHERE label=? AND freeze_event_id IS NOT ?",label,event)))
+    invalid(field,sprintf('Frozen stock "%s" already exists. Choose a different label.',label))
+}
+
+validate_stock <- function(db,stock,event=NULL) {
+  validate_vial_contents(stock)
+  check_stock_label(db,stock$label,event)
+}
+
+stock_description <- function(stock) {
+  if (!is.null(stock$label)) return(sprintf('stock "%s"',stock$label))
+  sprintf('stock from "%s" (%s)',stock$source_label,local_time(stock$frozen_at,display_zone(),show_zone=TRUE))
+}
+
+insert_stock <- function(db,event,stock) {
+  id <- new_id(db)
+  execute(db,"INSERT INTO frozen_stocks (id,freeze_event_id,label,storage_location,initial_vials,remaining_vials,
+    revision,cells_per_vial,wells_per_vial,confluence_pct) VALUES (?,?,?,?,?,?,1,?,?,?)",
+    id,event,stock$label,stock$storage_location,stock$vials,stock$vials,
+    stock$cells_per_vial,stock$wells_per_vial,stock$confluence_pct)
+  id
 }
 
 plan_thaw <- function(db, op) {
@@ -24,14 +56,12 @@ plan_thaw <- function(db, op) {
     if (!is.null(op$external_source) || !is.null(op$cell_line_id) || !is.null(op$passage))
       invalid("stock_id", "Cell line and passage for a registered stock come from its freeze record.")
     rows <- records(query(db, paste(stock_select, "WHERE s.id=?"), op$stock_id))
-    if (!length(rows)) cultr_error("NOT_FOUND", "Unknown frozen stock.", "stock_id")
+    if (!length(rows)) cultr_error("NOT_FOUND", "Frozen stock not found. Refresh the list and choose a stock.", "stock_id")
     stock <- rows[[1]]
     if (op$vials > stock$remaining_vials)
-      cultr_error("INSUFFICIENT_QUANTITY", "Too few vials remain in this stock.", "vials")
-    latest <- query(db, "SELECT max(sort_at) AS at FROM ordered_events WHERE id=? OR id IN
-                         (SELECT event_id FROM thaw_draws WHERE stock_id=?)",stock$freeze_event_id,stock$id)$at
-    if (latest_at(op$occurred_at) < latest)
-      invalid("occurred_at", "Thaw precedes freezing or a recorded draw from this stock.")
+      cultr_error("INSUFFICIENT_QUANTITY",sprintf("%s has %s available from %s. You entered %d.",
+        inventory_action("thaw",op$label,op$occurred_at),vial_count(stock$remaining_vials),stock_description(stock),op$vials),"vials")
+    check_stock_time(db,stock$id,op$label,op$occurred_at)
     origin <- list(source_type="registered", source=stock$source_label, source_group_id=stock$source_group_id,
                    cell_line_id=stock$cell_line_id, stock_label=stock$label, passage=stock$passage,
                    passage_source=if (!is.null(stock$passage)) "Passage at freezing",
@@ -42,6 +72,8 @@ plan_thaw <- function(db, op) {
   vessel <- destination_vessel(db,op$vessel_id)
   changes <- c(origin, list(vials_used=op$vials, destination=op$label, occupied_units=op$quantity,
                             quantity_unit=vessel$unit))
+  changes$cells_per_vial <- op$cells_per_vial
+  changes$measurement <- measurement(op)
   list(operation=op, expected_revision=revision, changes=changes)
 }
 
@@ -49,18 +81,19 @@ plan_lifecycle <- function(db, op) {
   if (op$kind == "thaw") return(plan_thaw(db, op))
   group <- group_snapshot(db, op$group_id)
   if (op$kind == "correct") return(plan_correction(db, op, group))
-  if (group$status != "active") cultr_error("CONFLICT", "Group has ended.", "group_id")
-  check_time(db, group, op$occurred_at)
-  if (op$quantity > group$quantity) cultr_error("INSUFFICIENT_QUANTITY", "Too few source vessels remain.", "quantity")
+  if (group$status != "active")
+    cultr_error("CONFLICT",sprintf('Group "%s" has ended. Choose an active group.',group$label),"group_id")
+  check_time(db,group,op)
+  if (op$quantity > group$quantity)
+    cultr_error("INSUFFICIENT_QUANTITY",inventory_limit(op$kind,group$label,op$occurred_at,group$quantity,op$quantity),"quantity")
   remaining <- if (op$kind == "harvest_supernatant") group$quantity else group$quantity - op$quantity
   changes <- list(source = group$label, quantity_before = group$quantity,
                   affected_units = op$quantity, quantity_after = remaining, status_after = if (remaining) "active" else "ended")
   if (op$kind == "freeze") {
-    if (!is.null(op$label) && nrow(query(db, "SELECT 1 FROM frozen_stocks WHERE label=?", op$label)))
-      invalid("label", "Frozen stock label already exists.")
-    validate_vial_contents(op)
+    validate_stock(db,op)
+    changes$measurement <- measurement(op)
     changes <- c(changes, list(stock_label = op$label, vials_frozen = op$vials, storage_location = op$storage_location),
-                 op[intersect(names(vial_fields), names(op))])
+                 op[intersect(names(c(freezing_fields,vial_fields)), names(op))])
   }
   if (op$kind %in% harvest_kinds) {
     if (is.null(op$volume_ml)) op$display_volume_unit <- NULL
@@ -96,19 +129,18 @@ apply_lifecycle <- function(db, plan, ctx, now) {
     if (!is.null(stock_id)) {
       execute(db, "UPDATE frozen_stocks SET remaining_vials=?, revision=revision+1 WHERE id=?", changes$vials_after, stock_id)
       execute(db, "INSERT INTO thaw_draws VALUES (?,?,?,?,?)", event, stock_id, op$vials, changes$vials_before, group_id)
-      execute(db, "INSERT INTO group_relations VALUES (?,?,?,'thaw')", event, changes$source_group_id, group_id)
+      # A stock taken during a pooled Passage shares every source of that event.
+      execute(db,"INSERT INTO group_relations
+        SELECT ?,coalesce(ss.group_id,?),?,'thaw' FROM frozen_stocks f
+        LEFT JOIN suspensions s ON s.event_id=f.freeze_event_id
+        LEFT JOIN suspension_sources ss ON ss.suspension_id=s.id WHERE f.id=?",
+        event,changes$source_group_id,group_id,stock_id)
     }
   } else if (kind %in% c("correct", "harvest_supernatant")) {
     execute(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=?", group_id)
   } else consume_parent(db, group_id, op$quantity)
 
-  if (kind == "freeze") {
-    stock_id <- new_id(db)
-    execute(db, "INSERT INTO frozen_stocks (id,freeze_event_id,label,storage_location,initial_vials,remaining_vials,
-            revision,cells_per_vial,wells_per_vial,confluence_pct) VALUES (?,?,?,?,?,?,1,?,?,?)",
-            stock_id, event, op$label, op$storage_location, op$vials, op$vials,
-            op$cells_per_vial, op$wells_per_vial, op$confluence_pct)
-  }
+  if (kind == "freeze") stock_id <- insert_stock(db,event,op)
   if (kind %in% c("harvest_cells", "harvest_supernatant")) {
     sample_id <- new_id(db)
     execute(db, "INSERT INTO harvest_samples VALUES (?,?,?,?,?,?)", sample_id, event, op$label,

@@ -84,6 +84,7 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await performAfterObservation(1);
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
+  await page.locator('#details [data-event-kind=feed] .history-headline').filter({hasText:'Fixture change'}).waitFor();
   await click('action_split_group');
   await fill('dest_1_label','G02');
   await click('add_output');
@@ -123,7 +124,7 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   // must not expose the passage number of the identically named parent.
   assert.equal(await page.locator(edit('passage')).first().textContent(), 'Edit linked record');
   await tap(edit('passage'));
-  await page.locator('#shiny-modal .modal-title').filter({hasText:'Edit Passage · G02'}).waitFor();
+  await until(el('#shiny-modal .modal-title') + '?.innerText.includes("Edit Passage · G02")', 'edit the linked Passage');
   assert.equal(await page.locator('#edit_passage').count(),0);
   await fill('note','Checked in Lineage');
   await click('save_record');

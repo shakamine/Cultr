@@ -7,9 +7,11 @@ test_plan_amounts <- function() {
   write <- function(...) plan_write(db,decode(json(list(...))))
   create <- function(kind,amounts,...) write(op="save",mode="new",rows=list(
     list(kind=kind,amounts=amounts,...)))$ids[[1]]
-  reject <- function(expr) {
+  reject <- function(expr,reason=NULL,field="amounts") {
     version <- plan_version(db)
-    stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"),plan_version(db)==version)
+    error <- tryCatch(force(expr),cultr_error=identity)
+    stopifnot(inherits(error,"cultr_error"),plan_version(db)==version)
+    if (!is.null(reason)) stopifnot(grepl(reason,error$message),error$code=="VALIDATION_ERROR",error$field==field)
   }
   save <- function(...) {
     ctx <- list(channel="shiny",client="Test")
@@ -74,7 +76,8 @@ test_plan_amounts <- function() {
   reject(create("freeze",list(quantity="1")))
   reject(create("freeze",list(quantity=1.5)))
   reject(create("freeze",list(vials=0L)))
-  reject(create("freeze",list(wells_per_vial=1L)))
+  reject(create("freeze",list(wells_per_vial=1L)),"confluence.*0 to 100")
+  reject(create("freeze",list(confluence_pct=0L)),"well equivalents per vial")
   reject(create("freeze",list(wells_per_vial=1L,confluence_pct=101L)))
   reject(create("freeze",c(wells,list(cells_per_vial=1L))))
   reject(create("harvest_cells",list(volume_unit="mL")))
@@ -82,7 +85,9 @@ test_plan_amounts <- function() {
   method_only <- item(create("passage",list(outputs=list(list(mode="ratio")))))
   stopifnot(method_only$amounts$outputs[[1]]$mode=="ratio",is.null(method_only$amounts$outputs[[1]]$dose),
     !nzchar(method_only$destinations[[1]]$label))
-  reject(create("passage",list(outputs=list(list(dose=2)))))
+  reject(create("passage",list(outputs=list(list(dose=2)))),"seeding method.*destination 1")
+  reject(create("passage",list(outputs=list(NULL,list(quantity=0L))),
+                destinations=list(list(planned_label="A"),list(planned_label="B"))),"Destination 2","quantity")
   reject(create("passage",list(outputs=list(list(mode="unknown",dose=1)))))
   reject(create("passage",list(outputs=list(list(quantity=2L,extra=1L)))))
   reject(create("passage",list(outputs=list(list(vessel_id=new_id(db))))))

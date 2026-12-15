@@ -413,13 +413,40 @@ await runBrowser(url, mode, async controls => {
     await until(historyTitle+'==="Z01" && '+orderButton+'.dataset.historyOrder==="asc"','restore source sort');
     await click('source_back');
     await until('!document.getElementById("shiny-modal") && document.querySelector(".detail h2").textContent==="Tracked"','back to inventory');
+    const search = page.locator('#search');
+    assert.equal(await search.inputValue(),'Tracked');
     await click('action_end');
     assert.equal(await page.locator('#quantity').inputValue(),'1');
     await direct();
+    await until(order+'==="A01,G01,Z01"','active list after ending the selected group');
+    assert.equal(await search.inputValue(),'');
     await fill('inventory','ended');
     await selected('Tracked');
     await history('end').filter({hasText:'1 dish ended · 0 remaining'}).waitFor();
     assert.equal(await history('end').locator('.history-note').count(),0);
+
+    // A partial Freeze keeps the new group's filter until the last vessel goes.
+    await click('new_group');
+    await fill('label','Fixture group');
+    await fill('quantity','2');
+    await direct();
+    await selected('Fixture group');
+    await click('action_freeze');
+    await save();
+    await history('freeze').waitFor();
+    assert.equal(await search.inputValue(),'Fixture group');
+    await click('action_freeze');
+    await save();
+    await until(order+'==="A01,G01,Z01"','active list after freezing the last vessel');
+    assert.equal(await search.inputValue(),'');
+
+    // A search entered by the operator should survive a full End.
+    await fill('search','Example line');
+    await selected('A01');
+    await click('action_end');
+    await direct();
+    await until(order+'==="G01,Z01"','other groups matching the manual search');
+    assert.equal(await search.inputValue(),'Example line');
   }
   if (mode === 'branch') {
     await selected('G01');

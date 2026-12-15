@@ -19,7 +19,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M11 | The English [Help](specification-v0.1.md#m11-help) page is available locally. The **?** buttons beside **Options** and in dialogs open the relevant section. A table of contents links to each chapter and the glossary. Brief tooltips explain specialized terms, fields, icons and less obvious actions. | Check the desktop and mobile contents and the glossary links for **Scope / quantity** and **Entry**. Return to the same group, filters and scroll position. Verify that unfinished **Passage** and **New schedule** forms retain all input without saving. Check delayed hints on **Auto** and no hints on **Save** and **Cancel**. |
 | M12 | [Simplification and refinement](specification-v0.1.md#m12-simplification-and-refinement) is available locally through M12-6. See the [Windows checks](../verification.md#m12-local-verification). | Check that routine work takes fewer steps, past records are easy to find and actual records can inform upcoming schedules. |
 | M12-1 | [Routine entry](specification-v0.1.md#m12-1-routine-entry) covers save and preview behavior, essential fields and notes. | Check routine saves, situations that need review and the ability to record a note. |
-| M12-1a | [Operator name and header](specification-v0.1.md#m12-1a-operator-name-and-header). Remember the optional name in the browser and move the time zone display into **Options**. | Verify that **Unknown** represents a blank value, a one-record override leaves the default intact and an edit preserves the original performer. Check the UTC offset in **Options**. |
+| M12-1a | [Operator name and header](specification-v0.1.md#m12-1a-operator-name-and-header). Remember the optional name in the browser and show the time zone in **Options**. | Verify that **Unknown** represents a blank value, a one-record override leaves the default intact and an edit preserves the original performer. Check the time zone abbreviation across daylight saving changes and the logo shortcut to Current cultures. |
 | M12-1b | [Save and preview](specification-v0.1.md#m12-1b-save-and-preview). Allow direct saves for routine entries. Where preview is optional, place **Preview** at the far right as the primary action, with **Save** beside it. | Check button order and emphasis, equivalent validation on both paths, and a single commit per save. Confirm that corrections affecting later records require preview and unresolved choices are shown before saving. Verify that important omissions stand out above ordinary warnings and require one explicit confirmation on either path. |
 | M12-1c | [Record fields](specification-v0.1.md#m12-1c-record-fields). Keep Observe simple. Always show an optional Confluence slider in Feed and Treat. Method details belong in the note. | Test both forms with the slider untouched, set to 0% and cleared. Only an explicit value adds an independently editable observation. Verify that the note stays solely on Feed or Treat, Clear preserves other inputs, a blank sample count stays blank and Compare distinguishes estimates from measurements. |
 | M12-1c Groups and Split | Manage one or more vessels per group. Use one editable list for all Split destinations and show the remainder as counts change. | Split five vessels into two new groups of one and a remainder of three. Check a full split and a remainder of one. Confirm that the original observation still covers five, new one-vessel observations have a target of one and shared readings appear once. Verify count corrections, links and exports. |
@@ -63,6 +63,15 @@ The [verification record](../verification.md) describes earlier local and shared
 
 **Future consideration for M9.** Revisit invoking AI directly from Cultr (option C) if routine use would justify maintaining the integration. The current plan covers file export and MCP review.
 
+## Thaw date correction
+
+A Thaw creates a culture episode. Its performed date and the episode start share a single control in Edit. The [date correction tests](../../tests/test_thaw_dates.R) and [browser scenario](../../tests/thaw_counts.mjs) cover the following behavior.
+
+1. Offer a date with an optional time for both managed and external Thaws. Show the old and new start, plus the groups that share the episode through Split, in Preview.
+2. For a managed stock, preserve the order of its Freeze or Freeze & Passage and all recorded Thaws. Check the preceding and following draws. For either source, check later records across the episode, including a pooled Passage owned by another group. Exclude the Thaw being edited and its original start from these limits.
+3. In the existing edit transaction, update the event, its stored operation and the episode start and precision together. Rebuild ordering for both dates and check downstream date-only transfers. Preserve all other entered dates, stock quantities and links. Show the blocking operation and local date when a change is invalid.
+4. Run the same checks in the rolled-back preview and again at save. Record one correction. Verify History, elapsed time, Lineage and Compare after reopening, including date-only changes, multiple draws, Split and a rejected edit that leaves all values intact.
+
 ## Branching scenario
 
 Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each. Two days later passage one dish into three plates. Leave four G01 dishes active. Give the child plates a new episode. Administratively divide the remaining four into G02 and G03 with two each. Preserve their original episode, seeding time and passage. Record the distinct treatments Plasmid A and Plasmid B as condition labels. Earlier observations retain their original target. After restart check quantities, conditions, biological provenance and administrative links.
@@ -81,7 +90,7 @@ Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each
 | A10 | Five pooled parents, 10 mL, 5E6 live and 1:10 give 0.2 mL and 1E5 live per destination. |
 | A11 | Six such destinations use 1.2 mL and 6E5 live cells. |
 | A12 | A subsequent identical aliquot still uses 0.2 mL. |
-| A13 | Excess parent use or excess allocation is rejected atomically. |
+| A13 | Reject excess source vessels. Warn on calculated Passage shortfalls and allow confirmation without changing the entered targets. |
 | A14 | The UI and MCP produce the same calculation, validation and stored structure with channel provenance. |
 | A15 | Same request and payload commits once. Different payload with the same ID fails. |
 | A16 | A concurrent change after preview requires a new preview. |

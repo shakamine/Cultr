@@ -7,7 +7,7 @@ history_plan_context <- function(db,group_id,ids,zone) {
   if (!is.character(ids) || !length(ids) || anyNA(ids)) invalid("history","Select one or more records.")
   rows <- history_events(db,list(group_id=group_id),inline=TRUE,ids=ids)
   rows <- Filter(function(e) e$kind %in% history_plan_kinds,rows)
-  if (length(rows)!=length(ids)) invalid("history","The selection changed. Check the records in History.")
+  if (length(rows)!=length(ids)) invalid("history","A selected record is no longer available for scheduling. Select the records again in History.")
   owners <- unique(vapply(rows,`[[`,"","group_id"))
   groups <- query(db,"SELECT g.id,g.label,g.status,g.vessel_id FROM culture_groups g
     WHERE g.status='active' OR g.id IN (SELECT value FROM json_each(?))
@@ -92,13 +92,14 @@ history_plan_rows <- function(context,start,assignments=context$defaults,include
     row <- list(kind=e$kind,day=as.character(dates[i]))
     if (include_time && !day_only(e$occurred_at)) row$time <- substr(e$local,12,16)
     target <- assignments[[e$group_id]]
-    if (!scalar_text(target)) invalid("group","Choose a target for each original group.")
+    if (!scalar_text(target)) invalid("group",sprintf("Choose a group or Unassigned for “%s”.",context$labels[[e$group_id]]))
     if (target %in% names(context$destination_names)) {
       row$planned_key <- target
     } else if (startsWith(target,"planned:") && substring(target,9L) %in% context$planned$id) {
       row$planned_id <- substring(target,9L)
     } else if (target %in% names(context$active)) row$group_id <- target
-    else if (nzchar(target)) invalid("group","Choose an available group or Unassigned.")
+    else if (nzchar(target))
+      invalid("group",sprintf("The group selected for “%s” is no longer available. Choose another group or Unassigned.",context$labels[[e$group_id]]))
     if (e$kind=="note") {
       row$kind <- "task"
       return(c(row,history_note_task(e$note)))

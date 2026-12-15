@@ -68,7 +68,7 @@ The preview stores a draft for 15 minutes. It leaves the group's history unchang
 
 ### Read and write records
 
-Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at` and `counted_at`. New inputs with seconds are truncated to minutes. Events in the same minute use entry order.
+Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at`. New inputs with seconds are truncated to minutes. Events in the same minute use entry order.
 
 Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `get_reference_data` includes frozen stock balances, reference IDs and supported operations. History and inventory results are paginated.
 
@@ -80,7 +80,15 @@ For each write, send one `operation` to `preview_operation`, review the changes,
 | Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `note`, `passage`, `split_group` |
 | Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct` |
 
-A `feed` or `treat` with `confluence_pct` also saves an observation. A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`. To preview a vessel registration, send the following object.
+A `feed` or `treat` with `confluence_pct` also saves an observation. A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`.
+
+`passage`, `freeze` and `thaw` accept the same optional counter fields. Use `count_mode` (`live` or `total`) with the recorded `concentration` in cells/mL and any known `volume_ml`, `viability_pct`, `consumed_ml`, `uncorrected_dilution` and `instrument`. For a vial label, supply `cells_per_vial` separately. A measured count covers the entire suspension. Review calculated shortfall warnings before committing a Passage.
+
+For a combined Freeze & Passage, submit one `passage` with its regular `outputs` and an optional `freeze` object. Include `vials` and any known stock fields (`label`, `storage_location`, `cells_per_vial` or the pair `wells_per_vial` and `confluence_pct`). Keep source quantities and counter fields on the parent operation. Submitting a separate Freeze for the same vessels would deduct them twice.
+
+Standalone and nested Freeze records also accept `freezing_medium` and `volume_per_vial_ml` (positive mL per vial). These optional fields describe the frozen stock. To correct the start of an episode created by Thaw, use **Edit** in Shiny History.
+
+To preview a vessel registration, send the following object.
 
 ```json
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}

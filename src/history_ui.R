@@ -20,6 +20,10 @@ history_headline <- function(e,group,zone) {
         if (!blank(count)) tagList(" · ",cell_count(count)," live cells in suspension")))
     }
     to <- paste(vapply(d$children,function(x) paste(x$label,"×",x$quantity),""),collapse=", ")
+    if (!is.null(d$operation$freeze)) {
+      lot <- d$operation$freeze
+      to <- paste(to,paste(lot$vials,ngettext(lot$vials,"vial frozen","vials frozen")),sep=" · ")
+    }
     return(tagList(paste(from,"→",to),if (e$kind=="split_group" && ch$remaining>0)
       paste(" · ",ch$remaining,"remaining in",from),if (!blank(count)) tagList(" · ",cell_count(count)," live cells")))
   }
@@ -30,11 +34,18 @@ history_headline <- function(e,group,zone) {
     feed=e$medium %||% "Medium unknown",
     note=e$note,
     treat=d$operation$treatment %||% ch$treatment,
-    freeze=tagList(paste(ch$vials_frozen,ngettext(ch$vials_frozen,"vial frozen","vials frozen"),"·",
-      stock_display(ch$stock_label,d$stock_id,e$occurred_at,zone)),
-      if (!is.null(vial_description(ch))) tagList(" · ",vial_description(ch))),
-    thaw=paste(if (identical(ch$source_type,"external")) paste(c("External vials",ch$source),collapse=" · ") else
-      stock_display(ch$stock_label,d$stock_id), "→",ch$destination,"×",ch$occupied_units),
+    freeze=,thaw={
+      headline <- if (e$kind=="freeze") {
+        paste(ch$vials_frozen,ngettext(ch$vials_frozen,"vial frozen","vials frozen"),"·",
+          stock_display(ch$stock_label,d$stock_id,e$occurred_at,zone))
+      } else {
+        origin <- if (identical(ch$source_type,"external")) paste(c("External vials",ch$source),collapse=" · ") else
+          stock_display(ch$stock_label,d$stock_id)
+        paste(origin,"→",ch$destination,"×",ch$occupied_units)
+      }
+      counts <- vial_count_summary(e$kind,ch)
+      if (is.null(counts)) headline else tagList(headline," · ",counts)
+    },
     harvest_cells=,harvest_supernatant=paste(c(ch$sample,collection_volume(ch),
       if (e$kind=="harvest_supernatant" && is.null(ch$volume_ml)) "Volume unknown",
       if (e$kind=="harvest_cells") paste(ch$quantity_before,"→",ch$quantity_after,"active vessels")),collapse=" · "),
@@ -48,13 +59,15 @@ history_kind <- function(kind) {
 
 change_label <- function(field) {
   if (field %in% names(edit_labels)) return(edit_labels[[field]])
-  switch(field,group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
+  switch(field,freeze="Frozen stock",group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
     culture_start="Culture start",seed_live_per_unit="Initial live cells per vessel",
-    initial_treatment="Initial treatment",tools::toTitleCase(gsub("_"," ",field)))
+    initial_treatment="Initial treatment",cells_per_vial="Cells per vial (label)",
+    tools::toTitleCase(gsub("_"," ",field)))
 }
 
 change_display <- function(change,side,zone) {
   value <- change[[side]]
+  if (change$field=="measurement") value <- measurement_input(value)
   unit <- change[[paste0(side,"_unit")]]
   if (change$field=="vessel_id" && !is.null(unit))
     return(paste0(change[[paste0(side,"_name")]]," (",unit,")"))
@@ -69,14 +82,15 @@ change_value <- function(value,field,zone,unit=NULL) {
       name <- names(value)[i]
       key <- if (identical(name,"dose") && identical(value$mode,"live_cells")) "live_per_unit" else name
       tagList(if (i>1L) if (is.null(name)) tags$br() else " · ",
-        if (!is.null(name)) paste0(gsub("_"," ",name)," "),
+        if (!is.null(name)) if (name=="volume_per_vial_ml") "volume per vial " else paste0(gsub("_"," ",name)," "),
         change_value(value[[i]],key %||% field,zone))
     })))
   }
-  if (field %in% c("occurred_at","started_at","counted_at","culture_start"))
+  if (field %in% c("occurred_at","started_at","culture_start"))
     return(local_time(value,zone,show_zone=TRUE))
   if (field=="confluence_pct") return(paste0(value,"%"))
-  if (field=="volume_ml") return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
+  if (field %in% c("volume_ml","volume_per_vial_ml"))
+    return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
   if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial")) return(cell_count(value))
   if (field %in% c("vessel_id","cell_line_id","group_id")) return(tags$span(title=value,substr(value,1,8)))
   as.character(value)
@@ -100,7 +114,8 @@ history_changes <- function(e,zone,id) {
 }
 
 history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
-  operation <- history_kind(e$kind)
+  lot <- e$details$operation$freeze
+  operation <- if (!is.null(lot)) "Freeze & Passage" else history_kind(e$kind)
   scope <- history_scope(e,group)
   entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
                    local_time(e$recorded_at,zone)),collapse=" · ")
@@ -125,6 +140,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
           if (!blank(secondary)) tags$span(class="history-note",secondary))),
       div(class="history-body",
         if (e$kind %in% branch_kinds) branch_summary(e$kind,e$details$changes,history=TRUE),
+        if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
         if (e$kind %in% lifecycle_kinds) lifecycle_summary(e$kind,e$details,group$quantity_unit,zone,history=TRUE),
         div(class="history-meta",
           if (void && e$kind=="register_group") tagList(

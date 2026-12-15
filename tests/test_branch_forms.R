@@ -2,6 +2,11 @@ source("src/load.R")
 source("src/ui.R")
 
 test_branch_forms <- function() {
+  # Choose the display unit before rounding, keeping small positives distinct from zero.
+  stopifnot(seed_volume(NULL,"dish")=="Unknown",seed_volume(0,"dish")=="0 μL / dish",
+    seed_volume(0.000099,"plate")=="<0.1 μL / plate",seed_volume(0.0001,"plate")=="0.1 μL / plate",
+    seed_volume(0.12346,"dish")=="123.5 μL / dish",seed_volume(0.9999,"dish")=="999.9 μL / dish",
+    seed_volume(1,"flask")=="1 mL / flask",seed_volume(1.27,"flask")=="1.3 mL / flask")
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   call <- function(tool,...) dispatch_tool(db,tool,object(...),list(channel="shiny",client="Branch fixture"))
@@ -40,7 +45,7 @@ test_branch_forms <- function() {
     volume_ml=10,outputs=list(...))
   reject(passage(output("a-2")))
   reject(passage(output("A-4",dose=0)))
-  reject(passage(output("A-4",dose=0.5),output("A-5")))
+  stopifnot(!is.null(passage(output("A-4",dose=0.5),output("A-5"))$changes$shortfall))
   stale <- passage(output("A-4"))
   plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_label="a-4"))))
   reject(commit(stale))

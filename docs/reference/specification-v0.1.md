@@ -57,7 +57,9 @@ Accept scientific notation. The primary inputs are live or total concentration i
 
 Let V be full suspension volume, v be viability divided by 100 and C be concentration after outstanding dilution correction. For live input, Nlive = Clive × V, Ctotal = Clive / v when v > 0, Cdead = Ctotal − Clive. Multiply the concentrations by V for total and dead numbers. For total input, Clive = Ctotal × v and Cdead = Ctotal × (1 − v). Multiply each concentration by V for its cell number. With unknown viability, live input still gives Nlive and total input gives Ntotal. At zero viability do not invert a live reading. Reject positive live concentration paired with zero viability. Example: 1.2E6 live cells/mL in 5 mL at 80% gives 6E6 live, 7.5E6 total and 1.5E6 dead cells.
 
-Store original reading, unit, mode, measurement time, optional method/instrument and formula version. Apply only outstanding dilution. A corrected instrument display uses factor one. The full volume represents the suspension, independent of slide volume. Track optional sampling consumption separately from volume available for seeding. Zero and missing have different meanings.
+Store the original reading, unit, mode, optional instrument and formula version. Use the operation's date and optional time for the measurement. Apply only outstanding dilution. A corrected instrument display uses factor one. The full volume represents the suspension, independent of slide volume. Track optional sampling consumption separately from volume available for seeding. Zero and missing have different meanings.
+
+Show cell counts and densities with up to two fractional digits in the selected notation, including the mantissa of an exponent such as 1.17E6. Keep input values, stored numbers and calculations at full precision.
 
 Require nonnegative concentrations and numbers, positive volume and 0–100% viability. If multiple readings are supplied, retain the chosen calculation basis and original displays. Distinguish rounding discrepancies from material inconsistencies using explicit tested tolerance settings.
 
@@ -76,7 +78,7 @@ live cells per destination = Nlive,ref/(P*r)
 
 Harvesting one of five uses P=1. Pooling all five uses P=5. Separate recoveries use their own references. Five pooled dishes, 10 mL, 5E6 live cells and 1:10 give 0.2 mL and 1E5 live cells per destination. Six destinations use 1.2 mL and 6E5 live cells. The next identical aliquot remains 0.2 mL even after the first draw leaves 9.8 mL.
 
-Keep reference and available volume separate. Fix the reference after final resuspension and counting. A subsequent dilution or mixture requires a new explicit state or an unsupported-operation restriction. A pooled parent equivalent is an average, without individual dish measurements. Do not assume a vessel-area correction when mixing unlike parents. The default is compatible source vessels and lines. For unlike sizes, prefer live-cell specification. A dish-to-plate ratio keeps its parent-equivalent meaning. Never derive cell count or child confluence from coverage alone. Reject over-allocation. Validate what can be checked without counting and disclose unavailable estimates.
+Keep reference and available volume separate. Fix the reference after final resuspension and counting. A subsequent dilution or mixture requires a new explicit state or an unsupported-operation restriction. A pooled parent equivalent is an average, without individual dish measurements. Do not assume a vessel-area correction when mixing unlike parents. The default is compatible source vessels and lines. For unlike sizes, prefer live-cell specification. A dish-to-plate ratio keeps its parent-equivalent meaning. Never derive cell count or child confluence from coverage alone. Warn on calculated shortfalls. Validate what can be checked without counting and disclose unavailable estimates.
 
 ## 6. Storage, time and integrity
 
@@ -216,6 +218,8 @@ Use color for groups and a thicker stroke for the reference. One **Opacity** con
 
 **Cell density.** Default to **Confluence**. Switching metrics preserves selected groups, time axis, event visibility, emphasis and opacity. Replace the candidate observation count with density availability. Show live cells per cm² using each vessel's area. An open circle at the original start uses the initial live cells per vessel and identifies targets. Splits inherit that point. A filled circle at each passage uses its live count divided by the area of the harvested source vessels. Omit pooled source counts and points with missing inputs. Keep explicit zero values.
 
+Thaw uses the measured live count for the full suspension when known, including zero. Otherwise estimate from the recorded cells per vial times the number thawed. Distinguish estimates from live counts on the chart and in the initial quantity. Divide by the original destination count for the per-vessel value.
+
 Connect each passage directly to its own seeding point with a dashed line. Leave unpaired points unconnected. A passage and each of its destinations have separate points with the same underlying record ID. Open the original record for edits. Recompute points from current records and reference data.
 
 ### M8 In-app growth prediction
@@ -349,7 +353,7 @@ Keep structure where it supports retrieval, comparison, scheduling, group identi
 
 **Record defaults.** Prefill **Performed by** for new records and **Edited by** for corrections. Allow a one-record override or a blank without changing the browser preference. Preserve the original performer when editing other fields. Keep the browser preference separate from the application actor and input channel. MCP requests do not inherit a browser name.
 
-**Time zone.** Move the current lab time zone display from the header into **Options**. Keep the compact UTC offset and the existing zone name hint. This changes only where the information appears. Dates and times continue to use the configured lab time zone.
+**Header.** The Cultr logo returns to Current cultures, preserving the search, sort and layout. In **Options**, show the current lab time zone abbreviation, such as EST or EDT, with the full zone name on hover. Use a UTC offset when the zone has only a numeric abbreviation.
 
 **Theme.** Offer **Light**, **Dark** and **Auto** in **Options**. Default to Light. Auto follows the device's current color scheme, including changes while the page is open. Remember the choice for this installation in the same browser profile and apply it across tabs. Keep printed schedules on a white background.
 
@@ -395,6 +399,14 @@ Retire **Method** as a separate field for new observations. Use **Note** for any
 
 **Passage seeding amount.** Start both **Split ratio** and **Live cells per vessel** blank for each new destination. **As planned** can copy a supplied amount on request. Keep vessel counts required. Allow a blank amount for the selected method and store it as unknown. A supplied amount must still be positive and valid. Preserve known values and skip only calculations that depend on missing amounts, including totals that would otherwise be incomplete.
 
+**Passage shortfalls.** Warn if the calculated source volume or live count cannot cover the recorded destinations. Show the warning on Save, Preview and edits. Allow confirmation with the original values, including targets that cannot be converted to a volume. Continue to reject excess source vessel or stock use.
+
+**Volume to seed.** In Preview, use μL below 1 mL and mL otherwise. Show at most one decimal place and use `<0.1 μL` for positive volumes below 0.1 μL. Keep calculations at full precision.
+
+**Chronology and selection.** Explain date conflicts using the action, the affected group or stock, the conflicting record and its local date and time when available. When the last active vessel leaves a group, clear the automatic search for that group. Preserve manual searches.
+
+**Validation messages.** Name the affected field and group or destination. Give the allowed range or conflicting record when known. Keep MCP error codes and field keys separate from the message. Show the latest error above the record form buttons and keep the draft intact.
+
 Treat a blank seeding amount as an important omission. List all affected destinations together under **Missing seeding amount** and offer **Back to edit** or **Save without seeding amount**. Check the current draft on either save path, including after applying a plan. If all amounts are present, skip this warning.
 
 **One Passage record.** Enter all destinations together in the original **Passage** form. Keep **Add destination** available before saving. Validate the combined entries using the known quantities for that passage. After saving, retain the measurements and destination details with the record. Do not track leftover suspension as available inventory or require a disposal entry.
@@ -419,6 +431,14 @@ Keep each stock linked to its source and thaw history by ID. Recalculate remaini
 **Freeze warnings.** Treat **Unknown** in **Contents per vial** as an important omission. Show **Unknown contents per vial** and offer **Back to edit** or **Save with unknown contents**. Require one confirmation on direct **Save** or in **Preview**. A blank **Frozen stock label** gets an ordinary **Missing stock label** warning in Preview only. If both are missing, show the contents warning first and require no additional confirmation for the label. Leave **Storage location** and **Note** optional without warnings. Incomplete entries for a selected contents type still require correction or an explicit switch to **Unknown**.
 
 **Thaw.** For a managed stock, use the group name recorded at freezing as the starting point for the **New** suggestion. Show the next available label beside **New culture label** using the Passage numbering and availability rules. Offer only **New**, since a thaw starts a new group. Apply the suggestion only when selected and preserve manual entry. Inherit the passage number recorded at freezing, leaving it unknown if absent.
+
+**Freeze and Thaw counts.** Keep the optional label count per vial separate from an optional reading of the entire suspension. Reuse Passage counter fields and presets. For a managed Thaw, prefill the editable label count from the stock. Changes to that value affect only the Thaw record. Keep the measurements for Freeze and Thaw independent.
+
+**Freezing details.** Both Freeze forms allow an optional freezing medium and a positive optional volume per vial in mL. Offer the three most recently entered distinct freezing media, ignoring case and blanks. Corrections replace the saved values without changing entry order. Keep these fields independent of culture medium and suspension volume.
+
+**Thaw date corrections.** Editing a managed or external Thaw in History changes the event and the start of the shared episode together. Preview identifies related Split groups. Keep stock draws in entry order, preserve downstream dates, and reject conflicts with later records from any participant. See the [acceptance criteria](roadmap.md#thaw-date-correction).
+
+**Freeze & Passage.** Start from either form, carrying Freeze entries into Passage. Record one Passage with one optional stock of one or more vials. Deduct each source once and include known vial cell counts in the shared balance check. Keep the source passage number for the stock. Use a single History edit and at most one linked Freeze or Passage task. Protect recorded Thaws when editing or voiding the combined record.
 
 Keep **Thaw external vials** available for sources outside the inventory. These entries leave managed stock balances unchanged. On both forms, group **Medium**, **Initial treatment** and **Culture location** under **More options**. Add no important omission warnings for Thaw.
 

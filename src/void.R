@@ -4,6 +4,15 @@ void_blockers <- function(blockers) {
   paste0(blockers[[1]],if (length(blockers)>1L) sprintf(" and %d more",length(blockers)-1L),".")
 }
 
+stock_removal_reason <- function(db,event) {
+  draws <- query(db,"SELECT t.event_id,t.used_vials,e.occurred_at,g.label FROM thaw_draws t
+    JOIN frozen_stocks s ON s.id=t.stock_id JOIN events e ON e.id=t.event_id
+    JOIN culture_groups g ON g.id=t.child_id WHERE s.freeze_event_id=? ORDER BY t.rowid",event)
+  if (!nrow(draws)) return(NULL)
+  blockers <- sprintf("%s (%s)",inventory_action("thaw",draws$label,draws$occurred_at),substr(draws$event_id,1,8))
+  sprintf("Keep this stock. It supplied %s to %s",vial_count(sum(draws$used_vials)),void_blockers(blockers))
+}
+
 # Only direct dependencies block withdrawing a destination. Inherited history
 # belongs to an earlier group, even when it appears in this group's History.
 check_destination_removal <- function(db,group_id,event_id,void=FALSE) {
@@ -104,11 +113,9 @@ void_context <- function(db,id) {
   groups <- lapply(removed,function(gid) check_destination_removal(db,gid,id,void=TRUE))
   linked <- plan_records(query(db,paste(plan_select,"WHERE i.event_id=?"),id))
   linked <- if (length(linked)) linked[[1]]
-  if (kind=="freeze") {
-    blockers <- query(db,"SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks s ON s.id=t.stock_id
-      WHERE s.freeze_event_id=? ORDER BY t.rowid",id)
-    if (nrow(blockers)) invalid("record",paste("This record is needed by",
-      void_blockers(paste("Thaw",substr(blockers$event_id,1,8)))))
+  if (kind=="freeze" || !is.null(record$details$operation$freeze)) {
+    reason <- stock_removal_reason(db,id)
+    if (!is.null(reason)) invalid("record",reason)
   }
   list(record=record,affected=affected,groups=groups,removed_groups=removed,linked=linked,
        unassigned=isTRUE(linked$group_id %in% removed),version=change_version(db))
@@ -177,7 +184,7 @@ apply_void <- function(db,context) {
   reopen_void_plan(db,context$linked,context$unassigned)
   if (kind %in% c("observe","feed","treat"))
     before <- void_condition(db,gid,kind)
-  if (kind=="freeze") {
+  if (kind=="freeze" || !is.null(detail$operation$freeze)) {
     stock <- records(query(db,"SELECT * FROM frozen_stocks WHERE freeze_event_id=?",id))[[1]]
     impact(group_snapshot(db,gid),"Vials remaining",stock$remaining_vials,0L)
     execute(db,"DELETE FROM frozen_stocks WHERE id=?",stock$id)

@@ -30,7 +30,7 @@ export_snapshot <- function(db, ids, scope="current", passages=NULL, fields=expo
   if (scope=="previous") {
     if (!is.numeric(passages) || length(passages)!=1L || !is.finite(passages) ||
         passages<1 || passages!=floor(passages))
-      invalid("passages","Enter a positive whole number of passages.")
+      invalid("passages","Enter a whole number of passages (1 or more).")
   } else passages <- NULL
   keys <- names(export_defaults())
   valid_flag <- function(x) is.logical(x) && length(x)==1L && !is.na(x)

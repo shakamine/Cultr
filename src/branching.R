@@ -5,22 +5,22 @@ group_snapshot <- function(db, id) {
     COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
       ORDER BY f.sort_at DESC,f.rowid DESC LIMIT 1),g.medium) AS current_medium
     FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id WHERE g.id=?", id))
-  if (!length(rows)) cultr_error("NOT_FOUND","Unknown source group.","group_id")
+  if (!length(rows)) cultr_error("NOT_FOUND","Source group not found. Refresh the list and choose a group.","group_id")
   rows[[1]]
 }
 
-check_time <- function(db, g, at, structural = TRUE) {
-  birth <- query(db,"SELECT max(e.sort_at) AS t FROM group_relations r
-    JOIN ordered_events e ON e.id=r.event_id WHERE r.child_id=?",g$id)$t
-  bounds <- c(earliest_at(g$started_at %||% g$started_on), birth)
-  bounds <- c(bounds,query(db,"SELECT max(e.sort_at) AS t FROM ordered_events e JOIN group_relations r ON r.event_id=e.id
-    WHERE r.parent_id=? AND e.kind IN ('passage','split_group')",g$id)$t)
-  bounds <- c(bounds, query(db, "SELECT max(sort_at) AS t FROM ordered_events
-    WHERE group_id=? AND kind IN ('freeze','harvest_cells','end')", g$id)$t)
-  if (structural) bounds <- c(bounds, query(db,"SELECT max(e.sort_at) AS t FROM ordered_events e
-    WHERE e.kind NOT IN ('register_group','correct') AND (e.group_id=? OR EXISTS
-      (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=? AND r.relation!='thaw'))",g$id,g$id)$t)
-  if (any(latest_at(at) < bounds, na.rm=TRUE)) invalid("occurred_at","Operation precedes recorded group history.")
+check_time <- function(db,g,op,structural=TRUE) {
+  # Routine entries may be backdated within the current set of vessels.
+  # A transfer also has to follow the group's readings and notes.
+  prior <- query(db,"SELECT e.kind,e.occurred_at,e.sort_at,g.label
+    FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
+    WHERE (e.group_id=? AND (e.kind IN ('thaw','freeze','harvest_cells','end')
+      OR (? AND e.kind NOT IN ('register_group','correct'))))
+    OR e.id IN (SELECT event_id FROM group_relations
+      WHERE child_id=? OR (parent_id=? AND relation!='thaw'))
+    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1",g$id,structural,g$id,g$id)
+  kind <- if (is.null(op$freeze)) op$kind else "freeze_passage"
+  check_not_before(g,kind,op$occurred_at,prior,"occurred_at")
 }
 
 label_keys <- function(labels) tolower(normalize_text(labels))
@@ -90,34 +90,43 @@ group_label_status <- function(db, label, replaced_parents=character(), stored=s
   "taken"
 }
 
+check_destination_labels <- function(labels) {
+  repeated <- anyDuplicated(label_keys(labels))
+  if (repeated) invalid("label",sprintf('Two destinations use "%s". Give each a different label.',labels[repeated]))
+}
+
 check_labels <- function(db, rows, replaced_parents=character(),sources=character(),
                          stored=stored_group_labels(db)) {
   labels <- vapply(rows, `[[`, "", "label")
-  if (anyDuplicated(label_keys(labels))) invalid("label","Destination labels must be distinct.")
+  check_destination_labels(labels)
   reserved <- reserved_plan_labels(db,sources)
   for (label in labels) {
     if (label_keys(label) %in% reserved)
-      cultr_error("CONFLICT","That label is reserved for a planned group.","label")
-    if (group_label_status(db, label, replaced_parents, stored) == "taken")
-      cultr_error("CONFLICT","That label is already used. A passage can reuse the label of a fully harvested parent.","label")
+      cultr_error("CONFLICT",sprintf('"%s" is reserved for a planned group. Choose a different label.',label),"label")
+    if (group_label_status(db, label, replaced_parents, stored) == "taken") {
+      hint <- if (length(sources)) "Only a fully harvested parent can pass its label to a destination."
+              else "Choose a different label."
+      cultr_error("CONFLICT",sprintf('A group already uses "%s". %s',label,hint),"label")
+    }
   }
 }
 
 measurement_input <- function(op) {
-  op[intersect(c("count_mode","concentration","volume_ml","viability_pct","uncorrected_dilution",
-                 "instrument","counted_at","consumed_ml"),names(op))]
+  op[intersect(names(counter_fields),names(op))]
 }
 
 measurement <- function(op) {
   raw <- measurement_input(op)
   if (is.null(op$count_mode)) {
-    if (length(setdiff(names(raw),c("volume_ml","consumed_ml")))) invalid("count_mode","Select Live or Total for the counter reading.")
-    return(list(input=raw, formula_version=2L, counts=NULL))
+    # Only Passage can record suspension volume without a reading.
+    if (op$kind=="passage" && !length(setdiff(names(raw),c("volume_ml","consumed_ml"))))
+      return(list(input=raw, formula_version=2L, counts=NULL))
+    if (!length(raw)) return(NULL)
+    invalid("count_mode","Select Live or Total for the counter reading.")
   }
-  if (!is.null(op$counted_at) && op$counted_at>latest_at(op$occurred_at)) invalid("counted_at","Counting must precede or coincide with seeding.")
   counts <- if (!is.null(op$concentration)) tryCatch(cell_counts(op$count_mode,op$concentration,op$volume_ml,op$viability_pct,
                                  op$uncorrected_dilution %||% 1), error=function(e) invalid("concentration", conditionMessage(e)))
-  list(input=raw, concentration_unit="cells/mL", volume_unit="mL", measured_at=op$counted_at %||% op$occurred_at,
+  list(input=raw, concentration_unit="cells/mL", volume_unit="mL",
        formula_version=2L, counts=counts)
 }
 
@@ -126,8 +135,9 @@ missing_seeding_amounts <- function(op) {
   vapply(Filter(function(d) is.null(d$dose),op$outputs),`[[`,"","label")
 }
 
-allocation_warnings <- function(allocations) {
-  allocations <- Filter(function(a) !is.null(a$dose), allocations)
+allocation_warnings <- function(changes) {
+  if (!is.null(changes$shortfall)) return(list(changes$shortfall))
+  allocations <- Filter(function(a) !is.null(a$dose), changes$allocations)
   warnings <- list()
   if (any(vapply(allocations, function(a) a$mode=="live_cells" && is.null(a$ml_per_unit), logical(1))))
     warnings <- list("The live-cell dose will be saved as a target. A live concentration is needed to calculate mL per destination.")
@@ -153,8 +163,6 @@ passage_amounts <- function(db,op,sources) {
   if (isTRUE(op$viability_pct == 0)) concentration <- 0
   sampled <- op$consumed_ml %||% 0
   volume <- op$volume_ml
-  if (!is.null(volume) && sampled>volume)
-    invalid("consumed_ml","The volume taken for counting exceeds the recorded tube volume.")
   available <- if (is.null(volume)) 1 else 1-sampled/volume
   parents <- sum(vapply(sources,`[[`,0,"harvested"))
   allocations <- lapply(op$outputs,function(d) {
@@ -163,10 +171,24 @@ passage_amounts <- function(db,op,sources) {
                         error=function(e) invalid("dose",conditionMessage(e)))
     c(d,list(vessel=vessel$name,unit=vessel$unit),amounts)
   })
-  column <- function(name) vapply(allocations,function(a) a[[name]] %||% NA_real_,0)
-  total <- tryCatch(allocated_volume(column("fraction_per_unit"),column("quantity"),available,column("ml_per_unit")),
-                    error=function(e) cultr_error("INSUFFICIENT_QUANTITY",conditionMessage(e),"outputs"))
-  list(parents=parents,measurement=measured,allocations=allocations,allocated_ml=total)
+  # Include a stock in the same balance check without creating a culture or
+  # counting the harvested vessels twice. Unknown contents stay unquantified.
+  uses <- allocations
+  if (!is.null(op$freeze)) {
+    frozen <- tryCatch(allocation_per_unit("live_cells",op$freeze$cells_per_vial,parents,
+      volume,live,NULL,concentration),error=function(e) invalid("cells_per_vial",conditionMessage(e)))
+    frozen$quantity <- op$freeze$vials
+    uses[[length(uses)+1L]] <- frozen
+  }
+  column <- function(name) vapply(uses,function(a) a[[name]] %||% NA_real_,0)
+  totals <- tryCatch(allocation_totals(column("fraction_per_unit"),column("quantity"),available,column("ml_per_unit")),
+                     error=function(e) invalid("outputs",conditionMessage(e)))
+  if (available < 0) totals$shortfall <- "Counting volume exceeds the recorded suspension."
+  else if (any(vapply(uses,function(a) identical(a$live_basis,"target"),TRUE))) {
+    if (isTRUE(concentration == 0)) totals$shortfall <- "Targets exceed the measured live count of zero."
+    else if (!is.null(totals$shortfall)) totals$shortfall <- "Targets exceed the available volume or live cell count."
+  }
+  c(list(parents=parents,measurement=measured,allocations=allocations),totals)
 }
 
 # Service requests may omit the two inherited conditions. Snapshot their
@@ -186,21 +208,24 @@ update_allocation <- function(db,child,a) {
     a$ml_per_unit,a$live_per_unit,a$live_per_cm2,child)
 }
 
-split_remaining <- function(quantity,outputs) {
+split_remaining <- function(quantity,outputs,label,at) {
   remaining <- quantity-sum(vapply(outputs,`[[`,0,"quantity"))
-  if (remaining<0) invalid("outputs","The split exceeds the available quantity.")
-  if (!remaining && length(outputs)==1L)
-    invalid("outputs","Leave some in the source or divide the group between at least two destinations.")
+  if (remaining<0) invalid("outputs",inventory_limit("split_group",label,at,quantity,quantity-remaining))
+  if (!remaining && length(outputs)==1L) {
+    action <- inventory_action("split_group",label,at)
+    if (quantity==1L) invalid("outputs",sprintf("%s needs at least 2 vessels. Only 1 is available.",action))
+    invalid("outputs",sprintf("%s would move all %d vessels to one group. Leave at least one in the source or add another destination.",
+                              action,quantity))
+  }
   remaining
 }
 
 plan_branch <- function(db,op) {
   kind <- op$kind
   if (!kind %in% branch_kinds) invalid("kind","Unsupported operation.")
-  if (!is.null(op$counted_at)) op$counted_at <- utc_instant(op$counted_at,"counted_at")
   g <- group_snapshot(db,op$group_id)
-  if (g$status!="active") cultr_error("CONFLICT","Source group has ended.","group_id")
-  check_time(db,g,op$occurred_at)
+  if (g$status!="active") cultr_error("CONFLICT",sprintf('Group "%s" has ended. Choose an active group.',g$label),"group_id")
+  check_time(db,g,op)
   changes <- list(source=g$label, quantity_before=g$quantity)
   versions <- list()
   warnings <- list()
@@ -209,17 +234,24 @@ plan_branch <- function(db,op) {
       invalid("destination_passage","The parent passage is known. The destination uses the parent passage plus one.")
     g$destination_passage <- op$destination_passage
     sources <- c(list(list(group_id=g$id,harvested=op$harvested)),op$additional_pooled_sources)
-    if (anyDuplicated(vapply(sources,`[[`,"","group_id"))) invalid("group_id","Choose distinct source groups.")
+    repeated <- anyDuplicated(vapply(sources,`[[`,"","group_id"))
+    if (repeated) invalid("group_id",sprintf("Source %d repeats an earlier group. Choose each source only once.",repeated))
     for (i in seq_along(sources)) {
       s <- sources[[i]]
       parent <- if (i==1L) g else group_snapshot(db,s$group_id)
-      if (parent$status!="active" || s$harvested>parent$quantity)
-        cultr_error("INSUFFICIENT_QUANTITY","Insufficient active source vessels.","harvested")
+      if (parent$status!="active")
+        cultr_error("INSUFFICIENT_QUANTITY",sprintf('Group "%s" has ended. Choose an active source.',parent$label),"harvested")
+      if (s$harvested>parent$quantity)
+        cultr_error("INSUFFICIENT_QUANTITY",inventory_limit(if (is.null(op$freeze)) kind else "freeze_passage",
+          parent$label,op$occurred_at,parent$quantity,s$harvested),"harvested")
       if (i>1L) {
-        if (is.null(g$passage) || !identical(parent$passage,g$passage) ||
-            g$cell_line_id!=parent$cell_line_id || g$vessel_id!=parent$vessel_id)
-          invalid("additional_pooled_sources","Pooling requires the same line, vessel and known passage.")
-        check_time(db,parent,op$occurred_at)
+        mismatch <- if (is.null(g$passage) || is.null(parent$passage)) "Both groups need a known passage number."
+          else if (!identical(parent$passage,g$passage)) sprintf("Their passage numbers differ (%d and %d).",g$passage,parent$passage)
+          else if (g$cell_line_id!=parent$cell_line_id) "Choose groups with the same cell line."
+          else if (g$vessel_id!=parent$vessel_id) "Choose groups with the same vessel type."
+        if (!is.null(mismatch))
+          invalid("additional_pooled_sources",sprintf('Cannot pool "%s" and "%s". %s',g$label,parent$label,mismatch))
+        check_time(db,parent,op)
       }
       versions[[parent$id]] <- parent$revision
       sources[[i]] <- c(s,list(label=parent$label,remaining=parent$quantity-s$harvested))
@@ -230,10 +262,14 @@ plan_branch <- function(db,op) {
     resolved$outputs <- passage_outputs(op$outputs,g)
     changes <- c(list(sources=sources,destination_passage=passage_for_destination(g)),
                  passage_amounts(db,resolved,sources))
-    warnings <- allocation_warnings(changes$allocations)
+    warnings <- allocation_warnings(changes)
+    if (!is.null(op$freeze)) {
+      validate_stock(db,op$freeze)
+      if (is.null(op$freeze$label)) warnings <- c(warnings,list("Missing stock label"))
+    }
   } else if (kind=="split_group") {
     check_labels(db,op$outputs)
-    remaining <- split_remaining(g$quantity,op$outputs)
+    remaining <- split_remaining(g$quantity,op$outputs,g$label,op$occurred_at)
     changes <- c(changes,list(remaining=remaining, successors=op$outputs,episode_id=g$episode_id))
   }
   list(operation=op,expected_revision=g$revision,changes=changes,versions=versions,warnings=warnings)
@@ -294,7 +330,10 @@ apply_branch <- function(db,plan,ctx,now) {
   } else consume_parent(db,source_id,template$quantity-changes$remaining)
 
   detail <- list(operation=op,changes=changes,suspension_id=suspension_id)
+  if (!is.null(op$freeze)) detail$stock_id <- insert_stock(db,event,op$freeze)
   detail$children <- lapply(seq_along(op$outputs),function(i) insert_branch_destination(db,event,detail,template,i))
   execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
-  list(kind=kind,entity_id=source_id,event_id=event,children=detail$children,suspension_id=suspension_id)
+  result <- list(kind=kind,entity_id=source_id,event_id=event,children=detail$children,suspension_id=suspension_id)
+  result$stock_id <- detail$stock_id
+  result
 }

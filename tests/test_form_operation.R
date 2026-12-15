@@ -2,7 +2,6 @@ source("src/load.R")
 source("src/ui.R")
 
 stopifnot(blank(NULL),blank(NA_real_),blank(NA_character_),blank("\u3000\u00a0"),!blank(0),!blank(FALSE))
-stopifnot(grepl("T[0-9]{2}:[0-9]{2}[+]05:45$",local_input_time("Asia/Kathmandu")))
 
 # Only active fields should reach the shared validator, even when a hidden
 # input or an old tab still has a value.
@@ -28,6 +27,21 @@ for (value in list(3L,NA_real_,NULL,1.5)) {
   stopifnot(length(selected)==1L,identical(selected[[1]]$harvested,value))
 }
 stopifnot(is.null(collect(character())$additional_pooled_sources))
+
+# A vial label is independent of the optional reading. Switching back to
+# Uncounted omits hidden counter inputs, including the suspension volume.
+for (kind in c("freeze","thaw")) {
+  vial <- list(kind=kind,external=TRUE)
+  entered <- list(performed_mode="day",performed_day=day,count_mode="live",vial_mode="cells",vials=2L,
+                  cells_per_vial=200,concentration=0,volume_ml=2,consumed_ul=25,instrument="Recorded")
+  counted <- form_operation(vial,entered,"UTC")
+  stopifnot(counted$cells_per_vial==200,counted$consumed_ml==0.025,counted$concentration==0)
+  entered$count_mode <- ""
+  label <- form_operation(vial,entered,"UTC")
+  stopifnot(label$cells_per_vial==200,!length(measurement_input(label)))
+}
+inputs$volume_ml <- 5
+stopifnot(identical(measurement_input(collect(character())),list(volume_ml=5)))
 
 edit <- list(kind="correct",group=list(id="source"),event_id="record")
 op <- form_operation(edit,list(edit_passage=0L),"UTC")

@@ -69,14 +69,19 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
           wide_field(textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""))))))
 }
 
-destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE,media=character()) {
+destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE,media=character(),
+                               freeze=NULL,freezing_media=character()) {
   tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
     destination_tab(i,vessels,source_vessel,source,if (length(destinations)) destinations[[i]]$label,
                     if (editing) destinations[[i]],saved=editing,media=media))
   tags$section(class="destination-editor",id="seeding_section",
     div(class="section-head",tags$h3("Seeding destinations"),actionButton("add_output","+ Add destination")),
     do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills"))),
-    actionButton("remove_output","Remove this destination",class="remove-row"))
+    actionButton("remove_output","Remove this destination",class="remove-row"),
+    div(class="freeze-destination",
+      checkboxInput("include_freeze",tagList(culture_icon("freeze")," Freeze from this suspension"),
+                    value=!is.null(freeze),width="100%"),
+      conditionalPanel("input.include_freeze",field_grid(stock_inputs(freeze,freezing_media)))))
 }
 
 split_row <- function(i,source,saved=NULL,added=FALSE) {
@@ -97,9 +102,19 @@ split_inputs <- function(source,destinations=NULL) {
     div(class="split-balance",`aria-live`="polite",textOutput("split_balance")))
 }
 
-display_density <- function(x) {
-  if (is.null(x)) return("Unknown")
-  cell_count(if (x >= 1) round(x) else signif(x,2))
+cell_count_table <- function(counts) {
+  data_table(c("Measure","Live","Total","Dead"),lapply(c("_ml",""),function(suffix) {
+    count <- function(key) cell_count(counts[[paste0(key,"_cells",suffix)]])
+    tags$tr(tags$td(if (nzchar(suffix)) "Cells/mL" else "Cells in suspension"),
+      tags$td(count("live")),tags$td(count("total")),tags$td(count("dead")))
+  }))
+}
+
+seed_volume <- function(ml,unit) {
+  if (is.null(ml)) return("Unknown")
+  amount <- if (ml<1) ml_to_microliters(ml) else ml
+  label <- if (amount>0 && amount<0.1) "<0.1" else format(round(amount,1),scientific=FALSE,trim=TRUE)
+  paste(label,if (ml<1) "μL" else "mL","/",unit)
 }
 
 branch_summary <- function(kind,changes,history=FALSE) {
@@ -119,11 +134,7 @@ branch_summary <- function(kind,changes,history=FALSE) {
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",
       tags$summary(if (blank(measurement$counts$live_cells)) "Cell count details" else
         tags$span("Cell count · ", cell_count(measurement$counts$live_cells), " live cells")),
-      data_table(c("Measure","Live","Total","Dead"),lapply(c("_ml",""),function(suffix) {
-        count <- function(key) cell_count(measurement$counts[[paste0(key,"_cells",suffix)]])
-        tags$tr(tags$td(if (nzchar(suffix)) "Cells/mL" else "Cells in suspension"),
-          tags$td(count("live")),tags$td(count("total")),tags$td(count("dead")))
-      }))),
+      cell_count_table(measurement$counts)),
     if (length(allocations))
       data_table(c("Destination","Quantity","Requested dose","Volume to seed","Live cells","Live cells/cm²"),
         lapply(allocations,function(a) tags$tr(
@@ -132,8 +143,8 @@ branch_summary <- function(kind,changes,history=FALSE) {
           tags$td(if (is.null(a$dose)) tagList("Unknown",
             tags$small(if (a$mode=="ratio") "Split ratio" else paste("Live cells /",a$unit)))
             else if (a$mode=="ratio") paste0("1:",a$dose) else tagList(cell_count(a$dose),paste(" /",a$unit))),
-          tags$td(if (is.null(a$ml_per_unit)) "Unknown" else paste(a$ml_per_unit,"mL /",a$unit)),
+          tags$td(seed_volume(a$ml_per_unit,a$unit)),
           tags$td(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
                   if (a$mode=="live_cells" && !is.null(a$dose)) tags$small("Target")),
-          tags$td(display_density(a$live_per_cm2),if (a$mode=="live_cells" && !is.null(a$live_per_cm2)) tags$small("Target"))))))
+          tags$td(cell_count(a$live_per_cm2),if (a$mode=="live_cells" && !is.null(a$live_per_cm2)) tags$small("Target"))))))
 }

@@ -17,9 +17,10 @@ backup_catalog <- function(store,fn) {
   dir <- store$dir
   if (utils::file_test("-L",dir) ||
       (!dir.exists(dir) && !dir.create(dir,mode="0700",showWarnings=FALSE)))
-    cultr_error("backup_error","Cannot open the backup directory. Check storage and permissions.")
+    cultr_error("backup_error","Cannot open the backup folder. Check free space and folder permissions.")
   path <- file.path(dir,"catalog.db")
-  if (utils::file_test("-L",path)) cultr_error("backup_error","Cannot open the backup catalog.")
+  if (utils::file_test("-L",path))
+    cultr_error("backup_error","Cannot open the backup history. Check the backup folder for file links.")
   catalog <- DBI::dbConnect(RSQLite::SQLite(),path,synchronous="full",loadable.extensions=FALSE)
   on.exit(DBI::dbDisconnect(catalog))
   if (!Sys.chmod(path,"0600")) stop("Could not restrict backup catalog permissions.")
@@ -39,7 +40,7 @@ backup_catalog <- function(store,fn) {
 backup_message <- function(e) {
   message("Backup: ",conditionMessage(e))
   if (inherits(e,"cultr_error")) conditionMessage(e)
-  else "Could not access or verify the backup. Check available storage and permissions."
+  else "Could not access or verify the backup. Check free space and backup folder permissions."
 }
 
 backup_read <- function(store,fn,fallback) {
@@ -74,11 +75,18 @@ backup_due <- function(store) {
 }
 
 backup_configure <- function(store,enabled,interval,unit,keep) {
-  valid <- function(x) is.numeric(x) && length(x)==1L && is.finite(x) &&
-    x>=1 && x<=.Machine$integer.max && x==floor(x)
-  if (!is.logical(enabled) || length(enabled)!=1L || is.na(enabled) ||
-      !scalar_text(unit) || !unit %in% c("days","weeks") || !valid(interval) || !valid(keep))
-    cultr_error("backup_error","Choose a whole number of days or weeks and keep at least one automatic backup.")
+  check_count <- function(x,label) {
+    spec <- int_field(max=.Machine$integer.max)
+    if (!is.numeric(x) || length(x)!=1L || !is.finite(x) ||
+        x<spec$minimum || x>spec$maximum || x!=floor(x))
+      cultr_error("backup_error",paste(label,number_prompt(spec),sep=" — "))
+  }
+  if (!is.logical(enabled) || length(enabled)!=1L || is.na(enabled))
+    cultr_error("backup_error","Turn automatic backups on or off.")
+  if (!scalar_text(unit) || !unit %in% c("days","weeks"))
+    cultr_error("backup_error","Choose days or weeks for the backup interval.")
+  check_count(interval,"Backup interval")
+  check_count(keep,"Keep latest")
   backup_catalog(store,function(catalog)
     execute(catalog,"UPDATE settings SET enabled=?,interval=?,unit=?,keep=? WHERE singleton=1",
             enabled,as.integer(interval),unit,as.integer(keep)))
@@ -101,7 +109,7 @@ backup_history <- function(store) backup_read(store,function(catalog) {
 backup_known_file <- function(store,catalog,id) {
   path <- backup_file(store,id)
   if (!nrow(query(catalog,"SELECT 1 FROM history WHERE id=?",id)) || !backup_exists(path))
-    cultr_error("backup_error","Backup is unavailable.")
+    cultr_error("backup_error","This backup is unavailable. Reopen Backup & restore to refresh the list.")
   path
 }
 
@@ -117,11 +125,13 @@ backup_remove <- function(store,catalog,id) {
     path <- backup_known_file(store,catalog,id)
     staged <- tempfile(".remove-",tmpdir=store$dir)
     execute(catalog,"DELETE FROM history WHERE id=?",id)
-    if (!file.rename(path,staged)) cultr_error("backup_error","Could not remove this backup.")
+    if (!file.rename(path,staged))
+      cultr_error("backup_error","Could not delete this backup. Check folder permissions and try again.")
     moved <- TRUE
   })
   complete <- TRUE
-  if (!file.remove(staged)) cultr_error("backup_error","Could not finish removing this backup.")
+  if (!file.remove(staged))
+    cultr_error("backup_error","Removed the backup from history but could not delete its file. Check folder permissions.")
 }
 backup_delete <- function(store,id)
   backup_catalog(store,function(catalog) backup_remove(store,catalog,id))
@@ -155,8 +165,9 @@ backup_revision <- function(db) {
 
 backup_check <- function(db) {
   if (!identical(query(db,"PRAGMA integrity_check")[[1]],"ok"))
-    cultr_error("backup_error","SQLite integrity check failed.")
-  if (nrow(query(db,"PRAGMA foreign_key_check"))) cultr_error("backup_error","SQLite foreign key check failed.")
+    cultr_error("backup_error","The data may be damaged. Keep your backups and have the database checked.")
+  if (nrow(query(db,"PRAGMA foreign_key_check")))
+    cultr_error("backup_error","Some records refer to missing data. Keep your backups and have the database checked.")
   invisible(TRUE)
 }
 

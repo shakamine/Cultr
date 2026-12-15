@@ -2,8 +2,26 @@
 $(function () {
   const key = 'cultr.cellFormat';
   const format = document.getElementById('cell_format');
-  const decimal = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 17, useGrouping: true});
+  const scientific = new Intl.NumberFormat('en-US', {
+    notation:'scientific', minimumFractionDigits:1, maximumFractionDigits:2
+  });
+  const grouped = new Intl.NumberFormat('en-US', {maximumFractionDigits:2});
+  const compact = new Intl.NumberFormat('en-US', {notation:'compact', maximumFractionDigits:2});
   function formatCount(n) {
+    // Keep small positive densities distinguishable from a measured zero.
+    if (n === 0 || n >= 0.005) {
+      if (format.value === 'grouped') return grouped.format(n);
+      if (format.value === 'compact')
+        return n >= 1e6 ? grouped.format(n / 1e6) + 'M' : compact.format(n);
+    }
+    const text = scientific.format(n);
+    return format.value === 'power' ? text.replace('E', ' x 10^') : text;
+  }
+
+  // Editable fields are parsed back into records and plans. Keep every digit
+  // when changing their notation, including on blur and preset updates.
+  const decimal = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 17, useGrouping: true});
+  function formatInput(n) {
     if (format.value === 'grouped') return decimal.format(n);
     if (format.value === 'compact') {
       // Shift the decimal point in the text so editing a formatted count
@@ -30,11 +48,11 @@ $(function () {
     const n = Number(normalized.replaceAll(',', ''));
     return Number.isFinite(n) ? n : text;
   }
-  window.cultrCounts={format:formatCount,parse:parseCount};
+  window.cultrCounts={format:formatCount,formatInput,parse:parseCount};
   function display(el) {
     if (el.matches('input.cell-count')) {
       const n = parseCount(el);
-      if (typeof n === 'number') el.value = formatCount(n);
+      if (typeof n === 'number') el.value = formatInput(n);
     } else {
       el.textContent = formatCount(Number(el.dataset.count));
     }
@@ -95,7 +113,7 @@ $(function () {
   counts.getValue = parseCount;
   counts.receiveMessage = (el,data) => {
     if (data.value==null) return;
-    el.value=formatCount(Number(data.value));
+    el.value=formatInput(Number(data.value));
     $(el).trigger('change');
   };
   counts.subscribe = (el, callback) => {
@@ -138,7 +156,7 @@ function showInvalidField(field) {
 // Check before the Shiny action button fires. A partial number such as "2e"
 // otherwise reaches R as the same null value as an intentional deletion.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset');
+  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset, #freeze_to_passage');
   if (!button) return;
   const fields = button.id === 'save_preset' ? '#consumed_ul, #uncorrected_dilution'
     : `${calendarField}, input[type="number"]`;

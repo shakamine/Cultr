@@ -13,14 +13,14 @@ editable_fields <- function(kind, operation) {
       feed=c("medium","occurred_at"),
       treat=c("treatment","occurred_at"),
       passage=if (!is.null(operation$count_mode)) "instrument",
-      freeze=c("stock_label","storage_location","vial_contents"),
+      freeze=c("stock_label","storage_location",names(freezing_fields),"vial_contents"),
       thaw=c("location","medium",if (is.null(operation$stock_id)) "external_source"),
       harvest_cells=, harvest_supernatant=c("sample_label","volume_ml")))
 }
 
 replacement_key <- function(field) {
   switch(field, note="replacement_note", confluence_pct="replacement_pct",
-    occurred_at="replacement_at", volume_ml="replacement_volume_ml",
+    occurred_at="replacement_at", volume_ml=,volume_per_vial_ml="replacement_volume_ml",
     quantity=,vials=,sampled_quantity="replacement_quantity", passage="replacement_passage",
     source_quantities=,destination_quantities="replacement_quantities",
     vial_contents=names(vial_fields), "replacement_text")
@@ -72,21 +72,20 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   event$display_volume_unit <- op$display_volume_unit %||% "mL"
   event$vial_contents <- op[intersect(names(vial_fields),names(op))]
   if (!length(event$vial_contents)) event$vial_contents <- NULL
-  for (key in c("volume_ml","treatment","instrument","external_source")) event[[key]] <- op[[key]]
+  for (key in c("volume_ml","treatment","instrument","external_source",names(freezing_fields))) event[[key]] <- op[[key]]
   event
 }
 
 check_edit_time <- function(db, group, event, at) {
-  # An observation, feed or treatment may move within the same membership interval.
-  bounds <- query(db, "SELECT e.occurred_at,e.sort_at,e.rowid AS position FROM ordered_events e
+  # Observations, feeds, treatments and notes may move within the same membership interval.
+  bounds <- query(db, "SELECT e.kind,e.occurred_at,e.sort_at,e.rowid AS position,g.label
+    FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
     WHERE e.kind IN ('split_group','passage','thaw','freeze','harvest_cells','end')
     AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id
-      AND (r.child_id=? OR (r.parent_id=? AND r.relation!='thaw'))))",group$id,group$id,group$id)
-  lower <- c(earliest_at(group$started_at %||% group$started_on),
-             bounds$sort_at[bounds$position < event$event_order])
-  upper <- vapply(bounds$occurred_at[bounds$position > event$event_order],latest_at,"")
-  if (any(latest_at(at) < lower) || any(earliest_at(at) > upper))
-    invalid("replacement_at","Keep the event within the original group's start and quantity changes.")
+      AND (r.child_id=? OR (r.parent_id=? AND r.relation!='thaw'))))
+    ORDER BY e.rowid DESC",group$id,group$id,group$id)
+  check_not_before(group,event$kind,at,bounds[bounds$position<event$event_order,],"replacement_at")
+  check_not_after(group,event$kind,at,bounds[bounds$position>event$event_order,],"replacement_at")
 }
 
 # Rebuild the initial medium at each split using only feeds recorded before
@@ -109,19 +108,21 @@ split_medium_changes <- function(db,id) {
 prepare_correction <- function(db, op, group) {
   field <- op$field
   target <- edit_target(db,op$event_id,group,child_passage=field=="passage")
-  if (!field %in% target$fields) invalid("field","This field cannot be changed on this record.")
+  label <- edit_labels[[field]]
+  if (!field %in% target$fields)
+    input_error("field",sprintf("Cannot be edited on this %s record.",time_action(target$kind)),label)
   keys <- replacement_key(field)
   supplied <- setdiff(names(op),c("kind","group_id","event_id","field","reason","performed_by","clear_value"))
   clear <- isTRUE(op$clear_value)
   if (field=="volume_ml" && !clear) supplied <- setdiff(supplied,"replacement_volume_unit")
   if (length(setdiff(supplied,keys)) || clear == (length(supplied)>0))
-    invalid("field","Supply the replacement for the selected field only.")
+    input_error("field","Supply only the new value for this field.",label)
   before <- target[[field]]
   if (clear) {
     if (target$kind=="note") invalid("field","A standalone note requires text and a date.")
     optional <- c("note","performed_by","location","stock_label","storage_location","vial_contents","instrument","passage","sample_label",
-                  "medium","volume_ml","external_source","sampled_quantity")
-    if (!field %in% optional) invalid("field","This field requires a value.")
+                  "medium","volume_ml","external_source","sampled_quantity",names(freezing_fields))
+    if (!field %in% optional) input_error("field","This field is required. Enter a value before saving.",label)
     after <- NULL
   } else if (field=="vial_contents") {
     validate_vial_contents(op)
@@ -131,20 +132,19 @@ prepare_correction <- function(db, op, group) {
     if (keys=="replacement_text") {
       source_key <- switch(field,stock_label=,sample_label="label",field)
       spec <- operation_schemas[[target$kind]]$properties[[source_key]]
-      validate_fields(list(replacement_text=after),schema_object(list(replacement_text=spec)))
+      validate_string(after,"replacement_text",spec,label)
     }
   }
   if (field=="occurred_at") {
     after <- performed_date(after,"replacement_at")
-    if (after==utc_minute(before)) invalid("field","Replacement matches the current value.")
+    if (after==utc_minute(before)) input_error("field","The date and time are unchanged.",label)
     check_edit_time(db,group,target,after)
     op$replacement_at <- after
   }
-  if (field=="stock_label" && nrow(query(db,"SELECT 1 FROM frozen_stocks WHERE label=? AND freeze_event_id!=?",after,target$id)))
-    invalid("replacement_text","Frozen stock label already exists.")
+  if (field=="stock_label") check_stock_label(db,after,target$id,"replacement_text")
   if (field=="volume_ml" && !clear) op$replacement_volume_unit <- op$replacement_volume_unit %||% target$display_volume_unit
   if (json(before)==json(after) && !(field=="volume_ml" && !clear && op$replacement_volume_unit!=target$display_volume_unit))
-    invalid("field","Replacement matches the current value.")
+    input_error("field","This value is unchanged.",label)
   # Validate the supplied record first. A passage correction then belongs to
   # the group's creation record even when the caller selected a later event.
   if (field=="passage") {
@@ -168,8 +168,16 @@ prepare_correction <- function(db, op, group) {
 # already have a transaction for the entire sequence of fields.
 plan_correction <- function(db,op,group) {
   plan <- prepare_correction(db,op,group)
-  if (op$field %in% c(inventory_fields,"medium","occurred_at"))
+  if (op$field %in% c(inventory_fields,"medium","occurred_at")) {
+    execute(db,"SAVEPOINT correction_review")
+    on.exit({
+      execute(db,"ROLLBACK TO correction_review")
+      execute(db,"RELEASE correction_review")
+    })
     plan$changes$impact <- apply_correction(db,plan$changes,group$id,preview=TRUE)
+    if (plan$changes$target_kind=="passage" && op$field %in% c("source_quantities","destination_quantities"))
+      plan$warnings <- allocation_warnings(read_detail(db,op$event_id)$changes)
+  }
   if (op$field=="passage" && has_external_pool_source(db,plan$changes$impact))
     plan$warnings <- list("A downstream pool also has sources outside this branch. Its destinations follow the corrected branch. Other sources keep their recorded passage.")
   plan
@@ -178,13 +186,6 @@ plan_correction <- function(db,op,group) {
 # Update the current values and their read models in the same transaction as the audit entry.
 # Saved request payloads and all earlier correction entries remain immutable.
 apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=FALSE) {
-  if (preview) {
-    execute(db,"SAVEPOINT correction_review")
-    on.exit({
-      execute(db,"ROLLBACK TO correction_review")
-      execute(db,"RELEASE correction_review")
-    })
-  }
   id <- changes$target_event_id
   field <- changes$field
   kind <- changes$target_kind
@@ -214,6 +215,7 @@ apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=
   if (field=="sample_label") execute(db,"UPDATE harvest_samples SET label=? WHERE event_id=?",value,id)
   if (field=="stock_label") execute(db,"UPDATE frozen_stocks SET label=?,revision=revision+1 WHERE freeze_event_id=?",value,id)
   if (field=="storage_location") execute(db,"UPDATE frozen_stocks SET storage_location=?,revision=revision+1 WHERE freeze_event_id=?",value,id)
+  if (field %in% names(freezing_fields)) execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE freeze_event_id=?",id)
   if (field=="vial_contents")
     execute(db,"UPDATE frozen_stocks SET cells_per_vial=?,wells_per_vial=?,confluence_pct=?,revision=revision+1
       WHERE freeze_event_id=?",value$cells_per_vial,value$wells_per_vial,value$confluence_pct,id)
@@ -233,7 +235,7 @@ apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=
       detail$operation$display_volume_unit <- changes$replacement_unit
       detail$changes$display_volume_unit <- changes$replacement_unit
     }
-    if (field %in% c("sample_label","external_source","volume_ml","stock_label","storage_location","treatment")) {
+    if (field %in% c("sample_label","external_source","volume_ml","stock_label","storage_location","treatment",names(freezing_fields))) {
       changed <- switch(field,sample_label="sample",external_source="source",field)
       detail$changes[[changed]] <- value
     }

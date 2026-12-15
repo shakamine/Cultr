@@ -6,7 +6,7 @@ edit_notes <- function(target,...) {
       operator_input("Edited by","editor_name"),textInput("reason","Reason for edit (optional)")))
 }
 
-record_edit_inputs <- function(target,zone,media=character()) {
+record_edit_inputs <- function(target,zone,media=character(),presets=character(),freezing_media=character()) {
   fields <- target$fields
   kind <- target$kind
   control <- function(field) {
@@ -19,6 +19,8 @@ record_edit_inputs <- function(target,zone,media=character()) {
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
       medium=medium_input(media,id,label,value),
+      freezing_medium=medium_input(freezing_media,id,label,value,"Recent freezing media"),
+      volume_per_vial_ml=numericInput(id,label,value %||% NA,min=0,step="any"),
       value_basis=selectInput(id,label,c("Estimate"="estimate","Measured"="measured"),selected=value,selectize=FALSE),
       scope=selectInput(id,label,c("Representative"="representative","Group estimate"="group_estimate"),
                         selected=value,selectize=FALSE),
@@ -30,12 +32,12 @@ record_edit_inputs <- function(target,zone,media=character()) {
                       if (kind %in% c("register_group","thaw")) "medium"),fields)
   main <- setdiff(fields,c(more,"note","performed_by"))
   order <- c("occurred_at","confluence_pct","quantity","vials","stock_label","storage_location",
-             "sample_label","volume_ml","vial_contents")
+             "sample_label","volume_ml",names(freezing_fields),"vial_contents")
   birth <- target$group
   if (!is.null(birth)) {
     lines <- target$masters$cell_lines
     vessel <- Filter(function(v) v$id==birth$vessel_id,target$masters$vessels)[[1]]
-    return(div(class="wide-field vessel-scope",field_grid(
+    return(div(class=if (kind=="thaw") "wide-field vessel-scope thaw-edit" else "wide-field vessel-scope",field_grid(
       textInput("edit_group_label","Group label",birth$label),
       if (kind=="register_group" || is.null(target$detail$stock_id))
         selectInput("edit_line","Cell line",stats::setNames(vapply(lines,`[[`,"","id"),
@@ -43,8 +45,10 @@ record_edit_inputs <- function(target,zone,media=character()) {
       vessel_picker("edit_vessel",target$masters$vessels,"Vessel type",birth$vessel_id),
       vessel_quantity("edit_quantity",vessel$unit,target$quantity),
       if (kind=="register_group") performed_input(zone,birth$started_at %||% birth$started_on,registration=TRUE)
-      else wide_field(tags$small(local_time(target$occurred_at,zone))),
+      else performed_input(zone,target$occurred_at),
       lapply(setdiff(main,"quantity"),control),
+      if (kind=="thaw") tagList(thaw_label_input(target$detail$operation$cells_per_vial),
+        counter_inputs(target$detail$operation,presets,editing=TRUE)),
       edit_notes(target,lapply(more,control),
         if (kind=="register_group") count_input("edit_initial",tagList("Initial live cells per ",unit_text(vessel$unit)),
                                                 target$detail$seed_live_per_unit),
@@ -52,6 +56,7 @@ record_edit_inputs <- function(target,zone,media=character()) {
   }
   tagList(if (!"occurred_at" %in% fields) wide_field(tags$small(local_time(target$occurred_at,zone))),
           lapply(union(intersect(order,main),main),control),
+          if (kind=="freeze") counter_inputs(target$detail$operation,presets,editing=TRUE),
           edit_notes(target,lapply(more,control)))
 }
 
@@ -66,8 +71,15 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
     if (target$kind=="register_group") {
       group["culture_start"] <- list(if (!identical(input$performed_mode,"unknown")) performed_value(input,zone))
       group["seed_live_per_unit"] <- list(if (!blank(input$edit_initial)) input$edit_initial)
+    } else if (target$kind=="thaw") {
+      group$occurred_at <- performed_value(input,zone)
+      group["cells_per_vial"] <- list(if (!blank(input$cells_per_vial)) input$cells_per_vial)
     }
     values$birth <- group
+  }
+  if (target$kind %in% c("freeze","thaw")) {
+    reading <- counter_values(input)
+    values["measurement"] <- list(if (length(reading)) reading)
   }
   fields <- target$fields
   if (f$kind %in% branch_kinds) {
@@ -100,10 +112,14 @@ edit_omission <- function(f,values) {
     important_omission(list(kind="freeze"))
 }
 
-impact_ui <- function(impact,show_ids=FALSE) {
+impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
   if (!length(impact)) return(NULL)
   data_table(c("Group","Change","Before","After"),lapply(impact,function(i) {
-    display <- function(x) if (i$metric %in% c("Live cells per unit","Live cells per cm²")) cell_count(x) else x %||% "—"
+    display <- function(x) {
+      if (i$metric=="Culture start") return(local_time(x,zone,show_zone=TRUE))
+      if (i$metric %in% c("Live cells per unit","Live cells per cm²")) return(cell_count(x))
+      x %||% "—"
+    }
     tags$tr(tags$td(i$label,if (show_ids) tags$small(substr(i$group_id,1,8))),tags$td(i$metric),
             tags$td(display(i$previous)),tags$td(display(i$replacement)))
   }))
@@ -111,11 +127,12 @@ impact_ui <- function(impact,show_ids=FALSE) {
 
 review_edit_ui <- function(result,zone) {
   tagList(lapply(result$fields,function(ch) {
-    label <- change_label(ch$field)
+    label <- if (ch$field=="occurred_at" && identical(ch$target_kind,"thaw"))
+      "Thaw and culture start" else change_label(ch$field)
     div(tags$strong(label),
         div(class="edit-comparison",div(tags$small("Before"),p(change_display(ch,"previous",zone))),
           div(tags$small("After"),p(change_display(ch,"replacement",zone)))))
-  }),impact_ui(result$impact))
+  }),impact_ui(result$impact,zone=zone))
 }
 
 preview_edit_void <- function(db,f) {

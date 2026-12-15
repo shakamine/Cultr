@@ -81,14 +81,19 @@ mount_export <- function(input,output,session,db,zone) {
       ids <- request$ids
       if (!is.list(ids) || !all(vapply(ids,scalar_text,TRUE))) invalid("groups","Check the selected groups.")
       format <- request$format
-      if (!scalar_text(format) || !format %in% c("json","markdown")) invalid("format","Choose a format.")
+      if (!scalar_text(format) || !format %in% c("json","markdown")) invalid("format","Choose JSON or Markdown.")
       snapshot <- export_snapshot(db,vapply(ids,identity,""),request$scope,request$passages,request$fields,zone)
       preview <- export_summary(snapshot)
       stamp <- gsub("[-:]","",snapshot$exported_at)
       name <- paste0("Cultr-",stamp,if (format=="json") ".json" else ".md")
       ready(list(name=name,snapshot=snapshot,format=format))
       reply(preview=preview)
-    },cultr_error=function(e) reply(error=e$message),
+    },cultr_error=function(e) {
+      # Opening Export refreshes the group list. Users cannot edit IDs here.
+      if (identical(e$field,"groups"))
+        reply(error="A selected group is unavailable. Reopen Export and choose your groups again.")
+      else reply(error=e$message)
+    },
       error=function(e) {
         message("Export failed: ",conditionMessage(e))
         reply(error="Could not prepare this export. Check your selection and try again.")
