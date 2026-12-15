@@ -13,7 +13,7 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 | `reference_edits` | Before and after values, reference ID, timestamp, channel, client and optional reason. |
 | `counter_presets` | Named defaults for the count form. Saved records retain their own inputs. |
 | `episodes` | Cell line, culture start and initial passage with provenance. The start may be timed, date-only or unknown. |
-| `culture_groups` | Episode, vessel, label, current quantity, entry conditions, status and revision. Active group labels are unique. An ended group has zero vessels. |
+| `culture_groups` | Episode, vessel, label, current quantity, entry conditions, status and revision. Active group labels are unique. An ended group has zero vessels. Archiving changes the label and revision while preserving the group ID and status. |
 | `group_passages`, `group_episodes` | A group correction overrides the episode passage, including an explicit unknown. The view returns the effective value and provenance. |
 | `group_relations` | Event, parent and child IDs for Passage, Split and managed Thaw. Split children share the source episode and inherit eligible earlier history. |
 
@@ -49,7 +49,7 @@ Passage retains the entered targets if their calculated demand exceeds the avail
 
 | Table or view | Meaning |
 | --- | --- |
-| `event_corrections` | A correction references the original event and records one field's previous and replacement values. The correction event identifies the editor. |
+| `event_corrections` | A correction references the original event and records one field's previous and replacement values. The correction event identifies the editor. A `group_label` correction with `changes.archived` in its event details identifies the archived label for that group. |
 | `edit_batches`, `correction_groups` | Batch IDs group fields saved together. Group links identify affected histories. |
 | `effective_events`, `effective_observations` | Views apply the latest note and confluence corrections. |
 | `voided_records` | Read-only archive of the canceled event, prior edits, original position, affected groups, editor, cancellation time and optional reason. |

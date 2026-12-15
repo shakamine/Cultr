@@ -162,7 +162,7 @@ Store plans separately from actual operations. A plan must not mutate quantities
 
 **Group selection in Plans.** An item can refer to an existing group, remain unassigned or reference a **Planned group** for a future group. Multiple items can share the same planned group by ID. Mark these groups clearly in Plans. They exist only in Plans and have no effect on inventory, culture History or Lineage.
 
-Check new labels against actual groups, saved planned groups and new labels in this draft, ignoring case and outer whitespace. Give feedback from three characters onwards and validate short labels on leaving the field and on save. Reuse an existing choice explicitly to share a label. Recheck uniqueness inside the save transaction.
+Check new labels against actual groups, pending planned groups and new labels in this draft, ignoring case and outer whitespace. Give feedback from three characters onwards and validate short labels on leaving the field and on save. Reuse an existing choice explicitly to share a label. Recheck uniqueness inside the save transaction. Completed or canceled items alone do not reserve a planned name. Recheck released names before returning an item to Pending.
 
 **Planned passage destinations.** A passage may specify one or more future groups independently of its source. Each is selectable for subsequent items, including [unnamed destinations](#m12-4e-follow-up-assignments). When there is a single destination, Add another uses it by default. Record now proposes any supplied destination labels in order and leaves unnamed labels blank. Allow changes in the record form. In Preview, offer an explicit choice for each intended destination with pending items. Keep the placeholder by default or assign the previewed items to a chosen actual destination. Preserve the intended labels in schedule history. Validate the full set of IDs and revisions before applying the assignment in the same transaction as the linked record.
 
@@ -420,7 +420,7 @@ Handle a missed destination through [History and corrections](#m12-2-history-and
 **Passage group labels.** Show the suggested names beside each **Group label** field as buttons, for example **H01 · Keep** and **H04 · New**. A label covers the whole destination group regardless of vessel count. Let the operator choose which branch continues a name or type any valid label. Start with the planned destination name when supplied. Otherwise leave the field blank. Only an explicit selection or edit changes the field. Refreshing suggestions must preserve planned and typed names.
 
 - **Keep** offers the source label only when the source will end and no other destination has claimed it. The successor receives its own group ID. Recompute eligibility when source quantities or destination labels change.
-- **New** follows the existing **Auto** numbering rule. Increment the trailing number, preserving zero padding, or append `-1` if there is no trailing number. Skip names used by active or ended groups, saved planned groups and other destinations in the draft. Compare without regard to case or surrounding whitespace. A planned destination can still use its own proposed name.
+- **New** follows the existing **Auto** numbering rule. Increment the trailing number, preserving zero padding, or append `-1` if there is no trailing number. Use the original name when starting from an archived label. Skip names used by active or ended groups, pending planned groups and other destinations in the draft. Compare without regard to case or surrounding whitespace. A planned destination can still use its own proposed name.
 
 Check a selected suggestion immediately, even for short names. Recheck availability before saving. If a name becomes unavailable, preserve the draft for editing. Keep the existing explicit assignment of planned follow-ups by ID.
 
@@ -449,6 +449,12 @@ Keep **Sample label** and **Collected volume** optional. Allow repeated sample l
 **End.** Use **End** as the single action for ending some or all of a group's active vessels. Show **Performed** with optional time, the vessel count and an optional **Note**. Default the count to the full active quantity and show the available count beside the field. Allow a smaller positive count. Keep the group active while vessels remain and move it to **Ended cultures** when the count reaches zero.
 
 Use **Note** for any explanation and issue no warning when it is blank. Link the `end` operation to the scheduled item when confirmed.
+
+**Archive ended cultures.** In **Ended cultures**, open **Archive** with no rows selected. List all eligible groups across inventory pages. Filter by part of the group or cell line name. Select individual rows or apply an inclusive local end date to the filtered rows. Use the exit event shown in Lineage. Retain selections outside the filter and show how many are hidden.
+
+Preview each label as `H01 [a3f2b801]` using the first eight characters of the group ID. On collision try `H01 [a3f2b801-2]` and higher numbers. Shorten only the displayed base with an ellipsis when needed to stay within 120 characters. Preserve the original in change history and search. Count distinct names released after considering all groups and pending plans.
+
+Save the previewed renames together after rechecking them. Preserve group IDs, dates, quantities, stock labels and plan links. Use the existing group label correction history. Hide archived rows by default in **Ended cultures** and offer **Show archived**. Keep them accessible in History, Lineage and Compare. A reopened group keeps its new label. Only the Shiny interface offers this action.
 
 **Register group.** Show **Group label** with a **New** suggestion, **Cell line**, **Vessel type** and the vessel count as required fields. Start the count blank for each new registration. Require a positive whole number and update the unit label to match the selected vessel type. Keep **Passage**, **Culture start** and **Note** visible and optional. Use the shared date and optional time controls for known start dates and retain **Unknown** for an unknown start. Keep the start separate from the registration timestamp.
 

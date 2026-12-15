@@ -47,8 +47,13 @@ plan_records <- function(df) lapply(records(df),function(i) {
   i
 })
 
-# A name ceases to be reserved when its last schedule reference is removed.
-plan_placeholders <- paste0("SELECT p.id,p.label,",planned_display_sql("p")," AS display_label FROM planned_groups p
+# Keep completed and canceled references available by ID for copies and
+# follow-ups. Only pending sources and destinations still reserve their names.
+pending_planned_ids <- "SELECT planned_id FROM plan_items WHERE status='pending' AND planned_id IS NOT NULL
+  UNION ALL
+  SELECT d.planned_id FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id WHERE i.status='pending'"
+plan_placeholders <- paste0("SELECT p.id,p.label,",planned_display_sql("p")," AS display_label,
+  p.id IN (",pending_planned_ids,") AS pending FROM planned_groups p
   WHERE EXISTS (SELECT 1 FROM plan_items i WHERE i.planned_id=p.id)
     OR EXISTS (SELECT 1 FROM plan_destinations d WHERE d.planned_id=p.id)")
 
@@ -107,6 +112,13 @@ plan_insert <- function(db,values,action="Created",reason=NULL,source_id=NULL) {
 }
 plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_item(db,id)) {
   plan_validate_revision(before,revision)
+  if (identical(changes$status,"pending")) {
+    ids <- c(before$planned_id,vapply(before$destinations,`[[`,"","planned_id"))
+    if (length(ids)) {
+      groups <- plan_reservations(db)
+      for (planned in ids) reserve_saved_group(db,groups,planned)
+    }
+  }
   if ("destinations" %in% names(changes)) {
     if (length(before$destinations) || length(changes$destinations))
       plan_set_destinations(db,id,changes$destinations)
@@ -170,12 +182,40 @@ new_planned_group <- function(db,label) {
   id
 }
 
+plan_reservations <- function(db) {
+  groups <- new.env(parent=emptyenv())
+  groups$saved <- query(db,plan_placeholders)
+  groups$reserved <- label_keys(groups$saved$label[groups$saved$pending==1L])
+  groups$actual <- stored_group_labels(db)$label
+  groups
+}
+
+# Copies, new follow-ups, Restore and Reopen can all bring a proposal back
+# into use. Its linked passage may have created the actual group by that name.
+reserve_saved_group <- function(db,groups,id) {
+  position <- match(plan_id_value(id),groups$saved$id)
+  if (is.na(position)) invalid("Group","This planned group is no longer available. Select another group or create a new planned group.")
+  label <- groups$saved$label[position]
+  if (groups$saved$pending[position] || !nzchar(label)) return(position)
+  key <- label_keys(label)
+  if (key %in% groups$reserved)
+    invalid("Group",sprintf("Another planned group now reserves “%s”. Choose a different group or free that label in Plans.",label))
+  if (key %in% groups$actual) {
+    children <- query(db,"SELECT g.label FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id
+      JOIN group_relations r ON r.event_id=i.event_id JOIN culture_groups g ON g.id=r.child_id
+      WHERE d.planned_id=?",id)
+    if (!key %in% label_keys(children$label))
+      invalid("Group",sprintf("A culture now uses “%s”. Choose a different group or free that label in Cultures.",label))
+  }
+  groups$reserved <- c(groups$reserved,key)
+  groups$saved$pending[position] <- 1L
+  position
+}
+
 # Capture all destination keys before saving any item. A follow-up can appear
 # before the passage that defines the key, including when the name is blank.
 plan_draft_groups <- function(db,rows,previous,copying) {
-  created <- new.env(parent=emptyenv())
-  created$saved <- query(db,plan_placeholders)
-  created$reserved <- label_keys(c(query(db,"SELECT label FROM culture_groups")$label,created$saved$label))
+  created <- plan_reservations(db)
   for (i in seq_along(rows)) {
     destinations <- rows[[i]]$destinations %||% list()
     if (!is.list(destinations)) invalid("Destination","Choose planned destinations.")
@@ -202,17 +242,17 @@ plan_draft_groups <- function(db,rows,previous,copying) {
 
 reserve_planned_name <- function(created,label) {
   if (!nzchar(label)) return()
-  if (tolower(label) %in% created$reserved)
+  key <- label_keys(label)
+  if (key %in% created$reserved || key %in% created$actual)
     invalid("Group",sprintf("A group already uses “%s”. Enter a different planned group label.",label))
-  created$reserved <- c(created$reserved,tolower(label))
+  created$reserved <- c(created$reserved,key)
 }
 
 plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
   label <- plan_text(row$planned_label,"Planned group")
   planned <- plan_text(row$planned_id,"Planned group")
   if (!is.null(planned)) {
-    position <- match(plan_id_value(planned),created$saved$id)
-    if (is.na(position)) invalid("Group","This planned group is no longer available. Select another group or create a new planned group.")
+    position <- reserve_saved_group(db,created,planned)
     id <- created$copies[[planned]] %||% planned
     if (!is.null(label)) {
       original <- vapply(previous$destinations,`[[`,"","planned_id")

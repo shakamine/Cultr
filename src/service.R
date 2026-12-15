@@ -50,7 +50,7 @@ inventory_conditions <- function(db,rows) {
   rows
 }
 
-inventory_filters <- function(a) {
+inventory_filters <- function(a,hide_archived=FALSE) {
   for (field in intersect(c("started_from","started_to"),names(a))) calendar_date(a[[field]],field)
   if (isTRUE(a$started_from > a$started_to)) invalid("started_to","The end of the date range cannot be before its start.")
   if (isTRUE(a$passage_min > a$passage_max)) invalid("passage_max","Maximum passage cannot be lower than minimum passage.")
@@ -62,8 +62,9 @@ inventory_filters <- function(a) {
     params <<- c(params,list(...))
   }
   if (!identical(a$status,"all")) add("g.status=?",a$status %||% "active")
-  if (!is.null(a$search)) add("instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
-    || ' ' || COALESCE(g.location,'')), lower(?)) > 0",a$search)
+  if (hide_archived) add(paste(archive_original_sql,"IS NULL"))
+  if (!is.null(a$search)) add(paste0("instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
+    || ' ' || COALESCE(g.location,'') || ' ' || COALESCE(",archive_original_sql,",'')), lower(?)) > 0"),a$search)
   # Both master columns use COLLATE NOCASE. group_episodes includes passage corrections.
   if (!is.null(a$cell_line)) add("l.name=?",a$cell_line)
   if (!is.null(a$clone)) add("l.clone=?",a$clone)
@@ -77,16 +78,20 @@ inventory_filters <- function(a) {
   list(sql=if (length(clauses)) paste("WHERE",paste(clauses,collapse=" AND ")) else "",params=params)
 }
 
-list_cultures <- function(db, a) {
+list_cultures <- function(db, a, show_archived=NULL) {
   # Compare calendar days and precise durations in the same units as the UI.
   # Order the entire result before applying the page boundary.
-  filters <- inventory_filters(a)
+  # Only the Ended cultures screen filters or marks archived labels.
+  ended <- identical(a$status,"ended")
+  filters <- inventory_filters(a,ended && identical(show_archived,FALSE))
   sort <- a$sort %||% "last_observation_desc"
   elapsed <- startsWith(sort,"time_since_start")
   metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
     ELSE julianday(?) - julianday(e.started_on) END" else "last.sort_at"
   direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
-  sql <- paste0("SELECT g.id, g.label, e.id AS episode_id, l.name AS cell_line, l.clone,
+  sql <- paste0("SELECT g.id, g.label,",
+    if (ended && isTRUE(show_archived)) paste0(archive_original_sql," IS NOT NULL AS archived,"),
+    "e.id AS episode_id, l.name AS cell_line, l.clone,
     e.passage, e.passage_source, e.started_at, e.started_on, e.start_precision,
     v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
     COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
@@ -219,13 +224,13 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       SELECT id,depth FROM candidates
       UNION ALL
       SELECT c.correction_event_id,v.depth FROM candidates v JOIN event_corrections c ON c.target_event_id=v.id
-        WHERE c.field!='passage'
+        WHERE c.field NOT IN ('passage','group_label')
     ) GROUP BY id
   )
   SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct,
     o.scope, o.sampled_quantity, o.value_basis, owner.label AS owner_label,
     p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at",
-    # A shared transfer can have passage edits that belong to just one child.
+    # Passage number and label edits on a shared transfer belong to one child.
     # Use the very same branch membership as the paged correction records.
     if (with_edits) ", (SELECT json_group_array(c.correction_event_id) FROM event_corrections c
       WHERE c.target_event_id=e.id AND c.correction_event_id IN (SELECT id FROM visible)) AS edit_ids","

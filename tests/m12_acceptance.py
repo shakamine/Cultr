@@ -13,6 +13,7 @@ from probe import free_port, shiny_worker
 SCENARIOS = {
     "routine": ("m12.mjs", None),
     "history": ("history_browser.mjs", "test_m12_history.R"),
+    "archive": ("archive.mjs", "test_archive.R"),
     "schedule": ("m12_plans.mjs", None),
     "plan-views": ("m12_plan_views.mjs", None),
     "history-plan": ("history_plan_browser.mjs", "test_history_plan.R"),

@@ -209,6 +209,41 @@ test_plan_links <- function() {
     plan_log(db,ids[2])[[1]]$before$planned_id==proposed,plan_log(db,ids[2])[[1]]$after$group_id==target,
     commit(d,pick,key)$event_id==result$event_id,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
 
+  # The unused proposal is now history. The unresolved follow-up still
+  # reserves the other name, which also belongs to its actual destination.
+  stopifnot(!"proposed" %in% planned_label_keys(db),"unchanged" %in% planned_label_keys(db))
+  check_labels(db,list(list(label="Proposed")))
+  replacement <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="feed",planned_label="proposed"))))$ids[[1]]
+  stopifnot(item(replacement)$planned_id!=proposed,item(ids[1])$destinations[[1]]$label=="Proposed")
+  reject(plan_write(db,list(op="task",id=ids[4],revision=item(ids[4])$revision,checked=FALSE)),"Proposed")
+
+  # Archiving frees only the culture's claim. Canceling the remaining
+  # follow-up leaves the completed passage's original proposal intact.
+  child <- result$children[[1]]$group_id
+  save("end",group_id=child,occurred_at=at,quantity=1L)
+  archive <- archive_candidates(db)
+  stopifnot(archive$needed[archive$id==child]==2L)
+  commit_archive(db,archive,child)
+  reject(check_labels(db,list(list(label="Unchanged"))),"reserved")
+  plan_write(db,list(op="cancel",id=ids[3],revision=item(ids[3])$revision))
+  check_labels(db,list(list(label="Unchanged")))
+  stopifnot(item(ids[1])$destinations[[2]]$label=="Unchanged",item(ids[3])$planned_id==unchanged)
+
+  # Void returns the proposal to Pending and removes its actual destination.
+  # A competing plan must release a reused name before that can happen.
+  linked_plan <- plan_write(db,list(op="save",mode="new",rows=list(list(kind="passage",group_id=origin,
+    destinations=list(list(planned_label="Own"),list(planned_label="Unused"))))))$ids[[1]]
+  actual <- save("passage",group_id=origin,harvested=1L,occurred_at=at,outputs=list(
+    list(label="Own",quantity=1L,vessel_id=vessel,mode="ratio",dose=10)))
+  link(linked_plan,actual$event_id)
+  reused <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="observe",planned_label="Unused"))))$ids[[1]]
+  reject(preview_void(db,actual$event_id),"Unused")
+  plan_write(db,list(op="cancel",id=reused,revision=1L))
+  commit_void(db,preview_void(db,actual$event_id))
+  stopifnot(item(linked_plan)$status=="pending",all(c("own","unused") %in% planned_label_keys(db)))
+
   # Duplicating a completed item schedules new work without copying the record link.
   linked <- item(one)
   copy <- plan_write(db,list(op="save",mode="duplicate",

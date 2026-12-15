@@ -156,7 +156,7 @@ function showInvalidField(field) {
 // Check before the Shiny action button fires. A partial number such as "2e"
 // otherwise reaches R as the same null value as an intentional deletion.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset, #freeze_to_passage');
+  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset, #freeze_to_passage, #archive_select');
   if (!button) return;
   const fields = button.id === 'save_preset' ? '#consumed_ul, #uncorrected_dilution'
     : `${calendarField}, input[type="number"]`;

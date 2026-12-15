@@ -62,7 +62,7 @@ export_scope_events <- function(db,paths) {
       SELECT c.correction_event_id,v.root_id FROM candidates v
         JOIN event_corrections c ON c.target_event_id=v.id
         JOIN events edit ON edit.id=c.correction_event_id
-        WHERE c.field!='passage' OR EXISTS (
+        WHERE c.field NOT IN ('passage','group_label') OR EXISTS (
           SELECT 1 FROM members m WHERE m.root_id=v.root_id AND m.gid=edit.group_id)
     ), grouped AS (
       SELECT id,json_group_array(root_id) AS applies_to FROM visible GROUP BY id

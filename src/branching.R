@@ -32,32 +32,27 @@ stored_group_labels <- function(db) {
 }
 
 planned_label_keys <- function(db) {
-  keys <- label_keys(query(db,plan_placeholders)$label)
+  labels <- query(db,paste0("SELECT label FROM planned_groups WHERE id IN (",pending_planned_ids,")"))$label
+  keys <- label_keys(labels)
   keys[nzchar(keys)]
 }
 
-# Keep saved names for schedule history and automatic numbering. Only pending
-# items reserve names during entry. A passage can use its own proposed names.
+# A passage can use its own proposed names, but New still skips them.
 reserved_plan_labels <- function(db,sources=character(),planned=planned_label_keys(db)) {
-  if (!length(planned)) return(character())
-  pending <- query(db,"SELECT g.label FROM planned_groups g WHERE g.label!='' AND g.id IN (
-    SELECT planned_id FROM plan_items WHERE status='pending'
-    UNION ALL
-    SELECT d.planned_id FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id
-    WHERE i.status='pending')")$label
-  if (!length(sources) || !length(pending)) return(label_keys(pending))
+  if (!length(sources) || !length(planned)) return(planned)
   proposed <- query(db,"SELECT g.label FROM planned_groups g
     JOIN plan_destinations d ON d.planned_id=g.id JOIN plan_items i ON i.id=d.item_id
     WHERE i.kind='passage' AND i.status='pending' AND i.planned_id IS NULL
       AND (i.group_id IS NULL OR i.group_id IN (SELECT value FROM json_each(?)))",
     json(as.list(sources)))$label
-  setdiff(label_keys(pending),label_keys(proposed))
+  setdiff(planned,label_keys(proposed))
 }
 
 # Increment the suffix as decimal digits so leading zeroes and long IDs survive.
 next_group_label <- function(db,base,others=character(),
                              used=c(stored_group_labels(db)$label,planned_label_keys(db))) {
   base <- checked_text(base,"label",120L)
+  if (endsWith(base,"]")) base <- archive_base(db,base)
   prefix <- sub("[0-9]+$","",base)
   suffix <- substring(base,nchar(prefix)+1L)
   if (!nzchar(suffix)) {

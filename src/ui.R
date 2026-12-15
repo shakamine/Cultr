@@ -14,6 +14,7 @@ source("src/backup_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
 source("src/plan_record_ui.R", local=TRUE)
+source("src/archive_ui.R", local=TRUE)
 
 time_zone_label <- function(zone, at = Sys.time()) {
   name <- format(at, "%Z", tz = zone)
@@ -44,10 +45,10 @@ app_brand <- function() {
 
 app_page <- function(zone=display_zone()) {
   styles <- c("theme","style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
-              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan")
+              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
-               "help","tooltips","operator","history_plan","history","edit")
+               "help","tooltips","operator","history_plan","history","edit","archive")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       tags$link(rel="icon", type="image/png", href=app_icon),
@@ -123,11 +124,12 @@ app_page <- function(zone=display_zone()) {
       div(class = "toolbar", div(uiOutput("inventory_title")),
           div(class = "actions",
               actionButton("masters", "Reference data"),
+              conditionalPanel("input.inventory === 'ended'",actionButton("archive_open","Archive")),
               conditionalPanel("input.inventory === 'frozen'",
                 actionButton("external_thaw",tagList(culture_icon("thaw"),"Thaw external vials"),class="btn-primary")),
               conditionalPanel("input.inventory !== 'frozen'",
                 actionButton("new_group",tagList(culture_icon("register_group"),"Register group"),class="btn-primary")))),
-      tags$section(class = "panel-box", `aria-label` = "Active groups",
+      tags$section(class = "panel-box", `aria-label` = "Culture inventory",
         div(class = "search-row inventory-filters",
           selectInput("inventory", "Inventory", c("Active cultures" = "active", "Frozen stock" = "frozen", "Ended cultures" = "ended"), selectize = FALSE),
           conditionalPanel("input.inventory !== 'frozen'", class="culture-search",
@@ -135,6 +137,8 @@ app_page <- function(zone=display_zone()) {
             tags$button(type="button",id="clear-search",`aria-label`="Clear culture search",title="Clear search","×")),
           conditionalPanel("input.inventory !== 'frozen'", class="culture-sort",
             selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
+          conditionalPanel("input.inventory === 'ended'",class="archive-visibility",
+            checkboxInput("show_archived","Show archived",FALSE)),
           conditionalPanel("input.inventory === 'active'",class="culture-switch",culture_view_control())),
         uiOutput("current_table"), uiOutput("culture_pages")),
       uiOutput("voided_groups"),
@@ -318,6 +322,11 @@ mount_workspace <- function(input, output, session, db, zone) {
   inventory <- reactive(input$inventory %||% "active")
   output$inventory_title <- renderUI(tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures")))
   observeEvent(input$inventory, {page(0L); selected_id(NULL)}, ignoreInit = TRUE, priority=20)
+  observeEvent(input$show_archived,page(0L),ignoreInit=TRUE,priority=20)
+  mount_archive(input,session,db,zone,function() {
+    page(0L)
+    refresh_versions()
+  })
   stocks <- reactive({
     version()
     reference_stocks(db, limit=21L, offset=page())
@@ -329,7 +338,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     # A pasted spreadsheet row is a filter. Keep stored fields strictly validated.
     search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
-    call("list_cultures", a)$cultures
+    list_cultures(db,a,show_archived=isTRUE(input$show_archived))$cultures
   })
   visible <- reactive(head(groups(), 20L))
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
@@ -398,7 +407,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       lapply(rows, function(r) tags$tr(class = if (r$id == selected()$id) "chosen" else "",
         tags$td(tags$button(type = "button", class = "group-link", `data-culture-id` = r$id, r$label),
                 tags$small(paste(c(r$cell_line, r$clone), collapse = " / ")),
-                if (r$status=="ended") tags$small(paste("Record",substr(r$id,1,8)))),
+                if (r$status=="ended") tags$small(if (isTRUE(r$archived==1L)) "Archived" else paste("Record",substr(r$id,1,8)))),
         tags$td(r$passage %||% "Unknown"), tags$td(paste(r$quantity, "×", r$vessel), tags$small(r$quantity_unit)),
         tags$td(paste(c(r$medium,initial_treatment_label(r)),collapse=" · "),
                 treatment_rows(r,zone),tags$small(r$location)),

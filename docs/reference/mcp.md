@@ -43,11 +43,11 @@ If the server appears in the list but tools fail, check that Codex can reach the
 
 ### Compare growth across past logs
 
-This advanced example uses only the two read-only tools. The four fictional groups share a cell line, passage number and vessel type. H11 is active, and H01–H03 are archived.
+This advanced example uses only the two read-only tools. The four fictional groups share a cell line, passage number and vessel type. H11 is active, and H01–H03 have ended.
 
-> In Cultr, find H11 and the ended groups H01, H02 and H03 for HEK999 (Demo). Use each group's own log. Compare recorded confluence on days 2, 4 and 6, counting the start date in the lab time zone as day 0. Make a table with one column per group. Leave missing observations blank. For each day, show the median of the available archived readings and H11 minus that median in percentage points. Exclude notes and treatment details. Leave the records unchanged.
+> In Cultr, find H11 and the ended groups H01, H02 and H03 for HEK999 (Demo). Use each group's own log. Compare recorded confluence on days 2, 4 and 6, counting the start date in the lab time zone as day 0. Make a table with one column per group. Leave missing observations blank. For each day, show the median of the available historical readings and H11 minus that median in percentage points. Exclude notes and treatment details. Leave the records unchanged.
 
-| Day | H11 | H01 | H02 | H03 | Archived median | H11 minus median |
+| Day | H11 | H01 | H02 | H03 | Historical median | H11 minus median |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2 | 24% | 25% | 23% | 27% | 25% | −1 pp |
 | 4 | 48% | 53% | 50% | | 51.5% | −3.5 pp |
@@ -55,7 +55,7 @@ This advanced example uses only the two read-only tools. The four fictional grou
 
 To check the result visually, open **Compare** for H11, select H01, H02 and H03, and choose **Confluence → Elapsed days**. Only the markers are observations. The line for H03 connects days 2 and 6 across the missing day 4 reading.
 
-![H11 and three archived groups plotted by days since start. H03 has no marker on day 4.](../demo/compare.png)
+![H11 and three ended groups plotted by days since start. H03 has no marker on day 4.](../demo/compare.png)
 
 ## 4. Preview a change with full access
 
@@ -71,6 +71,8 @@ The preview stores a draft for 15 minutes. It leaves the group's history unchang
 Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at`. New inputs with seconds are truncated to minutes. Events in the same minute use entry order.
 
 Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `get_reference_data` includes frozen stock balances, reference IDs and supported operations. History and inventory results are paginated.
+
+Archived groups remain in ended results under their updated labels. Look them up by the original name and use the full group ID to distinguish repeated names. Archiving is available only from **Ended cultures** in Shiny.
 
 For each write, send one `operation` to `preview_operation`, review the changes, then pass the draft ID and a new request ID to `commit_operation`. After a lost response, use `get_operation_result` or retry the same draft and request ID. The tool schemas describe all arguments.
 
