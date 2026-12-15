@@ -1,7 +1,7 @@
 inventory_fields <- c("quantity","source_quantities","destination_quantities","vials","passage","sampled_quantity")
 
 inventory_action <- function(kind,label,at) {
-  sprintf("%s (%s)",time_action(kind,label),local_time(at,display_zone(),show_zone=TRUE))
+  sprintf("%s (%s)",time_action(kind,label),local_time(at,display_zone(),disambiguate=TRUE))
 }
 
 vessel_count <- function(n) sprintf("%d %s",n,ngettext(n,"vessel","vessels"))

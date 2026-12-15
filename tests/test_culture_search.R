@@ -39,7 +39,7 @@ test_culture_search <- function() {
     for (i in 1:2) {
       name <- paste("Group Wrong",i)
       session$setInputs(new_group=i)
-      session$setInputs(label=name,cell_line_id=line,vessel_id=vessel,quantity=1L,performed_mode="unknown")
+      session$setInputs(label=name,cell_line_id=line,vessel_id=vessel,quantity=1L,start_unknown=TRUE)
       session$setInputs(save_record=i)
       stopifnot(identical(updates$search,name))
       session$setInputs(search=name)
@@ -64,7 +64,7 @@ test_culture_search <- function() {
   testServer(server,{
     session$setInputs(inventory="ended",search="")
     session$setInputs(new_group=1)
-    session$setInputs(label="target",cell_line_id=line,vessel_id=vessel,quantity=1L,performed_mode="unknown")
+    session$setInputs(label="target",cell_line_id=line,vessel_id=vessel,quantity=1L,start_unknown=TRUE)
     session$setInputs(save_record=1)
     id <- query(db,"SELECT id FROM culture_groups WHERE label='target'")$id
     stopifnot(length(id)==1L)
@@ -127,7 +127,7 @@ test_culture_search <- function() {
     session$setInputs(inventory="ended",search="Prior")
     session$setInputs(pick_correction=list(id=birth,source=FALSE))
     session$setInputs(edit_group_label="Reopened",edit_quantity=2L,edit_line=line,edit_vessel=vessel,
-                      performed_mode="unknown")
+                      start_unknown=TRUE)
     session$setInputs(preview=1)
     session$setInputs(commit=1)
     stopifnot(identical(updates$inventory,"active"),identical(updates$search,"Reopened"))

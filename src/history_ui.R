@@ -87,7 +87,7 @@ change_value <- function(value,field,zone,unit=NULL) {
     })))
   }
   if (field %in% c("occurred_at","started_at","culture_start"))
-    return(local_time(value,zone,show_zone=TRUE))
+    return(local_time(value,zone,disambiguate=TRUE))
   if (field=="confluence_pct") return(paste0(value,"%"))
   if (field %in% c("volume_ml","volume_per_vial_ml"))
     return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
@@ -101,7 +101,7 @@ history_changes <- function(e,zone,id) {
     div(class="history-change",
       tags$strong(if (void) "Voided by" else "Edited by",change$editor %||% "Unknown"),
       tags$time(class="change-at",datetime=change$recorded_at,
-                paste(" ·",local_time(change$recorded_at,zone,show_zone=TRUE))),
+                paste(" ·",local_time(change$recorded_at,zone,disambiguate=TRUE))),
       lapply(change$fields,function(x) {
         label <- change_label(x$field)
         p(tags$span(class="change-field",label),change_display(x,"previous",zone),
@@ -139,13 +139,13 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
             history_headline(e,group,zone)),
           if (!blank(secondary)) tags$span(class="history-note",secondary))),
       div(class="history-body",
-        if (e$kind %in% branch_kinds) branch_summary(e$kind,e$details$changes,history=TRUE),
+        if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
         if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
-        if (e$kind %in% lifecycle_kinds) lifecycle_summary(e$kind,e$details,group$quantity_unit,zone,history=TRUE),
+        if (e$kind %in% lifecycle_kinds) lifecycle_history(e$kind,e$details,group$quantity_unit,zone),
         div(class="history-meta",
           if (void && e$kind=="register_group") tagList(
             tags$span(tags$strong("Cell line"),paste(c(e$cell_line,e$clone),collapse=" / ")),
-            tags$span(tags$strong("Culture start"),local_time(e$started_at %||% e$started_on,zone,show_zone=TRUE)),
+            tags$span(tags$strong("Culture start"),local_time(e$started_at %||% e$started_on,zone,disambiguate=TRUE)),
             tags$span(tags$strong("Passage"),e$passage %||% "Unknown"),
             if (!is.null(e$location)) tags$span(tags$strong("Location"),e$location),
             if (!is.null(e$medium)) tags$span(tags$strong("Medium"),e$medium),

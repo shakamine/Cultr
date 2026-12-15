@@ -40,7 +40,8 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await save();
     await tap('#details [data-event-kind=register_group] [data-correct-id]');
     assert.equal(await find('#edit_group_label').inputValue(),'Test01');
-    assert.equal(await find('#performed_mode').inputValue(),'unknown');
+    assert.ok(await find('#start_unknown').isChecked());
+    assert.ok(await find('#performed_day').isHidden());
     await change('#edit_quantity','9');
     await find('#preview').waitFor();
     assert.equal(await find('#save_record').isVisible(),false);

@@ -7,6 +7,10 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   const review = page.locator('#record-review');
   const value = id => page.locator('#'+id).inputValue();
   const suggestions = id => modal.locator('.recent-media button[aria-controls="'+id+'"]');
+  async function addTime(time) {
+    await tap('#performed_mode > summary');
+    await set('#performed_clock',time);
+  }
   await selected('G01');
   await fill('cell_format','grouped');
   await click('action_freeze');
@@ -24,12 +28,12 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await set('#volume_ml','2');
   await set('#note','Shared record');
   await fill('performed_by','Operator');
-  await fill('performed_mode','pick');
-  await set('#performed_clock','15:07');
+  await addTime('15:07');
   const day=await page.locator('#performed_day input').inputValue();
   await click('freeze_to_passage');
   await page.locator('#include_freeze:checked').waitFor();
   assert.match(await modal.locator('.modal-title').innerText(),/Freeze & Passage/);
+  await modal.locator('#performed_clock').waitFor();
   assert.equal(await page.locator('#performed_day input').inputValue(),day);
   for (const [key,expected] of Object.entries({harvested:'2',label:'Frozen one',vials:'3',cells_per_vial:'15',
       freezing_medium:'Frozen A',volume_per_vial_ml:'0.75',
@@ -43,12 +47,15 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await review.waitFor();
   assert.doesNotMatch(await review.innerText(),/Frozen one|Frozen A|exceed/i);
   await click('edit_record');
+  await modal.locator('#performed_clock').waitFor();
+  assert.equal(await value('performed_clock'),'15:07');
   await page.locator('#include_freeze').check();
   await screenshot('freeze-passage');
   await click('save_record');
   await review.locator('.record-warning').filter({hasText:/exceed/}).waitFor();
-  assert.match(await review.innerText(),/Frozen one.*3 vials.*15 cells per vial.*Fixture shelf/);
-  assert.match(await review.innerText(),/Freezing medium · Frozen A · 0\.75 mL per vial/);
+  const stockCard = review.locator('.review-card').filter({hasText:'Frozen one'});
+  assert.match(await stockCard.innerText(),/Frozen one\s+3 vials frozen\s+15 cells per vial/);
+  assert.match(await stockCard.innerText(),/Freezing medium · Frozen A · 0\.75 mL per vial\s+Fixture shelf/);
   await click('commit');
   await selected('Combined');
   const entry=page.locator('#details [data-event-kind=passage]');
@@ -73,19 +80,17 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   assert.equal(await value('cells_per_vial'),'15');
   assert.equal(await page.locator('input[name=count_mode]:checked').inputValue(),'');
   await set('#label','After thaw');
-  await fill('performed_mode','pick');
-  await set('#performed_clock','15:45');
+  await addTime('15:45');
   await save();
   await selected('After thaw');
   await click('action_passage');
   await set('#dest_1_label','Too early');
   await set('#dest_1_ratio','2');
-  await fill('performed_mode','pick');
-  await set('#performed_clock','15:20');
+  await addTime('15:20');
   await click('preview');
   const problem=page.locator('.shiny-notification-error').filter({hasText:/Passage for "After thaw" cannot be before Thaw/});
   await problem.waitFor();
-  assert.match(await problem.innerText(),/Thaw \(\d{4}-\d{2}-\d{2} 15:45 /);
+  assert.match(await problem.innerText(),/Thaw \(\d{4}-\d{2}-\d{2} 15:45\)/);
   assert.doesNotMatch(await problem.innerText(),/occurred_at/);
   await tap('.modal-footer [data-dismiss=modal]');
   await modal.waitFor({state:'detached'});
@@ -125,8 +130,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await click('preview');
   await page.locator('.shiny-notification-error').filter({hasText:'Volume per vial (mL) — Enter a value greater than 0 or leave it blank.'}).waitFor();
   await set('#volume_per_vial_ml','1.25');
-  await fill('performed_mode','pick');
-  await set('#performed_clock','16:10');
+  await addTime('16:10');
   await click('preview');
   await review.filter({hasText:'Frozen B · 1.25 mL per vial'}).waitFor();
   await click('commit');

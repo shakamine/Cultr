@@ -111,5 +111,4 @@ html[data-theme="dark"] #help_article { color: var(--ink); }
   .mast .display-options summary { padding-inline: 5px; }
   .pe-header:has(.help-open) { gap: 6px; }
   .pe-header:has(.help-open) h2 { flex-basis: calc(100% - 40px); }
-  .pe-header:has(.help-open) .pe-hint { order: 1; }
 }

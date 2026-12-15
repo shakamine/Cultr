@@ -14,7 +14,7 @@ record_edit_inputs <- function(target,zone,media=character(),presets=character()
     label <- edit_labels[[field]]
     id <- paste0("edit_",field)
     switch(field,
-      occurred_at=performed_input(zone,value,observation=kind=="observe"),
+      occurred_at=performed_input(zone,value),
       quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
@@ -68,7 +68,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
                   initial_treatment=edit_text(input$edit_initial_treatment,"treatment"))
     if (target$kind=="register_group" || is.null(target$detail$stock_id)) group$cell_line_id <- input$edit_line
     if (target$kind=="register_group") {
-      group["culture_start"] <- list(if (!identical(input$performed_mode,"unknown")) performed_value(input,zone))
+      group["culture_start"] <- list(if (!isTRUE(input$start_unknown)) performed_value(input,zone))
       group["seed_live_per_unit"] <- list(if (!blank(input$edit_initial)) input$edit_initial)
     } else if (target$kind=="thaw") {
       group$occurred_at <- performed_value(input,zone)
@@ -115,7 +115,7 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
   if (!length(impact)) return(NULL)
   data_table(c("Group","Change","Before","After"),lapply(impact,function(i) {
     display <- function(x) {
-      if (i$metric=="Culture start") return(local_time(x,zone,show_zone=TRUE))
+      if (i$metric=="Culture start") return(local_time(x,zone,disambiguate=TRUE))
       if (i$metric %in% c("Live cells per unit","Live cells per cm²")) return(cell_count(x))
       x %||% "—"
     }
@@ -126,13 +126,11 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
 
 review_edit_ui <- function(result,zone) {
   warnings <- lapply(result$warnings,function(w) p(class="record-warning",role="alert",w))
-  tagList(warnings,lapply(result$fields,function(ch) {
+  tagList(warnings,if (length(result$fields)) review_grid(lapply(result$fields,function(ch) {
     label <- if (ch$field=="occurred_at" && identical(ch$target_kind,"thaw"))
       "Thaw and culture start" else change_label(ch$field)
-    div(tags$strong(label),
-        div(class="edit-comparison",div(tags$small("Before"),p(change_display(ch,"previous",zone))),
-          div(tags$small("After"),p(change_display(ch,"replacement",zone)))))
-  }),impact_ui(result$impact,zone=zone))
+    review_change(label,change_display(ch,"previous",zone),change_display(ch,"replacement",zone))
+  })),review_impact(result$impact,zone))
 }
 
 preview_edit_void <- function(db,f) {
@@ -153,9 +151,9 @@ void_button <- function(db,f) {
 void_dialog <- function(preview,zone) {
   event <- preview$record
   show_review("Void record?",topic="void",
-    tags$strong(paste(title_for[[event$kind]],"·",event$owner_label,"·",local_time(event$occurred_at,zone))),
-    if (!blank(event$note)) p(event$note),
-    impact_ui(preview$impact),
+    review_card(paste(title_for[[event$kind]],"·",event$owner_label),local_time(event$occurred_at,zone),
+      if (!blank(event$note)) p(event$note)),
+    review_impact(preview$impact,zone),
     if (length(preview$later)) tags$details(tags$summary("Affected records"),
       lapply(preview$later,function(e) p(paste(e$label,title_for[[e$kind]],local_time(e$occurred_at,zone),sep=" · ")))),
     if (!is.null(preview$linked)) p(plan_link_label(preview$linked)," · Completed → Pending",

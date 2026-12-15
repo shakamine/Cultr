@@ -355,13 +355,13 @@ $(document).on('input', '.group-label-field input', function () {
 });
 
 $(function () {
-  // The observation disclosure uses the same date precision as the other forms.
+  // Only an open clock contributes a time to the record.
   const mode = new Shiny.InputBinding();
-  mode.find = scope => $(scope).find('details.observation-time');
+  mode.find = scope => $(scope).find('details.optional-time');
   mode.getValue = el => el.open ? 'pick' : 'day';
   mode.subscribe = (el,callback) => $(el).on('toggle.cultr',()=>callback(false));
   mode.unsubscribe = el => $(el).off('.cultr');
-  Shiny.inputBindings.register(mode, 'cultr.observationTime');
+  Shiny.inputBindings.register(mode, 'cultr.optionalTime');
 
   // A range has a midpoint even when unset and snaps to steps of five.
   // Keep the explicit value independent of its thumb position.

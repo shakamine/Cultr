@@ -81,7 +81,7 @@
     const title = copying ? 'Duplicate schedule' :
       editing ? 'Edit schedule' : plan_id ? 'Add to plan' : 'New schedule';
     const heading = el('h2','',title);
-    const header = div('pe-header',heading, el('span','pe-hint',data.zone));
+    const header = div('pe-header',heading);
     const form = el('form','pe-form');
     const rows = div('pe-rows');
     const draft = [];
@@ -93,13 +93,7 @@
       times.append(new Option('',String(Math.floor(i/4)).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0')));
     const more=el('details','pe-more',el('summary','','More options'),el('label','pe-combine',showTime,'Show time fields'));
     more.hidden=alwaysTime;
-    function syncTimes() {
-      for (const r of draft) {
-        r.time.parentElement.hidden=!(alwaysTime || showTime.checked || r.time.value);
-        r.block.classList.toggle('pe-no-time',r.time.parentElement.hidden);
-      }
-    }
-    showTime.addEventListener('change',syncTimes);
+    showTime.addEventListener('change',()=>draft.forEach(r=>r.syncTime()));
     function collapse(r,collapsed) {
       r.block.classList.toggle('pe-collapsed',collapsed);
       r.heading.setAttribute('aria-expanded',String(!collapsed));
@@ -354,18 +348,30 @@
       time.setAttribute('list',times.id);
       time.pattern='([01][0-9]|2[0-3]):[0-5][0-9]';
       time.title='Enter HH:MM or choose a time.';
-      if (source.time) showTime.checked=true;
       time.addEventListener('change',()=>{
         time.value=time.value.trim().replace(/^(\d{1,2})(\d\d)$/,'$1:$2').replace(/^(\d):/,'0$1:');
-        syncTimes();
       });
+      const timeField=labeled('Time',time,'pe-time');
+      const timeToggle=button('+ Time',null,()=>{
+        const open=timeField.hidden;
+        if (!open) time.value='';
+        syncTime(open);
+        if (open) time.focus();
+      },'pe-time-toggle');
+      function syncTime(open=showTime.checked || !!time.value) {
+        timeField.hidden=!open;
+        block.classList.toggle('pe-no-time',!open);
+        timeToggle.hidden=showTime.checked;
+        timeToggle.textContent=open?'Remove time':'+ Time';
+        timeToggle.setAttribute('aria-expanded',String(open));
+      }
       const dayName = el('span','pe-weekday');
       const clear = button('Clear',null,()=>{ day.value=''; updateDay(); syncStart?.(); day.focus(); },'pe-clear');
       clear.setAttribute('aria-label','Clear date');
       const dateLabel = labeled('Date',day,'pe-day',dayName);
       const updateDay = () => {
         dayName.textContent = day.value ? weekday(day.value) : 'Unscheduled';
-        time.disabled = !day.value;
+        time.disabled = timeToggle.disabled = !day.value;
         clear.hidden = !day.value;
       };
       day.addEventListener('input',updateDay);
@@ -398,8 +404,8 @@
       head.append(remove);
       const dateField=div('pe-date',dateLabel,clear);
       const block = div('pe-row',head,control,groupField,
-        dateField,labeled('Time',time,'pe-time'));
-      const r={source,heading,block,kind,target,outputs,addDestination,day,time,task,notes,remove,updateDay,destinations};
+        dateField,div('pe-clock',timeToggle,timeField));
+      const r={source,heading,block,kind,target,outputs,addDestination,day,time,task,notes,remove,updateDay,syncTime,destinations};
       if (mode==='new') {
         r.dates=window.cultrPlanDates({day,clear,updateDay,today:data.today,initialDays:source.days,onChange:updateActions});
         dateField.append(div('pe-date-tools',r.dates.toggle,clear));
@@ -421,7 +427,7 @@
       if (target.group.selectedIndex < 0) target.group.value = '';
       updateKind();
       for (const ref of source.outputs || (source.destinations || []).map(groupKey)) addDestination(ref);
-      syncTimes();
+      syncTime();
       updateActions();
       return r;
     }

@@ -70,10 +70,12 @@ body:has(#export-dialog[open]) { overflow: hidden; }
 .ex-stats small { display: block; color: var(--muted); font-size: 12px; }
 .ex-stats strong { color: var(--teal); font-size: 18px; font-variant-numeric: tabular-nums; }
 #export-period { font-size: 14px; line-height: 26px; }
-#export-dialog #export-preview h3 { margin-top: 18px; }
-#export-dialog ul { list-style: none; padding: 0; margin: 5px 0 0; }
-#export-dialog li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0;
-  border-bottom: 1px solid var(--line); font-size: 14px; }
+#export-preview .review-grid { margin-top: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,215px),1fr)); }
+#export-dialog ul { list-style: none; padding: 0; margin: 0 12px; }
+#export-dialog li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 2px 10px; padding: 7px 0; font-size: 14px; overflow-wrap: anywhere; }
+#export-dialog li + li { border-top: 1px solid var(--line); }
+#export-dialog li strong { color: var(--teal); font-variant-numeric: tabular-nums; }
 #export-description { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 @media (max-width: 600px) {
   #export-dialog header, #export-dialog footer { padding: 9px 13px; }

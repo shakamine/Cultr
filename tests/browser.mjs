@@ -215,10 +215,10 @@ await runBrowser(url, mode, async controls => {
       await click('action_freeze');
       await fill('vial_mode','cells');
       await fill('cells_per_vial',n===1?'500,000':'5.0 x 10^5');
-      await fill('performed_mode','pick');
-      await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,10))).trigger('change')`);
-      await until('!!document.querySelector("#performed_slot option[value=\\\"2026-12-10T15:15:00Z\\\"]")','time choices');
-      await fill('performed_slot','2026-12-10T15:15:00Z');
+      await controls.set('#performed_day input','2026-12-10');
+      await tap('#performed_mode > summary');
+      await controls.set('#performed_slot','2026-12-10T15:15:00Z');
+      assert.equal(await page.locator('#performed_clock').inputValue(),'10:15');
       await save();
       await until(text('Unlabeled 2026-12-10 10:15') + ' && ' + text('5.0E5 cells per vial'), 'freeze time and count');
       if (n===1) assert.ok(!await evaluate('/Unlabeled 2026-12-10 10:15 · [a-f0-9]{8}/.test(document.body.innerText)'));

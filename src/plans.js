@@ -12,7 +12,8 @@ $(function () {
   const when = i => [dateLabel(i.day),i.time].filter(Boolean).join(' ');
   const destinations = i => i.destinations?.length
     ? ' → '+i.destinations.map((d,j)=>d.label || d.display_label || 'Destination '+(j+1)).join(', ') : '';
-  const group = i => (i.planned_id ? 'Planned · ' : '') + (i.group_label || 'Unassigned') + destinations(i);
+  const groupName = i => (i.planned_id ? 'Planned · ' : '') + (i.group_label || 'Unassigned');
+  const group = i => groupName(i) + destinations(i);
   const text = (tag,value,cls='') => {
     const n = document.createElement(tag);
     n.className=cls;
@@ -177,6 +178,18 @@ $(function () {
     if (i.amounts) box.append(text('span',amountText(i)));
     return box;
   }
+  function changeCard(i,context,from,to) {
+    const card=text('div','','plan-change');
+    const head=text('div','','plan-change-head');
+    const title=text('strong',i.title+destinations(i));
+    title.prepend(icon(i));
+    head.append(title,text('span',context,'plan-change-detail'));
+    const values=text('dl','','plan-change-values');
+    values.append(text('dt','From'),text('dd',from,'plan-before'),
+      text('dt','To'),text('dd',to,'plan-after'));
+    card.append(head,values);
+    return card;
+  }
   function section(title,{back,allowBackdrop=false,topic='plans',item}={}) {
     prepare();
     dismissible=allowBackdrop;
@@ -230,14 +243,14 @@ $(function () {
           back:()=>postpone(get(i.id),p.days,payload.reason)
         });
         const n=p.entries.length;
-        review.content.append(text('strong',p.plan_name || 'Unnamed plan'),
+        const heading=text('div','','plan-change-head');
+        heading.append(text('h3',p.plan_name || 'Unnamed plan'),
           text('div',n+(n===1?' item':' items')+' · +'+p.days+(p.days===1?' day':' days'),'plan-status'));
+        review.content.append(heading);
         if (payload.reason) review.content.append(text('div',payload.reason,'plan-muted'));
         for (const entry of p.entries) {
-          const row=text('div','','plan-shift-row');
-          row.append(text('strong',entry.title+' · '+group(entry)),
-            text('span',when(entry),'plan-before'),text('span','→','shift-arrow'),
-            text('span',when({...entry,day:entry.new_day}),'plan-after'));
+          const row=changeCard(entry,groupName(entry),when(entry),when({...entry,day:entry.new_day}));
+          row.classList.add('plan-shift-row');
           review.content.append(row);
         }
         review.footer.append(primary('Confirm shift',()=>{
@@ -270,8 +283,13 @@ $(function () {
       if (!target.input.value) return error('Choose an active group.');
       const group_id=target.input.value;
       const review=section('Preview · Assign group',{back:()=>assign(i),topic:'assignments'});
-      review.content.append(text('h3','New group · '+target.input.selectedOptions[0].text),
-        ...items.map(summary));
+      const newGroup=target.input.selectedOptions[0].text;
+      review.content.append(text('h3','Affected items · '+items.length));
+      for (const item of items) {
+        const card=changeCard(item,when(item),groupName(item),newGroup);
+        if (item.amounts) card.append(text('span',amountText(item),'plan-muted'));
+        review.content.append(card);
+      }
       review.footer.append(primary('Confirm assignment',()=>saveAction(i,'assign',{group_id,versions})));
     }));
   }

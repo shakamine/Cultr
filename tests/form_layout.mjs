@@ -69,6 +69,9 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('.auto-label');
   await until('document.getElementById("label").value === "g02"', 'skip reserved G01');
   await checkFit('desktop-registration','#save_record');
+  await tap('#start_unknown');
+  await tap('#performed_mode summary');
+  await checkFit('desktop-registration-time','#save_record');
   await tap('.modal-footer [data-dismiss="modal"]');
   await fill('search','No matching fixture');
   await until(contains('#current_table','No cultures match'), 'filtered inventory');
@@ -88,9 +91,10 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('cells_per_vial','1166666.6789');
   await fill('label','Freeze preview'); await fill('storage_location','Fixture box');
   await openPreview();
-  await until(contains('.modal-body','2 dishes harvested for freezing'), 'freeze inputs in preview');
-  await until(contains('.modal-body','3 of 5 still active'), 'freeze source balance in preview');
-  await until(contains('.modal-body','3 vials frozen'), 'frozen vial output');
+  const source = page.locator('#record-review .review-card').filter({hasText:'G01'});
+  assert.equal(await source.locator('dt:text-is("Harvested") + dd').innerText(),'2 dishes');
+  assert.equal(await source.locator('dt:text-is("Still active") + dd').innerText(),'3 of 5');
+  await until(contains('#record-review','3 vials frozen'), 'frozen vial output');
   // Only read-only counts are rounded. Switching notation keeps the original
   // amount in both the draft input and the preview's source data.
   const vialCount = page.locator('#record-review p span.cell-count');
@@ -106,9 +110,10 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
 
   await click('action_passage');
   await until(visible('#dest_1_ratio'), 'ratio input');
-  assert.equal(await inputValue('performed_mode'),'day');
+  assert.equal(await page.locator('#performed_mode summary').innerText(),'+ Time');
   assert.ok(await evaluate(visible('#performed_day input')));
-  assert.ok(!await evaluate(visible('#performed_clock')));
+  const clock = page.locator('#performed_clock');
+  assert.ok(await clock.isHidden());
   await until(visible('#harvested-limit'),'visible harvest limit');
   assert.equal(await page.locator('#harvested-limit').innerText(),'Max 5');
   assert.equal(await page.locator('#harvested').getAttribute('max'),'5');
@@ -153,9 +158,9 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
 
   // Select a date and quarter-hour using the app's displayed (lab) zone.
   const clockValue = () => inputValue('performed_clock');
-  const previewTime = () => page.locator('#record-review .pairs dt:text-is("performed at") + dd').textContent();
-  await fill('performed_mode','pick');
-  await until(visible('#performed_clock'), 'clock after selecting date and time');
+  const previewTime = () => page.locator('#record-review .review-context time').innerText();
+  await tap('#performed_mode summary');
+  await clock.waitFor();
   await fill('performed_clock','937');
   assert.equal(await clockValue(),'09:37');
   await tap('#performed_day input');
@@ -198,7 +203,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await inputValue('dest_1_label'), 'First plates');
   await openPreview();
-  assert.equal(await previewTime(),'2026-12-10 10:15 EST');
+  assert.equal(await previewTime(),'2026-12-10 10:15');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
   await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
   await checkFit('phone-preview','#commit',false);
@@ -214,25 +219,26 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
     await fill('performed_clock',typed);
     await tap('.step-next');
     await openPreview();
-    assert.equal(await previewTime(),'2026-12-10 ' + expected + ' EST');
+    assert.equal(await previewTime(),'2026-12-10 ' + expected);
     await tap('#edit_record');
     await until(visible('#dest_1_cells'),'return from preview');
     assert.equal(await clockValue(),expected);
   }
   await tap('[data-passage-step="collection"]');
-  await fill('performed_mode','day');
-  await until(visible('#performed_day input') + ' && !' + visible('#performed_clock'),'date without a clock');
-  assert.ok(!await evaluate(visible('#performed_slot')));
+  await tap('#performed_mode summary');
+  assert.ok(await page.locator('#performed_day input').isVisible());
+  assert.ok(await clock.isHidden());
+  assert.ok(await page.locator('#performed_slot').isHidden());
   await tap('.step-next');
   await openPreview();
   assert.equal(await previewTime(),'2026-12-10');
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'return from date-only preview');
   await tap('[data-passage-step="collection"]');
-  assert.equal(await inputValue('performed_mode'),'day');
-  assert.ok(!await evaluate(visible('#performed_clock')));
-  await fill('performed_mode','pick');
-  await until(visible('#performed_clock'),'restore time input');
+  assert.equal(await page.locator('#performed_mode summary').innerText(),'+ Time');
+  assert.ok(await clock.isHidden());
+  await tap('#performed_mode summary');
+  await clock.waitFor();
   assert.equal(await clockValue(),'16:09');
   await fill('performed_slot','2026-12-10T15:15:00Z');
   await tap('.step-next');
@@ -316,8 +322,12 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#quantity-label','Number of flasks'), 'external thaw count label');
   await fill('quantity','3');
   await checkFit('phone-external-thaw','#preview',false);
+  await tap('#performed_mode summary');
+  await fill('performed_clock','09:37');
+  await checkFit('phone-external-thaw-time','#preview',false);
   await save();
   await until(contains('.detail','External vials · Incoming lot A'), 'readable external history');
+  await until(contains('[data-event-kind=thaw] .history-time','09:37'), 'external thaw time');
   await checkFreezeLabel('Flasks harvested for freezing');
   assert.equal(await evaluate('document.documentElement.scrollWidth'), 390);
   await click('new_group');
@@ -351,8 +361,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   // Preview immediately without waiting for the asynchronous label check.
   await tap('[data-reuse-label]');
   await openPreview();
-  const destination = page.locator('#record-review td[data-column="Destination"]');
-  assert.equal(await destination.evaluate(td => td.firstChild.textContent.trim()),'Second dish');
+  const destination = page.locator('#record-review .review-section + .review-grid .review-card');
+  assert.equal(await destination.locator('.review-card-head strong').innerText(),'Second dish');
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
   await until(contains('#record-review','9.09E3'), 'rounded density');
   await tap('#commit');

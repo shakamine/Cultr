@@ -4,6 +4,7 @@ source("src/help_ui.R", local=TRUE)
 source("src/form_ui.R", local=TRUE)
 source("src/branch_ui.R", local=TRUE)
 source("src/lifecycle_ui.R", local=TRUE)
+source("src/preview_ui.R", local=TRUE)
 source("src/edit_ui.R", local=TRUE)
 source("src/history_ui.R", local=TRUE)
 source("src/history_plan_ui.R", local=TRUE)
@@ -44,7 +45,7 @@ app_brand <- function() {
 }
 
 app_page <- function(zone=display_zone()) {
-  styles <- c("theme","style","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
+  styles <- c("theme","style","preview","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
@@ -173,18 +174,17 @@ info <- function(message, error = FALSE) {
                    duration=if (error) 10 else 4)
 }
 blank <- function(x) !length(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
-field_pairs <- function(x) tags$dl(class = "pairs", lapply(names(x), function(name) {
+field_pairs <- function(x,label=function(key) gsub("_"," ",key,fixed=TRUE)) tags$dl(class = "pairs", lapply(names(x), function(name) {
   value <- x[[name]]
   count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration","Live cells","Live cells/cm²",
                        "Estimated cells","Estimated cells/cm²") ||
     grepl("^(total|live|dead)_cells(_ml)?$",name)
-  tagList(tags$dt(gsub("_", " ", name, fixed = TRUE)), tags$dd(if (blank(value)) "Unknown" else
+  tagList(tags$dt(label(name)), tags$dd(if (blank(value)) "Unknown" else
     if (count) cell_count(value) else as.character(value)))
 }))
-reference_diff <- function(previous,replacement) {
+reference_diff <- function(previous,replacement,render=function(label,before,after) p(paste(label,"·",before,"→",after))) {
   changed <- Filter(function(key) json(previous[[key]])!=json(replacement[[key]]),names(previous))
-  lapply(changed,function(key) p(paste(gsub("_"," ",key),"·",previous[[key]] %||% "(empty)","→",
-                                          replacement[[key]] %||% "(empty)")))
+  lapply(changed,function(key) render(gsub("_"," ",key),previous[[key]] %||% "(empty)",replacement[[key]] %||% "(empty)"))
 }
 data_table <- function(headers, rows) {
   # Mobile cards repeat column names next to the corresponding cells.
@@ -216,7 +216,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
                   c("kind","group_id","stock_id","event_id","reference_id"))
   op <- list(kind=kind)
   if (kind=="note" && !blank(input$operator_name)) op$performed_by <- input$operator_name
-  if (kind=="register_group" && !identical(input$performed_mode,"unknown")) {
+  if (kind=="register_group" && !isTRUE(input$start_unknown)) {
     start <- performed_value(input,zone)
     if (day_only(start)) op$started_on <- start else op$started_at <- start
   }
@@ -573,7 +573,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   event_form <- function(kind, r=req(selected()),scheduled=NULL) {
     begin_form(kind, r)
     operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
-      performed_input(zone,observation=kind=="observe"),
+      performed_input(zone),
       if (kind=="treat") textInput("treatment","Treatment"),
       if (kind=="feed") medium_input(recent_media(db),label="Medium used (optional)",value=r$medium),
       if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=kind!="observe"),
@@ -820,8 +820,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     next_row(initial+1L)
     title <- tagList(if (editing) "Edit ",if (kind=="passage") tags$span(class="freeze-prefix","Freeze & "),
                      paste(title_for[[kind]],row$label,sep=" · "))
-    performed <- if (editing) wide_field(p(paste("Performed",local_time(target$occurred_at,zone,show_zone=TRUE)))) else
-      performed_input(zone,draft$occurred_at,now=isTRUE(draft$now))
+    performed <- if (editing) wide_field(p(paste("Performed",local_time(target$occurred_at,zone,disambiguate=TRUE)))) else
+      performed_input(zone,draft$occurred_at)
     modal <- function(...,wide=FALSE,steps=FALSE) {
       if (editing) record_modal(title,...,edit_notes(target),topic="corrections",
                                 wide=wide,steps=steps,kind="branch_edit",saved_rows=length(destinations),
@@ -863,7 +863,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       keys <- c(names(stock_fields),"vial_mode")
       stock <- stats::setNames(lapply(keys,function(key) input[[key]]),keys)
       draft <- c(list(freeze=stock,harvested=input$quantity,performed_by=input$performed_by,note=input$note,
-                      occurred_at=performed_value(input,zone),now=identical(input$performed_mode,"now")),
+                      occurred_at=performed_value(input,zone)),
                  counter_values(input))
       scheduled <- if (!is.null(f$plan_item)) plan_item(db,f$plan_item)
       branch_form("passage",f$group,scheduled=scheduled,draft=draft)
@@ -971,6 +971,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (!preview && !result$required && is.null(omission)) return(commit_record())
         return(show_review(paste("Preview edit ·",f$group$label),
                            if (!is.null(result$shortfall)) p(class="record-warning",role="alert",result$shortfall),
+                           review_context(f$target$occurred_at,values$editor,zone,f$target$kind),
                            review_edit_ui(result,zone),
                            plan_link_controls(result$links),omission=omission))
       }
@@ -995,32 +996,9 @@ mount_workspace <- function(input, output, session, db, zone) {
         if ((is.null(links) || !is.null(links$fixed)) && is.null(omission)) return(commit_record())
         return(show_review(paste("Confirm ·",title_for[[f$kind]]),plan_link_controls(links),omission=omission))
       }
-      values <- draft$operation[setdiff(names(draft$operation), c("kind", "group_id", "cell_line_id", "vessel_id"))]
-      if (f$kind %in% harvest_kinds) {
-        values$collected_volume <- collection_volume(values)
-        values$volume_ml <- values$display_volume_unit <- NULL
-      }
-      if (f$kind == "register_group" || isTRUE(f$external)) {
-        m <- all_masters()
-        line <- Filter(function(x) x$id == op$cell_line_id, m$cell_lines)[[1]]
-        vessel <- Filter(function(x) x$id == op$vessel_id, m$vessels)[[1]]
-        values <- c(list(cell_line = paste(c(line$name, line$clone), collapse = " / "), vessel = vessel$name), values)
-      }
-      names(values)[names(values)=="occurred_at"] <- "performed_at"
-      for (key in intersect(c("performed_at","started_at"),names(values)))
-        values[[key]] <- local_time(values[[key]],zone,show_zone=TRUE)
-      entered <- field_pairs(values[setdiff(names(values),c("outputs","freeze","additional_pooled_sources","stock_id","event_id","consumed_ml","replacement_quantities","reference_id"))])
       show_review(paste("Preview ·", if (!is.null(op$freeze)) "Freeze & Passage" else title_for[[f$kind]]),
         lapply(draft$warnings,function(w) p(class="record-warning",role="alert",w)),
-        if (!is.null(f$group)) p(paste(f$group$label, "· revision", draft$expected_revision)),
-        if (f$kind %in% lifecycle_kinds) lifecycle_summary(f$kind, draft, f$group$quantity_unit),
-        if(f$kind %in% branch_kinds) branch_summary(f$kind,draft$changes),
-        if (!is.null(op$freeze)) frozen_destination_summary(op$freeze,op$occurred_at,zone),
-        if (f$kind %in% reference_edits) tagList(
-          reference_diff(draft$changes$previous,draft$changes$replacement),
-          p(paste("Linked groups ·",draft$changes$groups)),if (!is.null(op$reason)) p(paste("Reason ·",op$reason))) else
-        if (f$kind == "correct") tags$small(op$performed_by) else if (f$kind %in% c(branch_kinds,lifecycle_kinds))
-          tags$details(class="extra-fields", tags$summary("Entered values"), entered) else entered,
+        record_review_ui(f,draft,zone,all_masters()),
         plan_link_controls(links),omission=omission)
     },cultr_error=record_error)
   }

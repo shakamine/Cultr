@@ -35,7 +35,7 @@ test_event_dates <- function() {
   stopifnot(identical(day_bounds(day),c("2026-03-08T05:00:00Z","2026-03-09T03:59:59Z")),
             identical(day_bounds("2026-11-01"),c("2026-11-01T04:00:00Z","2026-11-02T04:59:59Z")))
   reject(draft("feed",group_id=id,occurred_at="2026-03-07"),"occurred_at",
-    'Feed for "First"',"before Culture start (2026-03-08 09:37 EDT)")
+    'Feed for "First"',"before Culture start (2026-03-08 09:37)")
   reject(draft("feed",group_id=id,occurred_at="2026-02-30"))
   early <- save("feed",group_id=id,occurred_at=morning,medium="Earlier")
   d <- draft("treat",group_id=id,occurred_at=day,treatment="First")
@@ -83,7 +83,7 @@ test_event_dates <- function() {
   next_group <- save("passage",group_id=other,occurred_at=day,harvested=1L,outputs=list(dest("Feed bound")))
   later <- next_group$children[[1]]$group_id
   reject(draft("feed",group_id=later,occurred_at="2026-03-08T14:11:00Z"),"occurred_at",
-    'before Passage for "Bounds" (2026-03-08)',"2026-03-08 10:12 EDT or later")
+    'before Passage for "Bounds" (2026-03-08)',"2026-03-08 10:12 or later")
   save("observe",group_id=later,occurred_at="2026-03-08T16:00:00Z",scope="group_estimate",confluence_pct=20)
   revise <- function(at) draft("correct",group_id=other,event_id=prior$event_id,field="occurred_at",replacement_at=at)
   position <- function() query(db,"SELECT sort_at FROM ordered_events WHERE id=?",next_group$event_id)$sort_at
@@ -91,7 +91,7 @@ test_event_dates <- function() {
   stopifnot(position()=="2026-03-08T14:12:00Z")
   commit(adjustment)
   reject(revise("2026-03-08T16:01:00Z"),"replacement_at","Changing Feed",
-    'Passage for "Bounds" (2026-03-08)','after Observation for "Feed bound" (2026-03-08 12:00 EDT)')
+    'Passage for "Bounds" (2026-03-08)','after Observation for "Feed bound" (2026-03-08 12:00)')
   stopifnot(position()=="2026-03-08T15:32:00Z")
   commit(revise(day))
   stopifnot(position()==morning)
@@ -238,17 +238,17 @@ test_event_dates <- function() {
     field="occurred_at",replacement_at=at)
   reject(move(earlier),"replacement_at",'Observation for "Incoming"',"before Thaw (2026-11-01 01:30 EST)")
   frozen <- save("freeze",group_id=incoming,quantity=1L,vials=2L,occurred_at="2026-11-01T02:10-05:00")
-  reject(move("2026-11-01T02:11-05:00"),"replacement_at","after Freeze (2026-11-01 02:10 EST)")
+  reject(move("2026-11-01T02:11-05:00"),"replacement_at","after Freeze (2026-11-01 02:10)")
   save("thaw",stock_id=frozen$stock_id,occurred_at="2026-11-01T03:10-05:00",
     label="First thaw",quantity=1L,vessel_id=vessel,vials=1L)
   reject(draft("thaw",stock_id=frozen$stock_id,occurred_at="2026-11-01T03:09-05:00",
     label="Next thaw",quantity=1L,vessel_id=vessel,vials=1L),"occurred_at",
-    'Thaw for "Next thaw"','previous Thaw from this stock for "First thaw" (2026-11-01 03:10 EST)')
+    'Thaw for "Next thaw"','previous Thaw from this stock for "First thaw" (2026-11-01 03:10)')
   joint <- save("passage",group_id=incoming,occurred_at="2026-11-01T02:30-05:00",harvested=1L,
     freeze=list(label="Combined",vials=1L),outputs=list(dest("Combined destination")))
   reject(draft("thaw",stock_id=joint$stock_id,occurred_at="2026-11-01T02:29-05:00",
     label="Combined thaw",quantity=1L,vessel_id=vessel,vials=1L),"occurred_at",
-    "before the Freeze & Passage for this stock (2026-11-01 02:30 EST)")
+    "before the Freeze & Passage for this stock (2026-11-01 02:30)")
   cat("PASS: calendar dates across records, ordering, revisions, inventory, lineage and restart.\n")
 }
 test_event_dates()
