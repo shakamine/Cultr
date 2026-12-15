@@ -89,7 +89,7 @@ plan <- pool()
 a <- plan$changes$allocations[[1]]
 stopifnot(a$ml_per_unit==0.2,a$live_per_unit==1e5,isTRUE(all.equal(plan$changes$allocated_ml,1.2)))
 outputs[[2]] <- modifyList(dest,list(label="Too much",quantity=44L))
-reject("INSUFFICIENT_QUANTITY",pool())
+stopifnot(length(pool()$warnings)>0L)
 before <- change_version(db)
 execute(db,"CREATE TEMP TRIGGER interrupt_branch BEFORE INSERT ON allocations BEGIN SELECT RAISE(ABORT,'test failure'); END")
 stopifnot(inherits(try(commit(plan,"pool-key"),silent=TRUE),"try-error"))

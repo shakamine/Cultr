@@ -24,16 +24,26 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 | Table or view | Meaning |
 | --- | --- |
 | `events` | One operation on a group. Includes the kind, timestamps, performer, channel, group size at entry and optional note. A standalone Note requires text. |
-| `event_details` | Operation inputs, resulting changes and destination IDs. Passage measurements are stored under `changes.measurement`. |
+| `event_details` | Operation inputs, resulting changes and destination IDs. Passage, Freeze and Thaw store the counter input and calculated counts in `changes.measurement` and use the operation date and optional time. |
 | `event_day_order`, `ordered_events` | Ordering keys place date-only entries alongside timed entries while preserving their recorded precision. |
 | `observations` | One row per observation. Confluence ranges from 0 to 100. Scope defaults to `representative`, value basis to `estimate`. Sampled quantity is optional. |
 | `suspensions`, `suspension_sources` | Each Passage has a source snapshot, a total vessel count and one row per contributing group. |
 | `allocations` | One row per Passage destination. Vessel count and mode are required. An omitted amount and any results that depend on it stay unknown. |
-| `frozen_stocks` | One stock per Freeze with initial and remaining vials, optional unique label, location, contents and revision. |
+| `frozen_stocks` | One stock per Freeze or combined Freeze & Passage. The stock tracks initial and remaining vials, optional unique label, location, contents and revision. |
 | `thaw_draws` | Managed stock, Thaw event, prior balance, vials used and destination group. An external Thaw has no stock draw. |
 | `harvest_samples` | Sample ID, event, material, affected count, optional volume and optional repeatable label. Collect supernatant leaves the group count unchanged. |
 
 Feed or Treat with a confluence value creates two independently editable events in one transaction. The note stays on the primary record. The latest observation, medium and dated treatments follow performed order within the group's membership history.
+
+Freeze and Thaw store the whole suspension reading separately from `operation.cells_per_vial`. A managed Thaw copies the label value into the form for review. It never copies the Freeze measurement. Compare uses the live count measured at Thaw, including zero. If unavailable, the estimated count is the label value times the number of vials thawed. The original destination quantity determines the per-vessel value.
+
+For Freeze & Passage, `frozen_stocks.freeze_event_id` references the Passage event. The stock fields live in `operation.freeze`, including `operation.freeze.cells_per_vial` when known. The parent operation holds the shared count. The stock keeps the source passage number. Each source has one vessel deduction and Compare uses one measurement.
+
+The optional `freezing_medium` and `volume_per_vial_ml` fields are part of the Freeze operation or the nested `freeze` object. Inventory reads them from the saved operation. Their values are independent of the culture medium and total suspension volume.
+
+The Thaw event date and the start of its episode have the same value and precision. An edit updates both and the stored operation together. The correction history records the change once under `occurred_at`. Groups created through Split share that episode.
+
+Passage retains the entered targets if their calculated demand exceeds the available suspension or live count. The preview warns before saving. Source vessel and vial balances cannot go below zero.
 
 ## Edits and cancellation
 

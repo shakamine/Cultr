@@ -12,7 +12,14 @@ test_event_dates <- function() {
   draft <- function(kind,...) api("preview_operation",operation=list(kind=kind,...))
   commit <- function(d,key=new_id(db)) api("commit_operation",draft_id=d$draft_id,request_id=key)
   save <- function(...) commit(draft(...))
-  reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
+  reject <- function(expr,field=NULL,...) {
+    error <- tryCatch(force(expr),cultr_error=identity)
+    stopifnot(inherits(error,"cultr_error"))
+    if (!is.null(field)) {
+      stopifnot(error$code=="VALIDATION_ERROR",identical(error$field,field))
+      for (text in c(...)) stopifnot(grepl(text,error$message,fixed=TRUE))
+    }
+  }
   entry <- function(id) Filter(function(r) r$id==id,api("list_cultures")$cultures)[[1]]
   history <- function(id,order="asc") api("get_culture_history",group_id=id,order=order)$events
   ids <- function(id,...) vapply(history(id,...),`[[`,"","id")
@@ -27,7 +34,8 @@ test_event_dates <- function() {
   id <- group("First",started_at=morning)
   stopifnot(identical(day_bounds(day),c("2026-03-08T05:00:00Z","2026-03-09T03:59:59Z")),
             identical(day_bounds("2026-11-01"),c("2026-11-01T04:00:00Z","2026-11-02T04:59:59Z")))
-  reject(draft("feed",group_id=id,occurred_at="2026-03-07"))
+  reject(draft("feed",group_id=id,occurred_at="2026-03-07"),"occurred_at",
+    'Feed for "First"',"before Culture start (2026-03-08 09:37 EDT)")
   reject(draft("feed",group_id=id,occurred_at="2026-02-30"))
   early <- save("feed",group_id=id,occurred_at=morning,medium="Earlier")
   d <- draft("treat",group_id=id,occurred_at=day,treatment="First")
@@ -48,7 +56,8 @@ test_event_dates <- function() {
     WHERE target_event_id=?",t$event_id)$n==2L)
   split <- save("split_group",group_id=id,occurred_at=day,outputs=list(list(label="Subset",quantity=2L)))
   sub <- split$children[[1]]$group_id
-  reject(draft("feed",group_id=sub,occurred_at="2026-03-07"))
+  reject(draft("feed",group_id=sub,occurred_at="2026-03-07"),"occurred_at",
+    'Feed for "Subset"','before Split for "First" (2026-03-08)')
   save("treat",group_id=sub,occurred_at=day,treatment="Second")
   stopifnot(entry(sub)$treatment_count==2L)
   dest <- function(label) list(label=label,vessel_id=vessel,quantity=2L,mode="ratio",dose=10)
@@ -57,30 +66,33 @@ test_event_dates <- function() {
   other <- group("Bounds",started_at=morning)
   arrival <- save("passage",group_id=other,occurred_at=day,harvested=1L,outputs=list(dest("Start bound")))
   reject(draft("feed",group_id=arrival$children[[1]]$group_id,occurred_at="2026-03-08T13:36:00Z"))
-  prior <- save("feed",group_id=other,occurred_at=morning)
-  next_group <- save("passage",group_id=other,occurred_at=day,harvested=1L,count_mode="live",
-                     counted_at="2026-03-08T14:12:00Z",outputs=list(dest("Count bound")))
+  prior <- save("feed",group_id=other,occurred_at="2026-03-08T14:12:00Z")
+  next_group <- save("passage",group_id=other,occurred_at=day,harvested=1L,outputs=list(dest("Feed bound")))
   later <- next_group$children[[1]]$group_id
-  reject(draft("feed",group_id=later,occurred_at="2026-03-08T14:11:00Z"))
+  reject(draft("feed",group_id=later,occurred_at="2026-03-08T14:11:00Z"),"occurred_at",
+    'before Passage for "Bounds" (2026-03-08)',"2026-03-08 10:12 EDT or later")
   save("observe",group_id=later,occurred_at="2026-03-08T16:00:00Z",scope="group_estimate",confluence_pct=20)
   revise <- function(at) draft("correct",group_id=other,event_id=prior$event_id,field="occurred_at",replacement_at=at)
   position <- function() query(db,"SELECT sort_at FROM ordered_events WHERE id=?",next_group$event_id)$sort_at
   adjustment <- revise("2026-03-08T15:32:00Z")
   stopifnot(position()=="2026-03-08T14:12:00Z")
   commit(adjustment)
-  reject(revise("2026-03-08T16:01:00Z"))
+  reject(revise("2026-03-08T16:01:00Z"),"replacement_at","Changing Feed",
+    'Passage for "Bounds" (2026-03-08)','after Observation for "Feed bound" (2026-03-08 12:00 EDT)')
   stopifnot(position()=="2026-03-08T15:32:00Z")
   commit(revise(day))
-  stopifnot(position()=="2026-03-08T14:12:00Z")
+  stopifnot(position()==morning)
 
-  # An additional pooled source participates even though the primary owns
-  # the record. Both its start and the count constrain later day-only links.
+  # Both sources' start times constrain later day-only links, even though
+  # the primary owns the pooled record.
   ctx <- list(channel="shiny",client="Calendar edits")
   secondary <- save("register_group",label="Secondary",cell_line_id=line,vessel_id=vessel,
                     quantity=2L,passage=1L,started_on="2026-03-07")
-  pool <- save("passage",group_id=group("Primary",passage=1L),occurred_at=day,harvested=1L,
+  primary <- save("register_group",label="Primary",cell_line_id=line,vessel_id=vessel,
+                  quantity=2L,passage=1L,started_at=morning)
+  pool <- save("passage",group_id=primary$entity_id,occurred_at=day,harvested=1L,
     additional_pooled_sources=list(list(group_id=secondary$entity_id,harvested=1L)),
-    count_mode="live",counted_at=morning,outputs=list(dest("Pooled")))
+    outputs=list(dest("Pooled")))
   linked <- save("split_group",group_id=pool$children[[1]]$group_id,occurred_at=day,
                  outputs=list(list(label="Linked",quantity=1L)))
   leaf <- linked$children[[1]]$group_id
@@ -99,12 +111,8 @@ test_event_dates <- function() {
          destination_ids=vapply(record$children,`[[`,"","group_id"))
   }
   start_edit <- function(at) list(birth=list(culture_start=at))
-  count_edit <- function(at) {
-    op <- read_detail(db,pool$event_id)$operation
-    op$counted_at <- at
-    list(branch=op,dest_ids=1L)
-  }
-  reject(review_edit(db,form(secondary),start_edit(next_day)))
+  reject(review_edit(db,form(secondary),start_edit(next_day)),"culture_start",
+    'Culture start for "Secondary"','after Passage for "Primary" (2026-03-08)')
   reject(commit_edit(db,form(secondary),start_edit(next_day),ctx))
   reject(review_edit(db,form(secondary),start_edit(too_late)))
   reject(commit_edit(db,form(secondary),start_edit(too_late),ctx))
@@ -115,22 +123,22 @@ test_event_dates <- function() {
   commit_edit(db,form(secondary),start_edit(changed),ctx)
   check_order(changed)
   reject(draft("feed",group_id=leaf,occurred_at=morning))
-  reject(review_edit(db,form(pool),count_edit(too_late)))
-  reject(commit_edit(db,form(pool),count_edit(too_late),ctx))
-  stopifnot(review_edit(db,form(pool),count_edit(limit))$required,
-            read_detail(db,pool$event_id)$operation$counted_at==morning)
+  reject(review_edit(db,form(primary),start_edit(too_late)))
+  reject(commit_edit(db,form(primary),start_edit(too_late),ctx))
+  stopifnot(review_edit(db,form(primary),start_edit(limit))$required,
+            group_snapshot(db,primary$entity_id)$started_at==morning)
   check_order(changed)
-  commit_edit(db,form(pool),count_edit(limit),ctx)
+  commit_edit(db,form(primary),start_edit(limit),ctx)
   check_order(limit)
   reject(draft("feed",group_id=leaf,occurred_at=changed))
-  commit_edit(db,form(pool),count_edit(NULL),ctx)
+  commit_edit(db,form(primary),start_edit(NULL),ctx)
   check_order(changed)
   commit_edit(db,form(secondary),start_edit(NULL),ctx)
   check_order(day_bounds(day)[1])
   # An exact note also belongs within its own group's lifetime.
   save("note",group_id=pool$children[[1]]$group_id,occurred_at=morning,note="Dated entry")
   reject(review_edit(db,form(secondary),start_edit(changed)))
-  reject(review_edit(db,form(pool),count_edit(changed)))
+  reject(review_edit(db,form(primary),start_edit(changed)))
   check_order(day_bounds(day)[1])
 
   # A note belongs to the source's lifetime. It bounds a date-only transfer
@@ -163,7 +171,7 @@ test_event_dates <- function() {
   stopifnot(stock_names(db,zone)[[stock$stock_id]]==paste("Unlabeled",next_day))
   thaw <- function(at) save("thaw",stock_id=stock$stock_id,occurred_at=at,
     label="Restored",quantity=3L,vessel_id=vessel,vials=1L)
-  reject(thaw(day))
+  reject(thaw(day),"occurred_at",'Thaw for "Restored"',"before the Freeze for this stock (2026-03-09)")
   restored <- thaw(next_day)$entity_id
   stopifnot(entry(restored)$started_on==next_day)
   save("harvest_supernatant",group_id=restored,quantity=1L,occurred_at=next_day)
@@ -204,6 +212,30 @@ test_event_dates <- function() {
             all(vapply(points,function(e) e$occurred_at==start && e$sort_at==start,TRUE)))
   commit(change("2026-12-10T15:16:47Z"))
   stopifnot(at()=="2026-12-10T15:16:00Z",entry(timed)$medium=="Old")
+
+  # The second 01:30 is after the first 01:45. Name the thaw, including its
+  # zone, for new work and for edits that would cross it.
+  incoming <- save("thaw",cell_line_id=line,label="Incoming",quantity=3L,vessel_id=vessel,
+    vials=1L,occurred_at="2026-11-01T01:30-05:00")$entity_id
+  earlier <- "2026-11-01T01:45-04:00"
+  reject(draft("passage",group_id=incoming,occurred_at=earlier,harvested=1L,outputs=list(dest("Early"))),
+    "occurred_at",'Passage for "Incoming"',"before Thaw (2026-11-01 01:30 EST)")
+  observed <- save("observe",group_id=incoming,occurred_at="2026-11-01T01:30-05:00",confluence_pct=20)
+  move <- function(at) draft("correct",group_id=incoming,event_id=observed$event_id,
+    field="occurred_at",replacement_at=at)
+  reject(move(earlier),"replacement_at",'Observation for "Incoming"',"before Thaw (2026-11-01 01:30 EST)")
+  frozen <- save("freeze",group_id=incoming,quantity=1L,vials=2L,occurred_at="2026-11-01T02:10-05:00")
+  reject(move("2026-11-01T02:11-05:00"),"replacement_at","after Freeze (2026-11-01 02:10 EST)")
+  save("thaw",stock_id=frozen$stock_id,occurred_at="2026-11-01T03:10-05:00",
+    label="First thaw",quantity=1L,vessel_id=vessel,vials=1L)
+  reject(draft("thaw",stock_id=frozen$stock_id,occurred_at="2026-11-01T03:09-05:00",
+    label="Next thaw",quantity=1L,vessel_id=vessel,vials=1L),"occurred_at",
+    'Thaw for "Next thaw"','previous Thaw from this stock for "First thaw" (2026-11-01 03:10 EST)')
+  joint <- save("passage",group_id=incoming,occurred_at="2026-11-01T02:30-05:00",harvested=1L,
+    freeze=list(label="Combined",vials=1L),outputs=list(dest("Combined destination")))
+  reject(draft("thaw",stock_id=joint$stock_id,occurred_at="2026-11-01T02:29-05:00",
+    label="Combined thaw",quantity=1L,vessel_id=vessel,vials=1L),"occurred_at",
+    "before the Freeze & Passage for this stock (2026-11-01 02:30 EST)")
   cat("PASS: calendar dates across records, ordering, revisions, inventory, lineage and restart.\n")
 }
 test_event_dates()

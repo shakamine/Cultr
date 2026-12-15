@@ -8,7 +8,11 @@ test_plan_links <- function() {
   commit <- function(d,links=NULL,key=new_id(db)) dispatch_tool(db,"commit_operation",
     object(draft_id=d$draft_id,request_id=key),c(ctx,list(plan_links=links)))
   save <- function(...) commit(draft(...))
-  reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
+  reject <- function(expr,reason=NULL) {
+    error <- tryCatch(force(expr),cultr_error=identity)
+    stopifnot(inherits(error,"cultr_error"))
+    if (!is.null(reason)) stopifnot(grepl(reason,error$message))
+  }
   line <- save("register_cell_line",name="Example")$entity_id
   vessel <- save("register_vessel",name="Example",unit="dish")$entity_id
   group <- function(label) save("register_group",label=label,quantity=5L,cell_line_id=line,vessel_id=vessel)$entity_id
@@ -51,9 +55,9 @@ test_plan_links <- function() {
   reject(commit(d,NULL,key))
   matches <- plan_link_candidates(db,two)
   stopifnot(length(matches)==1L,matches[[1]]$id==first$event_id,!length(plan_link_candidates(db,task)))
-  reject(link(two,confirmed$event_id))
-  reject(link(unmatched,first$event_id))
-  reject(link(task,first$event_id))
+  reject(link(two,confirmed$event_id),"already links.*unlinked record")
+  reject(link(unmatched,first$event_id),"unlinked Medium change record.*G02")
+  reject(link(task,first$event_id),"Complete task")
 
   # Each write reads the current item once and the saved revision for its audit.
   tracked <- new.env(parent=environment(plan_write))
@@ -93,7 +97,7 @@ test_plan_links <- function() {
   choices[[paste0("plan_route_",cancel)]] <- "cancel"
   d <- split()
   opts <- plan_link_preview(db,d,pending)
-  reject(plan_link_inputs(opts,choices))
+  reject(plan_link_inputs(opts,choices),"copy Medium change.*G01.*at least two destinations")
   choices[[paste0("plan_route_",copy,"_targets")]] <- c("1","2")
   stopifnot(length(opts$affected)==6L,grepl("Move to G04",as.character(plan_link_controls(opts))))
   pick <- plan_link_inputs(opts,choices)

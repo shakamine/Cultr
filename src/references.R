@@ -1,7 +1,14 @@
 reference_edits <- c("edit_cell_line","edit_vessel")
+duplicate_reference <- function(op) {
+  if (op$kind %in% c("register_vessel","edit_vessel"))
+    return(sprintf('Vessel "%s" already exists. Choose a different vessel name.',op$name))
+  name <- paste(c(op$name,op$clone),collapse=" / ")
+  sprintf('Cell line "%s" already exists. Choose a different name or clone.',name)
+}
+
 destination_vessel <- function(db,id) {
   rows <- records(query(db,"SELECT name,unit,area_cm2 FROM vessels WHERE id=?",id))
-  if (!length(rows)) invalid("vessel_id","Unknown vessel.")
+  if (!length(rows)) invalid("vessel_id","Select an existing vessel type or add it under Reference data.")
   rows[[1]]
 }
 
@@ -9,7 +16,7 @@ reference_row <- function(db,kind,id) {
   sql <- if (kind=="edit_cell_line") "SELECT name,clone,source,note FROM cell_lines WHERE id=?" else
     "SELECT name,unit,area_cm2,area_source FROM vessels WHERE id=?"
   rows <- records(query(db,sql,id))
-  if (!length(rows)) invalid("reference_id","Unknown reference record.")
+  if (!length(rows)) invalid("reference_id","This entry is unavailable. Reopen Reference data and select another entry.")
   rows[[1]]
 }
 
@@ -17,15 +24,15 @@ plan_reference <- function(db,op) {
   old <- reference_row(db,op$kind,op$reference_id)
   new <- lapply(names(old),function(key) op[[key]])
   names(new) <- names(old)
-  if (json(old)==json(new)) invalid("name","No reference values changed.")
+  if (json(old)==json(new)) invalid("name",sprintf('No changes to "%s". Edit a value before saving.',old$name))
   if (op$kind=="edit_cell_line") {
     if (nrow(query(db,"SELECT 1 FROM cell_lines WHERE name=? AND COALESCE(clone,'')=? COLLATE NOCASE AND id!=?",
-                   op$name,op$clone %||% "",op$reference_id))) invalid("name","Cell line and clone already exist.")
+                   op$name,op$clone %||% "",op$reference_id))) invalid("name",duplicate_reference(op))
     sql <- "SELECT count(*) AS n FROM culture_groups g JOIN episodes e ON e.id=g.episode_id WHERE e.cell_line_id=?"
   } else {
     if (nrow(query(db,"SELECT 1 FROM vessels WHERE name=? AND id!=?",op$name,op$reference_id)))
-      invalid("name","Vessel name already exists.")
-    if (is.null(op$area_cm2) && !is.null(op$area_source)) invalid("area_source","Enter the area described by this source.")
+      invalid("name",duplicate_reference(op))
+    if (is.null(op$area_cm2) && !is.null(op$area_source)) invalid("area_source","Enter the culture area in cm² or clear the area source.")
     sql <- "SELECT count(*) AS n FROM culture_groups WHERE vessel_id=?"
   }
   list(operation=op,expected_revision=change_version(db),

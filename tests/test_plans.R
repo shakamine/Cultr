@@ -20,10 +20,11 @@ test_plans <- function() {
     fields
   }
   act <- function(id,op,...,revision=item(id)$revision) write(op=op,id=id,revision=revision,...)
-  reject <- function(expr) {
+  reject <- function(expr,reason=NULL) {
     before <- plan_version(db)
-    stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"),
-              identical(before,plan_version(db)))
+    error <- tryCatch(force(expr),cultr_error=identity)
+    stopifnot(inherits(error,"cultr_error"),identical(before,plan_version(db)))
+    if (!is.null(reason)) stopifnot(grepl(reason,error$message))
   }
   overdue <- function(id,utc) {
     snapshot <- plan_snapshot(db,zone,as.POSIXct(utc,tz="UTC"))
@@ -55,7 +56,7 @@ test_plans <- function() {
                 task("Second",planned_key="draft:2",planned_label=" repeated ")))
   reject(create(task("First",planned_label="Same name"),
                 task("Second",planned_label="Same name")))
-  reject(create(task("Taken",planned_label="FUTURE")))
+  reject(create(task("Taken",planned_label="FUTURE")),"already uses.*FUTURE.*different planned group label")
   reject(create(task("Taken",planned_label="Future\u3000")))
   same <- create(task("First",planned_key="draft:1",planned_label="Repeated"),
                  task("Third",planned_key="draft:1",planned_label="Repeated"))
@@ -94,8 +95,8 @@ test_plans <- function() {
   nextB <- list(planned_key="draft:2",planned_label="New B")
   passage <- list(kind="passage",group_id=actual,destinations=list(nextB,nextA))
   reject(create(list(kind="feed",destinations=list(nextA))))
-  reject(create(list(kind="passage",destinations=list(nextA,nextA))))
-  reject(create(c(list(kind="passage",destinations=list(nextB)),nextB)))
+  reject(create(list(kind="passage",destinations=list(nextA,nextA))),"Destination 2.*destination 1")
+  reject(create(c(list(kind="passage",destinations=list(nextB)),nextB)),"Destination 1.*source group")
   reject(create(list(kind="passage",destinations=list(list(group_id=actual)))))
   check <- create(passage,c(task("Review later"),nextA))
   dest <- item(check[1])$destinations
@@ -147,7 +148,8 @@ test_plans <- function() {
   stopifnot(item(timed)$title=="Read notes",item(day)$plan_name=="Revised",
     item(day)$revision>prior$revision,log(day)[[1]]$before$plan_name=="Draft",
     log(day)[[1]]$after$plan_name=="Revised")
-  reject(write(op="save",mode="edit",rows=list(row(timed,title="Discard"),prior)))
+  reject(write(op="save",mode="edit",rows=list(row(timed,title="Discard"),prior)),
+         "Medium change.*Future.*2026-12-15.*changed.*Reopen")
   reject(write(op="save",mode="edit",rows=list(row(timed,title="Discard"),row(day,day="invalid"))))
   stopifnot(item(timed)$title=="Read notes")
   write(op="save",mode="edit",rows=list(row(timed,notes="Check"),row(day,day=NULL)))

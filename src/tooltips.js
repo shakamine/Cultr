@@ -66,7 +66,6 @@
     consumed_ul: 'Volume used for counting in µL. This reduces the amount available for destinations.',
     uncorrected_dilution: 'Cultr multiplies the reading by this value. A value of 1 leaves it unchanged.',
     instrument: 'Name of the counter or counting method used for this reading.',
-    counted_at: 'Enter the count date, time and UTC offset if the count time differs from the operation.',
     counter_preset: 'Choose saved counting settings, then select Apply to fill them in.',
     apply_preset: 'Fill in the counting volume, multiplier and counter or method from the preset.',
     preset_name: 'Name for reusing these counting settings in another record.',
@@ -236,7 +235,7 @@
       if (!control.closest('.group-label-field'))
         return form?.querySelector('#vials') ? hints.edit_stock_label : hints.edit_sample_label;
     }
-    if (key === 'volume' || (key.endsWith('volume_ml') && !control.closest('#collection_section')))
+    if (key === 'volume' || (key.endsWith('volume_ml') && !control.closest('#counted_volume, #uncounted_volume')))
       return 'Amount collected in the selected unit. Leave blank if unknown.';
     if (key === 'dose') return control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value === 'ratio' ?
       hints.ratio : hints.cells;

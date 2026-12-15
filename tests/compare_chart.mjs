@@ -129,6 +129,16 @@ render([{...a,density:[early,late]}],{density:true});
 assert.equal(lines().length,0);
 render([{...a,density:[seed]}],{density:true});
 assert.ok(!mark('seed').transform.includes('NaN'));
+const thaw={...seed,event_kind:'thaw',basis:'thaw_measured',basis_label:'Measured at thaw'};
+render([{...a,density:[thaw]}],{density:true});
+assert.match(mark('seed')['aria-label'],/Measured at thaw.*0 cells\/cm².*0 live cells/);
+const estimate={...thaw,basis:'vial_label',basis_label:'Vial label (estimate)',
+  density:15,estimated_cells:150,live_cells:null};
+render([{...a,density:[estimate]}],{density:true});
+mark('seed').dispatchEvent(new Event('pointerenter'));
+const tooltip=nodes('cp-tooltip')[0].children.map(n=>n.textContent).join(' ');
+assert.match(tooltip,/Vial label \(estimate\).*15 cells\/cm².*150 estimated cells/);
+assert.doesNotMatch(tooltip+' '+nodes('cp-y-label')[0].textContent,/live/i);
 render([{...a,density:[]}],{density:true});
 assert.equal(nodes('cp-plot-empty').length,1);
 chart.destroy();

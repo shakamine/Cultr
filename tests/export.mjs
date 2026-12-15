@@ -151,8 +151,10 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   for (const value of ['','0','1.5']) {
     await passages.fill(value);
     assert.ok(await button('Preview').isDisabled(),'Invalid passage count '+value);
+    assert.match(await dialog.locator('#export-message').innerText(),/whole number of passages.*1/);
   }
   await passages.fill('2');
+  assert.equal(await dialog.locator('#export-message').innerText(),'');
   await fit('export-settings-phone');
   await review();
   await fit('export-preview-phone');

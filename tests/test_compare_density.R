@@ -100,6 +100,39 @@ test_compare_density <- function() {
   commit_void(db,preview_void(db,latest$event_id))
   view <- compare_data(db,undated,zone)
   stopifnot(identical(points(undated),list()),!child(latest) %in% ids(view$groups))
-  cat("PASS: recorded density, source attribution, splits, day precision, corrections and voids.\n")
+
+  # The whole thaw measurement takes precedence over a label, including zero.
+  # A total without viability cannot replace a live count.
+  thaw <- function(label,type=other,...) save("thaw",label=label,cell_line_id=line,
+    vessel_id=type,occurred_at=day,vials=2L,quantity=3L,...)
+  measured <- thaw("Measured thaw",cells_per_vial=450,count_mode="total",
+    concentration=1200,volume_ml=2,viability_pct=50)
+  empty <- thaw("Zero thaw",cells_per_vial=450,count_mode="live",concentration=0,volume_ml=2)
+  label <- thaw("Label",cells_per_vial=450,count_mode="total",concentration=1200,volume_ml=2)
+  unknown <- thaw("Total only",count_mode="total",concentration=1200,volume_ml=2)
+  missing_area <- thaw("Label without area",missing,cells_per_vial=450)
+  part <- split(child(label),"Thaw split")
+  view <- compare_data(db,part,zone)
+  live <- points(child(measured))[[1]]
+  estimate <- points(part)[[1]]
+  stopifnot(group(child(measured))$initial==400,live$live_cells==1200,is.null(live$estimated_cells),
+    live$basis=="thaw_measured",live$basis_label=="Measured at thaw",live$density==20,
+    group(child(empty))$initial==0,points(child(empty))[[1]]$live_cells==0,
+    points(child(empty))[[1]]$density==0,group(child(empty))$basis=="thaw_measured",
+    is.null(group(child(unknown))$initial),is.null(group(child(unknown))$basis),!length(points(child(unknown))),
+    group(child(missing_area))$initial==300,!length(points(child(missing_area))),
+    group(part)$initial==300,group(part)$basis_label=="Vial label (estimate)",
+    estimate$id==label$event_id,estimate$event_kind=="thaw",estimate$group_id==child(label),
+    estimate$time_label==day,estimate$sort_at=="2026-12-09T05:00:00Z",
+    estimate$basis=="vial_label",estimate$estimated_cells==900,is.null(estimate$live_cells),
+    estimate$quantity==3L,estimate$density==15,identical(points(child(label)),list(estimate)))
+  # The denominator follows the corrected entry quantity, even after a split.
+  save("correct",group_id=child(label),event_id=label$event_id,field="vials",replacement_quantity=3L)
+  save("correct",group_id=child(label),event_id=label$event_id,field="quantity",replacement_quantity=4L)
+  view <- compare_data(db,part,zone)
+  revised <- points(part)[[1]]
+  stopifnot(group(part)$initial==337.5,identical(points(part),points(child(label))),
+    revised$key==estimate$key,revised$estimated_cells==1350,revised$quantity==4L,revised$density==16.875)
+  cat("PASS: recorded density, thaw measurements and labels, splits, day precision, corrections and voids.\n")
 }
 test_compare_density()

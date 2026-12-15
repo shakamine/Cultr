@@ -32,7 +32,8 @@ edit_text <- function(x,field,limit=120L) {
 
 edit_conflict <- function(db,f) {
   if (change_version(db)!=f$version)
-    invalid("record",paste("Records changed. Reopen",f$group$label,"·",substr(f$event_id,1,8),"to review the latest values."))
+    invalid("record",sprintf('Records changed. Reopen the %s for "%s" in History to review the latest values.',
+                            time_action(f$target$kind),f$group$label))
 }
 
 save_edit_fields <- function(db,f,changes,editor,reason,ctx) {
@@ -60,6 +61,36 @@ save_edit_fields <- function(db,f,changes,editor,reason,ctx) {
   execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
 }
 
+# A registration and a Thaw each start an episode. All Split groups share
+# that start, and one of their Passages can be logged by a different parent.
+revise_episode_start <- function(db,g,target,ch) {
+  value <- ch$replacement
+  thaw <- target$kind=="thaw"
+  if (thaw) check_stock_time(db,target$detail$stock_id,g$label,value,target$event_order)
+  if (!is.null(value)) {
+    later <- query(db,"WITH members AS (SELECT id FROM culture_groups WHERE episode_id=?)
+      SELECT e.kind,e.occurred_at,g.label FROM events e JOIN culture_groups g ON g.id=e.group_id
+      WHERE e.id!=? AND e.kind!='correct' AND (e.group_id IN members OR
+        e.id IN (SELECT event_id FROM group_relations WHERE parent_id IN members AND relation='passage'))
+      ORDER BY e.rowid",g$episode_id,target$id)
+    check_not_after(g,if (thaw) "thaw" else "culture_start",value,later,ch$field)
+  }
+  precision <- if (is.null(value)) "unknown" else if (day_only(value)) "date" else "second"
+  execute(db,"UPDATE episodes SET started_at=?,started_on=?,start_precision=? WHERE id=?",
+          if (precision=="second") value,if (precision=="date") value,precision,g$episode_id)
+  if (!thaw) {
+    refresh_day_order(db,target$event_order,c(ch$previous,value),ch$field,"culture_start")
+    return(NULL)
+  }
+  revise_event_time(db,ch)
+  if (!is.null(target$detail$stock_id))
+    execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE id=?",target$detail$stock_id)
+  related <- records(query(db,"SELECT id,label FROM culture_groups WHERE episode_id=? AND id!=? ORDER BY rowid",
+                           g$episode_id,g$id))
+  lapply(related,function(row) list(group_id=row$id,label=row$label,metric="Culture start",
+                                   previous=ch$previous,replacement=value))
+}
+
 edit_birth <- function(db,f,after) {
   g <- f$group
   target <- f$target
@@ -67,6 +98,14 @@ edit_birth <- function(db,f,after) {
                  initial_treatment=target$initial_treatment,seed_live_per_unit=target$detail$seed_live_per_unit,
                  culture_start=utc_minute(g$started_at %||% g$started_on))
   if (is.null(g$started_at %||% g$started_on)) before$culture_start <- NULL
+  if (target$kind=="thaw") {
+    before$cells_per_vial <- target$detail$operation$cells_per_vial
+    before$occurred_at <- target$occurred_at
+  }
+  if ("occurred_at" %in% names(after)) {
+    if (target$kind!="thaw" || blank(after$occurred_at)) invalid("occurred_at","Choose the Thaw date.")
+    after$occurred_at <- performed_date(after$occurred_at,"occurred_at")
+  }
   fields <- list()
   for (key in names(after)) {
     value <- after[[key]]
@@ -75,7 +114,9 @@ edit_birth <- function(db,f,after) {
     fields[[length(fields)+1L]] <- list(field=key,previous=before[[key]],replacement=value)
   }
   if (!length(fields)) return(list())
-  children <- query(db,"SELECT child_id FROM group_relations WHERE parent_id=?",g$id)
+  first_child <- query(db,"SELECT g.label,e.kind,e.occurred_at FROM group_relations r
+    JOIN culture_groups g ON g.id=r.child_id JOIN ordered_events e ON e.id=r.event_id
+    WHERE r.parent_id=? ORDER BY e.sort_at,e.rowid,r.rowid LIMIT 1",g$id)
   detail <- target$detail
   impact <- list()
   for (i in seq_along(fields)) {
@@ -86,33 +127,36 @@ edit_birth <- function(db,f,after) {
       name <- value
       stored <- stored_group_labels(db)
       if (group_label_status(db,name,stored=stored[stored$id!=g$id,,drop=FALSE])=="taken")
-        invalid(field,"This group label is already in use.")
+        invalid(field,sprintf('Group label "%s" is already in use. Choose another label.',name))
       execute(db,"UPDATE culture_groups SET label=? WHERE id=?",name,g$id)
       if (target$kind=="thaw") detail$changes$destination <- detail$children[[1]]$label <- detail$operation$label <- name
-    } else if (field=="culture_start") {
-      # Check split descendants and pooled records owned by another source.
-      if (!is.null(value)) {
-        prior <- query(db,"WITH members AS (SELECT id FROM culture_groups WHERE episode_id=?)
-          SELECT occurred_at FROM events WHERE group_id IN members AND kind NOT IN ('correct','register_group')
-          UNION SELECT e.occurred_at FROM group_relations r JOIN events e ON e.id=r.event_id
-          WHERE r.parent_id IN members AND r.relation='passage'",g$episode_id)
-        if (any(vapply(prior$occurred_at,latest_at,"")<earliest_at(value)))
-          invalid(field,"Choose a start before the first recorded operation.")
+    } else if (field %in% c("culture_start","occurred_at")) {
+      if (target$kind=="thaw") {
+        ch$target_event_id <- target$id
+        ch$target_kind <- "thaw"
+        detail$operation$occurred_at <- value
       }
-      precision <- if (is.null(value)) "unknown" else if (day_only(value)) "date" else "second"
-      execute(db,"UPDATE episodes SET started_at=?,started_on=?,start_precision=? WHERE id=?",
-              if (precision=="second") value,if (precision=="date") value,precision,g$episode_id)
-      refresh_day_order(db,target$event_order,c(ch$previous,value),field)
+      ch$impact <- revise_episode_start(db,g,target,ch)
+      fields[[i]] <- ch
+    } else if (field=="cells_per_vial") {
+      if (!is.null(value)) validate_fields(list(cells_per_vial=value),schema_object(list(cells_per_vial=nonnegative_field)))
+      detail$operation$cells_per_vial <- detail$changes$cells_per_vial <- value
     } else if (field=="seed_live_per_unit") {
-      if (!is.null(value)) validate_fields(list(amount=value),schema_object(list(amount=nonnegative_field)))
+      if (!is.null(value)) validate_fields(list(seed_live_per_unit=value),schema_object(list(seed_live_per_unit=nonnegative_field)))
       detail <- detail %||% object()
       detail$seed_live_per_unit <- value
     } else if (field=="initial_treatment") {
       fields[[i]]$impact <- update_initial_treatment(db,g$id,value)
       if (target$kind=="thaw") detail$operation$treatment <- value
     } else {
-      if (nrow(children) || nrow(query(db,"SELECT 1 FROM events WHERE group_id=? AND kind='freeze'",g$id)))
-        invalid(field,"Later groups or frozen stock depend on this cell line and vessel type.")
+      if (nrow(first_child))
+        invalid(field,sprintf('Cannot change the %s for "%s". %s on %s already created group "%s".',
+                              tolower(validation_label(field)),g$label,time_action(first_child$kind),
+                              local_time(first_child$occurred_at,display_zone()),first_child$label))
+      frozen <- query(db,"SELECT occurred_at FROM ordered_events WHERE group_id=? AND kind='freeze' ORDER BY sort_at LIMIT 1",g$id)
+      if (nrow(frozen))
+        invalid(field,sprintf('Cannot change the %s for "%s". Frozen stock was recorded on %s.',
+                              tolower(validation_label(field)),g$label,local_time(frozen$occurred_at,display_zone())))
       if (field=="vessel_id") {
         old <- destination_vessel(db,g$vessel_id)
         vessel <- destination_vessel(db,value)
@@ -142,7 +186,7 @@ edit_birth <- function(db,f,after) {
   }
   if (!is.null(detail)) execute(db,"INSERT INTO event_details VALUES (?,?)
     ON CONFLICT(event_id) DO UPDATE SET detail_json=excluded.detail_json",f$event_id,json(detail))
-  list(fields=fields,required=nrow(children)>0,impact=impact,
+  list(fields=fields,required=nrow(first_child)>0 || any(vapply(fields,function(ch) ch$field=="occurred_at",TRUE)),impact=impact,
        group_ids=vapply(impact,`[[`,"","group_id"))
 }
 
@@ -150,6 +194,21 @@ apply_edit_fields <- function(db,f,values) {
   result <- if (is.null(values$branch)) list() else
     apply_branch_edit(db,f,values$branch,values$dest_ids)
   if (!is.null(values$birth)) result <- edit_birth(db,f,values$birth)
+  if ("measurement" %in% names(values) && f$target$kind %in% c("freeze","thaw")) {
+    reading <- values$measurement
+    if (!is.null(reading)) reading <- validate_fields(reading,schema_object(counter_fields))
+    prior <- f$target$detail$changes$measurement$input
+    if (json(prior)!=json(reading)) {
+      # A label or vessel edit in this batch may already have updated the detail.
+      detail <- read_detail(db,f$event_id)
+      keep <- setdiff(names(detail$operation),names(counter_fields))
+      detail$operation <- c(detail$operation[keep],reading)
+      detail$changes$measurement <- measurement(detail$operation)
+      write_detail(db,f$event_id,detail)
+      change <- list(field="measurement",previous=prior,replacement=reading)
+      result$fields <- c(result$fields,list(change))
+    }
+  }
   # A Feed's time and medium jointly determine what its split children inherit.
   # Propagate only the final result, independent of the order of the form fields.
   keys <- vapply(values$fields,`[[`,"","field")
@@ -164,7 +223,7 @@ apply_edit_fields <- function(db,f,values) {
     result$fields <- c(result$fields,list(ch))
     result$impact <- c(result$impact,ch$impact)
   }
-  if (!length(result$fields)) invalid("record","No changes to save.")
+  if (!length(result$fields)) invalid("record","No changes to save. Edit a value or choose Cancel.")
   result
 }
 
@@ -176,7 +235,8 @@ review_edit <- function(db,f,values) {
     execute(db,"RELEASE record_review")
   })
   result <- apply_edit_fields(db,f,values)
-  result$required <- isTRUE(result$required) || length(result$removed)>0 || length(result$impact)>0
+  result$required <- isTRUE(result$required) || !is.null(result$shortfall) ||
+    length(result$removed)>0 || length(result$impact)>0
   result$links <- edit_plan_preview(db,edit_plan_scope(db,f$event_id,result$impact))
   result
 }

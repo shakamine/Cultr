@@ -1,5 +1,17 @@
 inventory_fields <- c("quantity","source_quantities","destination_quantities","vials","passage","sampled_quantity")
 
+inventory_action <- function(kind,label,at) {
+  sprintf("%s (%s)",time_action(kind,label),local_time(at,display_zone(),show_zone=TRUE))
+}
+
+vessel_count <- function(n) sprintf("%d %s",n,ngettext(n,"vessel","vessels"))
+vial_count <- function(n) sprintf("%d %s",n,ngettext(n,"vial","vials"))
+
+inventory_limit <- function(kind,label,at,available,entered) {
+  sprintf("%s has %s available. You entered %d.",
+          inventory_action(kind,label,at),vessel_count(available),entered)
+}
+
 read_detail <- function(db,id) {
   row <- query(db,"SELECT detail_json FROM event_details WHERE event_id=?",id)
   if (nrow(row)) decode(row$detail_json)
@@ -29,9 +41,13 @@ downstream_passages <- function(db,group_id,number) {
     ) SELECT g.id,g.label,e.passage,b.steps FROM branch b
       JOIN culture_groups g ON g.id=b.id JOIN group_episodes e ON e.group_id=g.id
       ORDER BY b.steps,g.rowid",group_id)
-  if (anyDuplicated(branch$id)) invalid("passage","The same destination has conflicting passage paths.")
+  repeated <- anyDuplicated(branch$id)
+  if (repeated) invalid("passage",sprintf('This change would give "%s" two different passage numbers. Check its parent groups.',branch$label[repeated]))
   branch$updated <- if (is.null(number)) NA_integer_ else branch$steps+number
-  if (any(branch$updated>1000000,na.rm=TRUE)) invalid("passage","A later passage would exceed 1,000,000.")
+  excess <- which(branch$updated>1000000)
+  if (length(excess))
+    invalid("passage",sprintf('The passage number for "%s" would exceed 1,000,000. Enter %d or less.',
+                              branch$label[excess[1]],1000000-max(branch$steps)))
   branch
 }
 
@@ -52,11 +68,15 @@ correct_passages <- function(db,group_id,value,impact) {
     FROM suspensions s JOIN suspension_sources ss ON ss.suspension_id=s.id
     WHERE ss.group_id IN (SELECT value FROM json_each(?))",json(as.list(branch$id))))
   for (s in suspensions[!duplicated(vapply(suspensions,function(s) s$id,""))]) {
-    if (is.null(value) && s$parents>1L) invalid("passage","Pooled cultures require a known passage number.")
+    if (is.null(value) && s$parents>1L)
+      invalid("passage",sprintf('Keep a passage number for "%s". It was pooled with another group.',
+                                branch$label[match(s$group_id,branch$id)]))
     template <- decode(s$template_json)
     template$destination_passage <- NULL
     template["passage"] <- list(if (!is.null(value)) branch$updated[match(s$group_id,branch$id)])
     execute(db,"UPDATE suspensions SET template_json=? WHERE id=?",json(template),s$id)
+    execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE freeze_event_id=
+      (SELECT event_id FROM suspensions WHERE id=?)",s$id)
   }
   for (member in records(branch)) {
     number <- member$updated
@@ -68,7 +88,7 @@ correct_passages <- function(db,group_id,value,impact) {
       ON CONFLICT(group_id) DO UPDATE SET passage=excluded.passage,passage_source=excluded.passage_source",
       member$id,number,source)
     execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE freeze_event_id IN
-      (SELECT id FROM events WHERE group_id=?)",member$id)
+      (SELECT id FROM events WHERE group_id=? AND kind='freeze')",member$id)
     for (thaw_id in query(db,"SELECT id FROM events WHERE group_id=? AND kind='thaw'",member$id)$id) {
       thaw <- read_detail(db,thaw_id)
       thaw$changes["passage"] <- list(number)
@@ -126,29 +146,42 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
   g <- group_snapshot(db,gid)
   impact(g,"Active vessels",g$quantity,g$quantity+delta)
   for (e in later_inventory_records(db,gid,position)) {
-    conflict <- function() invalid("quantity",paste("Insufficient vessels for",g$label,e$kind,e$occurred_at,substr(e$id,1,8)))
+    record <- if (!is.null(e$detail_json)) decode(e$detail_json)
+    ch <- record$changes
+    action <- function() inventory_action(if (!is.null(record$operation$freeze)) "freeze_passage" else e$kind,
+                                         g$label,e$occurred_at)
+    conflict <- function(needed,available) {
+      invalid("quantity",sprintf("%s needs %s. This change would leave %d. Check the quantity or edit that record first.",
+                                 action(),vessel_count(needed),available))
+    }
     primary <- e$group_id==gid
     qty <- if (primary) e$target_quantity+delta
     if (primary) {
-      if (qty<1 || qty<(e$sampled_quantity %||% 0L)) conflict()
-      if (qty>1000000) invalid("quantity","A later quantity would exceed 1,000,000.")
+      if (qty<1 || qty<(e$sampled_quantity %||% 0L)) {
+        needed <- switch(e$kind,passage=ch$sources[[1]]$harvested,split_group=e$target_quantity-ch$remaining,
+                         ch$affected_units %||% e$sampled_quantity %||% 1L)
+        conflict(needed,qty)
+      }
+      if (qty>1000000) invalid("quantity",sprintf("%s would have %d vessels. The limit is 1,000,000.",action(),qty))
       execute(db,"UPDATE events SET target_quantity=? WHERE id=?",qty,e$id)
     }
-    record <- if (!is.null(e$detail_json)) decode(e$detail_json)
-    ch <- record$changes
     remaining <- NULL
     if (primary && !is.null(ch$quantity_before)) ch$quantity_before <- qty
     if (e$kind=="split_group") {
       if (!allow_split_change && !ch$remaining)
-        invalid("quantity",paste("The full split of",g$label,"must equal its inventory. Edit the split destinations together."))
+        invalid("quantity",sprintf("%s moved all %d vessels. This change would give it %d. Edit the split destinations together.",
+                                   action(),e$target_quantity,qty))
       remaining <- ch$remaining <- ch$remaining+delta
-      if (remaining<0L || (!remaining && (!allow_split_change || length(record$children)<2L))) conflict()
+      if (remaining<0L) conflict(qty-remaining,qty)
+      if (!remaining && (!allow_split_change || length(record$children)<2L))
+        invalid("quantity",sprintf("%s would move %s and leave none in the source. Keep at least one vessel in the source.",
+                                   action(),vessel_count(qty)))
     } else if (e$kind=="passage") {
       i <- which(vapply(ch$sources,function(s) s$group_id==gid,logical(1)))
       remaining <- ch$sources[[i]]$remaining <- ch$sources[[i]]$remaining+delta
-      if (remaining<0) conflict()
+      if (remaining<0) conflict(ch$sources[[i]]$harvested,ch$sources[[i]]$harvested+remaining)
     } else if (!is.null(ch$affected_units)) {
-      if (ch$affected_units>qty) conflict()
+      if (ch$affected_units>qty) conflict(ch$affected_units,qty)
       remaining <- ch$quantity_after <- ch$quantity_after+delta
       ch$status_after <- if (remaining) "active" else "ended"
     }
@@ -165,20 +198,31 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
     }
   }
   qty <- g$quantity+delta
-  if (qty<0) invalid("quantity",paste("The correction would overdraw",g$label))
+  if (qty<0) invalid("quantity",sprintf('Group "%s" has %s left. This change would remove %d.',g$label,vessel_count(g$quantity),-delta))
   if (qty>0) {
     clash <- query(db,"SELECT id FROM culture_groups WHERE id!=? AND label=? AND status='active'",gid,g$label)
-    if (nrow(clash)) invalid("quantity",paste("Reopening",g$label,"would duplicate the active group",substr(clash$id,1,8)))
+    if (nrow(clash)) invalid("quantity",sprintf('Reopening "%s" would duplicate the active group label. Rename one group first.',g$label))
   }
   execute(db,"UPDATE culture_groups SET quantity=?,status=? WHERE id=?",qty,if (qty) "active" else "ended",gid)
 }
 
 replay_stock_draws <- function(db,stock,initial,impact,id=NULL,value=NULL,record_later=NULL) {
   remaining <- initial
+  draw_limit <- NULL
   draws <- records(query(db,"SELECT t.*,e.occurred_at FROM thaw_draws t JOIN events e ON t.event_id=e.id WHERE stock_id=? ORDER BY e.rowid",stock$id))
   for (draw in draws) {
     used <- if (identical(draw$event_id,id)) value else draw$used_vials
-    if (used>remaining) invalid("vials","The revised stock cannot cover all recorded thaws.")
+    # Reserve the other draws, even when the first shortfall occurs later.
+    if (identical(draw$event_id,id)) draw_limit <- stock$remaining_vials+draw$used_vials
+    if (used>remaining) {
+      stock_name <- stock_description(stock)
+      limit <- if (is.null(draw_limit)) {
+        sprintf("Recorded thaws from %s require at least %s. You entered %d.",
+                stock_name,vial_count(stock$initial_vials-stock$remaining_vials),initial)
+      } else sprintf("For this thaw from %s, enter at most %s. You entered %d.",stock_name,vial_count(draw_limit),value)
+      thaw <- inventory_action("thaw",group_snapshot(db,draw$child_id)$label,draw$occurred_at)
+      invalid("vials",sprintf("%s %s needs %s, but only %d would be available.",limit,thaw,vial_count(used),remaining))
+    }
     if (used!=draw$used_vials || remaining!=draw$vials_before) {
       thaw <- read_detail(db,draw$event_id)
       thaw$operation$vials <- thaw$changes$vials_used <- used
@@ -208,9 +252,13 @@ reconcile_inventory <- function(db,changes,group_id) {
     impacts[[length(impacts)+1L]] <<- list(group_id=g$id,label=g$label,metric=metric,previous=old,replacement=new)
   }
   adjust <- function(gid,delta) adjust_group_inventory(db,gid,delta,target$pos,impact)
+  limit <- function(entered,available=target$qty,label=group_snapshot(db,group_id)$label) {
+    action <- if (is.null(d$operation$freeze)) kind else "freeze_passage"
+    invalid("quantity",inventory_limit(action,label,changes$target_at,available,entered))
+  }
 
   if (field=="sampled_quantity") {
-    if (!is.null(value) && value>target$qty) invalid("quantity","Sample exceeds the group size at the time of observation.")
+    if (!is.null(value) && value>target$qty) limit(value)
     execute(db,"UPDATE observations SET sampled_quantity=? WHERE event_id=?",value,id)
   }
   if (field=="quantity") {
@@ -223,7 +271,7 @@ reconcile_inventory <- function(db,changes,group_id) {
       }
       adjust(group_id,delta)
     } else {
-      if (value>target$qty) invalid("quantity","Not enough vessels at the time of this operation.")
+      if (value>target$qty) limit(value)
       d$operation$quantity <- d$changes$affected_units <- value
       if (kind!="harvest_supernatant") {
         d$changes$quantity_after <- target$qty-value
@@ -240,18 +288,23 @@ reconcile_inventory <- function(db,changes,group_id) {
     total <- sum(vapply(value,function(x) x$quantity,numeric(1)))
     if (kind=="split_group") {
       remaining <- target$qty-total
+      action <- function() inventory_action(kind,group_snapshot(db,group_id)$label,changes$target_at)
       if (d$changes$remaining>0L) {
-        if (remaining<1L) invalid("quantity","A partial split must leave at least one vessel in the source.")
+        if (remaining<1L)
+          invalid("quantity",sprintf("%s must leave at least one vessel in the source. Move at most %d. You entered %d.",
+                                     action(),target$qty-1L,total))
         adjust(group_id,remaining-d$changes$remaining)
         d$changes$remaining <- remaining
-      } else if (remaining!=0L) invalid("quantity","Full split destinations must add up to the original group size.")
+      } else if (remaining!=0L)
+        invalid("quantity",sprintf("%s moved all %d vessels. Your destinations total %d. Make the totals match.",
+                                   action(),target$qty,total))
     }
     for (i in seq_along(value)) {
       n <- value[[i]]$quantity
       delta <- n-changes$previous[[i]]$quantity
       if (field=="source_quantities") {
         s <- d$changes$sources[[i]]
-        if (delta>s$remaining) invalid("quantity",paste("Insufficient vessels in",changes$labels[[i]]))
+        if (delta>s$remaining) limit(n,s$harvested+s$remaining,changes$labels[[i]])
         adjust(s$group_id,-delta)
         d$changes$sources[[i]]$remaining <- s$remaining-delta
         d$changes$sources[[i]]$harvested <- n

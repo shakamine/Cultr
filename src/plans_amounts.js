@@ -30,12 +30,18 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
     function number(key,caption,integer=true) {
       const input=field('amount_'+key,{type:'number',value:initial[key] ?? '',
         min:integer?1:0,step:integer?1:'any',max:integer?1000000:''});
-      if (!integer) {
-        if (key==='confluence_pct') input.max=100;
-        else input.addEventListener('input',()=>{
-          input.setCustomValidity(input.value && input.valueAsNumber<=0?'Enter a positive number.':'');
-        });
+      const percent=key==='confluence_pct';
+      if (percent) input.max=100;
+      function validate() {
+        const v=input.validity;
+        const invalid=v.badInput || v.valueMissing || v.rangeOverflow || v.rangeUnderflow || v.stepMismatch ||
+          (!integer && !percent && input.valueAsNumber===0);
+        const label=input.parentElement.firstChild.textContent;
+        input.setCustomValidity(!invalid ? '' : integer ? label+' must be a whole number from 1 to 1,000,000.' :
+          percent ? 'Enter confluence as a percentage from 0 to 100.' : label+' must be greater than zero.');
       }
+      input.addEventListener('input',validate);
+      input.addEventListener('invalid',validate);
       return add(key,caption,input,()=>input.valueAsNumber);
     }
     function count(key,caption,isCount=()=>true) {
@@ -44,20 +50,24 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       function validate() {
         const n=read();
         const nonnegative=key==='seed_live_per_unit';
-        const ok=!input.value || (typeof n==='number' && (nonnegative?n>=0:n>0));
-        input.setCustomValidity(ok?'':nonnegative?'Enter zero or a positive number.':'Enter a positive number.');
+        const ok=(!input.required && !input.value) || (typeof n==='number' && (nonnegative?n>=0:n>0));
+        const label=input.parentElement.firstChild.textContent;
+        input.setCustomValidity(ok ? '' : !isCount() ? 'Enter a positive number for the split ratio. For 1:3, enter 3.' :
+          label+(nonnegative?' must be zero or greater.':' must be greater than zero.'));
       }
       input.addEventListener('input',validate);
+      input.addEventListener('invalid',validate);
       const display=()=>{
         const n=read();
-        if (isCount() && typeof n==='number') input.value=window.cultrCounts.format(n);
+        if (isCount() && typeof n==='number') input.value=window.cultrCounts.formatInput(n);
       };
       input.addEventListener('change',display);
       input.addEventListener('blur',display);
       const n=initial[key];
-      if (n!=null) input.value=isCount() && typeof n==='number'?window.cultrCounts.format(n):n;
+      if (n!=null) input.value=isCount() && typeof n==='number'?window.cultrCounts.formatInput(n):n;
+      add(key,caption,input,read);
       validate();
-      return add(key,caption,input,read);
+      return input;
     }
     const caption=(input,title)=>{ input.parentNode.firstChild.textContent=title; };
     function vesselFields(kind) {

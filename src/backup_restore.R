@@ -28,7 +28,7 @@ restore_validate <- function(db, live, size) {
 }
 
 restore_stale <- function() cultr_error("CONFLICT",
-  "The current data or selected target changed. Review a new comparison and confirm again.")
+  "Your data or the backup changed since the preview. Start again and review the new comparison.")
 
 restore_available <- function(store, path) {
   if (!scalar_text(path) || !backup_exists(path) ||
@@ -49,11 +49,11 @@ with_restore_copy <- function(store, preview, fn) {
   path <- preview$path
   if (is.null(preview$reset) && !restore_available(store, path)) {
     if (!is.null(preview$sha256)) restore_stale()
-    invalid("backup", "Select an available, standalone Cultr backup file.")
+    invalid("backup", "This file is unavailable or incomplete. Choose another Cultr .sqlite backup.")
   }
   directory <- tempfile("cultr-restore-")
   if (!dir.create(directory, mode="0700", showWarnings=FALSE))
-    invalid("backup", "Could not create a private folder to check the backup.")
+    invalid("backup", "Could not create a temporary folder. Check free space and folder permissions.")
   on.exit(unlink(directory, recursive=TRUE, expand=FALSE))
   copy <- file.path(directory, "target.sqlite")
   if (identical(preview$reset, "demo")) {
@@ -72,7 +72,7 @@ with_restore_copy <- function(store, preview, fn) {
     empty <- DBI::dbConnect(RSQLite::SQLite(), copy, loadable.extensions=FALSE)
     tryCatch(initialize_database(empty), finally=DBI::dbDisconnect(empty))
   } else if (!file.copy(path, copy, copy.mode=FALSE))
-    invalid("backup", "Could not copy the selected file for verification.")
+    invalid("backup", "Could not copy the backup for verification. Check file access and free space.")
   hash <- tools::sha256sum(copy)[[1]]
   if (!is.null(preview$sha256) && !identical(hash, preview$sha256)) restore_stale()
   preview$sha256 <- hash
@@ -81,8 +81,11 @@ with_restore_copy <- function(store, preview, fn) {
                          loadable.extensions=FALSE, synchronous=NULL)
     on.exit(DBI::dbDisconnect(db), add=TRUE, after=FALSE)
     restore_validate(db, store$db, file.size(copy))
-  }, error=function(e) invalid("backup",
-    "This file is damaged or incompatible. Select a valid Cultr SQLite backup."))
+  }, error=function(e) {
+    if (!is.null(preview$reset))
+      invalid("backup", "Could not verify the reset data. Your data is unchanged. Try again.")
+    invalid("backup", "This file is damaged or incompatible. Choose another Cultr .sqlite backup.")
+  })
   fn(db, preview)
 }
 
@@ -139,7 +142,7 @@ restore_install <- function(store, candidate, preview) {
       restore_stale()
     safety <- if (is.null(preview$reset)) "before_restore" else "before_reset"
     before <- tryCatch(backup_create(store, safety), error=function(e)
-      invalid("backup", "Could not create and verify a safety backup. The current data is unchanged."))
+      invalid("backup", "Could not save a verified safety backup. Your data is unchanged. Check the backup warning."))
     restore_rows(db)
     backup_check(db)
     if (!identical(restore_schema(db), restore_schema(candidate)) ||
@@ -155,7 +158,8 @@ backup_restore <- function(store, preview) {
   with_restore_copy(store, preview, function(db, preview) {
     tryCatch(restore_install(store, db, preview), error=function(e) {
       if (inherits(e, "cultr_error")) stop(e)
-      invalid("backup", "Restore failed. The current database is unchanged.")
+      action <- if (is.null(preview$reset)) "Restore" else "Reset"
+      invalid("backup", paste(action, "failed. Your data is unchanged. Try again."))
     })
   })
 }

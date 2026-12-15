@@ -21,9 +21,12 @@ test_export_fields <- function() {
     confluence_pct=11,note="MemoOld",performed_by="PersonFirst")
   feed <- event("feed",medium="FeedOld",note="MemoClear")
   treat <- event("treat",treatment="DrugOld",note="MemoTreat")
-  lot <- event("freeze",quantity=1L,vials=2L,label="OldLot",storage_location="ShelfOld",cells_per_vial=33)
+  lot <- event("freeze",quantity=1L,vials=2L,label="OldLot",storage_location="ShelfOld",cells_per_vial=33,
+               freezing_medium="Frozen A",volume_per_vial_ml=0.5,
+               count_mode="live",concentration=28,volume_ml=3,consumed_ml=0.01)
   thaw <- save("thaw",stock_id=lot$stock_id,label="B",vessel_id=vessel,
-    quantity=2L,vials=1L,occurred_at=date,location="ShelfB",treatment="DrugB",medium="ThawMedium")
+    quantity=2L,vials=1L,occurred_at=date,location="ShelfB",treatment="DrugB",medium="ThawMedium",
+    cells_per_vial=48,count_mode="total",concentration=20,volume_ml=2,viability_pct=75,instrument="Counter")
   sample <- event("harvest_supernatant",quantity=3L,volume_ml=0.1,display_volume_unit="uL")
   edit(registration,"location","ShelfReason",replacement_text="ShelfNew")
   note <- edit(obs,"note","MemoReason",replacement_note="MemoNew")
@@ -35,6 +38,8 @@ test_export_fields <- function() {
   drug <- edit(treat,"treatment","DrugReason",replacement_text="DrugNew")
   loc <- edit(lot,"storage_location","ShelfReason",replacement_text="ShelfStock")
   edit(lot,"stock_label",replacement_text="NewLot")
+  medium <- edit(lot,"freezing_medium",replacement_text="Frozen B")
+  volume <- edit(lot,"volume_per_vial_ml",replacement_volume_ml=0.75)
   edit(lot,"vial_contents",wells_per_vial=0.5,confluence_pct=25)
   edit(sample,"volume_ml",replacement_volume_ml=0.025,replacement_volume_unit="uL")
 
@@ -67,6 +72,7 @@ test_export_fields <- function() {
   rows <- snapshot()
   actual <- find(rows,obs)
   frozen <- find(rows,lot)
+  thawed <- find(rows,thaw)
   stopifnot(identical(actual$occurred_at,date),actual$scope=="representative",
     actual$confluence_pct==0,actual$value_basis=="measured",
     actual$sampled_quantity==2L,actual$target_quantity==8L,actual$quantity_unit=="dish",
@@ -75,8 +81,16 @@ test_export_fields <- function() {
     find(rows,registration)$treatment=="DrugInitial",find(rows,registration)$medium=="Entry",
     find(rows,feed)$medium=="FeedNew",is.null(find(rows,feed)$note),find(rows,treat)$treatment=="DrugNew",
     frozen$stock_label=="NewLot",frozen$vials==2L,frozen$quantity==1L,frozen$quantity_after==7L,
+    identical(frozen$freezing_medium,"Frozen B"),isTRUE(frozen$volume_per_vial_ml==0.75),
+    isTRUE(frozen$measurement$volume_ml==3),is.null(thawed$freezing_medium),is.null(thawed$volume_per_vial_ml),
     frozen$wells_per_vial==0.5,frozen$confluence_pct==25,is.null(frozen$cells_per_vial),
-    find(rows,thaw)$stock_label=="NewLot",find(rows,thaw)$medium=="ThawMedium",
+    identical(frozen$measurement$count_mode,"live"),isTRUE(frozen$measurement$consumed_ml==0.01),
+    isTRUE(frozen$measurement$counts$live_cells==84),isTRUE(frozen$measurement$counts$live_cells_ml==28),
+    thawed$stock_label=="NewLot",thawed$medium=="ThawMedium",isTRUE(thawed$cells_per_vial==48),
+    identical(thawed$measurement$count_mode,"total"),isTRUE(thawed$measurement$concentration==20),
+    isTRUE(thawed$measurement$volume_ml==2),isTRUE(thawed$measurement$viability_pct==75),
+    identical(thawed$measurement$instrument,"Counter"),isTRUE(thawed$measurement$counts$live_cells==30),
+    isTRUE(thawed$measurement$counts$total_cells==40),isTRUE(thawed$measurement$counts$dead_cells_ml==5),
     find(rows,sample)$volume_ml==0.025,find(rows,sample)$display_volume_unit=="uL",
     !grepl("OldLot|MemoOld|MemoClear|DrugOld|FeedOld|Shelf|Person|FixturePlan|PrivateClient|original_",json(rows)))
   full <- snapshot(all_on)
@@ -84,6 +98,8 @@ test_export_fields <- function() {
   stopifnot(item$id==observe_plan,item$event_id==obs$event_id,item$amounts$sampled_quantity==4L,
     item$status=="completed",item$notes=="MemoPlan",find(full,sample)$linked_plan$amounts$volume==70,
     find(full,lot)$storage_location=="ShelfStock",find(full,registration)$location=="ShelfNew",
+    identical(find(full,medium)$previous,"Frozen A"),identical(find(full,medium)$replacement,"Frozen B"),
+    isTRUE(find(full,volume)$previous==0.5),isTRUE(find(full,volume)$replacement==0.75),
     find(full,thaw)$location=="ShelfB",find(full,obs)$performed_by=="PersonNew",
     find(full,pct)$previous==11,find(full,pct)$replacement==0,find(full,pct)$target_event_id==obs$event_id,
     find(full,pct)$performed_by=="PersonEditor",find(full,pct)$reason=="Checked",
@@ -153,12 +169,12 @@ test_export_fields <- function() {
   birth <- save("register_group",label="Before",quantity=3L,cell_line_id=line,vessel_id=vessel,
                 started_on=date,treatment="PrivateInitial")
   gid <- birth$entity_id
-  entry <- function() {
-    g <- group_snapshot(db,gid)
-    target <- edit_target(db,birth$event_id,g)
-    target["detail"] <- list(read_detail(db,birth$event_id))
+  entry <- function(record=birth) {
+    g <- group_snapshot(db,record$entity_id)
+    target <- edit_target(db,record$event_id,g)
+    target["detail"] <- list(read_detail(db,record$event_id))
     target$initial_treatment <- g$treatment
-    list(group=g,event_id=birth$event_id,target=target,version=change_version(db))
+    list(group=g,event_id=record$event_id,target=target,version=change_version(db))
   }
   ctx <- list(channel="shiny",client="Entry edit test")
   commit_edit(db,entry(),list(birth=list(initial_treatment="PrivateNew"),
@@ -186,6 +202,33 @@ test_export_fields <- function() {
                          outputs=list(list(label="Blank",vessel_id=vessel,quantity=1L,mode="ratio")))
   row <- find(snapshot(flags,without_amount$children[[1]]$group_id),without_amount)$destinations[[1]]
   stopifnot(row$mode=="ratio",is.null(row$dose),is.null(row$live_basis))
+
+  # A partial reading stays a concentration, independent of the vial label.
+  external <- save("thaw",label="Outside",cell_line_id=line,vessel_id=vessel,quantity=1L,vials=2L,
+                   occurred_at=date,cells_per_vial=100,count_mode="total",concentration=7,uncorrected_dilution=2)
+  row <- find(snapshot(flags,external$entity_id),external)
+  stopifnot(isTRUE(row$cells_per_vial==100),row$vials==2L,identical(row$measurement$count_mode,"total"),
+    identical(row$measurement$concentration_unit,"cells/mL"),isTRUE(row$measurement$counts$total_cells_ml==14),
+    is.null(row$measurement$counts$total_cells),is.null(row$measurement$counts$live_cells_ml))
+  commit_edit(db,entry(external),list(birth=list(cells_per_vial=0),measurement=NULL),ctx)
+  current <- snapshot(flags,external$entity_id)
+  revised <- find(current,external)
+  changes <- edits(snapshot(all_on,external$entity_id))
+  names(changes) <- vapply(changes,`[[`,"","field")
+  stopifnot(!length(edits(current)),isTRUE(revised$cells_per_vial==0),is.null(revised$measurement),
+    isTRUE(changes$cells_per_vial$previous==100),isTRUE(changes$cells_per_vial$replacement==0),
+    isTRUE(changes$measurement$previous$concentration==7),"replacement" %in% names(changes$measurement),
+    is.null(changes$measurement$replacement))
+
+  # Editing the measured suspension preserves both the vial contents and the later thaw.
+  commit_edit(db,entry(lot),list(measurement=list(count_mode="total",concentration=15,volume_ml=2)),ctx)
+  rows <- snapshot(all_on)
+  revised <- find(rows,lot)
+  corrected <- Filter(function(e) e$target_event_id==lot$event_id && e$field=="measurement",edits(rows))
+  stopifnot(length(corrected)==1L,isTRUE(corrected[[1]]$previous$concentration==28),
+    isTRUE(corrected[[1]]$replacement$concentration==15),isTRUE(revised$measurement$counts$total_cells==30),
+    is.null(revised$measurement$counts$live_cells),isTRUE(revised$wells_per_vial==0.5),
+    identical(find(rows,thaw)$measurement,thawed$measurement))
 
   # A draw follows the stock ID even after the original label is reused or
   # the corrected label is cleared. Its stored description stays untouched.

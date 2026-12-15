@@ -1,9 +1,9 @@
 # Shared form controls. Vessel units come from the selected master record.
 counting_volume_label <- "Volume taken for counting (µL)"
-medium_input <- function(media,id="medium",label="Medium",value=NULL) {
+medium_input <- function(media,id="medium",label="Medium",value=NULL,recent_label="Recent media") {
   field <- textInput(id,label,value %||% "")
   if (!length(media)) return(field)
-  htmltools::tagAppendChild(field,div(class="recent-media",role="group",`aria-label`="Recent media",
+  htmltools::tagAppendChild(field,div(class="recent-media",role="group",`aria-label`=recent_label,
     lapply(media,function(name) tags$button(type="button",`aria-controls`=id,name))))
 }
 
@@ -33,17 +33,33 @@ confluence_slider <- function(id, label, recorded=NULL, optional=FALSE) {
 }
 
 important_omission <- function(op) {
+  stock <- if (op$kind=="freeze") op else op$freeze
+  unknown <- !is.null(stock) && is.null(stock$cells_per_vial) && is.null(stock$wells_per_vial)
   if (op$kind=="passage") {
     labels <- missing_seeding_amounts(op)
+    if (length(labels) && unknown)
+      return(list(title="Missing seeding amount and unknown contents per vial",labels=labels,save="Save anyway"))
     if (length(labels)) return(list(title="Missing seeding amount",labels=labels,
                                     save="Save without seeding amount"))
   }
-  if (op$kind=="freeze" && is.null(op$cells_per_vial) && is.null(op$wells_per_vial))
+  if (unknown)
     return(list(title="Unknown contents per vial",save="Save with unknown contents"))
   NULL
 }
 
+clear_record_error <- function() removeUI("#record-error",immediate=TRUE)
+
+record_error <- function(e,review=FALSE) {
+  clear_record_error()
+  container <- if (review) "#record-review" else "#shiny-modal .modal-content"
+  insertUI(selector=paste(container,"> .modal-footer"),where="beforeBegin",immediate=TRUE,
+    ui=div(id="record-error",class="alert shiny-notification shiny-notification-error",role="alert",
+      tags$button(type="button",class="close",`data-dismiss`="alert",`aria-label`="Dismiss error","×"),
+      e$message))
+}
+
 show_review <- function(title, ..., omission=NULL,confirm=NULL,topic="preview") {
+  clear_record_error()
   insertUI(selector="#shiny-modal .modal-content", where="afterBegin",
     ui=div(id="record-review", role="region", `aria-labelledby`="review-title",
       div(class="modal-header", tags$h4(class="modal-title",id="review-title",tabindex="-1",help_title(title,topic))),
@@ -58,6 +74,43 @@ show_review <- function(title, ..., omission=NULL,confirm=NULL,topic="preview") 
                                    class=if (is.null(omission)) "btn-primary" else "btn-warning"))))
 }
 field_grid <- function(...) div(class="field-grid", ...)
+thaw_label_input <- function(value) count_input("cells_per_vial","Cells per vial (label)",value)
+
+counter_inputs <- function(op,presets,editing=FALSE,passage=FALSE) {
+  volume <- numericInput("volume_ml","Cell suspension (mL, total)",op$volume_ml %||% NA,min=0,step="any")
+  tagList(
+    wide_field(radioButtons("count_mode","Counter reading",
+      c("Uncounted"="", "Live"="live","Total"="total"),selected=op$count_mode %||% "",inline=TRUE)),
+    if (passage) conditionalPanel("input.count_mode === ''",class="wide-field",
+      extra_fields("More options",div(id="uncounted_volume",class="wide-field",volume))),
+    conditionalPanel("input.count_mode === 'live' || input.count_mode === 'total'",class="wide-field",
+      field_grid(count_input("concentration","Concentration (cells/mL)",op$concentration),
+        numericInput("viability_pct","Viability (%)",op$viability_pct %||% NA,min=0,max=100),
+        div(id="counted_volume",class="wide-field",if (!passage) volume),
+        extra_fields("Counting details",
+          div(class="wide-field preset-row",
+            selectInput("counter_preset","Counting preset",choices=presets,selectize=FALSE),
+            actionButton("apply_preset","Apply")),
+          wide_field(numericInput("consumed_ul",counting_volume_label,ml_to_microliters(op$consumed_ml %||% NA),min=0,step="any"),
+            tags$small(class="field-hint","Amount used up by the count.")),
+          numericInput("uncorrected_dilution","Dilution multiplier to apply",
+            if (editing && !is.null(op$count_mode)) op$uncorrected_dilution %||% NA else 1,min=1,step="any"),
+          textInput("instrument","Counter or method",op$instrument %||% ""),
+          wide_field(tags$small(class="field-hint","Use 1 if the counter already corrected the reading for dilution.")),
+          div(class="wide-field preset-row",textInput("preset_name","New preset name"),
+            actionButton("save_preset","Save preset")),
+          wide_field(tags$small(class="field-hint","Saves the counting volume, multiplier and counter or method."))))))
+}
+
+counter_values <- function(input,passage=FALSE) {
+  counted <- !blank(input$count_mode)
+  keys <- if (counted) setdiff(names(counter_fields),"consumed_ml") else if (passage) "volume_ml"
+  values <- object()
+  for (key in keys) if (!blank(input[[key]])) values[[key]] <- input[[key]]
+  if (counted && !blank(input$consumed_ul)) values$consumed_ml <- microliters_to_ml(input$consumed_ul)
+  values
+}
+
 wide_field <- function(...) div(class="wide-field", ...)
 extra_fields <- function(title, ...) tags$details(class="extra-fields",
   tags$summary(title), field_grid(...))
@@ -66,8 +119,9 @@ operator_input <- function(label="Performed by",id="performed_by") {
   name <- if (!is.null(session)) isolate(session$input$operator_name)
   textInput(id,label,name %||% "")
 }
-record_notes <- function(...) tagList(wide_field(textAreaInput("note","Note",rows=2)),
-  extra_fields("More options",...,operator_input()))
+record_notes <- function(...,draft=NULL) tagList(wide_field(textAreaInput("note","Note",draft$note %||% "",rows=2)),
+  extra_fields("More options",...,if (is.null(draft)) operator_input() else
+    textInput("performed_by","Performed by",draft$performed_by %||% "")))
 
 unit_name <- function(unit, plural=FALSE) {
   if (!plural) return(unit)
@@ -84,7 +138,7 @@ count_input <- function(id,label,value=NULL) {
   div(class="form-group shiny-input-container",
     tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
     tags$input(id=id,type="text",class="form-control cell-count",autocomplete="off",
-      value=if (!is.null(value)) json(value)))
+      value=if (is.numeric(value)) json(value) else value))
 }
 
 history_scope <- function(event, group) {
@@ -162,7 +216,7 @@ calendar_input <- function(id,label,day) {
     `data-date-force-parse`="false",required=NA,placeholder="YYYY-MM-DD")$allTags()
 }
 
-performed_input <- function(zone, initial=NULL,registration=FALSE,observation=FALSE) {
+performed_input <- function(zone, initial=NULL,registration=FALSE,observation=FALSE,now=FALSE) {
   unknown <- registration && is.null(initial)
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
   mode <- if (day_only(initial)) "day" else "pick"
@@ -178,7 +232,7 @@ performed_input <- function(zone, initial=NULL,registration=FALSE,observation=FA
       time))))
   tagList(selectInput("performed_mode", if (registration) "Culture start" else "Performed",
     c(if (registration) c("Unknown"="unknown"),"Date only"="day","Date and time"="pick","Now"="now"),
-    selected=if (unknown) "unknown" else mode,selectize=FALSE),
+    selected=if (unknown) "unknown" else if (now) "now" else mode,selectize=FALSE),
     conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
       field_grid(date,conditionalPanel("input.performed_mode === 'pick'",time))))
 }

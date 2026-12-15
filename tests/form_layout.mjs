@@ -46,9 +46,9 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   }
 
   await viewport(1366,768);
-  await until(contains('.mast-zone','TZ: UTC'),'configured time zone');
+  await until(contains('.mast-zone','Time zone:'),'configured time zone');
   assert.equal(await page.locator('.mast-zone').getAttribute('title'), 'America/New_York');
-  assert.match(await page.locator('.mast-zone').textContent(), /^TZ: UTC-[45]$/);
+  assert.match(await page.locator('.mast-zone').textContent(), /^Time zone: E[SD]T$/);
   assert.ok((await page.locator('.history-time').allTextContents()).includes('2026-12-03 10:00'));
   await click('new_group');
   assert.equal(await inputValue('quantity'),'');
@@ -85,12 +85,23 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#quantity-label','Dishes harvested for freezing'), 'freeze source quantity');
   await fill('quantity','2'); await fill('vials','3');
   await fill('vial_mode','cells');
-  await fill('cells_per_vial','5.0E5');
+  await fill('cells_per_vial','1166666.6789');
   await fill('label','Freeze preview'); await fill('storage_location','Fixture box');
   await openPreview();
   await until(contains('.modal-body','2 dishes harvested for freezing'), 'freeze inputs in preview');
   await until(contains('.modal-body','3 of 5 still active'), 'freeze source balance in preview');
   await until(contains('.modal-body','3 vials frozen'), 'frozen vial output');
+  // Only read-only counts are rounded. Switching notation keeps the original
+  // amount in both the draft input and the preview's source data.
+  const vialCount = page.locator('#record-review p span.cell-count');
+  assert.equal(Number(await vialCount.getAttribute('data-count')),1166666.6789);
+  for (const [style,expected] of [['grouped','1,166,666.68'],['compact','1.17M'],
+    ['power','1.17 x 10^6'],['scientific','1.17E6']]) {
+    await fill('cell_format',style);
+    assert.equal(await vialCount.textContent(),expected);
+  }
+  assert.equal(await inputValue('cells_per_vial'),'1.1666666789E6');
+  assert.equal(await page.evaluate(()=>window.cultrCounts.format(999500)),'1.0E6');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await click('action_passage');
@@ -304,7 +315,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await selectVessel('vessel_id','Example flask');
   await until(contains('#quantity-label','Number of flasks'), 'external thaw count label');
   await fill('quantity','3');
-  await checkFit('phone-external-thaw');
+  await checkFit('phone-external-thaw','#preview',false);
   await save();
   await until(contains('.detail','External vials · Incoming lot A'), 'readable external history');
   await checkFreezeLabel('Flasks harvested for freezing');
@@ -343,10 +354,10 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   const destination = page.locator('#record-review td[data-column="Destination"]');
   assert.equal(await destination.evaluate(td => td.firstChild.textContent.trim()),'Second dish');
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
-  await until(contains('#record-review','9.091E3'), 'rounded density');
+  await until(contains('#record-review','9.09E3'), 'rounded density');
   await tap('#commit');
   await until('document.querySelector(".detail")?.dataset.groupId !== ' + JSON.stringify(sourceId)
-    + ' && ' + contains('.detail','9.091E3'),'same-label child history');
+    + ' && ' + contains('.detail','9.09E3'),'same-label child history');
 
   await click('action_passage');
   await fill('count_mode','total');
@@ -359,7 +370,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('dest_1_mode','live_cells');
   await fill('dest_1_cells','400000');
   await openPreview();
-  await until(contains('#record-review','0.5 mL / dish'),'concentration-only seeding volume');
+  await until(contains('#record-review','500 μL / dish'),'concentration-only seeding volume');
   await tap('#commit');
   await until(contains('.detail h2','From concentration'),'concentration-only child');
   await click('observe');

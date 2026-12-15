@@ -31,16 +31,23 @@ record_amount_item <- function(db,key,f) {
   if (length(parts)!=2L) invalid("Schedule","Reopen the schedule item.")
   i <- plan_item(db,parts[1])
   plan_validate_revision(i,as.integer(parts[2]))
-  if (i$status!="pending" || is.null(i$amounts) || !is.null(i$planned_id) ||
-      i$kind!=f$kind || !identical(i$group_id,f$group$id))
-    invalid("Schedule","This item no longer matches. Reopen the record.")
+  if (i$status!="pending") invalid("Schedule","Only pending items can supply planned quantities. Reopen the record to choose another item.")
+  if (is.null(i$amounts)) invalid("Schedule","This item has no planned quantities. Enter the quantities in the record.")
+  if (!is.null(i$planned_id) || (i$kind!=f$kind && !(isTRUE(f$freeze_plan) && i$kind=="freeze")) ||
+      !identical(i$group_id,f$group$id))
+    invalid("Schedule","The scheduled operation or group differs from this record. Reopen the record to choose a matching item.")
   i
 }
 
 # Only fields present in the schedule are copied. In particular, no measured
 # values, timestamps, labels or comments are replaced.
-apply_record_amounts <- function(session,input,item,ids,add_destination) {
+apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_plan=FALSE) {
   a <- item$amounts
+  if (freeze_plan) {
+    updateCheckboxInput(session,"include_freeze",value=TRUE)
+    a$harvested <- a$quantity
+    a$quantity <- NULL
+  }
   number <- function(key,value) {
     if (!is.null(value)) updateNumericInput(session,key,value=value)
   }

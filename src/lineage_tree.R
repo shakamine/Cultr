@@ -46,7 +46,7 @@ lineage_tree_layout <- function(groups,edges) {
 
 tree_event_marks <- function(events) {
   if (!length(events)) return(NULL)
-  kinds <- vapply(events,`[[`,"","kind")
+  kinds <- vapply(events,`[[`,"","marker_kind")
   tags$span(class="tree-marks",lapply(c("observe","feed","freeze"),function(kind) {
     rows <- events[kinds==kind]
     if (!length(rows)) return(NULL)

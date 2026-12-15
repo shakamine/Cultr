@@ -269,7 +269,6 @@ $(function () {
     }
   }
 
-  const basis={target:'Target',recorded:'Recorded',from_count:'From count'};
   function initial(g) {
     return g.initial==null ? null : window.cultrCounts.format(g.initial)+' / '+g.unit;
   }
@@ -354,7 +353,7 @@ $(function () {
       const value=present(g,k);
       cell.textContent=value??'Unknown';
       if (value==null) cell.className='cm-unknown';
-      if (k==='initial' && value!=null) cell.append(el('small','',basis[g.basis] || g.basis));
+      if (k==='initial' && value!=null) cell.append(el('small','',g.basis_label));
       mark(cell,k);
     }
     const readings=tr.insertCell();
@@ -471,7 +470,7 @@ $(function () {
       series.push(group);
     }
     const axis=hasStart(ref)?settings.axis:'calendar';
-    plot.setAttribute('aria-label',session.density?'Live cell density':'Observed confluence');
+    plot.setAttribute('aria-label',session.density?'Cell density':'Observed confluence');
     confluence.setAttribute('aria-pressed',String(!session.density));
     density.setAttribute('aria-pressed',String(session.density));
     if (session.density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));

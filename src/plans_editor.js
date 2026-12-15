@@ -259,24 +259,27 @@
         const name=normalized(label.value);
         const check=creating && (submitting || name.length>=3) && (name || !t.destination);
         let problem='';
-        if (check && !name) problem='Enter a group label.';
-        else if (check && labels.filter(x=>x===name).length>1) problem='Already entered here. Select it under New in this plan.';
-        else if (check && data.groups.some(g=>normalized(g.label)===name)) problem='This label is already in Cultures.';
-        else if (check && data.planned.some(g=>normalized(g.label)===name)) problem='Already planned. Select the existing planned group.';
+        if (check && !name) problem='Enter a label for the new planned group.';
+        else if (check && labels.filter(x=>x===name).length>1) problem='This label is already in the draft. Select the group under “New in this plan” or use a different label.';
+        else if (check && data.groups.some(g=>normalized(g.label)===name)) problem='A group in Cultures already uses this label. Enter a different label.';
+        else if (check && data.planned.some(g=>normalized(g.label)===name)) problem='This label is already in use. Select the group under “Planned groups” or use a different label.';
         label.setCustomValidity(problem);
         label.setAttribute('aria-invalid',String(!!problem));
         status.textContent=problem || (check?'Label available.':'');
         const missing=group.value.startsWith('planned:') && !data.planned.some(g=>'planned:'+g.id===group.value);
-        const ended=byId(group.value)?.status==='ended' && (copying || t.sourceId!==group.value);
-        group.setCustomValidity(missing ? 'This planned group changed. Choose another group.' :
-          ended ? 'The group has ended. Choose another group or leave this item unassigned.' : '');
+        const actual=byId(group.value);
+        const ended=actual?.status==='ended' && (copying || t.sourceId!==group.value);
+        group.setCustomValidity(missing ? 'This planned group is no longer available. Select another group or create a new planned group.' :
+          ended ? '“'+actual.label+'” has ended. Choose an active group or leave this item unassigned.' : '');
       }
       for (const r of draft) {
-        const seen=new Set();
-        for (const t of targets(r)) {
+        const seen=new Map();
+        for (const [index,t] of targets(r).entries()) {
           const ref=t.reference();
-          if (seen.has(ref)) t.group.setCustomValidity('Choose distinct source and destination groups.');
-          seen.add(ref);
+          if (seen.has(ref)) {
+            const other=seen.get(ref) ? 'destination '+seen.get(ref) : 'the source';
+            t.group.setCustomValidity('Destination '+index+' uses the same group as '+other+'. Choose a different planned group.');
+          } else seen.set(ref,index);
         }
         r.amounts.sync(r,data);
       }
@@ -533,7 +536,7 @@
     function submit(review) {
       syncGroups(true);
       for (const r of draft) {
-        r.task.setCustomValidity(r.task.required && !r.task.value.trim() ? 'Enter a value.' : '');
+        r.task.setCustomValidity(r.task.required && !r.task.value.trim() ? 'Enter a task description.' : '');
       }
       const invalid=draft.filter(r=>r.block.querySelector(':invalid'));
       if (invalid.length && !preview.hidden) togglePreview(false);

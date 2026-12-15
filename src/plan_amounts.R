@@ -15,19 +15,17 @@ plan_amount_fields <- list(
 plan_amounts <- function(db,kind,value,n_destinations) {
   if (is.null(value)) return(NULL)
   fields <- plan_amount_fields[[kind]]
-  if (!is_object(value) || is.null(fields))
-    invalid("amounts","Check the planned quantities for this item type.")
-  check <- function(x,spec) {
+  if (is.null(fields))
+    invalid("amounts",sprintf("%s has no planned quantity fields. Remove the quantities or choose another item type.",plan_kinds[[kind]]))
+  if (!is_object(value)) invalid("amounts","Reopen Planned quantities and enter one value per field.")
+  check <- function(x,spec,context=plan_kinds[[kind]]) {
     if (!is_object(x) || length(setdiff(names(x),names(spec))))
-      invalid("amounts","Unexpected planned quantity field.")
+      input_error("amounts","Use only the fields shown in Planned quantities.",context)
     x <- Filter(Negate(is.null),x)
     if (!length(x)) return(NULL)
-    result <- validate_fields(x,schema_object(spec))
+    result <- validate_fields(x,schema_object(spec),context)
     if (!is.null(result$vessel_id)) destination_vessel(db,result$vessel_id)
     result
-  }
-  pair <- function(a,b,message) {
-    if (xor(is.null(a),is.null(b))) invalid("amounts",message)
   }
   outputs <- NULL
   if (kind=="passage") {
@@ -35,19 +33,26 @@ plan_amounts <- function(db,kind,value,n_destinations) {
     value[["outputs"]] <- NULL
   }
   result <- check(value,fields)
-  pair(result[["volume"]],result$volume_unit,"Enter both a volume and its unit.")
-  pair(result$wells_per_vial,result$confluence_pct,"Enter both well equivalents and confluence.")
+  pair <- function(a,b,missing_a,missing_b) {
+    if (xor(is.null(a),is.null(b))) invalid("amounts",if (is.null(a)) missing_a else missing_b)
+  }
+  pair(result[["volume"]],result$volume_unit,
+       "Enter the collected volume.","Choose mL or μL for the collected volume.")
+  pair(result$wells_per_vial,result$confluence_pct,
+       "Enter the well equivalents per vial.","Enter confluence as a percentage from 0 to 100.")
   if (!is.null(result$wells_per_vial) && !is.null(result$cells_per_vial))
-    invalid("amounts","Choose one way to describe vial contents.")
+    invalid("amounts","For contents per vial, enter either a cell count or well equivalents with confluence.")
   if (!is.null(outputs)) {
     if (!is.list(outputs) || !is.null(names(outputs)) || length(outputs)!=max(1L,n_destinations))
-      invalid("amounts","Match the planned quantities to the current destinations.")
+      invalid("amounts","The destination list and planned quantities differ in length. Recheck each destination in Planned quantities.")
     # Null slots keep each entry aligned with its destination by position.
     spec <- destination$properties[c("quantity","vessel_id","mode","dose")]
-    outputs <- lapply(outputs,function(x) {
+    outputs <- lapply(seq_along(outputs),function(index) {
+      x <- outputs[[index]]
       if (is.null(x)) return(NULL)
-      out <- check(x,spec)
-      if (!is.null(out$dose) && is.null(out$mode)) invalid("amounts","Choose a method for the planned amount.")
+      out <- check(x,spec,paste("Destination",index))
+      if (!is.null(out$dose) && is.null(out$mode))
+        invalid("amounts",sprintf("Choose Split ratio or Live cells as the seeding method for destination %d.",index))
       out
     })
     if (any(lengths(outputs)>0L)) result$outputs <- outputs

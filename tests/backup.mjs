@@ -130,9 +130,16 @@ export async function exerciseBackup(tab) {
   await settings(true,'7','days','10');
   for (const id of ['last','next','size'])
     assert.match(await page.locator('#backup_'+id).innerText(),/\d/,id);
+  await set('#backup_interval','0');
+  await tap('#backup_save');
+  assert.match(await message.innerText(),/whole number of days or weeks.*1/);
   await set('#backup_interval','2');
   await set('#backup_unit','weeks');
+  await set('#backup_keep','1.5');
+  await tap('#backup_save');
+  assert.match(await message.innerText(),/Keep latest.*whole number.*1/);
   await set('#backup_keep','1');
+  assert.equal(await message.innerText(),'');
   await enabled.uncheck();
   await saveSettings();
   await page.reload();
@@ -179,8 +186,10 @@ export async function exerciseBackup(tab) {
   await other.page.locator('#commit').waitFor();
 
   await openBackups(page);
+  await upload.setInputFiles({name:'export.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await message.filter({hasText:'.sqlite extension'}).waitFor();
   await upload.setInputFiles({name:'invalid.sqlite',mimeType:'application/octet-stream',buffer:Buffer.from('Invalid')});
-  await message.filter({hasText:/invalid|not a|could not|incompatible|failed|cannot/i}).waitFor();
+  await message.filter({hasText:/damaged or incompatible.*another Cultr \.sqlite backup/i}).waitFor();
   assert.ok(!await dialog.isVisible());
   await action(manual,'Restore');
   await preview('3','2');

@@ -79,7 +79,8 @@ test_branch_edits <- function() {
   note <- save("note",group_id=h,occurred_at=day,note="Existing record")
   f <- form(passage)
   reject(review_edit(db,f,values(f,1L,list(dest("G")))),substr(note$event_id,1,8))
-  reject(review_edit(db,f,values(f,2:3,list(dest("H"),dest("I",31L)))))
+  excess <- review_edit(db,f,values(f,2:3,list(dest("H"),dest("I",31L))))
+  stopifnot(excess$required,!is.null(excess$shortfall))
   v <- values(f,2:3,list(dest("H",2L),dest("I")))
   v$branch$outputs[[2]]$dose <- NULL
   v$fields <- list(list(field="note",replacement_note="Included another destination"))

@@ -72,7 +72,13 @@ $(function () {
     message('');
   });
   el('save').addEventListener('click',()=>{
-    if (!el('interval').reportValidity() || !el('keep').reportValidity()) return;
+    for (const id of ['interval','keep']) {
+      if (el(id).validity.valid) continue;
+      message(id==='interval'?'Backup interval — Enter a whole number of days or weeks (1 or more).':
+        'Keep latest — Enter a whole number of backups (1 or more).',true);
+      el(id).focus();
+      return;
+    }
     action('save',{enabled:el('enabled').checked,interval:el('interval').valueAsNumber,
       unit:el('unit').value,keep:el('keep').valueAsNumber});
   });
@@ -83,10 +89,12 @@ $(function () {
   el('upload').addEventListener('change',event=>{
     const file=event.target.files[0];
     if (!file) return;
-    if (!/\.sqlite$/i.test(file.name) || file.size>128*1024*1024) {
+    const isBackup=/\.sqlite$/i.test(file.name);
+    if (!isBackup || file.size>128*1024*1024) {
       event.stopImmediatePropagation();
       event.target.value='';
-      message('Choose a Cultr .sqlite file up to 128 MB.',true);
+      message(isBackup?'This file is too large. Choose a backup of 128 MiB or less.':
+        'Choose a Cultr backup with the .sqlite extension.',true);
       return;
     }
     message('Checking backup…');

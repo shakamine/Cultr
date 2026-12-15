@@ -12,6 +12,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   const first = '.pe-row:first-child ';
   const field = (key,prefix=first) => prefix+'[name=amount_'+key+']';
   const output = (n,key) => field(key,first+'.pe-amount-output:nth-child('+n+') ');
+  const problem = selector => page.locator(selector).evaluate(input=>input.validationMessage);
   const dialogButton = name => press('#plan_dialog',name);
   const closed = () => page.locator('#plan_dialog[open]').waitFor({state:'detached'});
   const modalClosed = () => page.locator('#shiny-modal').waitFor({state:'detached'});
@@ -49,8 +50,12 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await page.locator('[data-plan-day][aria-current=date]').waitFor({state:'attached'});
   await start('freeze');
   await change(field('quantity'),'2');
+  await change(field('vials'),'1.5');
+  assert.match(await problem(field('vials')),/Vials frozen.*whole number/);
   await change(field('vials'),'4');
   await change(field('vial_mode'),'cells');
+  await click('pe-save');
+  assert.match(await problem(field('cells_per_vial')),/Cells per vial.*greater than zero/);
   await change(field('cells_per_vial'),'4,300');
   await tap('.pe-duplicate');
   assert.equal(await value(field('cells_per_vial','.pe-row:nth-child(2) ')),'4.3E3');
@@ -78,6 +83,22 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   const id = await page.locator(freeze).getAttribute('data-plan-open');
   await tap(freeze);
   await waitText('#plan_content','5,600');
+  await recordNow();
+  // Switching from a scheduled Freeze retains the suggested link and maps
+  // the planned source count to the shared collection field.
+  await click('freeze_to_passage');
+  await page.locator('#include_freeze:checked').waitFor();
+  await tap('#use_planned');
+  await waitValue('#harvested','2');
+  await waitValue('#vials','4');
+  await waitValue('#cells_per_vial','5,600');
+  await fill('dest_1_label','Shared destination');
+  await fill('dest_1_ratio','3');
+  await click('preview');
+  await waitValue('#plan_link',id);
+  await click('edit_record');
+  await dismiss();
+  await tap(freeze);
   await recordNow();
   await fill('label','Fixture lot');
   await tap('#use_planned');
@@ -113,12 +134,19 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await change(field('harvested'),'2');
   for (const [index,label] of ['Omitted','Fixture A','Fixture B'].entries()) {
     if (index) await tap('.pe-add-output');
+    if (index===2) {
+      const third='.pe-amount-output:nth-child(3) [name=destination]';
+      await page.locator(third).selectOption({label:'Fixture A · planned'});
+      assert.match(await problem(third),/Destination 3.*destination 2/);
+      await change(third,'new');
+      assert.equal(await problem(third),'');
+    }
     await change('.pe-amount-output:nth-child('+(index+1)+') [name=destination_label]',label);
   }
   await change(output(2,'quantity'),'3');
   await change(output(2,'mode'),'ratio');
   await change(output(2,'dose'),'7K');
-  assert.equal(await page.locator(output(2,'dose')).evaluate(input=>input.validity.valid),false);
+  assert.match(await problem(output(2,'dose')),/split ratio.*1:3, enter 3/);
   await change(output(2,'dose'),'7');
   await change(output(3,'mode'),'live_cells');
   await change(output(3,'dose'),'9.1E3');

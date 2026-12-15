@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { runBrowser } from './browser_session.mjs';
+
+await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,fill,set,screenshot}) => {
+  const modal=page.locator('#shiny-modal');
+  const error=page.locator('.shiny-notification-error');
+  const checkPlacement=async () => {
+    const bounds=await error.boundingBox();
+    const footer=await modal.locator('.modal-footer').boundingBox();
+    assert.ok(bounds.y + bounds.height <= footer.y + 1);
+    assert.ok(footer.y + footer.height <= page.viewportSize().height + 1);
+  };
+  const notice=async (action,pattern) => {
+    await click(action);
+    await error.filter({hasText:pattern}).waitFor();
+    assert.equal(await error.count(),1);
+    assert.doesNotMatch(await error.innerText(),/\b\w+_\w+\b|\bdose\b|out of range/i);
+    assert.equal(await page.locator('#record-review').count(),0);
+  };
+  const cancel=async () => {
+    await modal.getByRole('button',{name:'Cancel',exact:true}).click();
+    await modal.waitFor({state:'detached'});
+  };
+  await page.locator('#details .history-head').waitFor();
+  await click('observe');
+  await notice('save_record',/confluence.*0 to 100%/);
+  await error.getByRole('button',{name:'Dismiss error'}).click();
+  await error.waitFor({state:'detached'});
+  await page.locator('#confluence_pct').press('Home');
+  await fill('sampled_quantity','7');
+  await notice('save_record',/Observation for "G01".*5 vessels available.*entered 7/);
+  await cancel();
+  await tap('#details [data-event-kind=observe] [data-correct-id]');
+  await fill('edit_sampled_quantity','-1');
+  await notice('save_record',/Sampled quantity.*whole number from 1 to 1,000,000/);
+  await cancel();
+
+  await click('action_passage');
+  await set('#dest_1_label','North');
+  await set('#dest_1_ratio','0');
+  await click('add_output');
+  await set('#dest_2_label','South');
+  await set('#dest_2_ratio','5');
+  await notice('preview',/Destination "North".*Split ratio.*greater than 0/);
+  await fill('dest_1_ratio','2');
+  await fill('dest_2_quantity','1.5');
+  await notice('save_record',/Destination "South".*Number of vessels.*whole number/);
+  await fill('dest_2_quantity','1');
+  await fill('dest_2_label','');
+  await notice('preview',/Destination 2.*Group label.*required/);
+  await set('#dest_2_label','South');
+  await fill('count_mode','live');
+  await tap('.extra-fields:has(#instrument) > summary');
+  await notice('save_preset',/Preset name.*Enter a value/);
+  await set('#preset_name','New preset');
+  await set('#uncorrected_dilution','0');
+  await notice('save_preset',/Dilution multiplier to apply.*1 or more/);
+  await set('#uncorrected_dilution','1');
+  await fill('concentration','125');
+  await set('#viability_pct','101');
+  await notice('preview',/Viability.*0 to 100/);
+  await set('#viability_pct','0');
+  await notice('preview',/Viability is 0%.*live count is positive/);
+  await checkPlacement();
+  await screenshot('validation-error');
+  const desktop=page.viewportSize();
+  await page.setViewportSize({width:390,height:720});
+  await checkPlacement();
+  await screenshot('validation-error-mobile');
+  await page.setViewportSize(desktop);
+  await set('#viability_pct','80');
+  await click('preview');
+  await page.locator('#record-review').filter({hasText:'North'}).waitFor();
+  await error.waitFor({state:'detached'});
+  assert.match(await page.locator('#record-review').innerText(),/South/);
+  console.log('PASS: actionable messages, repeated attempts, named and unnamed destinations and preserved inputs.');
+});

@@ -6,7 +6,6 @@ window.cultrCompareChart = function(host) {
   const names = {feed:'Medium change',treat:'Treat',split_group:'Split',seeding:'Seeding',passage:'Passage'};
   const pointKey = e => e.key ?? e.id;
   const count = n => n===0?'0':window.cultrCounts.format(n);
-  const densityLabel = n => count(+n.toPrecision(5));
   const paths = {
     feed:'M12 2s-7 8-7 13a7 7 0 1 0 14 0c0-5-7-13-7-13ZM9 14c0 2 1 3 3 4',
     treat:'M4 13.5 13.5 4a4.6 4.6 0 1 1 6.5 6.5L10.5 20A4.6 4.6 0 1 1 4 13.5ZM8.75 8.75l6.5 6.5',
@@ -159,11 +158,13 @@ window.cultrCompareChart = function(host) {
     const shared=groups.length>1 ? 'Shared by '+groups.map(g=>g.display).join(', ') : null;
     if (e.density!=null) {
       const group=groups[0];
-      const phase=e.basis==='target'?'Seeding target':names[e.kind];
+      const phase=e.event_kind==='thaw'?'Seeding · '+e.basis_label:
+        e.basis==='target'?'Seeding target':names[e.kind];
+      const cells=e.estimated_cells!=null?count(e.estimated_cells)+' estimated cells':count(e.live_cells)+' live cells';
       const label=group.display+(group.passage!=null?' · P'+group.passage:'');
       const origin=e.kind==='seeding' && e.group_label!==group.label?'Seeded as '+e.group_label:null;
-      return [label+' · '+phase+' · '+densityLabel(e.density)+' cells/cm²',time.filter(Boolean).join(' · '),
-        count(e.live_cells)+' live cells · '+e.quantity+' × '+e.area_cm2+' cm²',origin,shared].filter(Boolean);
+      return [label+' · '+phase+' · '+count(e.density)+' cells/cm²',time.filter(Boolean).join(' · '),
+        cells+' · '+e.quantity+' × '+e.area_cm2+' cm²',origin,shared].filter(Boolean);
     }
     const owner=groups.find(g=>g.id===e.group_id)?.display || e.group_label || groups[0].display;
     const value=p.reading ? e.confluence_pct+'% · '+(e.value_basis==='measured'?'Measured':'Estimate') : names[e.kind];
@@ -299,7 +300,8 @@ window.cultrCompareChart = function(host) {
     const rough=(peak || 1)/4;
     const power=10**Math.floor(Math.log10(rough));
     const step=[1,1.25,1.5,2,2.5,3,4,5,6,8,10].map(n=>n*power).find(n=>n>=rough);
-    return {label:'Live cell density (cells/cm²)',max:4*step,format:densityLabel};
+    const title=marks.some(p=>p.e.estimated_cells!=null)?'Cell density':'Live cell density';
+    return {label:title+' (cells/cm²)',max:4*step,format:count};
   }
 
   function labelPassages(root,marks,segments,left,top,bottom) {
@@ -341,7 +343,7 @@ window.cultrCompareChart = function(host) {
     const empty=!marks.some(p=>p.reading);
     if (empty) text(host,'div',!settings.series.length && settings.axis==='elapsed' ?
       'Switch to Calendar for groups without a start date.' : settings.density ?
-      'No density data. Check the vessel area and live cell count.' : 'No observations to plot.').className='cp-plot-empty';
+      'No density data. Check the vessel area and cell count.' : 'No observations to plot.').className='cp-plot-empty';
     if (!marks.length || (empty && settings.density)) return;
     const vertical=verticalScale(marks);
     const values=[0,1,2,3,4].map(i=>vertical.max*i/4);

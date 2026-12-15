@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseInputValidation({page, click, tap, fill, screenshot}) {
+export async function exerciseInputValidation({page, click, tap, fill, save, screenshot}) {
   const date = page.locator('#performed_day input');
   const note = page.locator('#note');
   const notes = page.locator('#details [data-event-kind=note]');
@@ -173,4 +173,19 @@ export async function exerciseInputValidation({page, click, tap, fill, screensho
   assert.equal(await page.locator('#current_table [data-culture-id]').count(), 2);
   await click('action_note');
   assert.match(await modal.locator('.modal-title').innerText(), /\bname\b/);
+  await modal.getByRole('button',{name:'Cancel'}).click();
+  await modal.waitFor({state:'detached'});
+
+  // Correcting a partial End can remove the auto-selected group, even
+  // when another group still matches the text in the search box.
+  await click('action_end');
+  await fill('quantity','1');
+  await click('save_record');
+  await modal.waitFor({state:'detached'});
+  await tap('#details [data-event-kind=end] [data-correct-id]');
+  assert.equal(await search.inputValue(),'name');
+  await fill('edit_quantity','2');
+  await save();
+  await heading.filter({hasText:/^Renamed$/}).waitFor();
+  await page.waitForFunction(() => document.querySelector('#search').value === '');
 }

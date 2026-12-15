@@ -54,13 +54,12 @@ lineage_edges <- function(db, ids) {
   edges <- query(db,"SELECT r.parent_id,r.child_id,r.relation,r.event_id,e.kind,e.occurred_at,
       source.id AS source_event_id,source.occurred_at AS source_at,source.rowid AS source_order,
       source.sort_at AS source_position,e.sort_at,
-      t.stock_id,t.used_vials,a.suspension_id,COALESCE(s.parents>1,0) AS pooled
+      t.stock_id,t.used_vials,s.id AS suspension_id,COALESCE(s.parents>1,0) AS pooled
     FROM group_relations r JOIN ordered_events e ON e.id=r.event_id
-    LEFT JOIN allocations a ON a.child_id=r.child_id
-    LEFT JOIN suspensions s ON s.id=a.suspension_id
     LEFT JOIN thaw_draws t ON t.event_id=r.event_id
     LEFT JOIN frozen_stocks f ON f.id=t.stock_id
     JOIN ordered_events source ON source.id=COALESCE(f.freeze_event_id,r.event_id)
+    LEFT JOIN suspensions s ON s.event_id=source.id
     WHERE r.child_id IN (SELECT value FROM json_each(?))
     ORDER BY e.rowid,r.rowid",ids)
   edges$pooled <- as.logical(edges$pooled)
@@ -76,10 +75,18 @@ lineage_events <- function(db, groups, edges, observe, feed) {
   ids <- unique(c(groups$entry_event_id,groups$exit_event_id,edges$source_event_id))
   limits <- lapply(seq_len(nrow(groups)),function(i)
     list(id=groups$id[i],cutoff=groups$cutoff[i]))
+  # A combined passage can freeze material from several groups. Keep the
+  # original event owner for edits and mark every visible contributor.
   query(db,"WITH members AS (
       SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.cutoff') AS cutoff FROM json_each(?)
+    ), frozen_passages AS (
+      SELECT s.event_id,m.id AS source_id,m.cutoff
+      FROM members m JOIN suspension_sources ss ON ss.group_id=m.id
+      JOIN suspensions s ON s.id=ss.suspension_id
+      JOIN frozen_stocks f ON f.freeze_event_id=s.event_id
     ), visible AS (
       SELECT value AS id FROM json_each(?)
+      UNION SELECT event_id FROM frozen_passages WHERE cutoff IS NULL
       UNION SELECT e.id FROM members m JOIN events e ON e.group_id=m.id
       WHERE (m.cutoff IS NULL AND e.kind='freeze')
         OR ((m.cutoff IS NULL OR e.rowid<m.cutoff) AND
@@ -88,6 +95,10 @@ lineage_events <- function(db, groups, edges, observe, feed) {
     SELECT e.id,e.group_id,e.kind,e.occurred_at,e.sort_at,e.target_quantity,e.medium,
       o.effective_pct AS confluence_pct,o.scope,o.sampled_quantity,o.value_basis,
       COALESCE(f.id,t.stock_id) AS stock_id,
+      CASE WHEN e.kind='passage' AND f.id IS NOT NULL THEN (
+        SELECT json_group_array(source_id) FROM frozen_passages p
+        WHERE p.event_id=e.id AND (p.cutoff IS NULL OR e.rowid<=p.cutoff)
+      ) END AS freeze_sources,
       CASE WHEN e.kind='thaw' AND t.stock_id IS NULL
         THEN json_extract(d.detail_json,'$.operation.external_source') END AS external_source
     FROM visible v JOIN ordered_events e ON e.id=v.id
@@ -122,13 +133,17 @@ lineage_data <- function(db, group_id, scope="ancestors", observe=FALSE, feed=FA
       groups$exit_event_id[limited] <- groups$exit_kind[limited] <- NA_character_
     }
     events <- lineage_events(db,groups,edges,isTRUE(observe),isTRUE(feed))
-    freeze <- events$id[events$kind=="freeze"]
+    freeze <- events$id[events$kind %in% c("freeze","passage") & !is.na(events$stock_id)]
     stocks <- query(db,"SELECT s.id,s.label,s.freeze_event_id,e.group_id,e.occurred_at AS frozen_at,
         s.initial_vials,s.remaining_vials
       FROM frozen_stocks s JOIN ordered_events e ON e.id=s.freeze_event_id
       WHERE s.freeze_event_id IN (SELECT value FROM json_each(?))
       ORDER BY e.sort_at,e.rowid",json(as.list(freeze)))
     groups$cutoff <- edges$source_order <- NULL
-    list(groups=records(groups),edges=records(edges),events=records(events),stocks=records(stocks))
+    events <- lapply(records(events),function(e) {
+      if (!is.null(e$freeze_sources)) e$freeze_sources <- decode(e$freeze_sources)
+      e
+    })
+    list(groups=records(groups),edges=records(edges),events=events,stocks=records(stocks))
   })
 }

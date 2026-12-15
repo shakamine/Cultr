@@ -55,9 +55,12 @@ test_backup_store <- function() {
   store <- backup_store(db)
   stopifnot(identical(backup_settings(store),list(enabled=FALSE,interval=2L,unit="weeks",keep=1L)),
     is.null(backup_due(store)),is.null(visit(60)),length(ids())==3L)
-  for (bad in list(0,-1L,1.25,NA,Inf,"1",NULL,c(1,2))) {
-    reject(backup_configure(store,TRUE,bad,"days",1))
-    reject(backup_configure(store,TRUE,1,"days",bad))
+  for (bad in list(0,-1L,1.25,.Machine$integer.max+1,NA,Inf,"1",NULL,c(1,2))) {
+    interval <- tryCatch(backup_configure(store,TRUE,bad,"days",1),cultr_error=identity)
+    keep <- tryCatch(backup_configure(store,TRUE,1,"days",bad),cultr_error=identity)
+    stopifnot(inherits(interval,"cultr_error"),inherits(keep,"cultr_error"),
+              grepl("Backup interval.*1 to 2,147,483,647",interval$message),
+              grepl("Keep latest.*1 to 2,147,483,647",keep$message))
   }
   reject(backup_configure(store,1,1,"weeks",1))
   reject(backup_configure(store,TRUE,1,"months",1))
@@ -91,6 +94,7 @@ test_backup_store <- function() {
   execute(db,"PRAGMA foreign_keys=ON")
   stopifnot(is.null(visit(75)),scalar_text(store$error),nzchar(store$error),identical(protected,ids()),
     identical(files,list.files(directory,all.files=TRUE)),backup_last_success(store)==utc_now(day(60)))
+  stopifnot(grepl("missing data",store$error),!grepl("SQLite|foreign key",store$error))
   reject(backup_create(store,"before_restore",now=day(75)))
   store <- backup_store(db)
   execute(db,"UPDATE culture_groups SET vessel_id=? WHERE id=?",vessel,group)

@@ -10,11 +10,15 @@ test_inventory_edits <- function() {
   draft <- function(kind,...) call("preview_operation",operation=list(kind=kind,...))
   commit <- function(d,key=new_id(db)) call("commit_operation",draft_id=d$draft_id,request_id=key)
   save <- function(...) commit(draft(...))
-  reject <- function(expr) {
+  reject <- function(expr,...,code=NULL,field=NULL) {
     err <- tryCatch({force(expr);NULL},cultr_error=identity)
     stopifnot(inherits(err,"cultr_error"))
+    for (part in c(...)) stopifnot(grepl(part,err$message,fixed=TRUE))
+    if (!is.null(code)) stopifnot(err$code==code)
+    if (!is.null(field)) stopifnot(err$field==field)
   }
   at <- "2026-12-10T15:05:30Z"
+  stamp <- format(as.POSIXct("2026-12-10 15:05",tz="UTC"),"%Y-%m-%d %H:%M",tz=display_zone())
   line <- save("register_cell_line",name="Example")$entity_id
   vessel <- save("register_vessel",name="Fixture",unit="dish",area_cm2=10,area_source="A")$entity_id
   register <- function(label,qty=6L,...) save("register_group",label=label,cell_line_id=line,
@@ -27,18 +31,20 @@ test_inventory_edits <- function() {
   rows <- function(...) lapply(list(...),function(n) list(quantity=n))
   source <- register("Parent")
   id <- source$entity_id
+  reject(draft("freeze",group_id=id,quantity=7L,vials=5L,occurred_at=at),'Freeze for "Parent"',stamp,
+         "6 vessels available","entered 7",code="INSUFFICIENT_QUANTITY",field="quantity")
   obs <- save("observe",group_id=id,occurred_at=at,scope="representative",sampled_quantity=5L,confluence_pct=70)
   lot <- save("freeze",group_id=id,quantity=2L,vials=5L,occurred_at=at)
   sample <- save("harvest_supernatant",group_id=id,occurred_at=at,quantity=3L,label="Sample",volume_ml=1)
   end <- save("end",group_id=id,occurred_at=at,quantity=4L,note="Done")
-  reject(edit(source,"quantity",replacement_quantity=4L))
-  reject(edit(source,"quantity",replacement_quantity=5L))
+  reject(edit(source,"quantity",replacement_quantity=4L),'Observation for "Parent"',stamp,
+         "needs 5 vessels","would leave 4",code="VALIDATION_ERROR",field="quantity")
+  reject(edit(source,"quantity",replacement_quantity=5L),'End for "Parent"',stamp,"needs 4 vessels","would leave 3")
   change <- edit(source,"quantity",replacement_quantity=8L)
   stopifnot(qty(id)==0,detail(lot)$changes$quantity_before==6L,change$changes$impact[[1]]$replacement==2L)
   later <- change$changes$impact[-1L]
   labels <- vapply(later,`[[`,"","metric")
   ids <- vapply(list(obs,lot,sample,end),function(e) substr(e$event_id,1,8),"")
-  stamp <- format(as.POSIXct("2026-12-10 15:05",tz="UTC"),"%Y-%m-%d %H:%M",tz=display_zone())
   stopifnot(length(later)==4L,all(endsWith(labels,ids)),all(grepl(stamp,labels,fixed=TRUE)),
     identical(vapply(later,`[[`,0,"previous"),c(6,4,4,0)),
     identical(vapply(later,`[[`,0,"replacement"),c(8,6,6,2)))
@@ -60,7 +66,10 @@ test_inventory_edits <- function() {
     detail(end)$changes$quantity_after==2L,detail(sample)$changes$quantity_before==6L,
     query(db,"SELECT target_quantity FROM events WHERE id=?",obs$event_id)$target_quantity==8L)
   commit(edit(obs,"sampled_quantity",replacement_quantity=6L))
-  reject(edit(obs,"sampled_quantity",replacement_quantity=9L))
+  reject(edit(obs,"sampled_quantity",replacement_quantity=9L),'Observation for "Parent"',stamp,
+         "8 vessels available","entered 9")
+  reject(edit(sample,"quantity",replacement_quantity=7L),'Collect supernatant for "Parent"',stamp,
+         "6 vessels available","entered 7")
   commit(edit(lot,"quantity",replacement_quantity=3L))
   commit(edit(sample,"quantity",replacement_quantity=2L))
   stopifnot(qty(id)==1L,query(db,"SELECT source_quantity FROM harvest_samples")$source_quantity==2L)
@@ -70,11 +79,14 @@ test_inventory_edits <- function() {
   child <- commit(thaw("Child",2L))
   second <- commit(thaw("Other",2L))
   pending <- thaw("Not saved",1L)
-  reject(edit(lot,"vials",replacement_quantity=3L))
+  reject(thaw("Short",2L),'Thaw for "Short"','stock from "Parent"',stamp,"1 vial available","entered 2",
+         code="INSUFFICIENT_QUANTITY",field="vials")
+  reject(edit(lot,"vials",replacement_quantity=3L),'stock from "Parent"',"at least 4 vials","entered 3",
+         'Thaw for "Other"',stamp,"needs 2 vials","only 1",code="VALIDATION_ERROR",field="vials")
   commit(edit(lot,"vials",replacement_quantity=7L))
   reject(commit(pending))
   commit(edit(child,"vials",replacement_quantity=3L))
-  reject(edit(child,"vials",replacement_quantity=6L))
+  reject(edit(child,"vials",replacement_quantity=6L),"at most 5 vials","entered 6",'Thaw for "Other"',stamp,"only 1")
   stopifnot(detail(child)$changes$vials_before==7L,detail(second)$changes$vials_before==4L,
     detail(second)$changes$vials_after==2L,query(db,"SELECT remaining_vials FROM frozen_stocks")$remaining_vials==2L)
   child_id <- child$entity_id
@@ -90,7 +102,8 @@ test_inventory_edits <- function() {
                        function(e) e$id==harvested$event_id,logical(1))))
   stopifnot(qty(child_id)==3L,detail(p)$changes$allocated_ml==6,
             detail(p)$changes$allocations[[1]]$live_per_unit==2000)
-  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L,1L)))
+  over <- edit(p,"destination_quantities",replacement_quantities=rows(4L,1L))
+  stopifnot(length(over$warnings)>0L)
   stopifnot(qty(first)==2L,detail(p)$changes$allocated_ml==6)
   commit(edit(p,"destination_quantities",replacement_quantities=rows(3L,1L)))
   stopifnot(qty(first)==3L,detail(p)$changes$allocated_ml==8)
@@ -102,8 +115,10 @@ test_inventory_edits <- function() {
   reject(commit(stale))
   left <- split$children[[1]]$group_id
   right <- split$children[[2]]$group_id
-  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L,2L)))
-  reject(edit(split,"destination_quantities",replacement_quantities=rows(2L,2L)))
+  reject(edit(p,"destination_quantities",replacement_quantities=rows(4L,2L)),'Split for "First"',stamp,
+         "moved all 3 vessels","give it 4")
+  reject(edit(split,"destination_quantities",replacement_quantities=rows(2L,2L)),'Split for "First"',
+         "moved all 3 vessels","destinations total 4")
   commit(edit(split,"destination_quantities",replacement_quantities=rows(2L,1L)))
   stopifnot(qty(left)==2L,qty(right)==1L)
   pending <- edit(p,"destination_quantities",replacement_quantities=rows(3L,1L))
@@ -156,9 +171,20 @@ test_inventory_edits <- function() {
   stopifnot(group(left)$passage==12L,is.null(group(unit)$passage),is.null(group(th$entity_id)$passage))
   a <- register("Pool A")
   b <- register("Pool B",7L)
+  reject(draft("passage",group_id=a$entity_id,occurred_at=at,harvested=2L,
+    additional_pooled_sources=list(list(group_id=b$entity_id,harvested=8L)),outputs=list(output("Pooled"))),
+    'Passage for "Pool B"',stamp,"7 vessels available","entered 8",code="INSUFFICIENT_QUANTITY",field="harvested")
+  reject(draft("split_group",group_id=a$entity_id,occurred_at=at,outputs=list(list(label="Excess",quantity=7L))),
+    'Split for "Pool A"',stamp,"6 vessels available","entered 7",field="outputs")
+  reject(draft("split_group",group_id=a$entity_id,occurred_at=at,
+    outputs=list(list(label="Repeat",quantity=1L),list(label="REPEAT",quantity=1L))),
+    '"REPEAT"',"different label",field="label")
   pooled <- save("passage",group_id=a$entity_id,occurred_at=at,harvested=2L,
     additional_pooled_sources=list(list(group_id=b$entity_id,harvested=2L)),outputs=list(output("Pooled"),output("Other pooled")))
   # The pooled record belongs to A, but the changed balance is B's.
+  reject(edit(b,"quantity",replacement_quantity=1L),'Passage for "Pool B"',stamp,"needs 2 vessels","would leave 1")
+  reject(edit(pooled,"source_quantities",replacement_quantities=rows(2L,8L)),'Passage for "Pool B"',stamp,
+         "7 vessels available","entered 8",field="quantity")
   update <- edit(b,"quantity",replacement_quantity=5L)
   later <- update$changes$impact[-1L]
   stopifnot(length(later)==1L,later[[1]]$group_id==b$entity_id,
@@ -177,7 +203,12 @@ test_inventory_edits <- function() {
   commit(edit(b,"passage",replacement_passage=4L))
   stopifnot(group(a$entity_id)$passage==0L,group(pooled$children[[1]]$group_id)$passage==5L,
     group(pooled$children[[2]]$group_id)$passage==5L)
+  reject(draft("passage",group_id=a$entity_id,occurred_at=at,harvested=1L,
+    additional_pooled_sources=list(list(group_id=b$entity_id,harvested=1L)),outputs=list(output("Another pool"))),
+    'Cannot pool "Pool A" and "Pool B"',"passage numbers differ (0 and 4)",field="additional_pooled_sources")
   single <- register("Single",1L)
+  reject(draft("split_group",group_id=single$entity_id,occurred_at=at,outputs=list(list(label="Only",quantity=1L))),
+    'Split for "Single"',stamp,"at least 2 vessels","Only 1 is available",field="outputs")
   frozen <- save("freeze",group_id=single$entity_id,quantity=1L,vials=1L,occurred_at=at)
   commit(edit(single,"quantity",replacement_quantity=2L))
   commit(edit(frozen,"vials",replacement_quantity=2L))

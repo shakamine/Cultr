@@ -65,12 +65,18 @@ plan_id_value <- function(x) {
 }
 plan_item <- function(db,id) {
   result <- plan_records(query(db,paste(plan_select,"WHERE i.id=?"),plan_id_value(id)))
-  if (!length(result)) invalid("schedule","Item no longer available. Reopen Plans.")
+  if (!length(result)) invalid("schedule","This item is no longer on the schedule. Reopen Plans to see the current items.")
   result[[1]]
+}
+plan_item_summary <- function(item) {
+  if (is.null(item$kind)) return("This scheduled item")
+  what <- if (item$kind=="task") paste0("Task “",item$title,"”") else plan_kinds[[item$kind]]
+  paste(c(what,if (!is.null(item$group_label)) paste0("for “",item$group_label,"”"),
+          if (!is.null(item$day)) paste("on",item$day),item$time),collapse=" ")
 }
 plan_validate_revision <- function(item,revision) {
   if (!is.numeric(revision) || length(revision)!=1L || !isTRUE(item$revision==revision))
-    invalid("schedule","Item changed. Reopen it to review the latest version.")
+    invalid("schedule",paste(plan_item_summary(item),"changed. Reopen it in Plans to review the latest version."))
   invisible(item)
 }
 plan_audit <- function(db,id,action,before,reason,source_id=NULL) {
@@ -151,9 +157,10 @@ plan_schedule <- function(day,time,zone) {
   list(day=day,time=time)
 }
 plan_group <- function(db,id,previous=NULL) {
-  row <- query(db,"SELECT status FROM culture_groups WHERE id=?",plan_id_value(id))
-  if (!nrow(row) || (row$status!="active" && !identical(previous,id)))
-    invalid("Group","Select an active group or leave the item unassigned.")
+  row <- query(db,"SELECT label,status FROM culture_groups WHERE id=?",plan_id_value(id))
+  if (!nrow(row)) invalid("Group","This group is no longer available. Choose an active group.")
+  if (row$status!="active" && !identical(previous,id))
+    invalid("Group",sprintf("“%s” has ended. Choose an active group.",row$label))
   id
 }
 
@@ -180,7 +187,7 @@ plan_draft_groups <- function(db,rows,previous,copying) {
       if (!is.null(key)) {
         name <- plan_text(d$planned_label,"Planned group") %||% ""
         if (!is.null(created$definitions[[key]]) && created$definitions[[key]]!=name)
-          invalid("Destination","Check the planned group names.")
+          invalid("Destination","This destination has two labels. Use the same label wherever you select it.")
         created$definitions[[key]] <- name
       }
       # Duplicating an anonymous passage gets independent destination IDs.
@@ -196,7 +203,7 @@ plan_draft_groups <- function(db,rows,previous,copying) {
 reserve_planned_name <- function(created,label) {
   if (!nzchar(label)) return()
   if (tolower(label) %in% created$reserved)
-    invalid("Group","This group label is in use. Choose the existing group or enter another name.")
+    invalid("Group",sprintf("A group already uses “%s”. Enter a different planned group label.",label))
   created$reserved <- c(created$reserved,tolower(label))
 }
 
@@ -205,7 +212,7 @@ plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
   planned <- plan_text(row$planned_id,"Planned group")
   if (!is.null(planned)) {
     position <- match(plan_id_value(planned),created$saved$id)
-    if (is.na(position)) invalid("Group","Unknown planned group.")
+    if (is.na(position)) invalid("Group","This planned group is no longer available. Select another group or create a new planned group.")
     id <- created$copies[[planned]] %||% planned
     if (!is.null(label)) {
       original <- vapply(previous$destinations,`[[`,"","planned_id")
@@ -213,7 +220,7 @@ plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
           (id==planned && !planned %in% original))
         invalid("Group","Only an unnamed destination on this passage can be named here.")
       if (is.null(created$renamed[[id]])) reserve_planned_name(created,label)
-      else if (created$renamed[[id]]!=label) invalid("Group","Check the planned group names.")
+      else if (created$renamed[[id]]!=label) invalid("Group","This destination has two labels. Use the same label wherever you select it.")
       created$renamed[[id]] <- label
     }
     return(id)
@@ -231,7 +238,8 @@ plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
     reserve_planned_name(created,label)
     created$groups[[key]] <- list(id=new_planned_group(db,label),label=label)
   }
-  if (created$groups[[key]]$label!=label) invalid("Group","Check the planned group names.")
+  if (created$groups[[key]]$label!=label)
+    invalid("Group","This planned group has two labels. Use the same label wherever you select it.")
   created$groups[[key]]$id
 }
 
@@ -242,18 +250,24 @@ plan_row <- function(db,row,zone,created,previous=NULL) {
   if (row$kind=="task" && is.null(title)) invalid("Task","Enter a task description.")
   group <- plan_text(row$group_id,"Group")
   planned <- plan_placeholder(db,row,created)
-  if (!is.null(group) && !is.null(planned)) invalid("Group","Use one target per item.")
+  if (!is.null(group) && !is.null(planned)) invalid("Group","Choose either an active group or a planned group for this item.")
   if (!is.null(group)) plan_group(db,group,previous$group_id)
   dest <- row$destinations %||% list()
-  if (!is.list(dest) || !is.null(names(dest)) || length(dest)>50L ||
-      (length(dest) && row$kind!="passage")) invalid("Destination","Only a passage can specify up to 50 destinations.")
+  if (!is.list(dest) || !is.null(names(dest))) invalid("Destination","Select destinations from the list of planned groups.")
+  if (length(dest)>50L) invalid("Destination","A passage can have at most 50 destinations. Remove the extra destinations.")
+  if (length(dest) && row$kind!="passage") invalid("Destination","Only passages have destinations. Remove them or choose Passage.")
   destinations <- lapply(dest,function(d) {
     if (!is_object(d) || !is.null(d$group_id)) invalid("Destination","Select a planned group.")
     id <- plan_placeholder(db,d,created,destination=TRUE,previous=previous)
     list(planned_id=id)
   })
-  if (anyDuplicated(c(planned,vapply(destinations,`[[`,"","planned_id"))))
-    invalid("Destination","Choose distinct source and destination groups.")
+  ids <- vapply(destinations,`[[`,"","planned_id")
+  if (!is.null(planned) && planned %in% ids)
+    invalid("Destination",sprintf("Destination %d uses the source group. Choose a different planned group.",match(planned,ids)))
+  duplicate <- anyDuplicated(ids)
+  if (duplicate)
+    invalid("Destination",sprintf("Destination %d uses the same group as destination %d. Choose a different planned group.",
+                                  duplicate,match(ids[duplicate],ids)))
   amounts <- plan_amounts(db,row$kind,row$amounts,length(destinations))
   if (!length(destinations) && length(amounts$outputs)) {
     id <- plan_placeholder(db,object(),created,destination=TRUE)
@@ -285,11 +299,12 @@ plan_save <- function(db,a,zone,reason) {
     if (!copying && (!edit || is.null(row$id))) return(NULL)
     old <- plan_item(db,row$id)
     plan_validate_revision(old,row$revision)
-    if (edit && old$status!="pending") invalid("Schedule","Only pending items can be edited.")
+    if (edit && old$status!="pending")
+      invalid("Schedule",sprintf("%s is %s. Select only pending items to edit.",plan_item_summary(old),old$status))
     old
   })
   old_ids <- unlist(lapply(previous,function(i)i$id))
-  if (anyDuplicated(old_ids)) invalid("Schedule","An item was selected twice.")
+  if (anyDuplicated(old_ids)) invalid("Schedule","The same item appears twice. Remove one copy from the selection.")
   sources <- unique(unlist(lapply(previous,function(i)i$plan_id)))
   if (edit && !length(sources)) invalid("Schedule","Reopen the item to edit it.")
   rename <- edit && length(sources)==1L && "name" %in% names(a) &&
@@ -382,7 +397,8 @@ plan_mutate <- function(db,a,zone) {
     return(change(list(status="pending"),"Restored"))
   if (a$op=="task" && i$kind=="task" && i$status=="completed" && identical(a$checked,FALSE))
     return(change(list(status="pending",completed_at=NULL),"Reopened task"))
-  if (i$status!="pending") invalid("schedule","This item is no longer pending.")
+  if (i$status!="pending")
+    invalid("schedule",sprintf("%s is %s. Reopen it in Plans to see the available actions.",plan_item_summary(i),i$status))
   if (a$op=="task" && i$kind=="task" && isTRUE(a$checked))
     return(change(list(status="completed",completed_at=utc_now(),needs_review=0L),"Completed task"))
   if (a$op=="cancel") return(change(list(status="canceled"),"Canceled"))
@@ -396,7 +412,7 @@ plan_mutate <- function(db,a,zone) {
   if (a$op=="undo") {
     last <- query(db,"SELECT before_json FROM plan_history WHERE item_id=? AND revision=? AND action='Moved'",
                   i$id,i$revision)
-    if (!nrow(last)) invalid("schedule","This move can no longer be undone.")
+    if (!nrow(last)) invalid("schedule","The last change was not a move. Edit the item to set its date.")
     return(change(decode(last$before_json)[c("day","time")],"Undid move"))
   }
   if (a$op=="link") {

@@ -3,7 +3,7 @@
 compare_groups <- function(db,group_id) {
   roots <- "group_id FROM group_episodes WHERE cell_line_id=(
     SELECT cell_line_id FROM group_episodes WHERE group_id=?)"
-  query(db,paste0(membership_path(roots),"
+  groups <- query(db,paste0(membership_path(roots),"
     SELECT g.id,g.label,g.status,g.quantity,l.name AS cell_line,l.clone,ep.passage,
       ep.started_at,ep.started_on,v.name AS vessel,v.unit,origin.medium,g.treatment,
       origin.id AS seed_origin,entry.id AS seed_event,entry.kind AS seed_kind,entry.group_id AS seed_owner,
@@ -14,6 +14,9 @@ compare_groups <- function(db,group_id) {
         WHEN 'thaw' THEN 'Thaw' END AS start_type,
       CAST(coalesce(a.live_per_unit,json_extract(d.detail_json,'$.seed_live_per_unit'))
         AS REAL) AS initial,
+      CAST(json_extract(d.detail_json,'$.changes.measurement.counts.live_cells') AS REAL) AS seed_thaw_live,
+      CAST(json_extract(d.detail_json,'$.operation.cells_per_vial') AS REAL)
+        *json_extract(d.detail_json,'$.operation.vials') AS seed_estimate,
       CASE WHEN a.live_per_unit IS NOT NULL THEN
         CASE a.mode WHEN 'live_cells' THEN 'target' ELSE 'from_count' END
         WHEN json_extract(d.detail_json,'$.seed_live_per_unit') IS NOT NULL THEN 'recorded'
@@ -25,10 +28,22 @@ compare_groups <- function(db,group_id) {
     LEFT JOIN allocations a ON a.child_id=p.gid
     LEFT JOIN ordered_events entry ON entry.id=coalesce(a.event_id,(
       SELECT id FROM events WHERE group_id=p.gid AND kind IN ('register_group','thaw')))
-    LEFT JOIN event_details d ON d.event_id=entry.id AND entry.kind='register_group'
+    LEFT JOIN event_details d ON d.event_id=entry.id AND entry.kind IN ('register_group','thaw')
     WHERE NOT EXISTS (SELECT 1 FROM group_relations r WHERE r.child_id=p.gid
       AND r.relation='split')
     ORDER BY g.label,g.id"),group_id)
+  # A thaw measurement covers the entire suspension. Even a measured zero
+  # takes precedence over the nominal cell count on the vials.
+  measured <- is.finite(groups$seed_thaw_live)
+  estimated <- !measured & is.finite(groups$seed_estimate)
+  groups$initial[measured] <- groups$seed_thaw_live[measured]/groups$seed_quantity[measured]
+  groups$initial[estimated] <- groups$seed_estimate[estimated]/groups$seed_quantity[estimated]
+  groups$basis[measured] <- "thaw_measured"
+  groups$basis[estimated] <- "vial_label"
+  labels <- c(target="Target",recorded="Recorded",from_count="From count",
+              thaw_measured="Measured at thaw",vial_label="Vial label (estimate)")
+  groups$basis_label <- unname(labels[groups$basis])
+  groups
 }
 
 # A split inherits the original entry, including its quantity. Each destination
@@ -37,7 +52,7 @@ compare_seeds <- function(groups,zone) {
   seeds <- groups[groups$id==groups$seed_origin & !is.na(groups$start_label) &
     is.finite(groups$initial) & is.finite(groups$seed_area),]
   if (!nrow(seeds)) return(list())
-  # A date-only registration has no event ordering key for the culture start.
+  # A date-only registration or thaw has no exact culture start time.
   # Anchor it to the local date for layout only, keeping the supplied precision.
   dated <- is.na(seeds$seed_sort_at)
   if (any(dated)) {
@@ -49,9 +64,11 @@ compare_seeds <- function(groups,zone) {
     event_kind=seeds$seed_kind,group_id=seeds$seed_owner,group_label=seeds$label,
     occurred_at=ifelse(is.na(seeds$started_at),seeds$started_on,seeds$started_at),
     sort_at=seeds$seed_sort_at,time_label=seeds$start_label,basis=seeds$basis,
-    live_cells=seeds$initial*seeds$seed_quantity,quantity=seeds$seed_quantity,
+    basis_label=seeds$basis_label,quantity=seeds$seed_quantity,
+    live_cells=ifelse(seeds$seed_kind=="thaw",seeds$seed_thaw_live,seeds$initial*seeds$seed_quantity),
+    estimated_cells=ifelse(seeds$basis=="vial_label",seeds$seed_estimate,NA_real_),
     unit=seeds$unit,area_cm2=seeds$seed_area,density=seeds$initial/seeds$seed_area)
-  valid <- is.finite(points$live_cells) & is.finite(points$density)
+  valid <- (is.finite(points$live_cells) | is.finite(points$estimated_cells)) & is.finite(points$density)
   split(records(points[valid,]),seeds$id[valid])
 }
 

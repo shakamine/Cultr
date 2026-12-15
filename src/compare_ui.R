@@ -44,11 +44,14 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus) {
     target <- edit_target(db,e$id,g)
     values <- list(Group=paste(g$label,"·",substr(g$id,1,8)),Performed=local_time(target$occurred_at,zone))
     if (!is.null(e$density)) {
-      values <- list(Group=e$group_label,Date=e$time_label,`Live cells/cm²`=signif(e$density,5),
-        `Live cells`=e$live_cells,Vessels=paste(e$quantity,unit_name(e$unit,e$quantity!=1)),
-        `Area per vessel`=paste(e$area_cm2,"cm²"))
+      counts <- if (!is.null(e$estimated_cells))
+        list(`Estimated cells/cm²`=e$density,`Estimated cells`=e$estimated_cells) else
+        list(`Live cells/cm²`=e$density,`Live cells`=e$live_cells)
+      values <- c(list(Group=e$group_label,Date=e$time_label),counts,
+        list(Vessels=paste(e$quantity,unit_name(e$unit,e$quantity!=1)),
+             `Area per vessel`=paste(e$area_cm2,"cm²")))
       if (e$kind=="seeding") {
-        values$Basis <- switch(e$basis,target="Target",recorded="Recorded",from_count="From count")
+        values$Basis <- e$basis_label
         if (e$event_kind=="passage") values$Source <- paste("Passage from",g$label)
       }
     } else if (e$kind=="observe") {

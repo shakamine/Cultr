@@ -27,6 +27,21 @@ group <- save(pre("register_group", c(fixture$group, list(cell_line_id = lines$e
 code_is("CONFLICT", pre("register_group", list(label=paste0(fixture$group$label,"\u3000"),
   cell_line_id=lines$entity_id,vessel_id=vessel$entity_id,quantity=1L)))
 id <- group$entity_id
+# Messages use form labels while callers can still identify the original input.
+check_input <- function(op,key,pattern) {
+  err <- tryCatch(call_tool("preview_operation",list(operation=op),mcp),cultr_error=identity)
+  stopifnot(inherits(err,"cultr_error"),err$code=="VALIDATION_ERROR",identical(err$field,key),
+            grepl(pattern,err$message),!grepl(paste0("\\b",key,"\\b"),err$message))
+}
+output <- list(label="North",vessel_id=vessel$entity_id,quantity=1L,mode="live_cells",dose=0)
+passage <- list(kind="passage",group_id=id,occurred_at="2026-12-01",harvested=1L,outputs=list(output))
+check_input(passage,"dose",'Destination "North".*Live cells per vessel.*greater than 0')
+passage$outputs[[1]]$mode <- "ratio"
+check_input(passage,"dose",'Destination "North".*Split ratio.*greater than 0')
+check_input(list(kind="correct",group_id=id,event_id=group$event_id,field="sampled_quantity",
+                 replacement_quantity=-1L),"replacement_quantity","Sampled quantity.*whole number from 1 to 1,000,000")
+check_input(list(kind="register_vessel",name="Example",unit="dish",area_cm2=-1),
+            "area_cm2","Culture area.*greater than 0")
 criteria <- list(group_id = id)
 group_inputs <- c(fixture$observation, criteria)
 obs <- pre("observe", group_inputs)

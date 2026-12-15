@@ -41,7 +41,7 @@ $(function () {
     const invalid=previous && !el('passages').validity.valid;
     el('next').disabled=busy || !selected.size || invalid;
     el('message').textContent=busy?'Preparing…':!selected.size?'Select at least one group.':
-      invalid?'Enter a positive whole number.':'';
+      invalid?'Enter a whole number of passages (1 or more).':'';
   }
   function loading(value) {
     busy=value;
@@ -205,7 +205,7 @@ $(function () {
       if ([...selected].some(id=>!choices.has(id))) {
         selected.clear();
         status();
-        return error('A group is unavailable. Select the groups to export.');
+        return error('A group is unavailable. Use Add groups to choose again.');
       }
       chips();
     } else preview(data.preview);

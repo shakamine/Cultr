@@ -53,8 +53,15 @@ export_destination_rows <- function(db,ids,fields) {
   stats::setNames(lapply(rows$snapshot[keep],decode),rows$id[keep])
 }
 
+export_passage_stock <- function(stock,fields) {
+  if (is.null(stock)) return(NULL)
+  keys <- names(stock_fields)
+  if (!fields$storage) keys <- setdiff(keys,"storage_location")
+  export_scalars(stock,keys)
+}
+
 export_correction <- function(ch, events, group_ids, fields, destination_rows=NULL) {
-  if (!fields$corrections || !ch$field %in% c(names(edit_labels),"destinations","measurement","remaining",
+  if (!fields$corrections || !ch$field %in% c(names(edit_labels),"destinations","freeze","measurement","cells_per_vial","remaining",
       "group_label","vessel_id","cell_line_id","culture_start","initial_treatment","seed_live_per_unit")) return(NULL)
   field <- ch$field
   if ((field=="note" && !fields$notes) || (field=="performed_by" && !fields$operator) ||
@@ -70,9 +77,13 @@ export_correction <- function(ch, events, group_ids, fields, destination_rows=NU
     out$previous <- visible(ch$previous)
     out$replacement <- visible(ch$replacement)
     if (identical(out$previous,out$replacement)) return(NULL)
+  } else if (field=="freeze") {
+    out["previous"] <- list(export_passage_stock(ch$previous,fields))
+    out["replacement"] <- list(export_passage_stock(ch$replacement,fields))
+    if (identical(out$previous,out$replacement)) return(NULL)
   } else if (field=="measurement") {
-    out$previous <- export_measurement(list(input=ch$previous))
-    out$replacement <- export_measurement(list(input=ch$replacement))
+    out["previous"] <- list(export_measurement(list(input=ch$previous)))
+    out["replacement"] <- list(export_measurement(list(input=ch$replacement)))
   } else if (field %in% c("source_quantities","destination_quantities")) {
     # Positions refer to the original transfer. Resolve IDs before filtering
     # either side, then suppress the entire edit if only a sibling changed.
@@ -101,8 +112,7 @@ export_correction <- function(ch, events, group_ids, fields, destination_rows=NU
 }
 
 export_measurement <- function(m) {
-  input <- export_scalars(m$input,c("count_mode","concentration","volume_ml","viability_pct",
-    "uncorrected_dilution","instrument","counted_at","consumed_ml"))
+  input <- export_scalars(m$input,names(counter_fields))
   if (!length(input)) return(NULL)
   out <- c(input,export_scalars(m,c("concentration_unit","formula_version")))
   out$volume_unit <- "mL"
@@ -129,6 +139,8 @@ export_transfer <- function(e, groups, group_ids, fields) {
       export_scalars,keys=c("group_id","harvested","remaining"))
     out$measurement <- export_measurement(ch$measurement)
     out$suspension_id <- d$suspension_id
+    out$stock_id <- d$stock_id
+    out$freeze <- export_passage_stock(d$operation$freeze,fields)
   } else out$remaining <- ch$remaining
   indices <- which(vapply(d$children,function(child) child$group_id %in% group_ids,TRUE))
   out$destinations <- lapply(indices,function(i) {
@@ -201,16 +213,18 @@ export_records <- function(db, events, group_ids, fields) {
     if (kind %in% c("freeze","thaw")) {
       out$stock_id <- d$stock_id
       out$vials <- op$vials
+      out$measurement <- export_measurement(ch$measurement)
     }
     if (kind=="freeze") {
       out$stock_label <- op$label
       if (fields$storage) out$storage_location <- op$storage_location
-      out <- c(out,export_scalars(op,names(vial_fields)))
+      out <- c(out,export_scalars(op,names(c(freezing_fields,vial_fields))))
     }
     if (kind=="thaw") {
       out$source_type <- ch$source_type
       if (!is.null(d$stock_id)) out$stock_label <- stocks[[d$stock_id]]$label
       out$external_source <- op$external_source
+      out <- c(out,export_scalars(op,"cells_per_vial"))
     }
     if (kind %in% harvest_kinds) {
       out$sample_id <- d$sample_id
@@ -234,13 +248,17 @@ export_field_definitions <- function() list(
   sources="Source groups in scope. harvested counts vessels used. The passage total and correction totals previous_harvested and replacement_harvested cover the entire pool.",
   destinations="Groups created by the event within scope. A split continues the episode. Destinations of one passage share a suspension_id.",
   measurement="Recorded counter inputs. concentration is live or total cells/mL per count_mode. viability_pct is percent. uncorrected_dilution is a multiplier. consumed_ml is the volume used for counting.",
-  counts="Derived live, total and dead counts from the measurement. Names ending in _cells_ml use cells/mL and _cells use cells in the full suspension.",
+  counts="Derived live, total and dead counts from the measurement. Names ending in _cells_ml use cells/mL and _cells cover the full suspension at passage, freezing or thaw.",
   dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, the target live cells per vessel.",
   live_basis="recorded means entered at registration, target means intended dose, from_count means derived from a count when available.",
   live_per_unit="Live cells per destination vessel. live_per_cm2 is derived cells per square centimeter. fraction_per_unit and ml_per_unit are the derived pool fraction and mL per vessel.",
   volume_ml="Recorded suspension or collected volume in mL. Display units such as uL (microliters) do not rescale stored mL or correction values.",
-  vials="Vials frozen or used at thaw. Contents per vial are cells_per_vial or well equivalents (wells_per_vial) with confluence_pct.",
-  stock_id="Frozen lot identifier shared by its freeze and registered thaws. External thaws have no managed stock ID. sample_id identifies a collected sample.",
+  vials="Vials frozen or used at thaw. A freeze can record well equivalents (wells_per_vial) with confluence_pct.",
+  cells_per_vial="Cells per vial recorded at freezing or read from the vial label at thaw. A measurement of the full suspension is recorded separately.",
+  freezing_medium="Medium recorded for frozen vials, independent of the culture medium.",
+  volume_per_vial_ml="Recorded volume of one frozen vial in mL, independent of the total suspension volume.",
+  freeze="A frozen lot recorded during passage shares the passage's sources and measurement. Its label, vial count and contents describe the stock.",
+  stock_id="Frozen lot identifier shared by its freeze or passage and registered thaws. External thaws have no managed stock ID. sample_id identifies a collected sample.",
   corrections="A correct record names the target_event_id and field, previous and replacement values and optional reason. A null replacement clears the field. The target already reflects the latest value.",
   linked_plan="Completed item linked directly by event_id. day and time are scheduled in the lab zone. amounts are planned values only. Planned volume uses volume_unit. Output positions match planned destinations, which may differ from recorded groups."
 )

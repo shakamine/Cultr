@@ -22,7 +22,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await find('#inventory_title h1').waitFor();
     assert.equal(await find('#operator_label').innerText(),'Test user');
     await tap('.display-options summary');
-    assert.match(await find('.option-menu #zone_offset').innerText(),/TZ: UTC/);
+    assert.match(await find('.option-menu #time_zone').innerText(),/^Time zone: E[SD]T$/);
     await tap('.display-options summary');
     for (const [action,input,value] of [['add_line','line_name','Test line'],['add_vessel','vessel_name','Test plate']]) {
       await click('masters');

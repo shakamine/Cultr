@@ -22,6 +22,31 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,tap,click,screen
   const logos = await page.locator('.brand img').evaluateAll(images=>
     images.map(img=>img.naturalWidth>0 && img.naturalHeight>0 ? img.currentSrc : null));
   assert.deepEqual(logos,[tabIcon,tabIcon],'Main and Help headers load the tab icon');
+  const home = async (selector='.mast .brand') => {
+    await tap(selector);
+    await page.locator('#inventory_title h1').filter({hasText:'Current cultures'}).waitFor();
+    assert.equal(await page.locator('#inventory').inputValue(),'active');
+    assert.equal(await page.locator('#search').inputValue(),'G01');
+    assert.equal(await page.locator('#tab_cultures').getAttribute('aria-current'),'page');
+  };
+  await page.locator('#search').fill('G01');
+  await tap('#details [data-lineage-id]');
+  await page.locator('#lineage_page h1').waitFor();
+  await home('.mast .brand img');
+  await tap('#details [data-compare-id]');
+  await page.locator('#compare_page h1').waitFor();
+  await click('tab_plans');
+  await page.locator('#plans_view').waitFor();
+  await home();
+  await page.selectOption('#inventory','frozen');
+  await page.locator('#inventory_title h1').filter({hasText:'Frozen stock'}).waitFor();
+  await tap('#help_open');
+  await home('#help_page .brand');
+  await tap('#tab_plans');
+  await tap('.display-options > summary');
+  await click('backup_open');
+  await page.locator('#backup_page').waitFor();
+  await home();
   const light = await background(page,'body');
   await choose('Auto');
   await page.reload();

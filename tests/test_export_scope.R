@@ -108,6 +108,59 @@ test_export_scope <- function() {
   from_stock <- Filter(function(x) x$child_id==chosen,source$links)[[1L]]
   stopifnot(from_stock$stock_id==freeze$stock_id,from_stock$source_event_id==freeze$event_id)
 
+  # Follow both pooled sources to one passage, without bringing its other
+  # destinations or either group's post-transfer observations into a thaw.
+  parent <- function(label) save("register_group",label=label,quantity=2L,passage=2L,
+    vessel_id=vessel,cell_line_id=line,started_on="2026-05-01")$entity_id
+  a <- parent("Input A")
+  b <- parent("Input B")
+  stock <- list(label="Joint stock",vials=2L,cells_per_vial=15,storage_location="ShelfOld")
+  combined <- save("passage",group_id=a,harvested=1L,occurred_at=day,
+    additional_pooled_sources=list(list(group_id=b,harvested=1L)),count_mode="live",
+    concentration=100,volume_ml=2,freeze=stock,outputs=list(output("Unrelated seed")))
+  later_ids <- c(observe(a,60),observe(b,70))
+  draw <- save("thaw",stock_id=combined$stock_id,vials=1L,label="Joint thaw",
+               quantity=1L,vessel_id=vessel,occurred_at=day)
+  thaw_id <- draw$entity_id
+  review <- function(storage=FALSE) api("get_review_snapshot",group_ids=list(thaw_id),
+    scope="ancestors",fields=list(corrections=TRUE,storage=storage))
+  view <- review()
+  row <- one(view$records,combined$event_id)
+  stopifnot(identical(ids(read(thaw_id)$events),draw$event_id),
+    identical(read(thaw_id,"previous",1L),read(thaw_id,"ancestors")),
+    setequal(ids(view$groups),c(a,b,thaw_id)),setequal(ids(view$links,"parent_id"),c(a,b)),
+    length(view$links)==2L,all(ids(view$links,"source_event_id")==combined$event_id),
+    all(ids(view$links,"suspension_id")==combined$suspension_id),
+    !any(later_ids %in% ids(view$records)),!grepl("Unrelated seed|Shelf",json(view)),
+    !grepl(child(combined),json(view),fixed=TRUE),!length(row$destinations),
+    identical(row$stock_id,combined$stock_id),isTRUE(row$freeze$cells_per_vial==15),
+    length(row$sources)==2L,isTRUE(row$measurement$counts$live_cells==200))
+
+  # A storage-only edit is invisible when exporting without storage, down
+  # to its audit reason and the ID used to page through the review.
+  revise <- function(reason) {
+    g <- group_snapshot(db,a)
+    target <- edit_target(db,combined$event_id,g)
+    f <- list(kind="passage",event_id=combined$event_id,group=g,target=target,
+              destination_ids=child(combined),version=change_version(db))
+    op <- target$detail$operation
+    op$freeze <- stock
+    commit_edit(db,f,list(branch=op,dest_ids=1L,reason=reason),list(channel="shiny",client="Export scope"))
+  }
+  stock$storage_location <- "ShelfNew"
+  revise("ShelfReason")
+  stopifnot(identical(view$snapshot_id,review()$snapshot_id))
+  stock$label <- "Updated joint stock"
+  revise("Relabeled")
+  updated <- review()
+  corrections <- Filter(function(e) e$kind=="correct",updated$records)
+  stopifnot(length(corrections)==1L,identical(corrections[[1]]$field,"freeze"),
+    identical(corrections[[1]]$previous$label,"Joint stock"),
+    identical(corrections[[1]]$replacement$label,stock$label),
+    identical(one(updated$records,draw$event_id)$stock_label,stock$label),
+    identical(one(updated$records,combined$event_id)$freeze$label,stock$label),
+    !grepl("Shelf|storage_location",json(updated$records)),grepl("ShelfReason",json(review(TRUE)$records)))
+
   # Unknown passage numbers and a reused label do not change the budget.
   # Include the boundary group's own entry, even when its owner is outside.
   original <- save("register_group",label="Same",quantity=1L,vessel_id=vessel,cell_line_id=line)$entity_id

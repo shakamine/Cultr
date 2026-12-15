@@ -147,6 +147,11 @@ $(function () {
     switchPage(false);
     if (el('lineage_page').getClientRects().length) el('lineage_close').click();
   });
+  document.querySelector('.mast .brand').addEventListener('click',()=>{
+    el('tab_cultures').click();
+    if (el('compare_page').getClientRects().length) el('compare_close').click();
+    if (el('inventory').value!=='active') $(el('inventory')).val('active').trigger('change');
+  });
   const ref = i=>({id:i.id,revision:i.revision});
   function saveAction(i,op,values={},message='Schedule updated.') {
     request({op,...ref(i),...values},()=>{
@@ -275,11 +280,13 @@ $(function () {
       if (!dialog.open) return;
       const {content,footer}=section('Link existing record',{back:backTo(i),topic:'complete'});
       content.append(summary(i));
-      if (!result.events.length) return content.append('No matching unlinked records.');
+      if (!result.events.length) return content.append(i.group_id ?
+        'No unlinked records match this operation and group. Check the group in Edit.' :
+        'No unlinked records match this operation. Check the item type in Edit.');
       const event=choose('Performed record',result.events);
       content.append(event.field);
       footer.append(primary('Confirm link',()=>{
-        if (!event.input.value) return error('Choose a record.');
+        if (!event.input.value) return error('Choose a performed record to link to this item.');
         saveAction(i,'link',{event_id:event.input.value},'Record linked.');
       }));
     });
@@ -357,7 +364,7 @@ $(function () {
       const single=i.kind==='split_group' && data.groups.find(g=>g.id===i.group_id)?.quantity===1;
       const canRecord=!single && !i.planned_id && (creation?unassigned:normalTarget);
       if (i.kind!=='task' && !canRecord) {
-        const hint = single ? 'Split requires at least two vessels.' :
+        const hint = single ? 'This group has only one vessel. Choose a group with at least two vessels to split.' :
           i.planned_id ? 'Link this planned group to an active group when it is available.' :
           creation ? 'Link a saved record, or clear the group in Edit to register a new group.' :
           'Assign an active group to record this operation.';

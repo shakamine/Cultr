@@ -18,6 +18,35 @@ branch_source_values <- function(sources,labels) {
   lapply(sources,function(s) list(group_id=s$group_id,label=labels[[s$group_id]],quantity=s$harvested))
 }
 
+# A frozen destination uses the passage's own event ID. Keep the stock ID
+# stable across corrections, especially after vials have been drawn.
+edit_frozen_destination <- function(db,event,stock_id,stock,source,impact) {
+  if (!is.null(stock)) validate_stock(db,stock,event)
+  if (is.null(stock_id)) {
+    impact(source,"Vials remaining",0L,stock$vials)
+    return(insert_stock(db,event,stock))
+  }
+  old <- records(query(db,paste(stock_select,"WHERE s.id=?"),stock_id))[[1]]
+  if (is.null(stock)) {
+    if (old$remaining_vials!=old$initial_vials)
+      invalid("freeze",stock_removal_reason(db,event) %||% "Keep this stock. Some vials have already been thawed.")
+    linked <- query(db,"SELECT id,revision FROM plan_items WHERE event_id=? AND kind='freeze'",event)
+    if (nrow(linked)) {
+      plan_change(db,linked$id,linked$revision,list(status="pending",event_id=NULL,completed_at=NULL,needs_review=1L),
+                  "Frozen destination removed")
+      impact(source,"Linked Freeze item","Completed","Pending")
+    }
+    impact(source,"Vials remaining",old$remaining_vials,0L)
+    execute(db,"DELETE FROM frozen_stocks WHERE id=?",stock_id)
+    return(NULL)
+  }
+  if (old$initial_vials!=stock$vials) replay_stock_draws(db,old,stock$vials,impact)
+  execute(db,"UPDATE frozen_stocks SET label=?,storage_location=?,cells_per_vial=?,wells_per_vial=?,
+    confluence_pct=?,revision=revision+1 WHERE id=?",stock$label,stock$storage_location,stock$cells_per_vial,
+    stock$wells_per_vial,stock$confluence_pct,stock_id)
+  stock_id
+}
+
 # Called by both review_edit's rolled-back savepoint and commit_edit's write
 # transaction. No new event or second debit is made for a missed destination.
 apply_branch_edit <- function(db,f,op,dest_ids) {
@@ -31,7 +60,6 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   op <- validate_fields(op,operation_schemas[[f$kind]])
   op$occurred_at <- original$occurred_at
   op$destination_passage <- original$destination_passage
-  if (!is.null(op$counted_at)) op$counted_at <- utc_instant(op$counted_at,"counted_at")
   target <- query(db,"SELECT rowid AS pos,target_quantity FROM events WHERE id=?",event)
   passage <- f$kind=="passage"
   template <- branch_edit_template(db,detail)
@@ -59,7 +87,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     adjust_group_inventory(db,id,delta,target$pos,impact,allow_split_change=TRUE)
   record("destinations",previous,replacement)
   labels <- vapply(op$outputs,`[[`,"","label")
-  if (anyDuplicated(label_keys(labels))) invalid("label","Destination labels must be distinct.")
+  check_destination_labels(labels)
   changed <- is.na(index)
   for (i in which(!is.na(index))) {
     old <- before[[index[i]]]
@@ -89,9 +117,11 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       delta <- entered[[i]]$harvested-s$harvested
       if (!delta) next
       label <- parent_labels[[s$group_id]]
-      if (delta>s$remaining) invalid("harvested",paste("Insufficient vessels in",label))
+      if (delta>s$remaining)
+        invalid("harvested",inventory_limit(if (is.null(op$freeze)) "passage" else "freeze_passage",
+          label,op$occurred_at,s$harvested+s$remaining,entered[[i]]$harvested))
       if (!s$remaining && delta<0 && label_keys(label) %in% label_keys(labels))
-        invalid("label",paste("Choose a different destination label before reopening",label))
+        invalid("label",sprintf('This change would reopen "%s". Choose a different destination label.',label))
       adjust(s$group_id,-delta)
       sources[[i]]$harvested <- entered[[i]]$harvested
       sources[[i]]$remaining <- s$remaining-delta
@@ -109,11 +139,15 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     prior_allocations <- ch$allocations
     amounts <- passage_amounts(db,op,sources)
     record("measurement",measurement_input(original),amounts$measurement$input)
+    if (json(original$freeze)!=json(op$freeze)) {
+      record("freeze",original$freeze,op$freeze)
+      detail$stock_id <- edit_frozen_destination(db,event,detail$stock_id,op$freeze,f$group,impact)
+    }
     ch[names(amounts)] <- amounts
     group_ids <- parents
   } else {
     check_labels(db,op$outputs[changed])
-    remaining <- split_remaining(target$target_quantity,op$outputs)
+    remaining <- split_remaining(target$target_quantity,op$outputs,f$group$label,op$occurred_at)
     adjust(op$group_id,remaining-ch$remaining)
     record("remaining",ch$remaining,remaining)
     ch$remaining <- remaining
@@ -147,9 +181,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })
   write_detail(db,event,detail)
-  moved <- passage && day_only(op$occurred_at) && !identical(original$counted_at,op$counted_at) &&
-    length(refresh_day_order(db,target$pos,op$occurred_at,"counted_at"))>0L
   if (length(impacts)) fields[[1]]$impact <- impacts
-  list(fields=fields,impact=impacts,removed=removals,added=additions,required=moved,
+  list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
        group_ids=unique(c(group_ids,intersect(ids,old_ids),vapply(impacts,`[[`,"","group_id"))))
 }

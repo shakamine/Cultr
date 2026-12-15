@@ -52,6 +52,70 @@ day_bounds <- function(day,zone=Sys.getenv("CULTR_TZ","America/New_York")) {
 earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else x
 latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else x
 
+time_action <- function(kind,label=NULL) {
+  name <- switch(kind,culture_start="Culture start",feed="Feed",note="Note",
+                 freeze_passage="Freeze & Passage",plan_kinds[[kind]])
+  if (is.null(label)) name else sprintf('%s for "%s"',name,label)
+}
+
+time_order_error <- function(field,kind,label,at,other,direction,stock=FALSE) {
+  zone <- display_zone()
+  cause <- if (stock) switch(other$kind,
+    freeze="the Freeze for this stock",
+    passage="the Freeze & Passage for this stock",
+    thaw=sprintf('the %s Thaw from this stock for "%s"',if (direction=="before") "previous" else "next",other$label)
+  ) else time_action(other$kind,if (other$label!=label) other$label)
+  message <- sprintf("%s cannot be %s %s (%s).",time_action(kind,label),direction,cause,
+                     local_time(other$occurred_at,zone,show_zone=TRUE))
+  # A date-only transfer can follow a timed record on the same day. Give the
+  # user the actual limit without attributing a clock time to the transfer.
+  if (direction=="before" && day_only(other$occurred_at) && !day_only(at) &&
+      substr(local_time(at,zone),1,10)==other$occurred_at)
+    message <- paste0(message," Because of earlier work that day, choose ",
+                      local_time(other$sort_at,zone,show_zone=TRUE)," or later.")
+  invalid(field,message)
+}
+
+# Draws consume the stock in entry order. When moving an existing draw, the
+# neighbors on both sides constrain it. External Thaws have no stock ledger.
+check_stock_time <- function(db,stock_id,label,at,position=Inf) {
+  if (is.null(stock_id)) return()
+  events <- query(db,"SELECT e.rowid AS position,e.kind,e.occurred_at,e.sort_at,g.label
+    FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
+    WHERE e.id IN (SELECT freeze_event_id FROM frozen_stocks WHERE id=?
+                   UNION ALL SELECT event_id FROM thaw_draws WHERE stock_id=?)
+    ORDER BY e.rowid",stock_id,stock_id)
+  previous <- tail(events[events$position<position,],1)
+  later <- head(events[events$position>position,],1)
+  if (nrow(previous) && latest_at(at)<previous$sort_at)
+    time_order_error("occurred_at","thaw",label,at,previous,"before",stock=TRUE)
+  if (nrow(later) && earliest_at(at)>latest_at(later$occurred_at))
+    time_order_error("occurred_at","thaw",label,at,later,"after",stock=TRUE)
+}
+
+# Prefer a named event (especially Thaw or Passage) when it also marks the
+# culture start. Registration itself may have been logged much later.
+check_not_before <- function(group,kind,at,prior,field) {
+  last <- latest_at(at)
+  bound <- if (nrow(prior)) prior[match(max(prior$sort_at),prior$sort_at),]
+  start <- group$started_at %||% group$started_on
+  if (!is.null(start)) {
+    first <- earliest_at(start)
+    if (is.null(bound) || first>bound$sort_at)
+      bound <- list(kind="culture_start",label=group$label,occurred_at=start,sort_at=first)
+  }
+  if (!is.null(bound) && last<bound$sort_at)
+    time_order_error(field,kind,group$label,at,bound,"before")
+}
+
+check_not_after <- function(group,kind,at,later,field) {
+  if (!nrow(later)) return()
+  ends <- vapply(later$occurred_at,latest_at,"")
+  limit <- min(ends)
+  if (earliest_at(at)>limit)
+    time_order_error(field,kind,group$label,at,later[match(limit,ends),],"after")
+}
+
 insert_episode <- function(db,id,line,at,passage,source) {
   date <- day_only(at)
   execute(db,"INSERT INTO episodes VALUES (?,?,?,?,?,?,?)",id,line,
@@ -81,8 +145,6 @@ day_order_key <- function(db,id,bounds) {
               AND (e.kind!='note' OR t.kind IN ('split_group','passage','freeze','harvest_cells','end')))
              OR e.id IN related)
       UNION ALL SELECT started_at FROM group_episodes WHERE group_id IN participants
-      UNION ALL SELECT json_extract(d.detail_json,'$.operation.counted_at')
-        FROM target t JOIN event_details d ON d.event_id=t.id WHERE t.kind='passage'
     )
     SELECT max(at) AS prior FROM times WHERE at BETWEEN ? AND ?",
     id,id,id,bounds[1],bounds[2])$prior
@@ -97,9 +159,10 @@ save_day_order <- function(db,id,day) {
 
 # A correction can move a later day-only transfer along the same day. An
 # exact record in a successor group or a later draw still limits that move.
-check_later_times <- function(db,id,key,field) {
+check_later_times <- function(db,id,key,field,edited) {
   conflict <- query(db,"WITH target AS (
-      SELECT rowid AS position,group_id,kind FROM events WHERE id=?
+      SELECT e.rowid AS position,e.group_id,e.kind,e.occurred_at,g.label
+      FROM events e JOIN culture_groups g ON g.id=e.group_id WHERE e.id=?
     ), affected AS (
       SELECT group_id FROM target
       UNION SELECT parent_id FROM group_relations,target WHERE event_id=? AND kind='passage'
@@ -109,12 +172,18 @@ check_later_times <- function(db,id,key,field) {
       UNION SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks f ON f.id=t.stock_id WHERE f.freeze_event_id=?
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON a.stock_id=b.stock_id WHERE b.event_id=?
     )
-    SELECT e.id,e.kind,e.occurred_at FROM events e,target t WHERE e.rowid>t.position AND length(e.occurred_at)>10
+    SELECT e.kind,e.occurred_at,g.label,t.kind AS transfer,t.occurred_at AS day,t.label AS source
+    FROM events e JOIN culture_groups g ON g.id=e.group_id CROSS JOIN target t
+    WHERE e.rowid>t.position AND length(e.occurred_at)>10
       AND e.kind NOT IN ('correct','register_group') AND e.occurred_at<?
-      AND (e.group_id IN affected OR e.id IN linked) LIMIT 1",
+      AND (e.group_id IN affected OR e.id IN linked) ORDER BY e.occurred_at,e.rowid LIMIT 1",
     id,id,id,id,id,key)
-  if (nrow(conflict)) invalid(field,paste("This time would put a later linked record before its source.",
-    conflict$kind,conflict$occurred_at,substr(conflict$id,1,8)))
+  if (nrow(conflict)) {
+    change <- if (is.null(edited)) "This change" else paste("Changing",time_action(edited))
+    invalid(field,sprintf("%s would put %s (%s) after %s (%s).",change,
+      time_action(conflict$transfer,conflict$source),conflict$day,
+      time_action(conflict$kind,conflict$label),local_time(conflict$occurred_at,display_zone(),show_zone=TRUE)))
+  }
 }
 
 revise_event_time <- function(db,changes) {
@@ -123,12 +192,12 @@ revise_event_time <- function(db,changes) {
   position <- query(db,"UPDATE events SET occurred_at=? WHERE id=? RETURNING rowid AS position",value,id)$position
   if (day_only(value)) save_day_order(db,id,value) else if (day_only(changes$previous))
     execute(db,"DELETE FROM event_day_order WHERE event_id=?",id)
-  refresh_day_order(db,position,c(changes$previous,value),"replacement_at")
+  refresh_day_order(db,position,c(changes$previous,value),"replacement_at",changes$target_kind)
 }
 
 # Rebuild from the edited or withdrawn record in entry order. Return the kinds
 # that moved, since an untimed Feed can move when another record changes.
-refresh_day_order <- function(db,position,times,field) {
+refresh_day_order <- function(db,position,times,field,edited=NULL) {
   zone <- display_zone()
   moved <- character()
   dates <- unique(vapply(times,function(x) {
@@ -145,7 +214,7 @@ refresh_day_order <- function(db,position,times,field) {
       if (key==e$sort_at) next
       if (key>e$sort_at && e$kind %in% c("split_group","passage",
                                        "freeze","thaw","harvest_cells","end"))
-        check_later_times(db,e$id,key,field)
+        check_later_times(db,e$id,key,field,edited)
       execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)
       moved <- union(moved,e$kind)
     }

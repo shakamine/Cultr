@@ -27,6 +27,10 @@ test_record_edits <- function() {
   stock_id <- stored$stock_id
   original_thaw <- save(draft("thaw",stock_id=stock_id,occurred_at=start,label="Original thaw",
                               vessel_id=dish,quantity=1L,vials=1L))
+  birth <- list(group=group_snapshot(db,origin$entity_id),target=list(kind="register_group"))
+  blocked <- tryCatch(edit_birth(db,birth,list(cell_line_id=new_id(db))),cultr_error=identity)
+  stopifnot(inherits(blocked,"cultr_error"),blocked$field=="cell_line_id",
+            grepl('cell line for "Stock source". Thaw on .*created group "Original thaw"',blocked$message))
   previous <- save(draft("harvest_supernatant",group_id=id,occurred_at=start,quantity=1L,label="Existing",volume_ml=1))
   DBI::dbDisconnect(db)
   db <- open_database(file)

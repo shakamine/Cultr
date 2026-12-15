@@ -63,13 +63,14 @@ for (field in inherited_destination_fields) {
 split_destination <- schema_object(list(label = string_field(), quantity = int_field()), c("label","quantity"))
 source_fields <- list(group_id = id_field, occurred_at = performed_field)
 operation_schemas$register_group$properties$seed_live_per_unit <- nonnegative_field
+counter_fields <- list(count_mode = string_field(values=c("live","total")), concentration = nonnegative_field,
+  volume_ml = positive_field, viability_pct = list(type="number",minimum=0,maximum=100),
+  uncorrected_dilution = list(type="number",minimum=1), instrument = string_field(), consumed_ml = nonnegative_field)
+counter_kinds <- c("passage","freeze","thaw")
 operation_schemas$passage <- operation_schema("passage", c(source_fields, list(harvested = int_field(),
   destination_passage = int_field(0L),
-  additional_pooled_sources = array_field(schema_object(list(group_id=id_field, harvested=int_field()), c("group_id","harvested"))),
-  volume_ml = positive_field, consumed_ml = nonnegative_field, count_mode = string_field(values=c("live","total")),
-  concentration = nonnegative_field, viability_pct = list(type="number",minimum=0,maximum=100),
-  uncorrected_dilution = list(type="number",minimum=1), instrument = string_field(), counted_at = instant_field,
-  outputs = array_field(destination)), note_fields), c(names(source_fields),"harvested","outputs"))
+  additional_pooled_sources = array_field(schema_object(list(group_id=id_field, harvested=int_field()), c("group_id","harvested")))),
+  counter_fields, list(outputs = array_field(destination)), note_fields), c(names(source_fields),"harvested","outputs"))
 operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(outputs=array_field(split_destination)),note_fields),
   c(names(source_fields),"outputs"))
 operation_schemas$treat <- operation_schema("treat", c(source_fields,list(
@@ -82,14 +83,18 @@ lifecycle_schema <- function(kind, fields, required) {
 }
 vial_fields <- list(cells_per_vial=positive_field, wells_per_vial=positive_field,
                     confluence_pct=list(type="number",minimum=0,maximum=100))
-operation_schemas$freeze <- lifecycle_schema("freeze", c(list(quantity = int_field(), label = string_field(),
-  vials = int_field(), storage_location = string_field()),
-  vial_fields), c("quantity", "vials"))
+freezing_fields <- list(freezing_medium=string_field(),volume_per_vial_ml=positive_field)
+freezing_fields$freezing_medium$minLength <- 0L
+stock_fields <- c(list(label=string_field(),vials=int_field(),storage_location=string_field()),freezing_fields,vial_fields)
+operation_schemas$freeze <- lifecycle_schema("freeze",c(list(quantity=int_field()),stock_fields,counter_fields),
+  c("quantity","vials"))
+operation_schemas$passage$properties$freeze <- schema_object(stock_fields,"vials")
 operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field,
   external_source = string_field(300L, "Label, lot or origin of vials held outside Cultr."),
   cell_line_id = id_field, passage = int_field(0L), occurred_at = performed_field,
   vials = int_field(), label = string_field(), vessel_id = id_field, quantity = int_field(),
-  medium = string_field(), treatment = string_field(), location = string_field()), note_fields),
+  cells_per_vial = nonnegative_field, medium = string_field(), treatment = string_field(), location = string_field()),
+  counter_fields, note_fields),
   c("occurred_at", "vials", "label", "vessel_id", "quantity"))
 operation_schemas$thaw$oneOf <- list(
   list(required = list("stock_id"), `not` = list(anyOf = lapply(c("external_source","cell_line_id","passage"),
@@ -107,6 +112,7 @@ edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluenc
   occurred_at="Performed at",value_basis="Value basis",
   medium="Medium",location="Culture location",treatment="Treatment",instrument="Counter or method",
   stock_label="Frozen stock label",storage_location="Freezer / box location",vial_contents="Contents per vial",
+  freezing_medium="Freezing medium",volume_per_vial_ml="Volume per vial (mL)",
   sample_label="Sample label",volume_ml="Collected volume",external_source="External vial source",
   quantity="Vessel quantity", vials="Vial quantity", passage="Passage number",
   source_quantities="Harvested quantities", destination_quantities="Destination quantities",
@@ -185,31 +191,79 @@ normalize_text <- function(x) {
 
 single_line_separators <- "[[:cntrl:]\u2028\u2029]"
 
-checked_text <- function(x, field, max_length) {
-  if (!scalar_text(x)) invalid(field, "Expected text.")
+# The API keeps its field keys. Messages use the names shown on the form.
+validation_label <- function(key,values=NULL) {
+  kind <- if (scalar_text(values[["kind"]])) values[["kind"]] else ""
+  if (startsWith(key,"replacement_") && scalar_text(values[["field"]]) &&
+      values[["field"]] %in% names(edit_labels)) return(edit_labels[[values[["field"]]]])
+  switch(key,
+    name=if (kind %in% c("register_cell_line","edit_cell_line")) "Cell line name" else
+         if (kind %in% c("register_vessel","edit_vessel")) "Vessel name" else
+         if ("uncorrected_dilution" %in% names(values)) "Preset name" else "Name",
+    label=if (kind=="freeze" || (kind=="" && "vials" %in% names(values))) "Frozen stock label" else
+          if (kind %in% harvest_kinds) "Sample label" else "Group label",
+    dose=if (identical(values[["mode"]],"live_cells")) "Live cells per vessel" else "Split ratio",
+    area_cm2="Culture area (cm²)", vessel_id="Vessel type", cell_line_id="Cell line",
+    quantity="Number of vessels", harvested="Harvested vessels", outputs="Destinations",
+    additional_pooled_sources="Additional source groups", mode="Seeding method",
+    vials=if (kind=="thaw") "Vials thawed" else if (kind=="freeze") "Vials frozen" else "Number of vials",
+    wells_per_vial="Well equivalents per vial", cells_per_vial="Cells per vial",
+    volume_ml=if (kind %in% harvest_kinds) "Collected volume" else "Cell suspension (mL, total)",
+    consumed_ml=,consumed_ul="Volume taken for counting (µL)", uncorrected_dilution="Dilution multiplier to apply",
+    count_mode="Counter reading", concentration="Concentration (cells/mL)", viability_pct="Viability (%)",
+    seed_live_per_unit="Initial live cells per vessel", destination_passage="Passage number for new groups",
+    reason="Reason for edit", occurred_at="Performed date", volume="Collected volume",
+    if (key %in% names(edit_labels)) edit_labels[[key]] else tools::toTitleCase(gsub("_"," ",key)))
+}
+
+input_error <- function(key,reason,label=validation_label(key)) {
+  invalid(key,paste(label,reason,sep=" — "))
+}
+
+number_prompt <- function(spec) {
+  limit <- function(n) format(n,scientific=FALSE,big.mark=",",trim=TRUE)
+  number <- if (spec$type=="integer") "a whole number" else "a number"
+  bounds <- if (!is.null(spec$exclusiveMinimum)) paste("greater than",limit(spec$exclusiveMinimum))
+    else if (!is.null(spec$minimum) && !is.null(spec$maximum)) paste("from",limit(spec$minimum),"to",limit(spec$maximum))
+    else if (!is.null(spec$minimum)) paste("of",limit(spec$minimum),"or more")
+    else if (!is.null(spec$maximum)) paste("up to",limit(spec$maximum))
+  paste0(paste(c("Enter",number,bounds),collapse=" "),".")
+}
+
+checked_text <- function(x, field, max_length, label=validation_label(field)) {
+  if (!scalar_text(x)) input_error(field,"Enter text.",label)
   x <- normalize_text(x)
-  if (nchar(x) > max_length) invalid(field, paste("Use at most", max_length, "characters."))
+  if (nchar(x) > max_length) input_error(field,paste("Use at most",max_length,"characters."),label)
   if (tolower(field) %in% c("note", "notes", "replacement_note")) {
-    if (grepl("[[:cntrl:]]", gsub("[\n\t]", "", x))) invalid(field, "Invalid text.")
-  } else if (grepl(single_line_separators, x)) invalid(field, "Use a single line without tabs.")
+    if (grepl("[[:cntrl:]]", gsub("[\n\t]", "", x))) input_error(field,"Remove hidden control characters or paste as plain text.",label)
+  } else if (grepl(single_line_separators, x)) input_error(field,"Use a single line without tabs.",label)
   x
 }
 
-validate_string <- function(x, key, spec) {
-  x <- checked_text(x, key, spec$maxLength)
+validate_string <- function(x, key, spec, label=validation_label(key)) {
+  x <- checked_text(x, key, spec$maxLength,label)
   if (!nzchar(x) && identical(spec$minLength,0L)) return(NULL)
-  if (!nzchar(x)) invalid(key, "Enter a value.")
-  if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) invalid(key, "Unsupported value.")
-  if (!is.null(spec$pattern) && !grepl(spec$pattern, x)) invalid(key, "Invalid identifier.")
+  if (!nzchar(x)) input_error(key,"Enter a value.",label)
+  if (!is.null(spec$enum) && !x %in% unlist(spec$enum)) input_error(key,"Choose one of the available options.",label)
+  if (!is.null(spec$pattern) && !grepl(spec$pattern, x)) input_error(key,"The selected ID is invalid.",label)
   x
 }
 
-validate_fields <- function(value, schema) {
+row_label <- function(key,item,i) {
+  name <- if (is_object(item)) item[["label"]]
+  if (key=="outputs" && scalar_text(name) && nzchar(normalize_text(name)) && nchar(name)<=120L)
+    return(sprintf('Destination "%s"',normalize_text(name)))
+  paste(switch(key,outputs="Destination",additional_pooled_sources="Additional source","Row"),i)
+}
+
+validate_fields <- function(value, schema, context=NULL) {
+  label <- function(key) paste(c(context,validation_label(key,value)),collapse=" · ")
+  fail <- function(key,reason) input_error(key,reason,label(key))
   if (!is_object(value)) invalid("arguments", "Expected a JSON object with unique keys.")
   extra <- setdiff(names(value), names(schema$properties))
   if (length(extra)) invalid(extra[1], "Unknown field.")
   missing <- setdiff(unlist(schema$required), names(value))
-  if (length(missing)) invalid(missing[1], "Required field is missing.")
+  if (length(missing)) fail(missing[1],"This field is required.")
   # Canonical field ordering makes hashes independent of JSON member order.
   result <- object()
   for (key in intersect(names(schema$properties), names(value))) {
@@ -221,27 +275,25 @@ validate_fields <- function(value, schema) {
       x <- validate_fields(x, operation_schemas[[kind]])
     } else if (identical(spec$type, "array")) {
       if (!is.list(x) || !is.null(names(x)) || length(x) < spec$minItems || length(x) > spec$maxItems)
-        invalid(key, "Invalid number of rows.")
+        fail(key,sprintf("Use %d to %d rows.",spec$minItems,spec$maxItems))
       if (identical(spec$items$type,"string")) {
         x <- lapply(x, validate_string, key=key, spec=spec$items)
-      } else x <- lapply(x, validate_fields, schema = spec$items)
+      } else x <- lapply(seq_along(x),function(i) validate_fields(x[[i]],spec$items,row_label(key,x[[i]],i)))
     } else if (identical(spec$type,"object")) {
-      x <- validate_fields(x, spec)
+      x <- validate_fields(x,spec,if (key=="freeze") "Freeze")
     } else if (identical(spec$type,"boolean")) {
       if (!is.logical(x) || length(x)!=1L || is.na(x)) invalid(key,"Expected true or false.")
     } else if (identical(spec$type, "string")) {
-      x <- validate_string(x, key, spec)
+      x <- validate_string(x,key,spec,label(key))
       # Preserve an explicit clear in the draft until source defaults are resolved.
       if (is.null(x) && key %in% inherited_destination_fields && identical(schema,destination)) x <- ""
       if (is.null(x)) next
     } else {
-      if (!is.numeric(x) || length(x) != 1L || !is.finite(x)) invalid(key, "Expected a finite number.")
-      if (x < (spec$minimum %||% -Inf) || x > (spec$maximum %||% Inf) ||
-          (!is.null(spec$exclusiveMinimum) && x <= spec$exclusiveMinimum)) invalid(key, "Number is out of range.")
-      if (spec$type == "integer") {
-        if (x != floor(x)) invalid(key, "Expected a whole number.")
-        x <- as.integer(x)
-      }
+      if (!is.numeric(x) || length(x)!=1L || !is.finite(x) ||
+          x < (spec$minimum %||% -Inf) || x > (spec$maximum %||% Inf) ||
+          (!is.null(spec$exclusiveMinimum) && x <= spec$exclusiveMinimum) ||
+          (spec$type=="integer" && x!=floor(x))) fail(key,number_prompt(spec))
+      if (spec$type=="integer") x <- as.integer(x)
     }
     result[[key]] <- x
   }

@@ -21,16 +21,18 @@ plan_next <- function(id) {
 
 # Launch the usual form against the exact ID, independently of inventory filters.
 plan_record_group <- function(db,item) {
-  if (item$status!="pending" || item$kind=="task" || !is.null(item$planned_id))
-    invalid("schedule","Choose a pending operation with an actual target.")
+  if (item$status!="pending") invalid("schedule","Record now is only available for pending items. Reopen the item in Plans.")
+  if (item$kind=="task") invalid("schedule","Use Complete task in Plans to finish this task.")
+  if (!is.null(item$planned_id))
+    invalid("schedule","Link this planned group to an active group before recording the operation.")
   if (item$kind %in% c("thaw","register_group") && !is.null(item$group_id))
     invalid("schedule","Link an existing record or clear the group before recording a new group.")
   if (item$kind %in% c("thaw","register_group")) return(NULL)
-  if (is.null(item$group_id)) invalid("schedule","Choose an active group first.")
+  if (is.null(item$group_id)) invalid("schedule","This item is unassigned. Choose Assign group in Plans to select an active group.")
   plan_group(db,item$group_id)
   g <- group_snapshot(db,item$group_id)
   if (item$kind=="split_group" && g$quantity<2L)
-    invalid("schedule","Split requires at least two vessels.")
+    invalid("schedule",sprintf("“%s” has only one vessel. Choose a group with at least two vessels to split.",g$label))
   v <- query(db,"SELECT name,unit FROM vessels WHERE id=?",g$vessel_id)
   g$vessel <- v$name
   g$quantity_unit <- v$unit
