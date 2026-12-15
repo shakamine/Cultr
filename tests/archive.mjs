@@ -91,6 +91,26 @@ await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screensh
   await click('new_group');
   await set('#label','H01');
   await modal.locator('.label-status').filter({hasText:'Label available'}).waitFor();
-  await cancel();
-  console.log('PASS: archive preview, selection, filters, label counts, visibility and reuse.');
+  await set('#quantity','1');
+  await click('save_record');
+  await modal.waitFor({state:'detached'});
+  await page.locator('#details h2').filter({hasText:/^H01$/}).waitFor();
+
+  // The voided End belongs to the archived group even after its name is reused.
+  await set('#inventory','ended');
+  await page.locator('#show_archived').check();
+  await labels.filter({hasText:proposed}).click();
+  await page.locator('#details h2').filter({hasText:proposed}).waitFor();
+  await tap('#details [data-event-kind=end] [data-correct-id]');
+  await click('pick_void');
+  await click('confirm_void');
+  await modal.waitFor({state:'detached'});
+  await set('#inventory','active');
+  await labels.filter({hasText:proposed}).click();
+  await page.locator('#details h2').filter({hasText:proposed}).waitFor();
+  await page.locator('#details .history-show-voided').check();
+  const voided = page.locator('#details .history-voided[data-event-kind=end]');
+  await voided.locator('summary').click();
+  assert.ok((await voided.locator('.history-body').innerText()).includes(proposed+' · 1 → 0 active vessels'));
+  console.log('PASS: archive preview, selection, filters, label counts, visibility, reuse and void history.');
 });

@@ -126,7 +126,12 @@ test_archive_records <- function() {
   id <- external$entity_id
   ending <- save("end",group_id=id,quantity=1L,occurred_at=day)
   commit_archive(db,archive_candidates(db),id)
+  register("External")
+  archived <- history(id,ending)$details$changes$source
+  stopifnot(archived==require_group(db,id)$label,archived!="External")
   commit_void(db,preview_void(db,ending$event_id))
+  voided <- history(id,ending)
+  stopifnot(!is.null(voided$voided),identical(voided$details$changes$source,archived))
   row <- history(id,external)
   stopifnot(require_group(db,id)$status=="active",row$details$changes$source=="External",
     row$details$changes$destination==require_group(db,id)$label,is.null(row$edits[[1]]$editor),

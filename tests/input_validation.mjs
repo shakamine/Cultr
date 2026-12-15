@@ -188,4 +188,18 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await save();
   await heading.filter({hasText:/^Renamed$/}).waitFor();
   await page.waitForFunction(() => document.querySelector('#search').value === '');
+
+  // An accidental registration should not leave the dashboard filtered to a missing group.
+  await click('new_group');
+  await fill('label','Accidental');
+  await fill('quantity','1');
+  await click('save_record');
+  await heading.filter({hasText:/^Accidental$/}).waitFor();
+  assert.equal(await search.inputValue(),'Accidental');
+  await tap('#details [data-event-kind=register_group] [data-correct-id]');
+  await click('pick_void');
+  await click('confirm_void');
+  await modal.waitFor({state:'detached'});
+  await heading.filter({hasText:/^Renamed$/}).waitFor();
+  assert.equal(await search.inputValue(),'');
 }

@@ -141,7 +141,7 @@ plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_it
 plan_snapshot <- function(db,zone,at=Sys.time()) {
   today <- format(at,"%Y-%m-%d",tz=zone)
   clock <- format(at,"%H:%M",tz=zone)
-  list(today=today,now=clock,zone=zone,kinds=plan_kinds,version=plan_version(db),
+  list(today=today,now=clock,zone=zone,kinds=plan_kinds,
     items=lapply(plan_records(query(db,paste(plan_select,"ORDER BY i.day IS NULL,i.day,i.time,i.rowid"))),function(i) {
       i$title <- i$title %||% plan_kinds[[i$kind]]
       i$needs_review <- i$needs_review==1L

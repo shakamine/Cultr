@@ -391,7 +391,7 @@ $(function () {
     show();
   }
   const views=window.cultrPlanViews(panel,{
-    amountText,icon,
+    amountText,icon,group,
     print:options=>{
       prepare(true);
       printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group,helpButton});

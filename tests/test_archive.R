@@ -75,8 +75,12 @@ test_archive <- function(path="") {
   long <- strrep("Q",120L)
   last <- register(long)
   end(last,"2026-11-21")
+  search <- list(status="ended",search=long)
   stopifnot(commit(candidates(),last)==1L,nchar(group_snapshot(db,last)$label)==120L,
-            list_cultures(db,list(status="ended",search=long))$cultures[[1]]$id==last)
+            !length(list_cultures(db,search,show_archived=FALSE)$cultures),
+            list_cultures(db,search,show_archived=TRUE)$cultures[[1]]$id==last,
+            list_cultures(db,search)$cultures[[1]]$id==last,
+            list_cultures(db,list(status="ended",search="B4"),show_archived=FALSE)$cultures[[1]]$id==manual)
   stopifnot(commit(candidates(),manual)==1L,!nrow(candidates()))
   cat("PASS: archive selection, local dates, labels, reservations, scope and change history.\n")
 }

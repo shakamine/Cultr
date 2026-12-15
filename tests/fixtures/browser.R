@@ -37,6 +37,15 @@ browser_fixture <- function(path,scenario) {
     save("passage",list(group_id=source,harvested=1L,occurred_at="2026-12-07T03:30Z",
       freeze=list(label="Lot B",vials=2L,storage_location="Box B",cells_per_vial=200L),
       outputs=list(list(label="G03",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
+    group$passage <- 3L
+    group$label <- "G04"
+    primary <- save("register_group",group)$entity_id
+    group$label <- "G05"
+    secondary <- save("register_group",group)$entity_id
+    save("passage",list(group_id=primary,harvested=1L,occurred_at="2026-12-08",
+      additional_pooled_sources=list(list(group_id=secondary,harvested=1L)),
+      freeze=list(label="Lot C",vials=2L,storage_location="Box C",cells_per_vial=200L),
+      outputs=list(list(label="G06",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
   }
   execute(db,"VACUUM INTO ?",path)
 }

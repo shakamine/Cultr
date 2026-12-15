@@ -8,16 +8,20 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   await fill('inventory','frozen');
   const unknown = source('G01');
   const combined = source('G02');
+  const pooled = source('G04');
   await combined.waitFor();
   assert.match(await unknown.innerText(),/P\?\s+Frozen 2026-12-04 Fri/);
   assert.match(await combined.innerText(),/P4\s+Frozen 2026-12-06 Sun/);
   assert.equal(await combined.locator('time').getAttribute('datetime'),'2026-12-06');
+  assert.match(await pooled.innerText(),/G04\s*\+\s*G05\s+Pooled · P3\s+Frozen 2026-12-08 Tue/);
   await screenshot('frozen-stock');
 
   await page.setViewportSize({width:375,height:740});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
   assert.ok(await page.locator('#current_table').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
   assert.ok(await combined.locator('time').isVisible());
+  await pooled.scrollIntoViewIfNeeded();
+  assert.ok(await pooled.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await screenshot('frozen-stock-mobile');
   await combined.getByRole('button').click();
   await page.locator('#source_records').filter({hasText:'Freeze & Passage'}).waitFor();
@@ -36,5 +40,26 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   await fill('inventory','frozen');
   await combined.filter({hasText:'P0'}).waitFor();
   assert.equal(await combined.locator('time').innerText(),'2026-12-06 Sun');
-  console.log('PASS: stock source history, corrected passage, date-only and timed freezes, and mobile layout.');
+
+  // Editing the second contributor must not attribute the pool's passage to the first.
+  await fill('inventory','active');
+  await fill('search','G05');
+  await page.locator('#details h2').filter({hasText:'G05'}).waitFor();
+  await tap('#details [data-event-kind=register_group] [data-correct-id]');
+  await fill('edit_passage','4');
+  await click('preview');
+  await page.locator('#record-review .record-warning').filter({hasText:'downstream pool'}).waitFor();
+  await click('commit');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
+  await fill('inventory','frozen');
+  await pooled.filter({hasText:'Pooled · P4'}).waitFor();
+  for (const [name,number] of [['G04',3],['G05',4]]) {
+    await pooled.getByRole('button',{name,exact:true}).click();
+    await page.locator('#source_records h3').filter({hasText:name}).waitFor();
+    assert.equal(await page.locator('#source_records .history-number').innerText(),'Current passage '+number);
+    await click('source_back');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
+  }
+  await screenshot('frozen-stock-corrected');
+  console.log('PASS: stock source links, pooled passage corrections and warning, freeze dates and mobile layout.');
 });

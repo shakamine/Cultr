@@ -166,6 +166,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   for (const title of ['Later review','Morning','Already done']) await tap(card(title));
   await tap('[data-plan-print=selected]');
   await ids([morning,next,undated]);
+  assert.equal(await rows.last().locator('.pp-group').innerText(),'Unassigned');
   assert.equal(await value('#pp-scope'),'selected');
   await tap('#pp-completed');
   await ids([morning,done,next,undated]);
