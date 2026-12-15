@@ -15,7 +15,8 @@ record_edit_inputs <- function(target,zone,media=character(),presets=character()
     id <- paste0("edit_",field)
     switch(field,
       occurred_at=performed_input(zone,value),
-      quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
+      quantity=,sampled_quantity=quantity_input(id,label,value,target$max_quantity %||% target$target_quantity),
+      vials=quantity_input(id,label,value,target$vial_limit),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
       medium=medium_input(media,id,label,value),
@@ -116,7 +117,8 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
   data_table(c("Group","Change","Before","After"),lapply(impact,function(i) {
     display <- function(x) {
       if (i$metric=="Culture start") return(local_time(x,zone,disambiguate=TRUE))
-      if (i$metric %in% c("Live cells per unit","Live cells per cm²")) return(cell_count(x))
+      if (i$metric=="Live cells per cm²") return(cell_density(x))
+      if (i$metric=="Live cells per unit") return(cell_count(x))
       x %||% "—"
     }
     tags$tr(tags$td(i$label,if (show_ids) tags$small(substr(i$group_id,1,8))),tags$td(i$metric),

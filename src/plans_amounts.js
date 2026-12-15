@@ -1,6 +1,6 @@
 // Each operation owns its editable controls. Switching kinds detaches the other
 // controls, keeping unfinished entries out of both form validation and payloads.
-window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
+window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey}) => {
   const root=el('details','pe-amounts',el('summary','','Planned quantities',optional()));
   root.open=!!source.amounts;
   root.addEventListener('invalid',()=>{ root.open=true; },true);
@@ -34,7 +34,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       if (percent) input.max=100;
       function validate() {
         const v=input.validity;
-        const invalid=v.badInput || v.valueMissing || v.rangeOverflow || v.rangeUnderflow || v.stepMismatch ||
+        const invalid=v.badInput || v.rangeOverflow || v.rangeUnderflow || v.stepMismatch ||
           (!integer && !percent && input.valueAsNumber===0);
         const label=input.parentElement.firstChild.textContent;
         input.setCustomValidity(!invalid ? '' : integer ? label+' must be a whole number from 1 to 1,000,000.' :
@@ -50,7 +50,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       function validate() {
         const n=read();
         const nonnegative=key==='seed_live_per_unit';
-        const ok=(!input.required && !input.value) || (typeof n==='number' && (nonnegative?n>=0:n>0));
+        const ok=n==null || (typeof n==='number' && (nonnegative?n>=0:n>0));
         const label=input.parentElement.firstChild.textContent;
         input.setCustomValidity(ok ? '' : !isCount() ? 'Enter a positive number for the split ratio. For 1:3, enter 3.' :
           label+(nonnegative?' must be zero or greater.':' must be greater than zero.'));
@@ -86,7 +86,6 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
         dose=count('dose','Split ratio (1:r)',()=>mode.value==='live_cells');
         const showDose=()=>{
           toggle(dose,!!mode.value);
-          dose.required=false;
           if (mode.value==='ratio') caption(dose,'Split ratio (1:r)');
           updateUnit();
         };
@@ -110,25 +109,32 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       };
     }
     function toggle(input,visible) {
-      input.required=visible;
       input.disabled=input.parentNode.hidden=!visible;
     }
     function vialFields() {
       number('vials','Vials frozen');
-      const mode=picker('vial_mode','Contents per vial',[
-        ['','Unspecified'],['cells','Cell count'],['wells','Well equivalents and confluence']
-      ]);
+      // Each row in the schedule form needs its own radio group.
+      const byWells=initial.vial_mode==='wells' || initial.wells_per_vial!=null;
+      const radio=(value,checked)=>field('amount_vial_mode_'+rowKey,{type:'radio',className:'',value,checked});
+      const cellMode=radio('cells',!byWells), wellMode=radio('wells',byWells);
+      const mode=el('fieldset','pe-vial-mode',el('legend','pe-caption','Contents per vial'),
+        el('label','radio-inline',cellMode,'Cell count'),el('label','radio-inline',wellMode,'Well equivalents'));
+      grid.append(mode);
+      readers.push(obj=>{ if (wellMode.checked) obj.vial_mode='wells'; });
       const cells=count('cells_per_vial','Cells per vial');
       const wells=number('wells_per_vial','Well equivalents per vial',false);
       const pct=number('confluence_pct','Confluence (%)',false);
       pct.placeholder='0–100';
-      mode.value=initial.vial_mode || (initial.cells_per_vial!=null?'cells':initial.wells_per_vial!=null?'wells':'');
       const update=()=>{
-        toggle(cells,mode.value==='cells');
-        toggle(wells,mode.value==='wells');
-        toggle(pct,mode.value==='wells');
+        toggle(cells,cellMode.checked);
+        toggle(wells,wellMode.checked);
+        toggle(pct,wellMode.checked);
+        wells.required=wellMode.checked && !!pct.value;
+        pct.required=wellMode.checked && !!wells.value;
       };
       mode.addEventListener('change',update);
+      wells.addEventListener('input',update);
+      pct.addEventListener('input',update);
       update();
     }
     function value(draft=false) {

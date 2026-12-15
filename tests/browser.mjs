@@ -311,6 +311,7 @@ await runBrowser(url, mode, async controls => {
     await closeRecord('commit');
     await history('freeze').filter({hasText:'Unlabeled'}).waitFor();
     await openEdit('freeze');
+    assert.equal(await page.locator('#vial_mode input:checked').inputValue(),'wells');
     await fill('edit_stock_label','Lot A');
     await direct();
     await history('freeze').filter({hasText:'Lot A'}).waitFor();
@@ -342,6 +343,15 @@ await runBrowser(url, mode, async controls => {
     await until(text('Lot A') + ' && ' + text('4,500 cells per vial'), 'revised lot in frozen inventory');
     await fill('inventory','active');
     await selected('G01');
+    await openEdit('freeze');
+    await fill('cells_per_vial','');
+    await click('save_record');
+    await page.locator('.important-omission').filter({hasText:'Unknown contents per vial'}).waitFor();
+    await closeRecord('commit');
+    await openEdit('freeze');
+    assert.equal(await page.locator('#cells_per_vial').inputValue(),'');
+    await tap('.modal-footer [data-dismiss=modal]');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
     await click('action_passage');
     await fill('dest_1_label','Linked child');
     await fill('dest_1_ratio','4');
@@ -521,6 +531,8 @@ await runBrowser(url, mode, async controls => {
   if (mode === 'collections') {
     await click('action_harvest_supernatant');
     await until('!!document.querySelector("#volume_unit")','collection unit selector');
+    await click('quantity-limit');
+    assert.equal(await page.locator('#quantity').inputValue(),'5');
     // Log the collection before the existing Dec 3 observation in this same group.
     await controls.set('#performed_day input','2026-12-02');
     assert.equal(await evaluate('document.querySelector("#volume_unit").value'),'mL');
@@ -533,6 +545,8 @@ await runBrowser(url, mode, async controls => {
     assert.match(await page.locator('#current_table').innerText(),/5 ×/);
     assert.doesNotMatch(await media.innerText(),/active vessels/);
     await openEdit('harvest_supernatant');
+    assert.equal(await page.locator('#edit_quantity-limit').innerText(),'Max 5');
+    assert.equal(await page.locator('#edit_quantity').inputValue(),'5');
     assert.equal(await evaluate('document.getElementById("edit_volume_unit").value'),'uL');
     assert.equal(await evaluate('document.getElementById("edit_volume_ml").value'),'250');
     await fill('edit_volume_unit','mL');
@@ -551,8 +565,25 @@ await runBrowser(url, mode, async controls => {
     await media.locator('.history-headline').filter({hasText:'500 μL'}).waitFor();
     assert.match(await changes('harvest_supernatant'),/0\.5 mL\s*→\s*500 μL/);
     await click('action_harvest_cells');
+    assert.equal(await page.locator('#quantity-limit').innerText(),'Max 5');
     await save();
     await until(text('5 → 4 active vessels'),'unlabeled cell harvest with no volume');
+
+    // A withdrawal edit must leave enough for a later End. An earlier
+    // observation can still cover the whole group present at that time.
+    await click('action_end');
+    assert.equal(await page.locator('#quantity-limit').innerText(),'Max 4');
+    await fill('quantity','2');
+    await direct();
+    await openEdit('harvest_cells');
+    await click('edit_quantity-limit');
+    assert.equal(await page.locator('#edit_quantity').inputValue(),'3');
+    await page.locator('#preview').waitFor();
+    await tap('.modal-footer [data-dismiss=modal]');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
+    await openEdit('observe');
+    await click('edit_sampled_quantity-limit');
+    assert.equal(await page.locator('#edit_sampled_quantity').inputValue(),'5');
   }
   if (mode === 'lifecycle') {
     await click('action_freeze'); await fill('label', 'Fixture frozen stock'); await fill('vials', '4');

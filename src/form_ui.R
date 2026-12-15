@@ -134,6 +134,10 @@ cell_count <- function(value) {
   if (blank(value)) return("Unknown")
   tags$span(class="cell-count",`data-count`=json(value))
 }
+cell_density <- function(value) {
+  if (blank(value)) return("Unknown")
+  tagList(cell_count(value)," / cm²")
+}
 count_input <- function(id,label,value=NULL) {
   div(class="form-group shiny-input-container",
     tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
@@ -163,8 +167,22 @@ vessel_picker <- function(id, vessels, label="Vessel", selected=NULL) {
         selected=if (identical(v$id,selected)) "selected", v$name))))
 }
 
-vessel_quantity <- function(id, unit, value=1L) numericInput(id,
-  tagList("Number of ", unit_text(unit, TRUE)), value, min=1L, step=1L)
+quantity_input <- function(id,label,value,maximum=NULL,row_id=NULL) {
+  if (is.null(maximum)) return(numericInput(id,label,value,min=1L,step=1L))
+  maximum <- as.integer(maximum)
+  limit <- paste0(id,"-limit")
+  heading <- paste0(id,"-label")
+  div(id=row_id,class="form-group shiny-input-container",
+    tags$label(class="control-label",id=heading,`for`=id,label),
+    div(class="limited-quantity",
+      tags$input(type="number",class="form-control",id=id,value=if (!blank(value)) value,
+        min=1L,max=maximum,step=1L,`aria-describedby`=limit),
+      tags$button(type="button",class="quantity-max",id=limit,`aria-controls`=id,
+        `aria-describedby`=heading,paste("Max",maximum))))
+}
+
+vessel_quantity <- function(id, unit, value=1L, maximum=NULL) quantity_input(id,
+  tagList("Number of ", unit_text(unit, TRUE)), value, maximum)
 
 # Build actual instants on this local day. DST gaps drop out and repeated times
 # have distinct offsets, even when the browser uses a different time zone.

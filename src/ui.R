@@ -176,10 +176,10 @@ info <- function(message, error = FALSE) {
 blank <- function(x) !length(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
 field_pairs <- function(x,label=function(key) gsub("_"," ",key,fixed=TRUE)) tags$dl(class = "pairs", lapply(names(x), function(name) {
   value <- x[[name]]
-  count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration","Live cells","Live cells/cm²",
-                       "Estimated cells","Estimated cells/cm²") ||
+  count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration","Live cells","Estimated cells") ||
     grepl("^(total|live|dead)_cells(_ml)?$",name)
   tagList(tags$dt(label(name)), tags$dd(if (blank(value)) "Unknown" else
+    if (name %in% c("Live cells/cm²","Estimated cells/cm²")) cell_density(value) else
     if (count) cell_count(value) else as.character(value)))
 }))
 reference_diff <- function(previous,replacement,render=function(label,before,after) p(paste(label,"·",before,"→",after))) {
@@ -581,7 +581,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       else if (kind=="observe") record_notes(
         selectInput("scope","Observation scope",c("Representative"="representative",
           "Group estimate"="group_estimate"),selectize=FALSE),
-        numericInput("sampled_quantity","Vessels observed",NA,min=1,max=r$quantity,step=1),
+        quantity_input("sampled_quantity","Vessels observed",NA,r$quantity),
         selectInput("value_basis","Value basis",c("Estimate"="estimate","Measured"="measured"),selectize=FALSE))
       else record_notes())
   }
@@ -615,8 +615,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         selectInput("cell_line_id","Cell line", stats::setNames(vapply(m$cell_lines,`[[`,"","id"),
           vapply(m$cell_lines,function(l) paste(c(l$name,l$clone),collapse=" / "), ""))),
         numericInput("passage", "Passage on vial (optional)", NA, min=0, step=1)),
-      numericInput("vials", if (external) "Vials thawed" else paste0("Vials to thaw (",stock$remaining_vials," available)"),
-                   1L, min=1L, max=stock$remaining_vials %||% NA, step=1L),
+      quantity_input("vials",if (external) "Vials thawed" else "Vials to thaw",1L,stock$remaining_vials),
       thaw_label_input(stock$cells_per_vial),
       counter_inputs(NULL,preset_choices()),
       tags$section(class="vessel-scope inset-section wide-field", tags$h3("Seeding destination"),
@@ -662,15 +661,26 @@ mount_workspace <- function(input, output, session, db, zone) {
     event <- matches[[1]]
     row <- group_snapshot(db,event$group_id)
     target <- edit_target(db,event$id,row)
+    # A correction can reuse the original withdrawal plus what is still
+    # available. Leave the checks on dependent records to the edit preview.
+    if (event$kind %in% c("freeze","harvest_cells","end"))
+      target$max_quantity <- target$quantity+row$quantity
     if (event$kind %in% c("register_group","thaw")) {
       target$group <- row
       target$masters <- all_masters()
       target$initial_treatment <- row$treatment
+      if (!is.null(target$detail$stock_id)) {
+        remaining <- query(db,"SELECT remaining_vials FROM frozen_stocks WHERE id=?",target$detail$stock_id)
+        target$vial_limit <- target$vials+remaining$remaining_vials
+      }
     }
     if (current$id!=row$id || !event$kind %in% c("register_group","thaw"))
       target$fields <- setdiff(target$fields,"passage")
     pending(NULL)
     if (event$kind %in% branch_kinds) {
+      moved <- if (event$kind=="passage") target$detail$operation$harvested else
+        target$target_quantity-target$detail$changes$remaining
+      row$max_quantity <- moved+row$quantity
       row$quantity <- target$target_quantity
       vessel <- query(db,"SELECT name,unit FROM vessels WHERE id=?",row$vessel_id)
       row$vessel <- vessel$name
@@ -802,6 +812,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       row$location <- original$location
       parents <- lapply(target$detail$changes$sources[-1L],function(s)
         list(id=s$group_id,label=s$label,quantity=s$harvested+s$remaining,
+             max_quantity=s$harvested+require_group(db,s$group_id)$quantity,
              quantity_unit=row$quantity_unit,harvested=s$harvested))
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
       pool_ids(names(pool_options()))

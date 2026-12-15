@@ -11,6 +11,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   const upcoming = '#details .plan-upcoming button';
   const first = '.pe-row:first-child ';
   const field = (key,prefix=first) => prefix+'[name=amount_'+key+']';
+  const vialMode = (name,prefix=first) => page.locator(prefix+'.pe-vial-mode').getByRole('radio',{name,exact:true});
   const output = (n,key) => field(key,first+'.pe-amount-output:nth-child('+n+') ');
   const problem = selector => page.locator(selector).evaluate(input=>input.validationMessage);
   const dialogButton = name => press('#plan_dialog',name);
@@ -53,12 +54,20 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await change(field('vials'),'1.5');
   assert.match(await problem(field('vials')),/Vials frozen.*whole number/);
   await change(field('vials'),'4');
-  await change(field('vial_mode'),'cells');
-  await click('pe-save');
+  assert.ok(await vialMode('Cell count').isChecked());
+  assert.equal(await problem(field('cells_per_vial')),'');
+  await change(field('cells_per_vial'),'0');
   assert.match(await problem(field('cells_per_vial')),/Cells per vial.*greater than zero/);
   await change(field('cells_per_vial'),'4,300');
   await tap('.pe-duplicate');
-  assert.equal(await value(field('cells_per_vial','.pe-row:nth-child(2) ')),'4.3E3');
+  const second='.pe-row:nth-child(2) ';
+  assert.equal(await value(field('cells_per_vial',second)),'4.3E3');
+  await vialMode('Well equivalents',second).check();
+  assert.equal(await value(first+'.pe-vial-mode input:checked'),'cells');
+  await change(field('wells_per_vial',second),'1');
+  assert.ok(await problem(field('confluence_pct',second)));
+  await change(field('wells_per_vial',second),'');
+  assert.equal(await problem(field('confluence_pct',second)),'');
   await tap('.pe-row:nth-child(2) .pe-remove');
   await savePlan();
   await waitText(upcoming,'Freeze');
@@ -74,7 +83,9 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   // Direct entry from the group can read the matching plan without completing it.
   await click('action_freeze');
   await waitText('.plan-transfer-summary','5,600');
+  await fill('vial_mode','wells');
   await tap('#use_planned');
+  await waitValue('#vial_mode input:checked','cells');
   await waitValue('#cells_per_vial','5,600');
   await dismiss();
   await waitText(upcoming,'Freeze');
@@ -197,10 +208,11 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   for (const [kind,fields,expected] of [
     ['harvest_supernatant',{quantity:'2',volume:'14',volume_unit:'uL'},
       {quantity:'2',volume_ml:'14',volume_unit:'uL'}],
-    ['freeze',{vial_mode:'wells',wells_per_vial:'2.5',confluence_pct:'0'},
-      {vial_mode:'wells',wells_per_vial:'2.5',confluence_pct:'0'}]
+    ['freeze',{wells_per_vial:'2.5',confluence_pct:'0'},
+      {'vial_mode input:checked':'wells',wells_per_vial:'2.5',confluence_pct:'0'}]
   ]) {
     await start(kind);
+    if (kind==='freeze') await vialMode('Well equivalents').check();
     for (const [key,v] of Object.entries(fields)) await change(field(key),v);
     await savePlan();
     await click('action_'+kind);
@@ -212,6 +224,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   // A second pending entry can be selected without applying the first item's values.
   await start('freeze');
   await change(field('vials'),'8');
+  await change(field('cells_per_vial'),'900');
+  await vialMode('Well equivalents').check();
   await savePlan();
   await click('action_freeze');
   const choice = page.locator('#planned_choice');
@@ -223,8 +237,10 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   }
   await waitText('.plan-transfer-summary','8 vials');
   await fill('quantity','3');
+  await fill('cells_per_vial','731');
   await tap('#use_planned');
   await waitValue('#vials','8');
   assert.equal(await value('#quantity'),'3');
+  assert.equal(await value('#cells_per_vial'),'731');
   await dismiss();
 }

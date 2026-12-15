@@ -142,8 +142,16 @@ allocation_warnings <- function(changes) {
   warnings <- list()
   if (any(vapply(allocations, function(a) a$mode=="live_cells" && is.null(a$ml_per_unit), logical(1))))
     warnings <- list("The live-cell dose will be saved as a target. A live concentration is needed to calculate mL per destination.")
-  if (any(vapply(allocations, function(a) a$mode=="ratio" && is.null(a$live_per_unit), logical(1))))
-    warnings <- c(warnings, list("Live cells per destination are unknown for the split ratio."))
+  if (any(vapply(allocations, function(a) a$mode=="ratio" && is.null(a$live_per_unit), logical(1)))) {
+    input <- changes$measurement$input
+    missing <- c(if (is.null(input$count_mode)) "Counter reading",
+                 if (is.null(input$concentration)) "Concentration (cells/mL)",
+                 if (identical(input$count_mode,"total") && is.null(input$viability_pct) &&
+                     !isTRUE(input$concentration == 0)) "Viability (%)",
+                 if (is.null(input$volume_ml)) "Cell suspension (mL, total)")
+    warnings <- c(warnings, list(paste0("To calculate live cells from the split ratio, enter ",
+                                       paste(missing,collapse=", "), ".")))
+  }
   warnings
 }
 

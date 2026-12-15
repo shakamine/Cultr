@@ -60,8 +60,8 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
   }
   for (key in c("quantity","vials","sampled_quantity","harvested","seed_live_per_unit",
                 "cells_per_vial","wells_per_vial","confluence_pct")) number(key,a[[key]])
-  if (!is.null(a$cells_per_vial)) choice("vial_mode","cells")
-  if (!is.null(a$wells_per_vial)) choice("vial_mode","wells")
+  if (!is.null(a$cells_per_vial)) updateRadioButtons(session,"vial_mode",selected="cells")
+  if (!is.null(a$wells_per_vial)) updateRadioButtons(session,"vial_mode",selected="wells")
   choice("vessel_id",a$vessel_id)
   choice("volume_unit",a$volume_unit)
   number("volume_ml",a[["volume"]])

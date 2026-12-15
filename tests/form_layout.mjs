@@ -80,12 +80,34 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await evaluate('document.activeElement.id'), 'search');
   await click('action_split_group');
   await fill('dest_1_label','Dish A');
+  const firstMax = page.locator('#dest_1_quantity-limit');
+  assert.equal(await firstMax.innerText(),'Max 4');
+  await firstMax.press('Enter');
+  assert.equal(await inputValue('dest_1_quantity'),'4');
+  await until(contains('#split_balance','1 of 5 dishes remain'),'single destination leaves one in the source');
+  await click('add_output');
+  await fill('dest_2_quantity','3');
+  assert.equal(await firstMax.innerText(),'Max 2');
+  assert.equal(await inputValue('dest_1_quantity'),'4','keep manually entered amounts until explicitly replaced');
+  await firstMax.click();
+  await until(contains('#split_balance','source group ends'),'fill only the remaining vessels');
+  await fill('dest_1_quantity','5');
+  assert.ok(await page.locator('#dest_2_quantity-limit').isDisabled());
+  await viewport(320,568);
+  await checkFit('small-phone-split','#preview',false);
+  await tap('[data-remove-split="2"]');
+  await until(contains('#dest_1_quantity-limit','Max 4'),'restore single destination limit');
+  await viewport(1366,768);
+  await fill('dest_1_quantity','1');
   await openPreview();
   await until(contains('#record-review','4 of 5 remain in the source group'), 'split preview');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await click('action_freeze');
   await until(contains('#quantity-label','Dishes harvested for freezing'), 'freeze source quantity');
+  await tap('#quantity-limit');
+  assert.equal(await inputValue('quantity'),'5');
+  assert.equal(await page.locator('#vials-limit').count(),0);
   await fill('quantity','2'); await fill('vials','3');
   await fill('vial_mode','cells');
   await fill('cells_per_vial','1166666.6789');
@@ -117,6 +139,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(visible('#harvested-limit'),'visible harvest limit');
   assert.equal(await page.locator('#harvested-limit').innerText(),'Max 5');
   assert.equal(await page.locator('#harvested').getAttribute('max'),'5');
+  assert.equal(await page.locator('#dest_1_quantity-limit').count(),0);
   await checkFit('desktop-passage');
   await fill('count_mode','live');
   await until(visible('#volume_ml'),'total suspension volume outside details');
@@ -291,10 +314,14 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   },{label,method});
   await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
   await selectSource('G01');
-  await until(visible('#pool_counts .harvest-quantity span'),'pooled source limit');
-  assert.equal(await page.locator('#pool_counts .harvest-quantity span').innerText(),'Max 4');
-  assert.equal(await page.locator('#pool_counts .harvest-quantity input').getAttribute('max'),'4');
+  await until(visible('#pool_counts .quantity-max'),'pooled source limit');
+  assert.equal(await page.locator('#pool_counts .quantity-max').innerText(),'Max 4');
+  assert.equal(await page.locator('#pool_counts input').getAttribute('max'),'4');
   const pooled = await page.locator('#pool_counts input').getAttribute('id');
+  await tap('#pool_counts .quantity-max');
+  await tap('#harvested-limit');
+  assert.equal(await inputValue(pooled),'4');
+  assert.equal(await inputValue('harvested'),'2');
   for (const value of ['3', '', '1.5']) {
     await fill(pooled,value);
     await selectSource('Second dish');
@@ -316,6 +343,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#current_table','No frozen stock'), 'empty managed stock');
   await tap('#external_thaw');
   await fill('external_source','Incoming lot A');
+  assert.equal(await page.locator('.quantity-max').count(),0);
   await fill('vials','2');
   await fill('label','External thaw');
   await selectVessel('vessel_id','Example flask');

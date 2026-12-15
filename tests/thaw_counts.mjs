@@ -42,6 +42,9 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   // A managed thaw starts with a copy of the stock label only.
   await fill('inventory','frozen');
   await tap('#current_table [data-thaw-id]');
+  await click('vials-limit');
+  assert.equal(await page.locator('#vials').inputValue(),'3');
+  assert.equal(await page.locator('#quantity-limit').count(),0);
   assert.equal(await timeToggle.innerText(),'+ Time');
   assert.ok(await modal.locator('#performed_clock').isHidden());
   assert.equal(await label.inputValue(),'17');
@@ -54,6 +57,8 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await selected('Managed');
   const thaw = page.locator('#details [data-event-kind=thaw]');
   await thaw.locator('[data-correct-id]').click();
+  assert.equal(await page.locator('#edit_vials-limit').innerText(),'Max 3');
+  assert.equal(await page.locator('#edit_quantity-limit').count(),0);
   assert.equal(await label.inputValue(),'23');
   assert.equal(await mode.inputValue(),'');
   assert.equal(await timeToggle.innerText(),'+ Time');
@@ -155,7 +160,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   assert.match(await reference.innerText(),/Vial label \(estimate\)/);
   assert.equal(await reference.locator('.cm-start').getAttribute('title'),'2026-12-09 10:37');
   await compare.locator('[data-kind=seeding][aria-label*="1 cells/cm²"]').click();
-  assert.match(await modal.innerText(),/Estimated cells\/cm²\s+1\s+Estimated cells\s+110/);
+  assert.match(await modal.innerText(),/Estimated cells\/cm²\s+1 \/ cm²\s+Estimated cells\s+110/);
   await modal.getByRole('button',{name:'Edit record'}).click();
   assert.equal(await mode.inputValue(),'');
   assert.equal(await page.locator('#concentration').inputValue(),'');
