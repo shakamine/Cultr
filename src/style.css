@@ -145,6 +145,14 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 .confluence-heading button:disabled { color: var(--muted); text-decoration: none; opacity: .65; }
 .confluence-toggle { margin-left: auto; }
 .confluence-field input[type=range] { width: 100%; min-height: 30px; accent-color: var(--teal); }
+/* The slider starts at its midpoint even when no reading has been entered. */
+.confluence-field:has(input[type=range]:not([data-chosen], [data-recorded]), input:placeholder-shown) {
+  & output { color: var(--muted); }
+  & input[type=range] { accent-color: #888; }
+}
+input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):placeholder-shown {
+  background-color: color-mix(in srgb, var(--surface), #888 14%);
+}
 @media (max-width: 600px) {
   .confluence-field { grid-column: 1 / -1; }
   .confluence-heading button { min-height: 32px; }

@@ -376,6 +376,8 @@ $(function () {
       const manual = el.type === 'range';
       if (!manual && (el.value || el.validity.badInput) && !el.reportValidity()) return;
       el.type = manual ? 'number' : 'range';
+      if (manual) el.placeholder = '0–100';
+      else el.removeAttribute('placeholder');
       el.step = manual ? 'any' : '5';
       el.required = manual && !clear;
       el.classList.toggle('form-control',manual);

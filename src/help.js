@@ -35,6 +35,9 @@ $(function () {
     const topic = link===button ? '' : link.dataset.helpGo;
     if (page.dataset.chapter!==id) {
       article.replaceChildren(byId('help_chapter_'+id).content.cloneNode(true));
+      // Keep the hosted app path, without copying query parameters or fragments.
+      for (const url of article.querySelectorAll('.help-mcp-url'))
+        url.textContent = location.origin + location.pathname.replace(/\/+$/, '') + '/mcp';
       page.dataset.chapter=id;
       byId('help_current').textContent=button.textContent;
       for (const group of nav.querySelectorAll('.help-topics')) group.hidden=group.parentElement!==chapter;

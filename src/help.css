@@ -68,6 +68,12 @@ html[data-theme="dark"] #help_article { color: var(--ink); }
 }
 #help_article button[data-help-go]:hover { background: var(--tint); }
 #help_article code { color: var(--teal); background: var(--tint); }
+#help_article pre, #help_article code.help-mcp-url {
+  display: block; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px;
+  color: var(--ink); background: var(--tint); font-size: 14px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; user-select: all;
+}
+#help_article summary { display: list-item; cursor: pointer; color: var(--teal); font-weight: 600; margin-bottom: 8px; }
 #help_article :is(ol,ul) { padding-left: 24px; }
 #help_article li { margin: 5px 0; padding-left: 4px; }
 #help_article li::marker { color: var(--teal); font-weight: 600; }

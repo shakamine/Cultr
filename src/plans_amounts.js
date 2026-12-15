@@ -111,6 +111,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional}) => {
       const cells=count('cells_per_vial','Cells per vial');
       const wells=number('wells_per_vial','Well equivalents per vial',false);
       const pct=number('confluence_pct','Confluence (%)',false);
+      pct.placeholder='0–100';
       mode.value=initial.vial_mode || (initial.cells_per_vial!=null?'cells':initial.wells_per_vial!=null?'wells':'');
       const update=()=>{
         toggle(cells,mode.value==='cells');
