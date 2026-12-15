@@ -91,6 +91,39 @@ test_plans <- function() {
   actual <- record("register_group",label="X1",cell_line_id=line,vessel_id=vessel,quantity=1L)$entity_id
   version <- change_version(db)
   reject(create(task("Taken",planned_label="x1")))
+
+  # A proposal stays reserved until its last pending source or destination
+  # is gone. Reusing the name creates a new ID without changing history.
+  proposal <- list(planned_label="Batch01",planned_key="draft:batch")
+  batch <- create(list(kind="passage",group_id=actual,destinations=list(proposal)),
+                  c(task("Review"),proposal))
+  proposal_id <- item(batch[2])$planned_id
+  next_label <- function() next_group_label(db,"Batch00")
+  stopifnot(next_label()=="Batch02","batch01" %in% reserved_plan_labels(db,group),
+            !"batch01" %in% reserved_plan_labels(db,actual))
+  act(batch[1],"cancel")
+  stopifnot(next_label()=="Batch02","batch01" %in% reserved_plan_labels(db,actual))
+  act(batch[2],"task",checked=TRUE)
+  stopifnot(next_label()=="Batch01",!"batch01" %in% reserved_plan_labels(db))
+  old <- lapply(batch,item)
+  replacement <- create(task("New",planned_label=" batch01 "))
+  stopifnot(item(replacement)$planned_id!=proposal_id,next_label()=="Batch02")
+  reject(act(batch[1],"restore"),"Batch01")
+  reject(act(batch[2],"task",checked=FALSE),"Batch01")
+  reject(write(op="save",mode="duplicate",rows=list(row(batch[1]))),"Batch01")
+  reject(create(task("Old proposal",planned_id=proposal_id)),"Batch01")
+  stopifnot(identical(old,lapply(batch,item)))
+  act(replacement,"cancel")
+  reject(create(task("Old",planned_id=proposal_id),task("New",planned_label="Batch01")))
+  reject(create(task("New",planned_label="Batch01"),task("Old",planned_id=proposal_id)))
+  act(batch[1],"restore")
+  stopifnot(next_label()=="Batch02")
+  act(batch[2],"task",checked=FALSE)
+  stopifnot(item(batch[2])$planned_id==proposal_id,
+            item(batch[1])$destinations[[1]]$planned_id==proposal_id)
+  # The formerly planned name can also become a real group label.
+  reject(act(shared[3],"task",checked=FALSE),"Future")
+
   nextA <- list(planned_key="draft:1",planned_label="New A")
   nextB <- list(planned_key="draft:2",planned_label="New B")
   passage <- list(kind="passage",group_id=actual,destinations=list(nextB,nextA))

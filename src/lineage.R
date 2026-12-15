@@ -17,6 +17,14 @@ group_entries_sql <- "group_entries AS (
       (SELECT id FROM events WHERE group_id=g.id AND kind IN ('register_group','thaw') LIMIT 1))
   )"
 
+# A pooled passage may be recorded on another parent. Ignore notes and edits
+# entered after the last operation that used the group's vessels.
+group_exit_sql <- "LEFT JOIN ordered_events z ON z.rowid=CASE WHEN g.status='ended' THEN (
+    SELECT max(e.rowid) FROM events e WHERE
+      (e.group_id=g.id AND e.kind IN ('freeze','harvest_cells','end','split_group')) OR
+      (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
+  ) END"
+
 # Each transfer creates a new group. Following incoming links therefore includes
 # all contributors to a pool, even when several paths share an earlier source.
 # UNION visits each stable group ID once, including in the bidirectional view.
@@ -40,11 +48,7 @@ lineage_groups <- function(db, group_id, family) {
     FROM group_entries g
     JOIN group_episodes ep ON ep.group_id=g.id JOIN cell_lines l ON l.id=ep.cell_line_id
     JOIN vessels v ON v.id=g.vessel_id
-    LEFT JOIN ordered_events z ON z.rowid=CASE WHEN g.status='ended' THEN (
-      SELECT max(e.rowid) FROM events e WHERE
-        (e.group_id=g.id AND e.kind IN ('freeze','harvest_cells','end','split_group')) OR
-        (e.kind='passage' AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
-    ) END
+    ",group_exit_sql,"
     WHERE g.id IN (SELECT id FROM members)
     ORDER BY g.entry_order,g.group_order"),group_id)
 }

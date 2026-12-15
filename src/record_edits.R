@@ -36,8 +36,8 @@ edit_conflict <- function(db,f) {
                             time_action(f$target$kind),f$group$label))
 }
 
-save_edit_fields <- function(db,f,changes,editor,reason,ctx) {
-  batch <- new_id(db)
+# The caller advances change_state once per save, including a batch of groups.
+save_edit_fields <- function(db,f,changes,editor,reason,ctx,batch=new_id(db)) {
   now <- utc_now()
   owner <- group_snapshot(db,f$group$id)
   for (ch in changes$fields) {
@@ -58,7 +58,6 @@ save_edit_fields <- function(db,f,changes,editor,reason,ctx) {
               rep(id,length(ch$impact)),vapply(ch$impact,`[[`,"","group_id"))
   }
   execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",unique(c(owner$id,changes$group_ids)))
-  execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
 }
 
 # A registration and a Thaw each start an episode. All Split groups share
@@ -248,6 +247,7 @@ commit_edit <- function(db,f,values,ctx,routes=NULL) {
     scope <- edit_plan_scope(db,f$event_id,result$impact)
     route_pending_items(db,scope$affected,scope$children,routes)
     save_edit_fields(db,f,result,values$editor,values$reason,ctx)
+    execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
     result
   })
 }

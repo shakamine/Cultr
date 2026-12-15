@@ -176,7 +176,8 @@
       if (!destination) group.append(actual);
       function refreshChoices() {
         const selected=group.value;
-        planned.replaceChildren(...data.planned.map(g=>new Option((g.label || g.display_label)+' · planned · '+g.id.slice(0,6),'planned:'+g.id)));
+        planned.replaceChildren(...data.planned.map(g=>new Option(
+          (g.label || g.display_label)+(g.pending?' · planned · ':' · no pending items · ')+g.id.slice(0,6),'planned:'+g.id)));
         if (!destination) actual.replaceChildren(...data.groups.filter(g=>
           g.status==='active' || g.id===sourceId || g.id===selected).map(g=>new Option(groupText(g),g.id)));
         // Keep a draft's selected ID visible if another tab changed its last reference.
@@ -242,6 +243,10 @@
         if (t.group.value==='new') destinationLabels.set(t.key,destinationLabel(j,source,first));
       });
       const labels=[...names.values()].map(normalized);
+      // A previous proposal reserves its name again if this draft selects
+      // its ID. Other completed or canceled proposals remain history.
+      const selected=new Set(active.map(t=>t.group.value));
+      const reserved=data.planned.filter(g=>g.label && (g.pending || selected.has('planned:'+g.id)));
       for (const t of active) {
         const {group,shared,label,status,plannedLabel}=t;
         const value=group.value;
@@ -262,14 +267,18 @@
         if (check && !name) problem='Enter a label for the new planned group.';
         else if (check && labels.filter(x=>x===name).length>1) problem='This label is already in the draft. Select the group under “New in this plan” or use a different label.';
         else if (check && data.groups.some(g=>normalized(g.label)===name)) problem='A group in Cultures already uses this label. Enter a different label.';
-        else if (check && data.planned.some(g=>normalized(g.label)===name)) problem='This label is already in use. Select the group under “Planned groups” or use a different label.';
+        else if (check && reserved.some(g=>normalized(g.label)===name)) problem='This label is already in use. Select the group under “Planned groups” or use a different label.';
         label.setCustomValidity(problem);
         label.setAttribute('aria-invalid',String(!!problem));
         status.textContent=problem || (check?'Label available.':'');
-        const missing=group.value.startsWith('planned:') && !data.planned.some(g=>'planned:'+g.id===group.value);
+        const proposal=data.planned.find(g=>'planned:'+g.id===group.value);
+        const missing=group.value.startsWith('planned:') && !proposal;
+        const reused=proposal?.label && !proposal.pending &&
+          reserved.some(g=>g.id!==proposal.id && normalized(g.label)===normalized(proposal.label));
         const actual=byId(group.value);
         const ended=actual?.status==='ended' && (copying || t.sourceId!==group.value);
         group.setCustomValidity(missing ? 'This planned group is no longer available. Select another group or create a new planned group.' :
+          reused ? 'Another planned group uses this label. Choose a different group.' :
           ended ? '“'+actual.label+'” has ended. Choose an active group or leave this item unassigned.' : '');
       }
       for (const r of draft) {

@@ -322,6 +322,24 @@ export async function exercisePlans(controls) {
   assert.match(await page.locator('.pe-label-status').textContent(),/already in use.*Planned groups/);
   await click('pe-cancel');
 
+  // Only the last pending reference releases the shared name.
+  const remaining=await page.locator(day(b)+' [data-plan-item]').filter({hasText:'Shared draft'})
+    .evaluateAll(cards=>cards.map(card=>card.dataset.planItem));
+  assert.equal(remaining.length,2);
+  for (const id of remaining) {
+    await tap(item(id)+' [data-plan-task]');
+    await page.locator(item(id)+'.pv-completed').waitFor();
+  }
+  await tap(day(today)+' .pv-day-head');
+  await set(row(1,'group'),'new');
+  await set(row(1,'planned_label'),'SHARED DRAFT');
+  assert.match(await page.locator('.pe-label-status').textContent(),/Label available/);
+  await click('pe-cancel');
+  for (const id of remaining) {
+    await tap(item(id)+' [data-plan-task]');
+    await page.locator(item(id)+'.pv-pending').waitFor();
+  }
+
   // The short list never replaces a less common kind in an existing schedule.
   await tap(day(today)+' .pv-day-head');
   await tap('.pe-kind-toggle');

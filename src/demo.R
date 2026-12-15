@@ -29,9 +29,9 @@ create_demo <- function(path) {
   event <- function(id,kind,when,...) save(kind,group_id=id,occurred_at=when,performed_by=operator,...)
   observe <- function(id,when,pct) event(id,"observe",when,confluence_pct=pct)
 
-  # Independent archived logs for the read-only comparison in the MCP guide.
+  # Independent ended groups for the read-only comparison in the MCP guide.
   # H03 has no day 4 entry, so a missing value is distinct from a zero.
-  archive <- function(label,start,readings) {
+  ended_group <- function(label,start,readings) {
     id <- save("register_group",label=label,cell_line_id=hek,vessel_id=dish,quantity=2L,
                started_at=at(start,9),passage=5L,performed_by=operator)$entity_id
     for (i in seq_along(readings)) {
@@ -39,9 +39,9 @@ create_demo <- function(path) {
     }
     event(id,"end",day(start+7),quantity=2L)
   }
-  archive("H01",-42,c(25,53,76))
-  archive("H02",-35,c(23,50,72))
-  archive("H03",-21,c(27,NA,74))
+  ended_group("H01",-42,c(25,53,76))
+  ended_group("H02",-35,c(23,50,72))
+  ended_group("H03",-21,c(27,NA,74))
 
   # Two related branches with a shared history and independent recent records.
   root <- group("H10",hek,dish,-12,3L,4L)
