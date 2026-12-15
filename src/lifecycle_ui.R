@@ -67,6 +67,7 @@ vial_description <- function(record) {
 
 vial_inputs <- function(values=list()) {
   selected <- if (!is.null(values$cells_per_vial)) "cells" else if (!is.null(values$wells_per_vial)) "wells" else "unknown"
+  pct <- numericInput("confluence_pct","Confluence (%)",values$confluence_pct %||% NA,min=0,max=100,step="any")
   tagList(
     wide_field(selectInput("vial_mode","Contents per vial",
       c("Unknown"="unknown","Cell count"="cells","Well equivalents and confluence"="wells"),selected=selected,selectize=FALSE)),
@@ -74,7 +75,7 @@ vial_inputs <- function(values=list()) {
       count_input("cells_per_vial","Cells per vial",values$cells_per_vial)),
     conditionalPanel("input.vial_mode === 'wells'",class="wide-field",
       field_grid(numericInput("wells_per_vial","Well equivalents per vial",values$wells_per_vial %||% NA,min=0,step="any"),
-        numericInput("confluence_pct","Confluence (%)",values$confluence_pct %||% NA,min=0,max=100,step="any"))))
+        htmltools::tagQuery(pct)$find("input")$addAttrs(placeholder="0–100")$allTags())))
 }
 
 vial_values <- function(input) {

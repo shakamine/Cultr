@@ -99,6 +99,8 @@ export async function exerciseInputValidation({page, click, tap, fill, screensho
   const toggle = modal.locator('.confluence-toggle');
   const pct = modal.locator('#confluence_pct');
   await pct.waitFor();
+  const readingStyle = prop => modal.locator('.confluence-slider').evaluate((el,key)=>getComputedStyle(el)[key],prop);
+  const unsetAccent = await readingStyle('accentColor');
   assert.equal(await modal.locator('select#performed_mode').count(),0);
   assert.ok(await clock.isHidden());
   await screenshot('observe-date');
@@ -111,10 +113,12 @@ export async function exerciseInputValidation({page, click, tap, fill, screensho
   await clock.fill('937');
   await toggle.click();
   assert.equal(await pct.inputValue(),'');
+  const unsetBackground = await readingStyle('backgroundColor');
   await reject('save_record',pct);
   await pct.fill('101');
   await reject('save_record',pct);
   await pct.fill('62.5');
+  assert.notEqual(await readingStyle('backgroundColor'),unsetBackground);
   await screenshot('observe-number');
   await page.setViewportSize({width:320,height:680});
   await screenshot('observe-number-small');
@@ -122,6 +126,8 @@ export async function exerciseInputValidation({page, click, tap, fill, screensho
   await page.setViewportSize({width:1280,height:720});
   await toggle.click();
   assert.equal(await modal.locator('.confluence-field output').innerText(),'62.5%');
+  const selectedAccent = await readingStyle('accentColor');
+  assert.notEqual(selectedAccent,unsetAccent);
   await toggle.click();
   assert.equal(await pct.inputValue(),'62.5');
   await toggle.click();
@@ -130,6 +136,7 @@ export async function exerciseInputValidation({page, click, tap, fill, screensho
   const added = observation.filter({hasText:'62.5% confluence'});
   await added.locator('.history-time').filter({hasText:'2026-12-08 09:37'}).waitFor();
   await added.locator('[data-correct-id]').click();
+  assert.equal(await readingStyle('accentColor'),selectedAccent);
   await toggle.click();
   assert.equal(await modal.locator('#replacement_pct').inputValue(),'62.5');
   await modal.locator('#replacement_pct').fill('0');

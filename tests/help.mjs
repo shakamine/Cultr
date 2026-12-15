@@ -30,14 +30,43 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
     assert.ok(!await button.getAttribute('title'));
   }
 
-  await page.setViewportSize({width:1280,height:520});
+  await page.setViewportSize({width:1280,height:860});
   assert.ok(await page.locator('header').getByRole('button',{name:'Help',exact:true}).isVisible());
   await click('help_open');
   await checkHelp('cultures');
+  await chapter('export').click();
+  await chapter('mcp').click();
+  await checkHelp('export','mcp');
+  const config = help.locator('pre');
+  const url = new URL('/mcp',page.url()).href;
+  assert.equal(await config.textContent(),[
+    '[mcp_servers.cultr]', 'url = "' + url + '"',
+    'enabled_tools = ["list_cultures", "get_review_snapshot"]'
+  ].join('\n'));
+  await screenshot('desktop-help-mcp');
+  await config.click();
+  assert.equal(await page.evaluate(()=>getSelection().toString()),await config.textContent());
+  await help.locator('summary').click();
+  assert.equal(await help.locator('code.help-mcp-url').innerText(),url);
   await back();
   await page.setViewportSize({width:320,height:640});
   await screenshot('small-help-header');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Simulate a hosted Shiny app without navigating away from the local fixture.
+  const original = page.url();
+  await page.evaluate(()=>history.replaceState(history.state,'','/users/example/Cultr/?test=1#details'));
+  await click('help_open');
+  await click('help_menu');
+  await chapter('export').click();
+  await click('help_menu');
+  await chapter('mcp').click();
+  await checkHelp('export','mcp');
+  assert.equal(await config.locator('.help-mcp-url').textContent(),new URL('/users/example/Cultr/mcp',original).href);
+  for (const block of [config, page.locator('#help_article')])
+    assert.ok(await block.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await screenshot('phone-help-mcp');
+  await back();
+  await page.evaluate(url=>history.replaceState(history.state,'',url),original);
   await click('new_group');
   const auto = page.locator('#shiny-modal .auto-label');
   await auto.hover();
