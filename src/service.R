@@ -198,6 +198,17 @@ require_group <- function(db, id) {
   rows[[1L]]
 }
 
+# History and Export select their own rows, then apply the same corrected
+# values. A cleared note must remain an explicit null alongside its original.
+decode_event <- function(e) {
+  e["original_note"] <- list(e$note)
+  e["note"] <- list(e$effective_note)
+  e$effective_note <- NULL
+  if (!is.null(e$detail_json)) e$details <- decode(e$detail_json)
+  e$detail_json <- NULL
+  e
+}
+
 history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
   require_group(db, a$group_id)
   # Inherited records include an ancestor's own arrival, but skip transfers
@@ -250,11 +261,7 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       e$edit_ids <- NULL
     }
     if (!inline) e$event_order <- e$sort_at <- NULL
-    e["original_note"] <- list(e$note)
-    e["note"] <- list(e$effective_note)
-    e$effective_note <- NULL
-    if (!is.null(e$detail_json)) {e$details <- decode(e$detail_json); e$detail_json <- NULL}
-    e
+    decode_event(e)
   })
 }
 

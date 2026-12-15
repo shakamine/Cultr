@@ -25,6 +25,18 @@ test_planned_destinations <- function() {
   stopifnot(copied$destinations[[1]]$planned_id!=first,copied$destinations[[2]]$planned_id!=second,
     item(copies[1])$planned_id==copied$destinations[[2]]$planned_id,
     item(copies[3])$planned_id==copied$destinations[[1]]$planned_id)
+
+  # Editing only notes must preserve the existing destination rows.
+  execute(db,"CREATE TEMP TRIGGER keep_destinations BEFORE DELETE ON plan_destinations
+    BEGIN SELECT RAISE(ABORT,'unexpected destination rewrite'); END")
+  edit <- row(ids[2])
+  edit$notes <- "Check quantities"
+  write("edit",edit)
+  audit <- plan_log(db,ids[2])[[1]]
+  stopifnot(identical(audit$before,original),audit$after$revision==original$revision+1L,
+    identical(audit$after$notes,edit$notes),identical(audit$after$destinations,original$destinations))
+  execute(db,"DROP TRIGGER keep_destinations")
+
   edit <- row(ids[2])
   edit$destinations <- rev(edit$destinations)
   edit$amounts$outputs <- rev(edit$amounts$outputs)

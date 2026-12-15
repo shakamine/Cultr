@@ -24,6 +24,20 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="forms") save("register_vessel",list(name="Example flask",unit="flask"))
   data$observation$group_id <- save("register_group",group)$entity_id
   save("observe",data$observation)
+  if (scenario=="thaw-counts")
+    plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind="passage",group_id=data$observation$group_id,destinations=list(list(planned_label="Reserved"))))))
+  if (scenario=="frozen-stock") {
+    save("freeze",list(group_id=data$observation$group_id,quantity=1L,occurred_at="2026-12-04",
+                       label="Lot A",vials=3L,storage_location="Box A",cells_per_vial=100L))
+    group$label <- "G02"
+    group$passage <- 4L
+    source <- save("register_group",group)$entity_id
+    # Sunday in the lab, Monday in UTC. The destination will be P5.
+    save("passage",list(group_id=source,harvested=1L,occurred_at="2026-12-07T03:30Z",
+      freeze=list(label="Lot B",vials=2L,storage_location="Box B",cells_per_vial=200L),
+      outputs=list(list(label="G03",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
+  }
   execute(db,"VACUUM INTO ?",path)
 }
 

@@ -62,7 +62,6 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   op$destination_passage <- original$destination_passage
   target <- query(db,"SELECT rowid AS pos,target_quantity FROM events WHERE id=?",event)
   passage <- f$kind=="passage"
-  template <- branch_edit_template(db,detail)
   before <- original$outputs
   old_ids <- vapply(detail$children,`[[`,"","group_id")
   ids <- unname(f$destination_ids[dest_ids])
@@ -96,8 +95,10 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     # A renamed or reclassified group must not invalidate a later record
     # that depends on the previous identity or vessel type.
     if (changed[i] || !identical(old$vessel_id,out$vessel_id))
-      check_destination_removal(db,ids[i],event)
+      check_destination_removal(db,ids[i],event,retained=TRUE)
   }
+  # A Split template needs the first original child, which may be removed.
+  if (length(additions)) template <- branch_edit_template(db,detail)
   for (row in removals) remove_destination(db,row$group_id,event)
   # Temporarily release names inside this transaction, so a name can move
   # between rows and a formerly exhausted parent can regain its own name.
@@ -131,10 +132,12 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     record("source_quantities",branch_source_values(ch$sources,parent_labels),
            branch_source_values(sources,parent_labels))
     ch$sources <- sources
-    exhausted <- parents[vapply(sources,function(s) s$remaining==0L,TRUE)]
-    stored <- stored_group_labels(db)
-    stored$status[stored$id %in% exhausted] <- "active"
-    check_labels(db,op$outputs[changed],exhausted,parents,stored)
+    if (any(changed)) {
+      exhausted <- parents[vapply(sources,function(s) s$remaining==0L,TRUE)]
+      stored <- stored_group_labels(db)
+      stored$status[stored$id %in% exhausted] <- "active"
+      check_label_availability(db,labels[changed],exhausted,parents,stored)
+    }
     if (is.null(original$count_mode) && is.null(op$count_mode)) op$consumed_ml <- original$consumed_ml
     prior_allocations <- ch$allocations
     amounts <- passage_amounts(db,op,sources)
@@ -146,7 +149,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     ch[names(amounts)] <- amounts
     group_ids <- parents
   } else {
-    check_labels(db,op$outputs[changed])
+    if (any(changed)) check_label_availability(db,labels[changed])
     remaining <- split_remaining(target$target_quantity,op$outputs,f$group$label,op$occurred_at)
     adjust(op$group_id,remaining-ch$remaining)
     record("remaining",ch$remaining,remaining)

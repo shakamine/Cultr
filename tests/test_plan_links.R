@@ -5,7 +5,7 @@ test_plan_links <- function() {
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Plan link test")
   draft <- function(kind,...) dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
-  commit <- function(d,links=NULL,key=new_id(db)) dispatch_tool(db,"commit_operation",
+  commit <- function(d,links=NULL,key=new_id(db),dispatch=dispatch_tool) dispatch(db,"commit_operation",
     object(draft_id=d$draft_id,request_id=key),c(ctx,list(plan_links=links)))
   save <- function(...) commit(draft(...))
   reject <- function(expr,reason=NULL) {
@@ -82,6 +82,19 @@ test_plan_links <- function() {
             audit$before$status=="pending",is.null(audit$before$event_id),
             audit$after$event_id==first$event_id,audit$after$performed_at==at)
 
+  # Routing and assignment load the originals together. Only the audit
+  # should read each affected item individually after the change.
+  commit_batch <- function(ids,d,links,key=new_id(db)) {
+    reads <- character()
+    tracked$plan_item <- function(db,id) {
+      if (id %in% ids) reads <<- c(reads,id)
+      plan_item(db,id)
+    }
+    result <- commit(d,links,key,tracked$dispatch_tool)
+    stopifnot(identical(sort(reads),sort(ids)))
+    result
+  }
+
   # A50, A52. Branch changes, matching, audit and request receipt are atomic.
   pending <- add("split_group")
   move <- add()
@@ -108,13 +121,15 @@ test_plan_links <- function() {
   stopifnot(activity()==before,nrecords()==count,item(pending)$status=="pending",
             item(move)$group_id==source,require_group(db,source)$quantity==5L)
   d <- split()
-  result <- commit(d,plan_link_inputs(plan_link_preview(db,d,pending),choices))
+  pick <- plan_link_inputs(plan_link_preview(db,d,pending),choices)
+  result <- commit_batch(c(task,move,copy,cancel,later),d,pick)
   g3 <- result$children[[1]]$group_id
   g4 <- result$children[[2]]$group_id
   additional <- query(db,"SELECT item_id FROM plan_history WHERE source_id=?",copy)$item_id
   stopifnot(length(additional)==1L,item(additional)$group_id==g4,item(copy)$group_id==g3,
             item(move)$group_id==g4,item(task)$group_id==source,item(task)$needs_review==0L,
             item(cancel)$status=="canceled",item(later)$needs_review==1L,
+            identical(plan_log(db,cancel)[[1]]$before$notes,"Revised in another tab"),
             item(pending)$event_id==result$event_id,item(pending)$needs_review==0L,
             item(unmatched)$needs_review==0L,item(two)$event_id==first$event_id)
 
@@ -201,11 +216,12 @@ test_plan_links <- function() {
     item(ids[2])$planned_id==proposed,require_group(db,origin)$quantity==5L)
   pick <- plan_link_inputs(preview(),input)
   key <- new_id(db)
-  result <- commit(d,pick,key)
+  result <- commit_batch(c(ids[2],extra),d,pick,key)
   target <- result$children[[2]]$group_id
   stopifnot(item(ids[1])$event_id==result$event_id,item(ids[1])$group_id==origin,
     item(ids[2])$group_id==target,item(extra)$group_id==target,item(ids[2])$status=="pending",
     item(ids[3])$planned_id==unchanged,is.null(item(ids[3])$group_id),item(ids[4])$planned_id==proposed,
+    identical(plan_log(db,ids[2])[[1]]$before$notes,"Other tab"),
     plan_log(db,ids[2])[[1]]$before$planned_id==proposed,plan_log(db,ids[2])[[1]]$after$group_id==target,
     commit(d,pick,key)$event_id==result$event_id,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
 

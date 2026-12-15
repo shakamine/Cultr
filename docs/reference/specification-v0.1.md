@@ -426,7 +426,7 @@ Check a selected suggestion immediately, even for short names. Recheck availabil
 
 **Freeze inventory.** Use one stock record for one or more vials. Record separately labeled vials as separate stocks with one vial each. Keep the number of source vessels separate from the number of vials frozen. Keep the stock label and storage location optional. Preserve the existing dated **Unlabeled** display and short IDs for duplicate display names.
 
-Keep each stock linked to its source and thaw history by ID. Recalculate remaining counts after corrections and reject changes that cannot cover recorded thaws.
+Keep each stock linked to its source and thaw history by ID. In **Frozen stock**, show the source group link, passage at freezing (`P?` if unknown) and local freeze date with weekday under **Source culture**. A combined Freeze & Passage uses the source passage number. Recalculate remaining counts after corrections and reject changes that cannot cover recorded thaws.
 
 **Freeze warnings.** Treat **Unknown** in **Contents per vial** as an important omission. Show **Unknown contents per vial** and offer **Back to edit** or **Save with unknown contents**. Require one confirmation on direct **Save** or in **Preview**. A blank **Frozen stock label** gets an ordinary **Missing stock label** warning in Preview only. If both are missing, show the contents warning first and require no additional confirmation for the label. Leave **Storage location** and **Note** optional without warnings. Incomplete entries for a selected contents type still require correction or an explicit switch to **Unknown**.
 

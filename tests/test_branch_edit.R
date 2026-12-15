@@ -42,6 +42,8 @@ test_branch_edits <- function() {
   c_id <- first$children[[2]]$group_id
   later <- save("feed",group_id=c_id,occurred_at=day,medium="Recorded")
   f <- form(first)
+  reject(review_edit(db,f,values(f,1:2,list(row("c",2L),row("C",3L)))),"Two destinations")
+  reject(review_edit(db,f,values(f,1:2,list(row("B",2L),row("Renamed",3L)))),substr(later$event_id,1,8))
   reject(review_edit(db,f,values(f,1L,list(row("B")))),substr(later$event_id,1,8))
   reject(review_edit(db,f,values(f,2:3,list(row("C",3L),row("D",3L)))))
   reject(review_edit(db,f,values(f,2L,list(row("C",5L)))))
@@ -77,7 +79,9 @@ test_branch_edits <- function() {
   h <- passage$children[[2]]$group_id
   old <- passage$children[[1]]$group_id
   note <- save("note",group_id=h,occurred_at=day,note="Existing record")
+  plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_label="Reserved"))))
   f <- form(passage)
+  reject(review_edit(db,f,values(f,1:2,list(dest("Reserved"),dest("H")))),"reserved")
   reject(review_edit(db,f,values(f,1L,list(dest("G")))),substr(note$event_id,1,8))
   excess <- review_edit(db,f,values(f,2:3,list(dest("H"),dest("I",31L))))
   stopifnot(excess$required,!is.null(excess$shortfall))

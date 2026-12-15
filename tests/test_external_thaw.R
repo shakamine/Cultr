@@ -49,6 +49,28 @@ test_external_thaw <- function() {
   reject(modifyList(managed,list(passage=0L)))
   reject(modifyList(managed,list(cell_line_id=line)))
   stopifnot(call("get_reference_data")$frozen_stocks[[1]]$remaining_vials == 2)
+
+  # A Thaw rename must respect the same reservations as a new Thaw, even
+  # if a plan is added after the operator opened the edit preview.
+  ctx <- list(channel="shiny",client="Thaw label test")
+  g <- group_snapshot(db,result$entity_id)
+  form <- list(kind="correct",group=g,event_id=result$event_id,version=change_version(db),
+               target=edit_target(db,result$event_id,g))
+  rename <- list(birth=list(group_label="h01"))
+  review_edit(db,form,rename)
+  item <- plan_write(db,list(op="save",mode="new",rows=list(list(kind="passage",group_id=id,
+    destinations=list(list(planned_label="H01"))))))$ids[[1]]
+  reserved <- function(expr) {
+    e <- tryCatch(force(expr),cultr_error=identity)
+    stopifnot(inherits(e,"cultr_error"),grepl("reserved for a planned group",e$message,fixed=TRUE))
+  }
+  reserved(call("preview_operation",operation=modifyList(managed,list(label="h01"))))
+  reserved(review_edit(db,form,rename))
+  reserved(commit_edit(db,form,rename,ctx))
+  stopifnot(group_snapshot(db,g$id)$label==g$label,!length(record_changes(db,result$event_id)))
+  plan_write(db,list(op="cancel",id=item,revision=1L))
+  commit_edit(db,form,rename,ctx)
+  stopifnot(group_snapshot(db,g$id)$label=="h01")
   cat("PASS: external thaw provenance, unknown/reported passage, isolated stock ledger and durable replay.\n")
 }
 test_external_thaw()

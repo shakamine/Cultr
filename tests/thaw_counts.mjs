@@ -56,6 +56,11 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   assert.equal(await modal.locator('#performed_mode').inputValue(),'day');
   assert.equal(await modal.locator('#performed_day input').inputValue(),'2026-12-07');
 
+  await set('#edit_group_label','reserved');
+  await click('save_record');
+  await modal.locator('#record-error').filter({hasText:'reserved for a planned group'}).waitFor();
+  await set('#edit_group_label','Managed');
+
   // Reject an impossible date, then correct the same record without another stock debit.
   await set('#performed_day input','2026-12-03');
   await click('preview');

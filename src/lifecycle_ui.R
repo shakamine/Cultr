@@ -66,6 +66,14 @@ stock_display <- function(label, id, frozen_at=NULL,zone=display_zone()) {
   label %||% paste("Unlabeled",local_time(frozen_at,zone))
 }
 
+stock_source <- function(stock,zone) {
+  day <- substr(local_time(stock$frozen_at,zone),1,10)
+  tagList(
+    tags$button(type="button",class="group-link",`data-source-id`=stock$source_group_id,stock$source_label),
+    tags$span(title="Passage at freezing",paste("·",short_passage(stock))),
+    tags$small("Frozen ",tags$time(datetime=day,date_with_weekday(day))))
+}
+
 vial_description <- function(record) {
   if (!is.null(record$cells_per_vial))
     return(tagList(cell_count(record$cells_per_vial)," cells per vial"))

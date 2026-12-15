@@ -94,6 +94,12 @@ check_labels <- function(db, rows, replaced_parents=character(),sources=characte
                          stored=stored_group_labels(db)) {
   labels <- vapply(rows, `[[`, "", "label")
   check_destination_labels(labels)
+  check_label_availability(db,labels,replaced_parents,sources,stored)
+}
+
+# Edits check siblings together, then check availability only for new names.
+check_label_availability <- function(db,labels,replaced_parents=character(),sources=character(),
+                                     stored=stored_group_labels(db)) {
   reserved <- reserved_plan_labels(db,sources)
   for (label in labels) {
     if (label_keys(label) %in% reserved)

@@ -393,7 +393,7 @@ mount_workspace <- function(input, output, session, db, zone) {
           tags$td(stock_display(s$label,s$id), tags$small(s$cell_line)),
           tags$td(paste(s$remaining_vials, "/", s$initial_vials),tags$small(vial_description(s)),
                   freezing_description(s,tags$small)), tags$td(s$storage_location %||% "—"),
-          tags$td(tags$button(type="button", class="group-link", `data-source-id`=s$source_group_id, s$source_label)),
+          tags$td(stock_source(s,zone)),
           tags$td(if (s$remaining_vials) tags$button(type="button", class="btn btn-default", `data-thaw-id`=s$id, "Thaw")
                   else "Exhausted")))))
     }

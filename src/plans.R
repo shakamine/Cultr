@@ -92,11 +92,13 @@ plan_audit <- function(db,id,action,before,reason,source_id=NULL) {
     if (!is.null(before)) json(before),json(after))
   id
 }
-plan_set_destinations <- function(db,id,destinations) {
-  execute(db,"DELETE FROM plan_destinations WHERE item_id=?",id)
-  if (length(destinations))
+plan_set_destinations <- function(db,id,destinations,previous=NULL) {
+  ids <- vapply(destinations,`[[`,"","planned_id")
+  if (identical(ids,vapply(previous,`[[`,"","planned_id"))) return()
+  if (length(previous)) execute(db,"DELETE FROM plan_destinations WHERE item_id=?",id)
+  if (length(ids))
     execute(db,"INSERT INTO plan_destinations(item_id,position,planned_id) VALUES (?,?,?)",
-            rep(id,length(destinations)),seq_along(destinations),vapply(destinations,`[[`,"","planned_id"))
+            rep(id,length(ids)),seq_along(ids),ids)
 }
 
 # Caller owns the transaction, including any related actual record.
@@ -120,8 +122,7 @@ plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_it
     }
   }
   if ("destinations" %in% names(changes)) {
-    if (length(before$destinations) || length(changes$destinations))
-      plan_set_destinations(db,id,changes$destinations)
+    plan_set_destinations(db,id,changes$destinations,before$destinations)
     changes$destinations <- NULL
   }
   columns <- names(changes)
@@ -411,14 +412,13 @@ plan_save <- function(db,a,zone,reason) {
 # Recheck the complete set shown in Preview, including additions in another tab.
 plan_assign_pending <- function(db,planned_id,group_id,versions,reason=NULL) {
   target <- plan_group(db,group_id)
-  items <- records(query(db,"SELECT id,revision FROM plan_items WHERE planned_id=? AND status='pending'",
-                         plan_id_value(planned_id)))
-  ids <- vapply(items,`[[`,"","id")
-  if (!length(ids) || !is_object(versions) || !setequal(ids,names(versions)))
+  rows <- query(db,paste(plan_select,"WHERE i.planned_id=? AND i.status='pending'"),plan_id_value(planned_id))
+  if (!nrow(rows) || !is_object(versions) || !setequal(rows$id,names(versions)))
     invalid("schedule","The planned group's items changed. Preview again.")
+  items <- plan_records(rows)
   for (item in items) plan_validate_revision(item,versions[[item$id]])
   for (item in items) plan_change(db,item$id,item$revision,
-    list(group_id=target,planned_id=NULL,needs_review=0L),"Assigned group",reason)
+    list(group_id=target,planned_id=NULL,needs_review=0L),"Assigned group",reason,before=item)
   length(items)
 }
 
