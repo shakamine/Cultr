@@ -117,34 +117,43 @@ seed_volume <- function(ml,unit) {
   paste(label,if (ml<1) "μL" else "mL","/",unit)
 }
 
-branch_summary <- function(kind,changes,history=FALSE) {
+allocation_values <- function(a) {
+  target <- a$mode=="live_cells"
+  list("Requested dose"=if (is.null(a$dose)) tagList("Unknown",
+         tags$small(if (target) paste("Live cells /",a$unit) else "Split ratio"))
+       else if (target) tagList(cell_count(a$dose),paste(" /",a$unit)) else paste0("1:",a$dose),
+       "Volume to seed"=seed_volume(a$ml_per_unit,a$unit),
+       "Live cells"=tagList(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
+                            if (target && !is.null(a$dose)) tags$small("Target")),
+       "Live cells/cm²"=tagList(cell_count(a$live_per_cm2),if (target && !is.null(a$live_per_cm2)) tags$small("Target")))
+}
+
+split_balance <- function(changes) {
+  paste(changes$remaining,"of",changes$quantity_before,
+        if (changes$remaining) "remain in the source group" else "remain · source group ends")
+}
+
+branch_history <- function(kind,changes) {
   allocations <- changes$allocations
   measurement <- changes$measurement
   tagList(
-    if (!history && kind=="passage" && !is.null(changes$destination_passage))
-      p(paste("Destination passage ·",changes$destination_passage)),
     if (length(changes$sources)) data_table(c("Parent group","Harvested","Still in culture"),lapply(changes$sources,function(s)
       tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(s$remaining)))),
     if (length(changes$successors)) data_table(c("Successor","Quantity"),lapply(changes$successors,function(s)
       tags$tr(tags$td(s$label),tags$td(s$quantity)))),
-    if (kind=="split_group") p(paste(changes$source,"·",changes$remaining,"of",changes$quantity_before,
-      if (changes$remaining) "remain in the source group" else "remain · source group ends")),
+    if (kind=="split_group") p(paste(changes$source,"·",split_balance(changes))),
     if (!is.null(measurement$input$consumed_ml))
       p(paste(ml_to_microliters(measurement$input$consumed_ml), "µL taken for counting")),
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",
       tags$summary(if (blank(measurement$counts$live_cells)) "Cell count details" else
         tags$span("Cell count · ", cell_count(measurement$counts$live_cells), " live cells")),
       cell_count_table(measurement$counts)),
-    if (length(allocations))
-      data_table(c("Destination","Quantity","Requested dose","Volume to seed","Live cells","Live cells/cm²"),
-        lapply(allocations,function(a) tags$tr(
-          tags$td(a$label,tags$small(paste(c(a$medium,a$treatment,a$location),collapse=" · "))),
-          tags$td(paste(a$quantity,"×",a$vessel)),
-          tags$td(if (is.null(a$dose)) tagList("Unknown",
-            tags$small(if (a$mode=="ratio") "Split ratio" else paste("Live cells /",a$unit)))
-            else if (a$mode=="ratio") paste0("1:",a$dose) else tagList(cell_count(a$dose),paste(" /",a$unit))),
-          tags$td(seed_volume(a$ml_per_unit,a$unit)),
-          tags$td(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
-                  if (a$mode=="live_cells" && !is.null(a$dose)) tags$small("Target")),
-          tags$td(cell_count(a$live_per_cm2),if (a$mode=="live_cells" && !is.null(a$live_per_cm2)) tags$small("Target"))))))
+    if (length(allocations)) {
+      fields <- lapply(allocations,allocation_values)
+      data_table(c("Destination","Quantity",names(fields[[1]])),Map(function(a,values) {
+        cells <- c(list(tagList(a$label,tags$small(paste(c(a$medium,a$treatment,a$location),collapse=" · "))),
+                        paste(a$quantity,"×",a$vessel)),unname(values))
+        do.call(tags$tr,lapply(cells,tags$td))
+      },allocations,fields))
+    })
 }

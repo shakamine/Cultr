@@ -60,18 +60,26 @@
 .plan-log { display: grid; gap: 4px; font-size: 14px; }
 .plan-log + .plan-log { border-top: 1px solid var(--line); padding-top: 10px; }
 .plan-log small { color: var(--muted); font-size: 13px; }
-.plan-shift-row {
-  display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
-  gap: 5px 12px; padding: 11px 0 2px; border-top: 1px solid var(--line);
-  font-variant-numeric: tabular-nums; font-size: 14px;
+.plan-change { display: grid; gap: 7px; padding: 10px 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.plan-change-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 3px 10px; }
+.plan-change-head strong { font-size: 16px; }
+.plan-change-head .operation-icon { color: var(--teal); }
+.plan-change-detail { font-size: 13px; color: var(--muted); }
+.plan-shift-row .plan-change-detail { padding: 1px 7px; border-radius: 5px; background: var(--tint);
+  color: var(--teal); font-weight: 600; }
+.plan-change-values { display: grid; grid-template-columns: 38px minmax(0,1fr); margin: 0;
+  align-items: baseline; gap: 3px; }
+.plan-change-values dt { font-size: 12px; font-weight: 400; color: var(--muted); }
+.plan-change-values .plan-after { color: var(--teal); font-weight: 600; }
+@media(min-width: 506px) {
+  .plan-change-values { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 1px 12px; }
+  .plan-change-values dt { grid-row: 1; }
+  .plan-change-values dt:last-of-type { grid-column: 3; }
+  .plan-change-values dd { grid-row: 2; }
+  .plan-change-values::after { content: '→' / ''; grid-area: 2 / 2; font-size: 17px; line-height: 1; color: var(--muted); }
 }
-.plan-shift-row strong { grid-column: 1 / -1; }
-.plan-shift-row .plan-after { color: var(--teal); font-weight: 600; }
 #shift_days { max-width: 140px; }
-@media(max-width: 505px) {
-  .plan-shift-row { grid-template-columns: auto minmax(0,1fr); gap: 2px 6px; }
-  .plan-shift-row .plan-before { grid-column: 2; }
-}
 #plan_notice { position: fixed; z-index: 1010; bottom: 16px; left: 50%; transform: translateX(-50%);
   display: flex; gap: 15px; align-items: center; width: max-content; max-width: calc(100% - 24px);
   padding: 10px 16px; color: white; background: #173d36; box-shadow: 0 2px 15px var(--shadow);

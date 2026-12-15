@@ -115,8 +115,8 @@ window.cultrPlanPrint = function (root,data,options,api) {
     return line;
   }
   const clock=new Intl.DateTimeFormat('en-US',{timeZone:data.zone,year:'numeric',month:'short',day:'numeric',
-    hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'shortOffset'});
-  const stamp=()=>clock.format(new Date()).replace('GMT','UTC');
+    hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const stamp=()=>clock.format(new Date());
   function page() {
     const list=node('pp-list');
     const head=node('pp-heading',text('strong','Cultr'),text('span','Schedule checklist'));

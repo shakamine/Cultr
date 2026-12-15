@@ -18,15 +18,23 @@ performed_date <- function(x,field) {
   if (day_only(x)) calendar_date(x,field) else utc_instant(x,field)
 }
 
-local_time <- function(x, zone, compact = FALSE, show_zone = FALSE) {
+local_time <- function(x, zone, compact = FALSE, disambiguate = FALSE) {
   if (is.null(x)) return("Unknown")
   # Keep calendar dates and missing values unchanged when converting instants.
   timed <- !is.na(x) & nchar(x)>10L
   shown <- x
   if (any(timed)) {
-    pattern <- if (show_zone) "%Y-%m-%d %H:%M %Z" else "%Y-%m-%d %H:%M"
     instants <- as.POSIXct(x[timed],format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
-    shown[timed] <- format(instants,pattern,tz=zone)
+    labels <- format(instants,"%Y-%m-%d %H:%M",tz=zone)
+    # Only a repeated local minute needs a suffix to distinguish the two instants.
+    if (disambiguate) {
+      for (i in which(format(instants-86400,"%z",tz=zone)!=format(instants+86400,"%z",tz=zone))) {
+        minutes <- local_day_instants(substr(labels[i],1,10),zone)
+        if (sum(format(minutes,"%H:%M",tz=zone)==substr(labels[i],12,16))>1L)
+          labels[i] <- paste(labels[i],format(instants[i],"%Z",tz=zone))
+      }
+    }
+    shown[timed] <- labels
   }
   if (!compact || !length(shown)) return(shown)
   labels <- paste0(month.abb[as.integer(substr(shown,6,7))]," ",substr(shown,9,10),
@@ -66,13 +74,13 @@ time_order_error <- function(field,kind,label,at,other,direction,stock=FALSE) {
     thaw=sprintf('the %s Thaw from this stock for "%s"',if (direction=="before") "previous" else "next",other$label)
   ) else time_action(other$kind,if (other$label!=label) other$label)
   message <- sprintf("%s cannot be %s %s (%s).",time_action(kind,label),direction,cause,
-                     local_time(other$occurred_at,zone,show_zone=TRUE))
+                     local_time(other$occurred_at,zone,disambiguate=TRUE))
   # A date-only transfer can follow a timed record on the same day. Give the
   # user the actual limit without attributing a clock time to the transfer.
   if (direction=="before" && day_only(other$occurred_at) && !day_only(at) &&
       substr(local_time(at,zone),1,10)==other$occurred_at)
     message <- paste0(message," Because of earlier work that day, choose ",
-                      local_time(other$sort_at,zone,show_zone=TRUE)," or later.")
+                      local_time(other$sort_at,zone,disambiguate=TRUE)," or later.")
   invalid(field,message)
 }
 
@@ -182,7 +190,7 @@ check_later_times <- function(db,id,key,field,edited) {
     change <- if (is.null(edited)) "This change" else paste("Changing",time_action(edited))
     invalid(field,sprintf("%s would put %s (%s) after %s (%s).",change,
       time_action(conflict$transfer,conflict$source),conflict$day,
-      time_action(conflict$kind,conflict$label),local_time(conflict$occurred_at,display_zone(),show_zone=TRUE)))
+      time_action(conflict$kind,conflict$label),local_time(conflict$occurred_at,display_zone(),disambiguate=TRUE)))
   }
 }
 

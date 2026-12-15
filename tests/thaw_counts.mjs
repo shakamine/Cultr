@@ -6,6 +6,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   const label = page.getByLabel('Cells per vial (label)');
   const mode = page.locator('input[name=count_mode]:checked');
   const modal = page.locator('#shiny-modal');
+  const timeToggle = modal.locator('#performed_mode summary');
   const countingDetails = () => tap('.extra-fields:has(#instrument) > summary');
   async function cancelEdit() {
     await modal.getByRole('button',{name:'Cancel'}).click();
@@ -41,6 +42,8 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   // A managed thaw starts with a copy of the stock label only.
   await fill('inventory','frozen');
   await tap('#current_table [data-thaw-id]');
+  assert.equal(await timeToggle.innerText(),'+ Time');
+  assert.ok(await modal.locator('#performed_clock').isHidden());
   assert.equal(await label.inputValue(),'17');
   assert.equal(await mode.inputValue(),'');
   await set('#performed_day input','2026-12-07');
@@ -53,7 +56,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await thaw.locator('[data-correct-id]').click();
   assert.equal(await label.inputValue(),'23');
   assert.equal(await mode.inputValue(),'');
-  assert.equal(await modal.locator('#performed_mode').inputValue(),'day');
+  assert.equal(await timeToggle.innerText(),'+ Time');
   assert.equal(await modal.locator('#performed_day input').inputValue(),'2026-12-07');
 
   await set('#edit_group_label','reserved');
@@ -67,7 +70,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await page.locator('.shiny-notification-error').filter({hasText:/cannot be before the Freeze.*2026-12-04/}).waitFor();
   assert.equal(await thaw.locator('.history-time').innerText(),'2026-12-07');
   await set('#performed_day input','2026-12-05');
-  await fill('performed_mode','pick');
+  await timeToggle.click();
   await set('#performed_clock','09:17');
   await click('preview');
   const change = page.locator('#record-review .edit-comparison');
@@ -83,7 +86,17 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   // An external thaw can record both a label and a separate reading.
   await tap('#external_thaw');
   assert.equal(await label.inputValue(),'');
+  const date = modal.locator('#performed_day input');
+  const clock = modal.locator('#performed_clock');
+  assert.equal(await modal.locator('select#performed_mode').count(),0);
+  assert.equal(await timeToggle.innerText(),'+ Time');
+  assert.ok(await clock.isHidden());
   await set('#performed_day input','2026-12-09');
+  await timeToggle.click();
+  await set('#performed_clock','09:17');
+  assert.equal(await timeToggle.innerText(),'Remove time');
+  await timeToggle.click();
+  assert.equal(await date.inputValue(),'2026-12-09');
   await fill('external_source','Fixture lot');
   await fill('label','External');
   await fill('quantity','2');
@@ -99,6 +112,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await page.waitForFunction(() => document.querySelector('#instrument')?.value === 'Fixture counter');
   await save();
   await selected('External');
+  assert.equal(await thaw.locator('.history-time').innerText(),'2026-12-09');
   await tap('#details .history-head [data-compare-id]');
   const compare = page.locator('#compare_page');
   const reference = compare.locator('.cm-reference');
@@ -113,16 +127,26 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   assert.equal(await label.inputValue(),'37');
   assert.equal(await mode.inputValue(),'total');
   assert.equal(await page.locator('#instrument').inputValue(),'Fixture counter');
-  // Correct the time and reading together, then change only the counts.
-  await fill('performed_mode','pick');
+  // Only an active time change should require preview.
+  assert.ok(await clock.isHidden());
+  await timeToggle.click();
+  await modal.locator('#preview').waitFor();
   await set('#performed_clock','10:37');
+  await timeToggle.click();
+  await modal.locator('#save_record').waitFor();
+  await timeToggle.click();
+  // Correct the time and reading together, then change only the counts.
   await set('#concentration','440');
   await save();
   await reference.filter({hasText:'330 / dish'}).waitFor();
   await compare.locator('[data-kind=seeding][aria-label*="6 cells/cm²"]').click();
   await modal.getByRole('button',{name:'Edit record'}).click();
-  assert.equal(await modal.locator('#performed_mode').inputValue(),'pick');
-  assert.equal(await modal.locator('#performed_clock').inputValue(),'10:37');
+  await clock.waitFor();
+  assert.equal(await clock.inputValue(),'10:37');
+  await timeToggle.click();
+  await modal.locator('#preview').waitFor();
+  await timeToggle.click();
+  await modal.locator('#save_record').waitFor();
   await tap('input[name=count_mode][value=""]');
   await set('#cells_per_vial','110');
   await click('save_record');

@@ -89,9 +89,12 @@ body.backup-active :is(#culture_workspace, #plans_view, #plan_notice),
 #backup_dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
 #backup_confirm { background: #953d25; border-color: #953d25; color: white; }
 html[data-theme="dark"] #backup_confirm { background: #ac452f; border-color: var(--danger); }
-#backup_comparison table { table-layout: fixed; margin-bottom: 14px; font-size: 14px; }
+#backup_comparison table { table-layout: fixed; margin-bottom: 14px; font-size: 14px;
+  border: 1px solid var(--line); border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; }
+#backup_comparison thead th { border-top: 0; }
 #backup_comparison :is(th,td):not(:first-child) { text-align: right; }
 #backup_comparison :is(th,td):last-child { background: var(--tint); }
+#backup_comparison .backup-change td:last-child { font-weight: 700; color: var(--teal); }
 @media(max-width:900px) {
   .backup-tools { grid-template-columns: 1fr; }
   #backup_history :is(td,th):first-child { width: auto; }

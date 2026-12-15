@@ -27,7 +27,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
       const list = sheet.querySelector('.pp-list');
       return sheet.querySelector('.pp-row') && sheet.querySelector('.pp-footer')?.innerText.trim() &&
         list.scrollHeight<=list.clientHeight+1 && list.firstElementChild.matches('.pp-day') &&
-        list.lastElementChild.matches('.pp-row') && sheet.querySelector('.pp-stamp').textContent.includes('UTC') &&
+        list.lastElementChild.matches('.pp-row') && /\d\d:\d\d$/.test(sheet.querySelector('.pp-stamp').textContent) &&
         sheet.querySelector('.pp-number').textContent===(i+1)+' / '+sheets.length;
     })),paper+' page contents');
     const directory = process.env.CULTR_SCREENSHOTS;

@@ -216,7 +216,7 @@ calendar_input <- function(id,label,day) {
     `data-date-force-parse`="false",required=NA,placeholder="YYYY-MM-DD")$allTags()
 }
 
-performed_input <- function(zone, initial=NULL,registration=FALSE,observation=FALSE,now=FALSE) {
+performed_input <- function(zone, initial=NULL, registration=FALSE) {
   unknown <- registration && is.null(initial)
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
   mode <- if (day_only(initial)) "day" else "pick"
@@ -226,23 +226,20 @@ performed_input <- function(zone, initial=NULL,registration=FALSE,observation=FA
   }
   date <- calendar_input("performed_day","Date",day)
   time <- performed_clock(day,zone,if (mode=="pick") initial)
-  if (observation) return(wide_field(field_grid(date,
-    tags$details(id="performed_mode",class="observation-time",open=if (mode=="pick") NA,
+  fields <- field_grid(date,
+    tags$details(id="performed_mode",class="optional-time",open=if (mode=="pick") NA,
       tags$summary(tags$span(class="add-time","+ Time"),tags$span(class="remove-time","Remove time")),
-      time))))
-  tagList(selectInput("performed_mode", if (registration) "Culture start" else "Performed",
-    c(if (registration) c("Unknown"="unknown"),"Date only"="day","Date and time"="pick","Now"="now"),
-    selected=if (unknown) "unknown" else if (now) "now" else mode,selectize=FALSE),
-    conditionalPanel("input.performed_mode === 'day' || input.performed_mode === 'pick'",class="wide-field",
-      field_grid(date,conditionalPanel("input.performed_mode === 'pick'",time))))
+      time))
+  if (!registration) return(wide_field(fields))
+  tagList(div(class="start-unknown",checkboxInput("start_unknown","Start date unknown",unknown)),
+          conditionalPanel("!input.start_unknown",class="wide-field",fields))
 }
 
 performed_value <- function(input, zone) {
-  if (identical(input$performed_mode, "now")) return(utc_minute(utc_now()))
   if (blank(input$performed_day)) invalid("occurred_at","Choose a date.")
   day <- calendar_date(as.character(input$performed_day),"occurred_at")
   if (identical(input$performed_mode,"day")) return(day)
-  if (!identical(input$performed_mode,"pick")) invalid("occurred_at","Choose how to record the date.")
+  if (!identical(input$performed_mode,"pick")) invalid("occurred_at","Check the date and time.")
   if (blank(input$performed_clock)) invalid("occurred_at","Choose a time on the selected date.")
   clock <- normalize_text(input$performed_clock)
   clock <- sub("^([0-9]{1,2})([0-9]{2})$","\\1:\\2",clock)

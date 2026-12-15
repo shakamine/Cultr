@@ -119,18 +119,13 @@ vial_count_summary <- function(kind,ch) {
   contents
 }
 
-vial_count_details <- function(kind,ch,history) {
-  summary <- if (!history) vial_count_summary(kind,ch)
+vial_count_details <- function(ch) {
   counts <- ch$measurement$counts
   input <- measurement_input(ch$measurement$input)
-  tagList(
-    if (!is.null(summary)) p(summary),
-    if (!history && !is.null(input$consumed_ml))
-      p(paste(ml_to_microliters(input$consumed_ml), "µL taken for counting")),
-    if (!is.null(counts) || (history && length(input))) tags$details(class="extra-fields",
-      tags$summary("Counter reading"),
-      if (!is.null(counts)) cell_count_table(counts),
-      if (history && length(input)) tagList(tags$strong("Entered values"),field_pairs(input))))
+  if (!is.null(counts) || length(input)) tags$details(class="extra-fields",
+    tags$summary("Counter reading"),
+    if (!is.null(counts)) cell_count_table(counts),
+    if (length(input)) tagList(tags$strong("Entered values"),field_pairs(input)))
 }
 
 vial_inputs <- function(values=list()) {
@@ -198,26 +193,13 @@ lifecycle_inputs <- function(kind, group, zone, presets=character(), freezing_me
     record_notes())
 }
 
-correction_line <- function(ch,zone) {
-  show_value <- function(side) {
-    value <- ch[[side]]
-    if (ch$field %in% c("source_quantities","destination_quantities"))
-      return(paste(vapply(seq_along(value),function(i) paste(ch$labels[[i]],value[[i]]$quantity),""),collapse=", "))
-    if (ch$field=="vial_contents") return(vial_description(value) %||% "Unknown")
-    change_display(ch,side,zone)
-  }
-  tagList(change_label(ch$field), " · ", show_value("previous"), " → ", show_value("replacement"))
-}
-
-lifecycle_summary <- function(kind, detail, unit="vessel", zone=display_zone(), history=FALSE) {
+lifecycle_history <- function(kind, detail, unit, zone) {
   ch <- detail$changes
   if (kind == "correct") {
     return(tagList(
       if (!is.null(ch$anchor)) p(paste("Starting group ·",ch$anchor)) else
         p(paste(c(title_for[[ch$target_kind]],if (!is.null(ch$target_at)) local_time(ch$target_at,zone)),collapse=" · ")),
-      if (!history) p(correction_line(ch,zone)),
-      impact_ui(ch$impact,show_ids=TRUE),
-      if (!history && !is.null(ch$reason)) p(paste("Reason ·", ch$reason))))
+      impact_ui(ch$impact,show_ids=TRUE)))
   }
   if (kind == "thaw") {
     origin <- if (identical(ch$source_type, "external"))
@@ -225,20 +207,14 @@ lifecycle_summary <- function(kind, detail, unit="vessel", zone=display_zone(), 
       paste(stock_display(ch$stock_label, detail$operation$stock_id), "·", ch$vials_before, "vials before thaw →", ch$vials_after, "remaining")
     return(tagList(p(origin), p(paste(ch$destination, "·", ch$occupied_units,
       unit_name(ch$quantity_unit, ch$occupied_units != 1))),
-      vial_count_details(kind,ch,history)))
+      vial_count_details(ch)))
   }
   if (kind == "freeze")
     return(tagList(p(paste(ch$source, "·", ch$affected_units, unit_name(unit, ch$affected_units != 1),
       "harvested for freezing ·", ch$quantity_after, "of", ch$quantity_before, "still active")),
-      if (history && !is.null(ch$storage_location)) p(paste("Storage ·",ch$storage_location)),
-      if (!history) p(paste(c(paste(ch$vials_frozen, ngettext(ch$vials_frozen,"vial frozen","vials frozen")),
-        stock_display(ch$stock_label,detail$stock_id,detail$operation$occurred_at,zone),ch$storage_location),collapse=" · ")),
+      if (!is.null(ch$storage_location)) p(paste("Storage ·",ch$storage_location)),
       freezing_description(ch),
-      vial_count_details(kind,ch,history)))
-  if (kind %in% harvest_kinds) {
-    if (history) return(NULL)
-    return(tagList(p(paste(c(ch$source,ch$sample,collection_volume(ch)),collapse=" · ")),
-      if (kind=="harvest_cells") p(paste(ch$quantity_before,"→",ch$quantity_after,"active vessels"))))
-  }
+      vial_count_details(ch)))
+  if (kind %in% harvest_kinds) return(NULL)
   p(paste(ch$source, "·", ch$quantity_before, "→", ch$quantity_after, "active vessels"))
 }

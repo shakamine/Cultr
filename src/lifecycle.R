@@ -33,7 +33,7 @@ validate_stock <- function(db,stock,event=NULL) {
 
 stock_description <- function(stock) {
   if (!is.null(stock$label)) return(sprintf('stock "%s"',stock$label))
-  sprintf('stock from "%s" (%s)',stock$source_label,local_time(stock$frozen_at,display_zone(),show_zone=TRUE))
+  sprintf('stock from "%s" (%s)',stock$source_label,local_time(stock$frozen_at,display_zone(),disambiguate=TRUE))
 }
 
 insert_stock <- function(db,event,stock) {

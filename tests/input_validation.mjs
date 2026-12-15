@@ -54,16 +54,6 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await tap('.modal-footer [data-dismiss=modal]');
   await modal.waitFor({state:'detached'});
 
-  // Now ignores the inactive calendar even if it still contains invalid text.
-  await click('action_note');
-  await note.fill('Use current time');
-  await date.fill('2026-11-31');
-  await date.press('Tab');
-  await page.locator('#performed_mode').selectOption('now');
-  await date.waitFor({state:'hidden'});
-  await click('save_record');
-  await notes.filter({hasText:'Use current time'}).waitFor();
-
   await observation.locator('[data-correct-id]').click();
   const clock = page.locator('#performed_clock');
   assert.equal(await clock.inputValue(),'10:00');
@@ -109,7 +99,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await page.setViewportSize({width:1280,height:720});
   await date.fill('2026-12-08');
   await date.blur();
-  await tap('.observation-time summary');
+  await tap('.optional-time summary');
   await clock.fill('937');
   await toggle.click();
   assert.equal(await pct.inputValue(),'');
@@ -140,7 +130,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await toggle.click();
   assert.equal(await modal.locator('#replacement_pct').inputValue(),'62.5');
   await modal.locator('#replacement_pct').fill('0');
-  await tap('.observation-time summary');
+  await tap('.optional-time summary');
   assert.ok(await clock.isHidden());
   await click('save_record');
   await modal.waitFor({state:'detached'});
@@ -167,10 +157,22 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await click('new_group');
   await fill('label', 'name');
   await fill('quantity', '2');
+  await tap('#start_unknown');
+  await date.fill('2026-12-01');
+  await date.blur();
+  await tap('#performed_mode summary');
+  await clock.fill('0937');
+  await clock.blur();
   await click('save_record');
   await modal.waitFor({state:'detached'});
   await heading.filter({hasText:/^name$/}).waitFor();
   assert.equal(await page.locator('#current_table [data-culture-id]').count(), 2);
+  await tap('#details [data-event-kind=register_group] [data-correct-id]');
+  await clock.waitFor();
+  assert.equal(await date.inputValue(),'2026-12-01');
+  assert.equal(await clock.inputValue(),'09:37');
+  await modal.getByRole('button',{name:'Cancel'}).click();
+  await modal.waitFor({state:'detached'});
   await click('action_note');
   assert.match(await modal.locator('.modal-title').innerText(), /\bname\b/);
   await modal.getByRole('button',{name:'Cancel'}).click();
@@ -193,10 +195,18 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await click('new_group');
   await fill('label','Accidental');
   await fill('quantity','1');
+  // An unknown start ignores the inactive calendar, even after an invalid date.
+  await tap('#start_unknown');
+  await date.fill('2026-11-31');
+  await date.press('Tab');
+  await reject('save_record',date);
+  await tap('#start_unknown');
+  await date.waitFor({state:'hidden'});
   await click('save_record');
   await heading.filter({hasText:/^Accidental$/}).waitFor();
   assert.equal(await search.inputValue(),'Accidental');
   await tap('#details [data-event-kind=register_group] [data-correct-id]');
+  assert.ok(await modal.locator('#start_unknown').isChecked());
   await click('pick_void');
   await click('confirm_void');
   await modal.waitFor({state:'detached'});

@@ -27,15 +27,17 @@ manual$performed_slot <- fall[["01:15 EST"]]
 manual$performed_clock <- NULL
 err <- tryCatch(performed_value(manual,zone), cultr_error=identity)
 stopifnot(inherits(err,"cultr_error"), err$field=="occurred_at")
-stopifnot(grepl('value="day" selected',as.character(performed_input(zone)),fixed=TRUE))
-before <- utc_minute(utc_now())
-now <- performed_value(list(performed_mode="now"),zone)
-stopifnot(before <= now, now <= utc_now(),endsWith(now,":00Z"))
+time_open <- function(initial=NULL) {
+  form <- as.character(performed_input(zone,initial))
+  stopifnot(grepl('<details id="performed_mode"',form,fixed=TRUE))
+  grepl('<details [^>]* open',form)
+}
+stopifnot(!time_open(), !time_open("2026-12-10"), time_open("2026-12-10T15:15:00Z"))
 stopifnot(utc_instant("2026-12-10T10:15-05:00","started_at")=="2026-12-10T15:15:00Z",
           utc_instant("2026-12-10T15:15Z","started_at")=="2026-12-10T15:15:00Z",
           utc_instant("2026-12-10T15:15:59Z","occurred_at")=="2026-12-10T15:15:00Z")
-change <- as.character(correction_line(list(field="occurred_at",previous=fall[["01:15 EDT"]],
-                                            replacement=fall[["01:15 EST"]]),zone))
+change <- as.character(review_edit_ui(list(fields=list(list(field="occurred_at",previous=fall[["01:15 EDT"]],
+                                                            replacement=fall[["01:15 EST"]]))),zone))
 stopifnot(any(grepl("01:15 EDT",change)),any(grepl("01:15 EST",change)))
 typed <- function(value,day="2026-12-10") performed_value(list(performed_mode="pick",
   performed_day=as.Date(day),performed_clock=value,performed_slot=winter[["10:15 EST"]]),zone)

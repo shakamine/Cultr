@@ -5,9 +5,18 @@ $(function () {
   function updateActions(form) {
     const saved = form.querySelectorAll('.destination:not(.added-destination),.split-row:not(.added-destination)');
     const structural = form.querySelector('.added-destination, .edit-changed :is(#edit_quantity,#edit_vials,#edit_passage,#harvested,[id^="harvest_"],[id$="_quantity"]:not(#edit_sampled_quantity))');
-    const thawDate = form.querySelector('.thaw-edit .edit-changed :is(#performed_mode,#performed_clock), .thaw-edit #performed_day.edit-changed');
+    const mode = form.querySelector('.thaw-edit #performed_mode');
+    const thawDate = mode && (mode.matches('.edit-changed') || form.querySelector('#performed_day.edit-changed') ||
+      (mode.open && mode.querySelector('.edit-changed #performed_clock')));
     form.classList.toggle('edit-preview', saved.length < Number(form.dataset.savedRows) || !!structural || !!thawDate);
   }
+  $(document).on('shiny:bound', '.thaw-edit details.optional-time', function () {
+    const initial = this.open;
+    this.addEventListener('toggle', () => {
+      this.classList.toggle('edit-changed', this.open !== initial);
+      updateActions(this.closest('.record-form'));
+    });
+  });
   $(document).on('shiny:bound', '.record-form :input, .record-form .shiny-date-input, .record-form .shiny-input-radiogroup', function () {
     if (!this.closest('[data-saved-rows]')) return;
     const elements = this.matches('input,select,textarea') ? [this] : this.querySelectorAll('input');

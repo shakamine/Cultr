@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-export async function exerciseLineage({page, click, fill, until, evaluate, save, tap, screenshot}) {
+export async function exerciseLineage({page, click, fill, set, until, evaluate, save, tap, screenshot}) {
   const el = s => 'document.querySelector(' + JSON.stringify(s) + ')';
   const visible = s => '!!' + el(s) + '?.getClientRects().length';
   const lanes = '#lineage_view [data-lineage-group]';
@@ -39,13 +39,10 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   async function performAfterObservation(days) {
     const at = new Date(Date.parse(fixture.observation.occurred_at) + days * 86400000);
     const slot = at.toISOString().replace('.000Z','Z');
-    await fill('performed_mode','pick');
-    await until(visible('#performed_day input'), 'calendar for recorded operation');
-    await page.locator('#performed_day input').evaluate((input,instant) => {
-      $(input).bsDatepicker('setUTCDate',new Date(instant)).trigger('change');
-    },at.getTime());
-    await page.locator('#performed_slot option[value="' + slot + '"]').waitFor({state:'attached'});
-    await fill('performed_slot',slot);
+    await set('#performed_day input',slot.slice(0,10));
+    await tap('#performed_mode > summary');
+    await set('#performed_slot',slot);
+    return slot;
   }
   async function checkEvents(observe, feed) {
     const event = kind => visible('#lineage_view [data-lineage-event="' + kind + '"]');
@@ -81,7 +78,7 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await media.first().waitFor();
   assert.deepEqual(await media.allTextContents(),['Example medium']);
   await fill('medium','Fixture change');
-  await performAfterObservation(1);
+  const feedSlot = await performAfterObservation(1);
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.locator('#details [data-event-kind=feed] .history-headline').filter({hasText:'Fixture change'}).waitFor();
@@ -137,6 +134,8 @@ export async function exerciseLineage({page, click, fill, until, evaluate, save,
   await switchMode('timeline', root, 'family', true, true);
   await tap(edit('feed'));
   await media.first().waitFor();
+  await page.locator('#performed_clock').waitFor();
+  assert.equal(await page.locator('#performed_slot').inputValue(),feedSlot);
   assert.deepEqual(await media.allTextContents(),['Fixture change','Example medium']);
   await media.last().click();
   assert.equal(await page.locator('#edit_medium').inputValue(),'Example medium');

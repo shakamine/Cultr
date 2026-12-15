@@ -9,6 +9,9 @@ day <- as.Date("2026-12-10")
 reg <- list(performed_mode="day",performed_day=day,performed_clock="unused",note="\u3000",passage=0L)
 op <- form_operation(list(kind="register_group"),reg,"UTC")
 stopifnot(identical(op,list(kind="register_group",started_on=as.character(day),passage=0L)))
+reg$start_unknown <- TRUE
+op <- form_operation(list(kind="register_group"),reg,"UTC")
+stopifnot(identical(op,list(kind="register_group",passage=0L)))
 
 f <- list(kind="passage",group=list(id="source",passage=0L))
 inputs <- list(performed_mode="day",performed_day=day,harvested=1L,

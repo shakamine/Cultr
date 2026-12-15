@@ -1,7 +1,7 @@
 // Run on the private synthetic G01 fixture via tests/browser.mjs.
 import assert from 'node:assert/strict';
 
-export async function exerciseGrid({page, click, fill, until, evaluate, save, tap, screenshot}) {
+export async function exerciseGrid({page, click, fill, set, change, until, evaluate, save, tap, screenshot}) {
   const el = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const visible = selector => '!!' + el(selector) + '?.getClientRects().length';
   const cards = '#current_table .culture-grid .culture-card';
@@ -107,10 +107,10 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   for (const c of conditions) {
     await click(c.button);
     await fill(c.field,c.value);
-    await fill('performed_mode','pick');
-    await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,3))).trigger('change')`);
+    await set('#performed_day input','2026-12-03');
+    await tap('#performed_mode > summary');
+    await set('#performed_slot',c.at);
     c.clock=await page.locator('#performed_slot option[value="'+c.at+'"]').textContent();
-    await fill('performed_slot',c.at);
     await saveDirect();
     if (c.kind==='treat') {
       recorded.push(c.value);
@@ -264,9 +264,11 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   assert.equal(await evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone'),'Asia/Tokyo');
   await click('action_treat');
   await fill('treatment','Date fixture');
-  await fill('performed_mode','day');
-  await until(visible('#performed_day input'),'date-only picker');
-  await evaluate(`void $('#performed_day input').bsDatepicker('setUTCDate',new Date(Date.UTC(2026,11,28))).trigger('change')`);
+  const timeToggle = page.locator('#performed_mode > summary');
+  const clock = page.locator('#performed_clock');
+  assert.equal(await timeToggle.innerText(),'+ Time');
+  assert.ok(await clock.isHidden());
+  await set('#performed_day input','2026-12-28');
   await saveDirect();
   const datedItem = `Array.from(document.querySelectorAll('#details .history-item'))
     .find(row => row.querySelector('.history-headline').textContent.trim()==='Date fixture')`;
@@ -276,18 +278,25 @@ export async function exerciseGrid({page, click, fill, until, evaluate, save, ta
   await until(latest + '?.textContent==="Dec 28"','date-only card');
   const editTime = async () => {
     await tap('#details .history-item:has(.history-headline:text-is("Date fixture")) [data-correct-id]');
-    await until(visible('#performed_mode'),'correction precision');
+    await timeToggle.waitFor();
+    assert.equal(await page.locator('#performed_day input').inputValue(),'2026-12-28');
   };
   await editTime();
-  assert.equal(await page.locator('#performed_mode').inputValue(),'day');
-  await fill('performed_mode','pick');
-  await fill('performed_clock','938');
+  assert.equal(await timeToggle.innerText(),'+ Time');
+  assert.ok(await clock.isHidden());
+  await timeToggle.click();
+  await change('#performed_clock','938');
+  assert.equal(await clock.inputValue(),'09:38');
   await saveDirect();
   await until(recordedTime + '==="2026-12-28 09:38"','corrected clock time');
   await until(latest + '?.textContent==="Dec 28, 09:38"','corrected card clock');
   await editTime();
-  assert.equal(await page.locator('#performed_clock').inputValue(),'09:38');
-  await fill('performed_mode','day');
+  assert.equal(await timeToggle.innerText(),'Remove time');
+  await clock.waitFor();
+  assert.equal(await clock.inputValue(),'09:38');
+  await timeToggle.click();
+  await clock.waitFor({state:'hidden'});
   await saveDirect();
   await until(recordedTime + '==="2026-12-28"','removed time without losing the date');
+  await until(latest + '?.textContent==="Dec 28"','removed time from card');
 }

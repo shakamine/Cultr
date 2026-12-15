@@ -171,6 +171,7 @@ $(function () {
       const labels={active:'Active cultures',groups:'Total groups',records:'Records',vials:'Frozen vials',latest:'Latest record'};
       for (const [key,label] of Object.entries(labels)) {
         const row=body.insertRow();
+        if (data.current[key]!==data.target[key]) row.className='backup-change';
         row.append(node('th',label));
         for (const side of [data.current,data.target]) row.insertCell().textContent=side[key]??'Unknown';
       }

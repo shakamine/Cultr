@@ -8,7 +8,7 @@ Use [M12](#m12-simplification-and-refinement) for the current workflows where ea
 
 **Repository language.** Write all repository deliverables in English, including documentation, code and comments, UI text, logs, tests, fixtures and test output. Accept UTF-8 labels and notes entered by users.
 
-**Performed date and time.** Offer a date with optional **+ Time** for observations. Other operation forms offer Now, Date only and Date and time. Accept typed local minutes and 15-minute presets. Preserve date precision in previews, records, corrections, linked plans, inventory and both Lineage views. Keep the exact audit timestamp independent of the performed date. A date-only start uses calendar days for elapsed time.
+**Performed date and time.** Use **Date** and **+ Time** wherever a performed date can be entered. Default to the current lab date. Expand the time when editing a timed record. **Remove time** keeps the selected date. Accept typed local minutes and 15-minute presets. Preserve date precision in previews, records, corrections, linked plans, inventory and both Lineage views. Keep the exact audit timestamp independent of the performed date. A date-only start uses calendar days for elapsed time.
 
 **Passage recording clarification, December 11, 2026.** Record each distribution, including an entered live-cell target when the count is unknown. Missing measurements produce a warning for an unverified target and leave unsupported quantities unknown. Tube volume is optional. The operator-facing forms omit liquid balances. A fully harvested parent can pass its display label to one successor with a separate ID and episode. The current storage and calculation rules are documented in the [data dictionary](../data_dictionary.md).
 
@@ -353,7 +353,7 @@ Keep structure where it supports retrieval, comparison, scheduling, group identi
 
 **Record defaults.** Prefill **Performed by** for new records and **Edited by** for corrections. Allow a one-record override or a blank without changing the browser preference. Preserve the original performer when editing other fields. Keep the browser preference separate from the application actor and input channel. MCP requests do not inherit a browser name.
 
-**Header.** The Cultr logo returns to Current cultures, preserving the search, sort and layout. In **Options**, show the current lab time zone abbreviation, such as EST or EDT, with the full zone name on hover. Use a UTC offset when the zone has only a numeric abbreviation.
+**Header.** The Cultr logo returns to Current cultures, preserving the search, sort and layout. Show the lab time zone only in **Options**, with the current abbreviation and the full zone name on hover. Use a UTC offset when the zone has only a numeric abbreviation. For local times that occur twice during a clock change, keep the distinguishing abbreviations in time choices, previews and corrections.
 
 **Theme.** Offer **Light**, **Dark** and **Auto** in **Options**. Default to Light. Auto follows the device's current color scheme, including changes while the page is open. Remember the choice for this installation in the same browser profile and apply it across tabs. Keep printed schedules on a white background.
 
@@ -368,6 +368,8 @@ Keep structure where it supports retrieval, comparison, scheduling, group identi
 | Required preview | Corrections that affect later records, removal of a saved destination and record cancellation | Cancel, **Preview** |
 
 Whenever Preview is available, place it at the far right and give it the primary highlight. For optional preview, keep Save visible as a secondary action. Preview shows the proposed result without saving. From the preview, allow the user to return to the form with all entries intact or explicitly save the record.
+
+**Preview layout.** Show the performed date and optional time above the result. Group sources, measurements, destinations and frozen stock into cards that stack on small screens. Keep quantities, remaining balances and requested amounts visible. Use **Counter reading** and **Entered values** for additional details. For changes, show the old and new values together and identify affected records. Preserve the calendar for schedule previews and the page layout for print previews.
 
 **Validation and decisions.** Run the same validation, conflict checks and duplicate protection on both save paths. If a choice is still needed, such as which scheduled item to complete, ask for that choice before committing. Avoid unnecessary warnings about omitted optional details. MCP writes continue to require preview and explicit commit.
 
@@ -456,7 +458,7 @@ Preview each label as `H01 [a3f2b801]` using the first eight characters of the g
 
 Save the previewed renames together after rechecking them. Preserve group IDs, dates, quantities, stock labels and plan links. Use the existing group label correction history. Hide archived rows by default in **Ended cultures** and offer **Show archived**. Keep them accessible in History, Lineage and Compare. A reopened group keeps its new label. Only the Shiny interface offers this action.
 
-**Register group.** Show **Group label** with a **New** suggestion, **Cell line**, **Vessel type** and the vessel count as required fields. Start the count blank for each new registration. Require a positive whole number and update the unit label to match the selected vessel type. Keep **Passage**, **Culture start** and **Note** visible and optional. Use the shared date and optional time controls for known start dates and retain **Unknown** for an unknown start. Keep the start separate from the registration timestamp.
+**Register group.** Show **Group label** with a **New** suggestion, **Cell line**, **Vessel type** and the vessel count as required fields. Start the count blank for each new registration. Require a positive whole number and update the unit label to match the selected vessel type. Keep **Passage**, culture start and **Note** optional. Check **Start date unknown** by default. Clearing it shows the shared date and optional time controls. Keep the start separate from the registration timestamp.
 
 Group **Initial live cells per vessel**, **Medium**, **Initial treatment**, **Location** and **Performed by** under **More options**. Use **Note** for any passage source details at registration.
 
@@ -538,7 +540,7 @@ For **Passage**, show each planned group and its quantities together. Allow the 
 
 **Schedule time preference.** Add **Always show schedule time fields** to the header's **Options** menu. Default it to off and remember this preference in the same browser profile. When enabled, always show the optional **Time** field beside **Date** for all schedule items, including newly added items. This setting applies only to schedule forms.
 
-**Time fields in a draft.** With the preference off, start each new schedule with **More options → Show time fields** unchecked. Checking it shows the fields for every item in the current draft, including items added later. Do not carry that choice into the next schedule or change the saved preference. Automatically show the fields when a draft contains times from editing, duplication or History. Hiding empty fields keeps entered times visible. Clear a time explicitly on the affected item.
+**Time fields in a draft.** With the preference off, offer **+ Time** and **Remove time** per dated item. Show a saved or copied time automatically. Start each new schedule with **More options → Show time fields** unchecked. Checking it shows the fields for every item in the current draft, including items added later. Do not carry that choice into the next schedule or change the saved preference. Hiding empty fields keeps entered times visible. Clear a time explicitly on the affected item.
 
 Accept typed local times and 15-minute presets. A blank time leaves the item date-only. Multiple dates for one item share its time. An undated item has no time. Changing visibility alone never changes a scheduled time.
 
