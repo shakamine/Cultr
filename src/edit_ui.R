@@ -6,7 +6,7 @@ edit_notes <- function(target,...) {
       operator_input("Edited by","editor_name"),textInput("reason","Reason for edit (optional)")))
 }
 
-record_edit_inputs <- function(target,zone) {
+record_edit_inputs <- function(target,zone,media=character()) {
   fields <- target$fields
   kind <- target$kind
   control <- function(field) {
@@ -18,6 +18,7 @@ record_edit_inputs <- function(target,zone) {
       quantity=,vials=,sampled_quantity=numericInput(id,label,value %||% NA,min=1,step=1),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
+      medium=medium_input(media,id,label,value),
       value_basis=selectInput(id,label,c("Estimate"="estimate","Measured"="measured"),selected=value,selectize=FALSE),
       scope=selectInput(id,label,c("Representative"="representative","Group estimate"="group_estimate"),
                         selected=value,selectize=FALSE),

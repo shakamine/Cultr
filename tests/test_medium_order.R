@@ -14,13 +14,14 @@ test_medium_order <- function() {
   }
   line <- save("register_cell_line",name="Example")$entity_id
   vessel <- save("register_vessel",name="Fixture",unit="dish")$entity_id
-  parent <- save("register_group",label="A",cell_line_id=line,vessel_id=vessel,quantity=2L)$entity_id
+  stopifnot(identical(recent_media(db),character()))
+  parent <- save("register_group",label="A",cell_line_id=line,vessel_id=vessel,quantity=2L,medium="Initial")$entity_id
 
   # Local times are 08:00, date only, 10:00 and 15:00. Feed X follows the
   # observation in entry order, so moving the observation to noon moves X past Y.
   observation <- save("observe",group_id=parent,occurred_at="2025-01-10T13:00Z",confluence_pct=90)$event_id
   save("feed",group_id=parent,occurred_at="2025-01-10",medium="X")
-  save("feed",group_id=parent,occurred_at="2025-01-10T15:00Z",medium="Y")
+  feed <- save("feed",group_id=parent,occurred_at="2025-01-10T15:00Z",medium="Y")
   split <- save("split_group",group_id=parent,occurred_at="2025-01-10T20:00Z",
                 outputs=list(list(label="B",quantity=1L)))
   child <- split$children[[1]]$group_id
@@ -32,7 +33,8 @@ test_medium_order <- function() {
     comparison <- compare_data(db,child,zone)$groups
     export <- export_snapshot(db,child,zone=zone)
     feeds <- Filter(function(e) e$kind=="feed",export$records)
-    stopifnot(identical(vapply(feeds,`[[`,"","medium"),feed_order),
+    stopifnot(identical(recent_media(db),c("Y","X","Initial")),
+              identical(vapply(feeds,`[[`,"","medium"),feed_order),
               identical(find(inventory,parent)$medium,latest),
               identical(find(inventory,child)$medium,latest),
               identical(find(comparison,child)$medium,latest),
@@ -62,7 +64,23 @@ test_medium_order <- function() {
   check_state(c("Y","X"))
   commit_void(db,undo)
   check_state(c("X","Y"))
+
+  # Backdated entries count when saved. A correction replaces the old value
+  # without promoting the edited event or its split descendants.
+  thaw <- save("thaw",label="C",cell_line_id=line,vessel_id=vessel,quantity=1L,vials=1L,
+               occurred_at="2025-01-02",medium="x")
+  save("feed",group_id=thaw$entity_id,occurred_at="2025-01-03",medium="   ")
+  stopifnot(identical(recent_media(db),c("x","Y","Initial")))
+  save("correct",group_id=parent,event_id=feed$event_id,field="medium",replacement_text="Revised")
+  stopifnot(identical(recent_media(db),c("x","Revised","Initial")))
+
+  dest <- function(label,medium) list(label=label,vessel_id=vessel,quantity=1L,mode="ratio",medium=medium)
+  passage <- save("passage",group_id=child,occurred_at="2025-01-11",harvested=1L,
+                  outputs=list(dest("D","First"),dest("E","Second"),dest("F","")))
+  stopifnot(identical(recent_media(db),c("Second","First","x")))
+  commit_void(db,preview_void(db,passage$event_id))
+  stopifnot(identical(recent_media(db),c("x","Revised","Initial")))
 }
 
 test_medium_order()
-cat("PASS: Split groups inherit the last medium after observation time edits and voids.\n")
+cat("PASS: Recent media follow entry order and split groups inherit the last medium in time order.\n")

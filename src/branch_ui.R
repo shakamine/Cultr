@@ -42,7 +42,7 @@ harvest_quantity_input <- function(row,pooled=FALSE,value=1L) {
       tags$span(id=limit,paste("Max",row$quantity))))
 }
 
-destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,saved=FALSE,added=FALSE) {
+destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,saved=FALSE,added=FALSE,media=character()) {
   id <- function(key) paste0("dest_",i,"_",key)
   unit <- if (is.null(source_vessel)) vessels[[1]]$unit else source$quantity_unit
   tabPanel(title=paste("Destination",i),value=as.character(i),
@@ -64,15 +64,15 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
           count_input(id("cells"),tagList("Live cells per ",unit_text(unit)),
             if (identical(amounts$mode,"live_cells")) amounts$dose)),
         extra_fields("More options",
-          textInput(id("medium"),"Medium",(if (saved) amounts$medium else source$medium) %||% ""),
+          medium_input(media,id("medium"),value=if (saved) amounts$medium else source$medium),
           textInput(id("location"),"Location",(if (saved) amounts$location else source$location) %||% ""),
           wide_field(textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""))))))
 }
 
-destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE) {
+destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE,media=character()) {
   tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
     destination_tab(i,vessels,source_vessel,source,if (length(destinations)) destinations[[i]]$label,
-                    if (editing) destinations[[i]],saved=editing))
+                    if (editing) destinations[[i]],saved=editing,media=media))
   tags$section(class="destination-editor",id="seeding_section",
     div(class="section-head",tags$h3("Seeding destinations"),actionButton("add_output","+ Add destination")),
     do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills"))),

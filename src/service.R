@@ -147,6 +147,24 @@ reference_vessels <- function(db, limit = -1L, offset = 0L) {
     ORDER BY u.position DESC NULLS LAST, v.name, v.id LIMIT ? OFFSET ?", limit, offset))
 }
 
+recent_media <- function(db) {
+  # Edits update the saved values in place. Keep the original entry order,
+  # using destination order within a passage and skipping inherited splits.
+  media <- query(db, "WITH choices(position,destination,medium) AS (
+      SELECT rowid,0,medium FROM events WHERE kind='feed'
+      UNION ALL
+      SELECT e.rowid,0,g.medium FROM events e JOIN culture_groups g ON g.id=e.group_id
+        WHERE e.kind IN ('register_group','thaw')
+      UNION ALL
+      SELECT e.rowid,a.rowid,g.medium FROM allocations a JOIN events e ON e.id=a.event_id
+        JOIN culture_groups g ON g.id=a.child_id
+    )
+    SELECT medium FROM choices WHERE medium IS NOT NULL
+    ORDER BY position DESC,destination DESC")$medium
+  media <- normalize_text(media)
+  head(media[nzchar(media) & !duplicated(tolower(media))],3L)
+}
+
 reference_stocks <- function(db, limit, offset) {
   records(query(db, paste(stock_select, "ORDER BY s.label, s.id LIMIT ? OFFSET ?"), limit, offset))
 }

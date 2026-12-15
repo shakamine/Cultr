@@ -1,5 +1,12 @@
 # Shared form controls. Vessel units come from the selected master record.
 counting_volume_label <- "Volume taken for counting (µL)"
+medium_input <- function(media,id="medium",label="Medium",value=NULL) {
+  field <- textInput(id,label,value %||% "")
+  if (!length(media)) return(field)
+  htmltools::tagAppendChild(field,div(class="recent-media",role="group",`aria-label`="Recent media",
+    lapply(media,function(name) tags$button(type="button",`aria-controls`=id,name))))
+}
+
 group_label_input <- function(id="label", title="Group label", base=NULL, value=NULL) {
   status <- paste0(id, "_status")
   div(class="group-label-field form-group shiny-input-container", `data-source-label`=base,

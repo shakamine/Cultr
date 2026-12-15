@@ -76,7 +76,7 @@ help_content <- function() {
         p("Select ", label("Note"), " on a group to record dated text on its own. A note appears in History and can become a task in ",
           term("plan-from-history","Plan from history"), ". It leaves counts and observations unchanged.")),
       feed = topic("Feed",
-        p("Enter the date and any known ", label("Medium used"), ". The latest named medium appears in Cultures. ",
+        p("Enter the date and any known ", label("Medium used"), ". Select one of the last three distinct media saved in this logbook or type a name. The latest named medium appears in Cultures. ",
           "You can include an ", term("observe","observation"), " in the same save. Look for ", label("Medium change"), " in Plans and Lineage.")),
       passage = topic("Passage",
         ol(
