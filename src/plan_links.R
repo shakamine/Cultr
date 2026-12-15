@@ -274,12 +274,12 @@ apply_plan_links <- function(db,plan,change,choices) {
 
 route_pending_items <- function(db,affected,children,routes) {
   if (!length(affected)) return(invisible(NULL))
-  ids <- query(db,"SELECT id FROM plan_items WHERE status='pending' AND
-    group_id IN (SELECT value FROM json_each(?))",json(as.list(affected)))$id
+  rows <- query(db,paste(plan_select,"WHERE i.status='pending' AND
+    i.group_id IN (SELECT value FROM json_each(?))"),json(as.list(affected)))
   routed <- vapply(routes,`[[`,"","id")
-  if (!all(routed %in% ids)) invalid("schedule","Pending items changed. Preview the record again.")
-  for (id in ids) {
-    item <- plan_item(db,id)
+  if (!all(routed %in% rows$id)) invalid("schedule","Pending items changed. Preview the record again.")
+  for (item in plan_records(rows)) {
+    id <- item$id
     change <- function(fields,action) plan_change(db,id,item$revision,fields,action,before=item)
     route <- if (id %in% routed) routes[[match(id,routed)]]
     if (!is.null(route)) plan_validate_revision(item,route$revision)

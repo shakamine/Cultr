@@ -314,6 +314,8 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
   .record-table td::before { content: attr(data-column); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
   .history-body td[data-column="Destination"], .modal-body td[data-column="Destination"] { grid-column: 1 / -1; }
   #current_table { max-height: max(210px, 40dvh); }
+  /* Frozen stock has no History panel below the list. */
+  .inventory-filters:has(#inventory option[value=frozen]:checked) + #current_table { max-height: none; }
   #back_to_cultures { display: block; padding-block: 6px; font-size: 13px; }
   .detail-head > :first-child { flex: 1 1 50%; }
   .detail-head .culture-actions { width: 100%; }

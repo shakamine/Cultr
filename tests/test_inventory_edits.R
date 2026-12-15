@@ -26,6 +26,10 @@ test_inventory_edits <- function() {
   group <- function(id) group_snapshot(db,id)
   qty <- function(id) group(id)$quantity
   detail <- function(event) read_detail(db,event$event_id)
+  history_detail <- function(event,group_id) {
+    events <- call("get_culture_history",group_id=group_id)$events
+    events[[match(event$event_id,vapply(events,`[[`,"","id"))]]$details
+  }
   edit <- function(event,field,...) draft("correct",group_id=event$entity_id,event_id=event$event_id,
       field=field,reason="Reconciled log",...)
   rows <- function(...) lapply(list(...),function(n) list(quantity=n))
@@ -126,15 +130,18 @@ test_inventory_edits <- function() {
   reject(commit(pending))
   stopifnot(group(left)$passage==9L,group(right)$passage==9L,group(next_id)$passage==9L,
     group(second$entity_id)$passage==8L,detail(child)$changes$passage==8L,
+    history_detail(p,next_id)$changes$destination_passage==9L,
     any(vapply(call("get_culture_history",group_id=left)$events,function(e) e$id==change$event_id,logical(1))))
   parent_before <- group(child_id)
   sibling_before <- group(next_id)
+  shared <- detail(p)
   commit(edit(split,"passage",replacement_passage=0L))
   stopifnot(group(left)$passage==0L,group(right)$passage==0L,group(first)$passage==0L)
   commit(edit(split,"passage",clear_value=TRUE))
   stopifnot(is.null(group(first)$passage),is.null(group(left)$passage),identical(group(next_id),sibling_before))
   commit(edit(split,"passage",replacement_passage=5L))
-  stopifnot(identical(parent_before,group(child_id)),group(id)$passage==8L,group(next_id)$passage==9L)
+  stopifnot(identical(parent_before,group(child_id)),group(id)$passage==8L,group(next_id)$passage==9L,
+    identical(detail(p),shared))
 
   # Edit a child through its creation event, which belongs to the split parent.
   leaf <- list(entity_id=left,event_id=split$event_id)
@@ -168,7 +175,28 @@ test_inventory_edits <- function() {
     group(seeded$children[[1]]$group_id)$passage==13L,identical(parent_before,group(first)),
     identical(sibling_before,group(right)))
   commit(edit(child_stock,"passage",clear_value=TRUE))
-  stopifnot(group(left)$passage==12L,is.null(group(unit)$passage),is.null(group(th$entity_id)$passage))
+  stopifnot(group(left)$passage==12L,is.null(group(unit)$passage),is.null(group(th$entity_id)$passage),
+    is.null(history_detail(seeded,th$entity_id)$changes$destination_passage))
+
+  # A reported destination is original input. The result follows each corrected source.
+  unknown <- save("register_group",label="Unknown",cell_line_id=line,vessel_id=vessel,quantity=1L)
+  reported <- save("passage",group_id=unknown$entity_id,occurred_at=at,harvested=1L,
+    destination_passage=9L,outputs=list(output("Reported")))
+  middle <- reported$children[[1]]$group_id
+  later <- save("passage",group_id=middle,occurred_at=at,harvested=1L,outputs=list(output("Later")))
+  first_edit <- commit(edit(unknown,"passage",replacement_passage=1L))
+  correction <- edit(unknown,"passage",replacement_passage=5L)
+  stopifnot(detail(reported)$changes$destination_passage==2L,detail(later)$changes$destination_passage==3L)
+  commit(correction)
+  updated <- history_detail(reported,middle)
+  stopifnot(updated$operation$destination_passage==9L,updated$changes$destination_passage==6L,
+    group(middle)$passage==6L,history_detail(later,middle)$changes$destination_passage==7L)
+  commit(edit(unknown,"passage",clear_value=TRUE))
+  cleared <- history_detail(reported,middle)
+  stopifnot(detail(first_edit)$changes$replacement==1L,cleared$operation$destination_passage==9L,
+    "destination_passage" %in% names(cleared$changes),
+    is.null(cleared$changes$destination_passage),is.null(detail(later)$changes$destination_passage))
+
   a <- register("Pool A")
   b <- register("Pool B",7L)
   reject(draft("passage",group_id=a$entity_id,occurred_at=at,harvested=2L,
@@ -199,10 +227,12 @@ test_inventory_edits <- function() {
   pool_edit <- edit(a,"passage",replacement_passage=0L)
   stopifnot(length(pool_edit$warnings)==1L)
   commit(pool_edit)
-  stopifnot(identical(group(b$entity_id),before_b),group(pooled$children[[1]]$group_id)$passage==1L)
+  stopifnot(identical(group(b$entity_id),before_b),group(pooled$children[[1]]$group_id)$passage==1L,
+    detail(pooled)$changes$destination_passage==1L)
   commit(edit(b,"passage",replacement_passage=4L))
   stopifnot(group(a$entity_id)$passage==0L,group(pooled$children[[1]]$group_id)$passage==5L,
-    group(pooled$children[[2]]$group_id)$passage==5L)
+    group(pooled$children[[2]]$group_id)$passage==5L,
+    history_detail(pooled,b$entity_id)$changes$destination_passage==5L)
   reject(draft("passage",group_id=a$entity_id,occurred_at=at,harvested=1L,
     additional_pooled_sources=list(list(group_id=b$entity_id,harvested=1L)),outputs=list(output("Another pool"))),
     'Cannot pool "Pool A" and "Pool B"',"passage numbers differ (0 and 4)",field="additional_pooled_sources")

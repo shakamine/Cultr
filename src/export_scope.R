@@ -76,12 +76,7 @@ export_scope_events <- function(db,paths) {
   lapply(records(events),function(e) {
     e$applies_to <- decode(e$applies_to)
     e$event_order <- NULL
-    e["original_note"] <- list(e$note)
-    e["note"] <- list(e$effective_note)
-    e$effective_note <- NULL
-    if (!is.null(e$detail_json)) e$details <- decode(e$detail_json)
-    e$detail_json <- NULL
-    e
+    decode_event(e)
   })
 }
 

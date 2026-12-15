@@ -63,7 +63,7 @@ correct_passages <- function(db,group_id,value,impact) {
   branch <- downstream_passages(db,group_id,value)
   # Include additional pooled sources. One affected suspension is refreshed
   # once, even when more than one of its sources descends from this group.
-  suspensions <- records(query(db,"SELECT s.id,s.template_json,ss.group_id,
+  suspensions <- records(query(db,"SELECT s.id,s.event_id,s.template_json,ss.group_id,
     (SELECT count(*) FROM suspension_sources a WHERE a.suspension_id=s.id) AS parents
     FROM suspensions s JOIN suspension_sources ss ON ss.suspension_id=s.id
     WHERE ss.group_id IN (SELECT value FROM json_each(?))",json(as.list(branch$id))))
@@ -75,8 +75,10 @@ correct_passages <- function(db,group_id,value,impact) {
     template$destination_passage <- NULL
     template["passage"] <- list(if (!is.null(value)) branch$updated[match(s$group_id,branch$id)])
     execute(db,"UPDATE suspensions SET template_json=? WHERE id=?",json(template),s$id)
-    execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE freeze_event_id=
-      (SELECT event_id FROM suspensions WHERE id=?)",s$id)
+    # The shared result follows the source. Keep any reported input and child-only edits separate.
+    execute(db,"UPDATE event_details SET detail_json=json_set(detail_json,'$.changes.destination_passage',?)
+      WHERE event_id=?",passage_for_destination(template),s$event_id)
+    execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE freeze_event_id=?",s$event_id)
   }
   for (member in records(branch)) {
     number <- member$updated

@@ -27,7 +27,8 @@ test_archive_records <- function() {
   split <- save("split_group",group_id=child(pool,1),occurred_at=day,
     outputs=list(list(label="Left",quantity=1L),list(label="Right",quantity=1L)))
   thaw <- save("thaw",stock_id=pool$stock_id,vials=1L,occurred_at=day,label="T",quantity=1L,vessel_id=dish)
-  for (id in c(child(pool,2),child(split,2),thaw$entity_id)) save("end",group_id=id,quantity=1L,occurred_at=day)
+  endings <- lapply(c(child(pool,2),child(split,2),thaw$entity_id),function(id)
+    save("end",group_id=id,quantity=1L,occurred_at=day))
   save("correct",group_id=a$entity_id,event_id=pool$event_id,field="note",replacement_note="Keep this")
   item <- plan_insert(db,list(plan_id=new_plan(db,"Fixture"),kind="freeze",group_id=a$entity_id))
   plan_link_saved(db,plan_item(db,item),1L,pool$event_id)
@@ -43,7 +44,7 @@ test_archive_records <- function() {
   prior <- revisions()
   version <- change_version(db)
   commit_archive(db,preview,ids,"Editor")
-  audit <- query(db,"SELECT b.batch_id,e.group_id,e.performed_by,e.revision_before,c.after_json FROM events e
+  audit <- query(db,"SELECT b.batch_id,e.id,e.group_id,e.performed_by,e.revision_before,c.after_json FROM events e
     JOIN event_corrections c ON c.correction_event_id=e.id JOIN event_details d ON d.event_id=e.id
     JOIN edit_batches b ON b.correction_event_id=e.id WHERE c.field='group_label'
     AND json_extract(d.detail_json,'$.changes.archived')=1 ORDER BY c.seq")
@@ -72,15 +73,52 @@ test_archive_records <- function() {
 
   # An unrelated edit must keep both archived destinations after label reuse.
   register("A")
-  g <- group_snapshot(db,a$entity_id)
-  target <- edit_target(db,pool$event_id,g)
-  f <- list(kind="passage",event_id=pool$event_id,group=g,target=target,
-            destination_ids=vapply(target$detail$children,`[[`,"","group_id"),version=change_version(db))
-  op <- target$detail$operation
+  form <- function(event) {
+    g <- group_snapshot(db,event$entity_id)
+    target <- edit_target(db,event$event_id,g)
+    list(kind=event$kind,event_id=event$event_id,group=g,target=target,
+         destination_ids=vapply(target$detail$children,`[[`,"","group_id"),version=change_version(db))
+  }
+  f <- form(pool)
+  op <- f$target$detail$operation
   op$outputs[[1]]$medium <- "Updated"
   commit_edit(db,f,list(branch=op,dest_ids=1:2),ctx)
   stopifnot(identical(labels(read_detail(db,pool$event_id)$children),proposed[3:4]),
     group_snapshot(db,child(pool,1))$medium=="Updated",!nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # Voiding End reopens the destination. Archive belongs to the original
+  # transfer, so a correction can keep this ID but cannot remove it.
+  other <- save("register_vessel",name="Other",unit="dish")$entity_id
+  for (i in 1:2) {
+    event <- list(pool,split)[[i]]
+    id <- child(event,2)
+    commit_void(db,preview_void(db,endings[[i]]$event_id))
+    prior <- record_changes(db,event$event_id)
+    f <- form(event)
+    op <- f$target$detail$operation
+    remove <- op
+    remove$outputs <- remove$outputs[1]
+    err <- tryCatch(review_edit(db,f,list(branch=remove,dest_ids=1L)),cultr_error=identity)
+    archive_id <- substr(audit$id[audit$group_id==id],1,8)
+    stopifnot(inherits(err,"cultr_error"),grepl(archive_id,err$message))
+    if (event$kind=="passage") op$outputs[[2]]$vessel_id <- other
+    else op$outputs[[2]]$label <- "Reopened"
+    values <- list(branch=op,dest_ids=1:2)
+    review_edit(db,f,values)
+    commit_edit(db,f,values,ctx)
+    current <- group_snapshot(db,id)
+    stopifnot(current$status=="active",current$label==op$outputs[[2]]$label,
+      current$vessel_id==(op$outputs[[2]]$vessel_id %||% dish),
+      identical(record_changes(db,event$event_id)[seq_along(prior)],prior))
+
+    # A different correction on the same transfer and pending work still count.
+    later <- save("correct",group_id=id,event_id=event$event_id,field="passage",replacement_passage=5L)
+    pending <- plan_insert(db,list(plan_id=new_plan(db,"Pending"),kind="feed",group_id=id))
+    values$branch$outputs[[2]]$label <- "Blocked"
+    err <- tryCatch(review_edit(db,form(event),values),cultr_error=identity)
+    stopifnot(inherits(err,"cultr_error"),grepl(substr(later$event_id,1,8),err$message),
+      grepl(substr(pending,1,8),err$message),!grepl(archive_id,err$message))
+  }
 
   # Free-text origins and prior corrections survive reopening a group.
   external <- save("thaw",external_source="External",vials=1L,quantity=1L,cell_line_id=line,

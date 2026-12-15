@@ -15,7 +15,8 @@ stock_removal_reason <- function(db,event) {
 
 # Only direct dependencies block withdrawing a destination. Inherited history
 # belongs to an earlier group, even when it appears in this group's History.
-check_destination_removal <- function(db,group_id,event_id,void=FALSE) {
+# An edit retaining the child also retains its Archive audit on this record.
+check_destination_removal <- function(db,group_id,event_id,void=FALSE,retained=FALSE) {
   group <- group_snapshot(db,group_id)
   created <- query(db,"SELECT 1 FROM events e WHERE e.id=? AND (
     (e.group_id=? AND e.kind IN ('register_group','thaw')) OR
@@ -24,9 +25,11 @@ check_destination_removal <- function(db,group_id,event_id,void=FALSE) {
   if (!nrow(created)) invalid("record","The destination no longer belongs to this record.")
   dependent <- records(query(db,"SELECT e.id,e.kind,e.occurred_at FROM events e WHERE e.id!=?
     AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?))
-    AND NOT (? AND EXISTS (SELECT 1 FROM event_corrections c
-      WHERE c.correction_event_id=e.id AND c.target_event_id=?)) ORDER BY e.rowid",
-    event_id,group_id,group_id,void,event_id))
+    AND NOT EXISTS (SELECT 1 FROM event_corrections c LEFT JOIN event_details d ON d.event_id=e.id
+      WHERE c.correction_event_id=e.id AND c.target_event_id=?
+        AND (? OR (? AND e.group_id=? AND c.field='group_label'
+          AND json_extract(d.detail_json,'$.changes.archived')=1))) ORDER BY e.rowid",
+    event_id,group_id,group_id,event_id,void,retained,group_id))
   items <- plan_records(query(db,paste(plan_select,"WHERE i.group_id=? AND i.status!='canceled'
     AND NOT (? AND i.event_id IS NOT NULL AND i.event_id=?) ORDER BY i.rowid"),group_id,void,event_id))
   zone <- display_zone()
