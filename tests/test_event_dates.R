@@ -177,7 +177,7 @@ test_event_dates <- function() {
   passage <- save("passage",group_id=sub,occurred_at=day,harvested=2L,outputs=list(dest("Later"),dest("Other")))
   child <- passage$children[[1]]$group_id
   stopifnot(is.null(entry(child)$started_at),entry(child)$started_on==day,entry(child)$start_precision=="date",
-            grepl("calendar days",elapsed_time(entry(child),zone)),entry(child)$treatment_count==0L)
+            entry(child)$last_feed_at==day,entry(child)$treatment_count==0L)
   stopifnot(entry(passage$children[[2]]$group_id)$started_on==day)
   reject(draft("feed",group_id=child,occurred_at="2026-03-07"))
   stock <- save("freeze",group_id=child,quantity=1L,vials=2L,occurred_at=next_day)

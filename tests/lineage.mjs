@@ -97,11 +97,11 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await performAfterObservation(5);
   await save();
   await until(el('#details h2') + '?.textContent==="G02" && ' + detailId + '!==' + JSON.stringify(parent)
-    + ' && ' + visible('#current_table [data-lineage-id]'), 'new G02 with a distinct ID');
+    + ' && ' + visible('#details .history-head [data-lineage-id]'), 'new G02 with a distinct ID');
   const child = await evaluate(detailId);
-  await tap('#current_table ' + opener(child));
+  await tap('#details .history-head ' + opener(child));
   await until(visible('#lineage_page') + ' && !' + visible('#inventory_page') + ' && ' + selected(child),
-    'dedicated Lineage page from inventory');
+    'dedicated Lineage page from selected group');
   await checkMode('timeline', child, 'ancestors', false, false);
   assert.deepEqual(await groupIds(),[root,parent,child]);
   await switchMode('tree', child, 'ancestors', false, false);

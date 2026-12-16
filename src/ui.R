@@ -2,6 +2,7 @@ library(shiny)
 source("src/help_content.R", local=TRUE)
 source("src/help_ui.R", local=TRUE)
 source("src/form_ui.R", local=TRUE)
+source("src/quick_entry.R", local=TRUE)
 source("src/branch_ui.R", local=TRUE)
 source("src/lifecycle_ui.R", local=TRUE)
 source("src/preview_ui.R", local=TRUE)
@@ -13,6 +14,7 @@ source("src/compare_ui.R", local=TRUE)
 source("src/export_ui.R", local=TRUE)
 source("src/backup_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
+source("src/reference_ui.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
 source("src/plan_record_ui.R", local=TRUE)
 source("src/archive_ui.R", local=TRUE)
@@ -28,16 +30,6 @@ time_zone_label <- function(zone, at = Sys.time()) {
   }
   paste("Time zone:",name)
 }
-elapsed_time <- function(row, zone) {
-  if (row$start_precision == "unknown") return("Unknown")
-  if (row$start_precision == "date") {
-    days <- as.integer(as.Date(format(Sys.time(), "%Y-%m-%d", tz = zone)) - as.Date(row$started_on))
-    return(paste(days, "calendar days"))
-  }
-  hours <- as.numeric(difftime(Sys.time(), as.POSIXct(row$started_at, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), units = "hours"))
-  if (abs(hours) < 48) sprintf("%.1f h", hours) else sprintf("%.1f days", hours / 24)
-}
-
 app_icon <- "cultr-assets/cultr.png"
 app_brand <- function() {
   tags$button(type="button",class="brand",`aria-label`="Cultr home, Current cultures",title="Current cultures",
@@ -45,11 +37,11 @@ app_brand <- function() {
 }
 
 app_page <- function(zone=display_zone()) {
-  styles <- c("theme","style","preview","lineage","culture_grid","compare","compare_chart","export","plans","plans_views",
-              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive")
+  styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
+              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
-               "help","tooltips","operator","history_plan","history","edit","archive")
+               "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","recovery")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       tags$link(rel="icon", type="image/png", href=app_icon),
@@ -111,7 +103,8 @@ app_page <- function(zone=display_zone()) {
                      "Show inline icons"),
           tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default"),
                      "Always show schedule time fields"),
-          tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"))),
+          tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"),
+          tags$small(class="app-version",paste("Cultr",cultr_version)))),
       help_button(id="help_open"))),
     tags$dialog(id="operator_dialog",`aria-labelledby`="operator_title",
       tags$form(method="dialog",tags$h2(id="operator_title","Operator name"),
@@ -131,19 +124,11 @@ app_page <- function(zone=display_zone()) {
               conditionalPanel("input.inventory !== 'frozen'",
                 actionButton("new_group",tagList(culture_icon("register_group"),"Register group"),class="btn-primary")))),
       tags$section(class = "panel-box", `aria-label` = "Culture inventory",
-        div(class = "search-row inventory-filters",
-          selectInput("inventory", "Inventory", c("Active cultures" = "active", "Frozen stock" = "frozen", "Ended cultures" = "ended"), selectize = FALSE),
-          conditionalPanel("input.inventory !== 'frozen'", class="culture-search",
-            textInput("search", "Find a culture", placeholder = "Group, cell line, clone or location"),
-            tags$button(type="button",id="clear-search",`aria-label`="Clear culture search",title="Clear search","×")),
-          conditionalPanel("input.inventory !== 'frozen'", class="culture-sort",
-            selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
-          conditionalPanel("input.inventory === 'ended'",class="archive-visibility",
-            checkboxInput("show_archived","Show archived",FALSE)),
-          conditionalPanel("input.inventory === 'active'",class="culture-switch",culture_view_control())),
+        inventory_filters_ui(),
         uiOutput("current_table"), uiOutput("culture_pages")),
       uiOutput("voided_groups"),
       uiOutput("details")),
+      conditionalPanel("output.group_view === 'reference'", id="reference_page", reference_page()),
       conditionalPanel("output.group_view === 'lineage'", id="lineage_page", lineage_page()),
       conditionalPanel("output.group_view === 'compare'", id="compare_page", compare_page())),
       plans_page(), export_dialog(), backup_page()),
@@ -153,7 +138,8 @@ app_page <- function(zone=display_zone()) {
 
 title_for <- c(note="Note",register_cell_line = "Register cell line", register_vessel = "Register vessel",
                edit_cell_line="Edit cell line",edit_vessel="Edit vessel",
-               register_group = "Register group", observe = "Record observation", feed = "Record feed", passage="Passage", split_group="Split group", treat="Treat", lifecycle_titles)
+               register_group = "Register group", observe = "Record observation", feed = "Record feed", passage="Passage",
+               split_group="Split group", treat="Treat", end_treatment="End treatment", lifecycle_titles)
 record_footer <- function(kind,steps=FALSE,void_action=NULL) tagList(void_action,modalButton("Cancel"),
   if (steps) tags$button(type="button", class="btn btn-primary step-next",
                         `data-passage-step`="seeding", "Next: seeding"),
@@ -215,12 +201,20 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
   keys <- setdiff(names(operation_schemas[[kind]]$properties),
                   c("kind","group_id","stock_id","event_id","reference_id"))
   op <- list(kind=kind)
+  # Only the combined quick form shows observation details alongside a feed.
+  if (kind=="feed" && (!isTRUE(f$quick) || blank(input$confluence_pct)))
+    keys <- setdiff(keys,names(observation_options))
   if (kind=="note" && !blank(input$operator_name)) op$performed_by <- input$operator_name
   if (kind=="register_group" && !isTRUE(input$start_unknown)) {
     start <- performed_value(input,zone)
     if (day_only(start)) op$started_on <- start else op$started_at <- start
   }
   if (!is.null(f$group)) op$group_id <- f$group$id
+  if (kind=="end_treatment") {
+    if (!length(input$treatment_ids)) invalid("treatment_ids","Select at least one ongoing treatment.")
+    op$treatment_ids <- as.list(input$treatment_ids)
+    keys <- setdiff(keys,"treatment_ids")
+  }
   if (kind %in% reference_edits) op$reference_id <- f$reference_id
   if (kind=="thaw" && !isTRUE(f$external)) {
     op$stock_id <- f$stock_id
@@ -327,9 +321,10 @@ mount_workspace <- function(input, output, session, db, zone) {
     page(0L)
     refresh_versions()
   })
+  observeEvent(input$stock_search,page(0L),ignoreInit=TRUE,priority=20)
   stocks <- reactive({
     version()
-    reference_stocks(db, limit=21L, offset=page())
+    filtered_stocks(db,input$stock_search,session$userData$stock_names(),offset=page())
   })
   groups <- reactive({
     if (inventory() == "frozen") return(list())
@@ -391,14 +386,14 @@ mount_workspace <- function(input, output, session, db, zone) {
   output$current_table <- renderUI({
     if (inventory() == "frozen") {
       rows <- head(stocks(),20L)
-      if (!length(rows)) return(p(class = "empty", "No frozen stock on this page."))
-      sources <- stock_pool_sources(db,rows)
+      if (!length(rows)) return(p(class="empty",if (blank(input$stock_search)) "No frozen stock on this page."
+                                  else "No frozen stock matches this search."))
       return(data_table(c("Stock / cell line", "Remaining / frozen", "Location", "Source culture", "Action"),
         lapply(rows, function(s) tags$tr(
           tags$td(stock_display(s$label,s$id), tags$small(s$cell_line)),
           tags$td(paste(s$remaining_vials, "/", s$initial_vials),tags$small(vial_description(s)),
                   freezing_description(s,tags$small)), tags$td(s$storage_location %||% "—"),
-          tags$td(stock_source(s,zone,sources[[s$freeze_event_id]])),
+          tags$td(stock_source(s,zone,s$pool_sources)),
           tags$td(if (s$remaining_vials) tags$button(type="button", class="btn btn-default", `data-thaw-id`=s$id, "Thaw")
                   else "Exhausted")))))
     }
@@ -407,21 +402,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
-    if (inventory()=="active" && !identical(input$culture_view,"list"))
-      return(culture_grid(rows,selected()$id,zone))
-    data_table(c("Group / cell line", "Passage", "Quantity", "Conditions / location", "Time since start", "Last observation","View"),
-      lapply(rows, function(r) tags$tr(class = if (r$id == selected()$id) "chosen" else "",
-        tags$td(tags$button(type = "button", class = "group-link", `data-culture-id` = r$id, r$label),
-                tags$small(paste(c(r$cell_line, r$clone), collapse = " / ")),
-                if (r$status=="ended") tags$small(if (isTRUE(r$archived==1L)) "Archived" else paste("Record",substr(r$id,1,8)))),
-        tags$td(r$passage %||% "Unknown"), tags$td(paste(r$quantity, "×", r$vessel), tags$small(r$quantity_unit)),
-        tags$td(paste(c(r$medium,initial_treatment_label(r)),collapse=" · "),
-                treatment_rows(r,zone),tags$small(r$location)),
-        tags$td(elapsed_time(r, zone)), tags$td(if (is.null(r$last_observed_at)) "No observation" else
-          tagList(paste0(r$last_confluence_pct, "% · ", gsub("_", " ", r$last_scope)),
-                  tags$small(paste(c(local_time(r$last_observed_at, zone, TRUE),
-                    if (r$last_observation_group_id!=r$id) paste("From",r$last_observation_group_label)),collapse=" · ")))),
-        tags$td(group_views(r)))))
+    culture_inventory(rows,selected()$id,zone,grid=inventory()=="active" && !identical(input$culture_view,"list"))
   })
   output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()) > 20L))
   output$voided_groups <- renderUI({
@@ -434,20 +415,16 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (is.null(r)) return(NULL)
     events <- history()$events
     tags$section(class = "panel-box detail",`data-group-id`=r$id,
-      div(class = "detail-head", div(tags$h2(r$label,tabindex="-1"),
-          tags$p(paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "))),
+      div(class = "detail-head", history_identity(r,history()$parents),
           tags$button(type="button",id="back_to_cultures",class="group-link","↑ Cultures"),
           if (r$status == "active") div(class = "actions culture-actions",
             culture_action("observe","Observe",class="btn-primary"), culture_action("feed","Feed"),
             culture_action("passage"),culture_action("note"),
-            tags$details(class="more-actions", tags$summary(class="btn btn-default","More actions"),
+            tags$details(class="more-actions", tags$summary(class="btn btn-default",`aria-label`="More actions","More actions"),
               div(class="actions",
                 if (r$quantity>1) culture_action("split_group","Split"),
                 lapply(c("treat","freeze","harvest_cells","harvest_supernatant","end"),culture_action))))),
-      if (r$status=="active") plan_next(r$id),
-      if (length(history()$parents)) div(class="search-row",tags$strong("Source history"),lapply(history()$parents,function(parent)
-        tags$button(type="button",class="group-link",`data-source-id`=parent$id,
-          paste(parent$label,"·",parent$relation,"·",substr(parent$id,1,8))))),
+      if (r$status=="active") tagList(ongoing_treatments_ui(r,zone),plan_next(r$id)),
       history_list(events,r,zone,order=history_order()))
   })
 
@@ -460,14 +437,16 @@ mount_workspace <- function(input, output, session, db, zone) {
   observe({source_id(source_cursor()$id)},priority=10)
   open_history <- function(cursor,title="Source group history") {
     source_cursor(cursor)
-    showModal(modalDialog(title=help_title(title,"history"),uiOutput("source_records"),
+    topic <- if (is.null(cursor$reuse_target)) "history" else "plan-from-history"
+    showModal(modalDialog(title=help_title(title,topic),uiOutput("source_records"),
       footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
   }
   mount_history_plan(input,session,db,zone,selected,source_cursor,open_history)
   observeEvent(input$read_source, {
     target <- input$read_source
     previous <- if (isTRUE(target$nested)) req(source_cursor())
-    cursor <- list(id=target$id,order=previous$order %||% history_order(),previous=previous)
+    cursor <- list(id=target$id,order=previous$order %||% history_order(),previous=previous,
+                   reuse_target=previous$reuse_target)
     if (is.null(previous)) open_history(cursor) else source_cursor(cursor)
   })
   observeEvent(input$source_back, {
@@ -497,9 +476,8 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   output$source_records <- renderUI({
     h <- source_history()
-    tagList(history_list(h$events,h$group,zone,source=TRUE,order=source_cursor()$order),
-      lapply(h$parents,function(parent) tags$button(type="button",class="group-link",`data-source-id`=parent$id,
-        paste("Earlier source",parent$label,"·",substr(parent$id,1,8)))))
+    history_list(h$events,h$group,zone,source=TRUE,order=source_cursor()$order,parents=h$parents,
+                 reuse_target=source_cursor()$reuse_target)
   })
 
   group_context <- mount_group_views(input,output,session,db,zone,version,visible,selected_id,
@@ -508,17 +486,6 @@ mount_workspace <- function(input, output, session, db, zone) {
   all_masters <- function() {
     list(cell_lines = reference_cell_lines(db), vessels = reference_vessels(db))
   }
-  observeEvent(input$masters, {
-    m <- all_masters()
-    reference_row_ui <- function(x,kind) div(class="reference-row",
-      tags$span(paste(c(x$name,x$clone,x$unit),collapse=" · ")),
-      tags$button(type="button",class="group-link",`data-reference-id`=x$id,`data-kind`=kind,"Edit"))
-    showModal(modalDialog(title = help_title("Reference data","reference"), fade = FALSE, easyClose = TRUE, footer = modalButton("Close"),
-      tags$h3("Cell lines"), if (length(m$cell_lines)) lapply(m$cell_lines,reference_row_ui,"edit_cell_line") else p("No cell lines registered."),
-      actionButton("add_line", "Register cell line"), tags$h3("Vessels"),
-      if (length(m$vessels)) lapply(m$vessels,reference_row_ui,"edit_vessel")
-      else p("No vessels registered."), actionButton("add_vessel", "Register vessel")))
-  })
   begin_form <- function(kind, group=NULL, ...) {
     pending(NULL)
     form(list(kind=kind,group=group,...))
@@ -576,21 +543,41 @@ mount_workspace <- function(input, output, session, db, zone) {
     begin_form(kind, r)
     operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
       performed_input(zone),
-      if (kind=="treat") textInput("treatment","Treatment"),
-      if (kind=="feed") medium_input(recent_media(db),label="Medium used (optional)",value=r$medium),
+      if (kind=="treat") tagList(textInput("treatment","Treatment"),checkboxInput("ongoing","Ongoing")),
+      if (kind=="feed") feed_fields(db,r),
       if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=kind!="observe"),
       if (kind=="note") wide_field(textAreaInput("note","Note",rows=4,width="100%"))
-      else if (kind=="observe") record_notes(
-        selectInput("scope","Observation scope",c("Representative"="representative",
-          "Group estimate"="group_estimate"),selectize=FALSE),
-        quantity_input("sampled_quantity","Vessels observed",NA,r$quantity),
-        selectInput("value_basis","Value basis",c("Estimate"="estimate","Measured"="measured"),selectize=FALSE))
+      else if (kind=="observe") record_notes(observation_fields(r))
       else record_notes())
   }
   observeEvent(input$observe, event_form("observe"))
   observeEvent(input$feed, event_form("feed"))
   observeEvent(input$action_treat, event_form("treat"))
+  observeEvent(input$action_end_treatment, {
+    r <- req(selected())
+    req(length(r$ongoing_treatments)>0L)
+    begin_form("end_treatment",r)
+    operation_modal(paste("End treatment ·",r$label),end_treatment_inputs(r,zone))
+  })
   observeEvent(input$action_note, event_form("note"))
+
+  quick_form <- function(r,kind,queue,day=NULL) {
+    # Either entry point can copy quantities from an observation plan.
+    begin_form("observe",r,quick=TRUE,queue=queue)
+    operation_modal(paste(r$label,"· Observe / Feed"),
+                    quick_inputs(db,r,zone,kind=="feed",queue,day))
+  }
+  observeEvent(input$quick_action, {
+    pick <- input$quick_action
+    req(inventory()=="active",pick$kind %in% c("observe","feed","passage"))
+    rows <- visible()
+    pos <- match(pick$id,vapply(rows,`[[`,"","id"))
+    if (is.na(pos)) return(info("This group is no longer in the list. Select it again.",TRUE))
+    if (pick$kind=="passage") return(branch_form("passage",rows[[pos]]))
+    # Freeze the visible order before new observations change the sort order.
+    queue <- lapply(tail(rows,-pos),function(row) row[c("id","label")])
+    quick_form(rows[[pos]],pick$kind,queue)
+  })
 
   lifecycle_form <- function(kind,row=req(selected()),scheduled=NULL) {
     begin_form(kind, row)
@@ -984,6 +971,14 @@ mount_workspace <- function(input, output, session, db, zone) {
                            review_edit_ui(result,zone),
                            plan_link_controls(result$links),omission=omission))
       }
+      if (isTRUE(f$quick)) {
+        # A second click from the previous form can arrive after Continue.
+        req(identical(input$quick_group_id,f$group$id))
+        if (isTRUE(input$quick_feed)) {
+          f$kind <- "feed"
+          if (blank(input$confluence_pct)) f$plan_item <- f$plan_revision <- NULL
+        }
+      }
       op <- form_operation(f,input,zone,dest_ids(),pool_ids())
       if (f$kind=="correct" && (require_group(db,f$group$id)$revision != f$group$revision ||
           change_version(db)!=f$version))
@@ -1054,14 +1049,28 @@ mount_workspace <- function(input, output, session, db, zone) {
                              c(ctx,list(plan_links=choices)))
       refresh_versions()
       if (draft$ended) clear_ended_filter(saved$entity_id)
-      if (saved$kind=="observe" || !is.null(saved$observation_event_id))
-        keep_observation_selection(shown)
+      f <- form()
+      if (isTRUE(f$quick)) keep_observation_selection(f$group)
+      else if (saved$kind=="observe" || !is.null(saved$observation_event_id)) keep_observation_selection(shown)
       if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)
       if (length(saved$children)) {
         first <- saved$children[[1]]
         show_saved_group(first$group_id,first$label)
       }
-      pending(NULL); form(NULL); removeModal(); info("Record saved.")
+      pending(NULL)
+      form(NULL)
+      if (isTRUE(f$quick) && length(f$queue) && isTRUE(input$quick_next)) {
+        next_id <- f$queue[[1]]$id
+        rows <- list_cultures(db,list(group_id=next_id))$cultures
+        if (length(rows)) {
+          info(paste(f$group$label,"saved."))
+          return(quick_form(rows[[1]],"observe",f$queue[-1L],as.character(input$performed_day)))
+        }
+        removeModal()
+        return(info("Record saved. The next group is no longer active."))
+      }
+      removeModal()
+      info("Record saved.")
     },cultr_error=function(e) {resume_editing(); record_error(e)})
   }
   observeEvent(input$commit,commit_record())

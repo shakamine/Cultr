@@ -28,10 +28,9 @@
   const labeled = (text, input, cls='', extra='') =>
     el('label', 'pe-field ' + cls, el('span','pe-caption',text,extra),input);
   const optional = () => el('span','pe-hint','Optional');
-  // UTC here is only a calendar day index. Avoid converting through the browser zone.
-  const dayNumber = day => Date.parse(day + 'T00:00:00Z') / 86400000;
-  const {weekday,dayText,weekStart,add:addDays} = window.cultrDates;
+  const {dayNumber,weekday,dayText,weekStart,add:addDays} = window.cultrDates;
   const stamp = row => [dayText(row.day),row.day && row.time].filter(Boolean).join(' ');
+  const clock = value => value.trim().replace(/^(\d{1,2})(\d\d)$/,'$1:$2').replace(/^(\d):/,'0$1:');
   const groupKey = item => item.planned_id ? 'planned:' + item.planned_id : item.group_id || '';
   const planLabel = item => item.plan_name || 'Unnamed plan · ' + item.plan_id.slice(0,6);
 
@@ -122,8 +121,8 @@
     const planName = field('plan_name',{id:'pe-name',value:severalPlans ? '' : plan?.plan_name || ''});
     const nameField = labeled('Plan name',planName,'pe-name',optional());
     const reason = field('reason',{maxLength:2000});
-    const preview = div('pe-preview');
-    preview.hidden = true;
+    const preview = div('pe-preview pe-live');
+    const workspace = div('pe-workspace',form,preview);
     const add = button('+ Add another','another',()=>{
       const previous = draft.at(-1);
       const outputs=targets(previous).slice(1);
@@ -137,7 +136,7 @@
       ()=>submit(false),'btn btn-primary');
     const back = button('Back to edit','back',()=>togglePreview(false));
     const actions = div('pe-actions',button('Cancel','cancel',()=>api.close()),back,showPreview,save);
-    const editor = div('pe-editor',header,form,preview,actions);
+    const editor = div('pe-editor',header,workspace,actions);
     root.append(editor);
 
     function updateActions() {
@@ -145,9 +144,9 @@
       const needsPreview = copying || (editing && draft.length > 1);
       const total = draft.reduce((n,r)=>n+(r.dates?.days().length || 1),0);
       if (mode==='new') save.textContent=total>1 ? 'Save '+total+' items' : 'Save schedule';
-      showPreview.hidden = !preview.hidden || (mode!=='new' && !needsPreview);
-      save.hidden = needsPreview && preview.hidden;
-      back.hidden = preview.hidden;
+      showPreview.hidden = form.hidden || (mode!=='new' && !needsPreview);
+      save.hidden = needsPreview && !form.hidden;
+      back.hidden = !form.hidden;
       const existing = draft.filter(r=>r.source.id).length;
       draft.forEach((r,i) => {
         r.remove.hidden = draft.length === 1 || (editing && r.source.id && existing === 1);
@@ -350,9 +349,7 @@
       time.setAttribute('list',times.id);
       time.pattern='([01][0-9]|2[0-3]):[0-5][0-9]';
       time.title='Enter HH:MM or choose a time.';
-      time.addEventListener('change',()=>{
-        time.value=time.value.trim().replace(/^(\d{1,2})(\d\d)$/,'$1:$2').replace(/^(\d):/,'0$1:');
-      });
+      time.addEventListener('change',()=>{ time.value=clock(time.value); });
       const timeField=labeled('Time',time,'pe-time');
       const timeToggle=button('+ Time',null,()=>{
         const open=timeField.hidden;
@@ -377,7 +374,7 @@
         clear.hidden = !day.value;
       };
       day.addEventListener('input',updateDay);
-      day.addEventListener('change',()=>{ updateDay(); syncStart?.(); syncGroups(); });
+      if (mode!=='new') day.addEventListener('change',()=>{ updateDay(); syncStart(); syncGroups(); });
       updateDay();
       const notes = Object.assign(el('textarea','form-control'),{name:'notes',maxLength:2000,rows:2,value:source.notes || ''});
       const noteLabel = labeled('Notes',notes,'pe-notes',optional());
@@ -409,7 +406,8 @@
         dateField,div('pe-clock',timeToggle,timeField));
       const r={source,heading,block,kind,target,outputs,addDestination,day,time,task,notes,remove,updateDay,syncTime,destinations};
       if (mode==='new') {
-        r.dates=window.cultrPlanDates({day,clear,updateDay,today:data.today,initialDays:source.days,onChange:updateActions});
+        r.dates=window.cultrPlanDates({day,clear,updateDay,today:data.today,initialDays:source.days,
+          onChange:()=>{ syncGroups(); updateActions(); }});
         dateField.append(div('pe-date-tools',r.dates.toggle,clear));
         block.append(r.dates.root);
       }
@@ -445,9 +443,17 @@
       };
     }
 
-    function payload() {
-      const rows=draft.flatMap(r=>{
+    function draftItems(live=false) {
+      return draft.flatMap((r,index)=>{
         const value=rowValue(r);
+        // Keep each date linked to its editable row, including incomplete rows.
+        // Display labels and indices never enter a save request.
+        if (live) {
+          value.itemIndex=index;
+          value.title ||= value.kind==='task'?'Task':'Select item';
+          if (!r.day.validity.valid) value.day=value.time=null;
+          if (value.time) value.time=clock(value.time);
+        }
         const days=r.dates?.days();
         if (!days?.length) return [value];
         // Only the first occurrence owns the draft's follow-ups. The other
@@ -455,7 +461,9 @@
         return days.map((day,i)=>({...value,day,destinations:value.destinations.map(d=>
           i && d.planned_key && !d.planned_label ? {} : d)}));
       });
-      const request={mode,rows,combine:combine.checked,reason:reason.value.trim()};
+    }
+    function payload() {
+      const request={mode,rows:draftItems(),combine:combine.checked,reason:reason.value.trim()};
       const name=planName.value.trim() || null;
       if (!nameField.hidden && (copying || !plan || name !== (plan.plan_name || null))) request.name=name;
       return request;
@@ -478,16 +486,29 @@
     function calendarItem(i) {
       const saved=i.status==='pending';
       const group=targetName(i)+(i.destinations?.length?' → '+destinationNames(i):'');
-      const card=div('pv-item '+(saved?'pe-saved':'pe-draft')+(i.kind==='task'?' pv-task':''),
-        div('pv-open',div('pv-meta',el('strong','',saved?'Saved':'Draft'),i.time || ''),
-          div('pv-group',group),div('pv-title',window.cultrPlanIcon(i),i.title)));
+      const row=draft[i.itemIndex];
+      const label=row?'Item '+(i.itemIndex+1):saved?'Saved':'Draft';
+      const open=el(row?'button':'div','pv-open',
+        div('pv-meta',el('strong','',label),i.time || ''),
+        div('pv-group',group),div('pv-title',window.cultrPlanIcon(i),i.title));
+      if (row) {
+        open.type='button';
+        open.addEventListener('click',()=>{
+          expand(row,true);
+          row.kind.focus({preventScroll:true});
+          row.block.scrollIntoView({block:'nearest'});
+        });
+      }
+      const card=div('pv-item '+(saved?'pe-saved':'pe-draft')+(i.kind==='task'?' pv-task':''),open);
       card.title=[stamp(i),group,i.title,window.cultrAmountText(i,data),i.notes].filter(Boolean).join(' · ');
       return card;
     }
     function calendarPreview(items) {
       // Use only weeks touched by this draft, even if its dates are months apart.
       const weeks=new Set(items.filter(i=>i.day).map(i=>weekStart(i.day)));
-      const saved=data.items.filter(i=>i.day && i.status==='pending');
+      // An edit replaces a pending slot. A duplicate keeps its original slot.
+      const replaced=new Set(editing ? items.map(i=>i.id) : []);
+      const saved=data.items.filter(i=>i.day && i.status==='pending' && !replaced.has(i.id));
       const days=Map.groupBy([...items,...saved],i=>i.day);
       for (const start of [...weeks].sort()) {
         const calendar=div('pv-calendar panel-box');
@@ -525,6 +546,12 @@
       return rows.map(row=>labels.has(row.planned_id) ? {...row,planned_label:labels.get(row.planned_id)} : row);
     }
     function renderPreview() {
+      if (!form.hidden) {
+        const items=draftItems(true);
+        preview.replaceChildren(el('h3','','Calendar',el('span','pe-hint',
+          items.length+(items.length===1?' draft item':' draft items'))));
+        return calendarPreview(copying ? copyPreview(items) : items);
+      }
       const request=payload();
       const count=request.rows.length;
       const name=nameField.hidden ? (plan_id && plan ? planLabel(plan) : 'Keep original grouping') :
@@ -543,10 +570,11 @@
     }
     function togglePreview(show) {
       form.hidden=show;
-      preview.hidden=!show;
+      preview.classList.toggle('pe-live',!show);
       heading.textContent=show?'Preview · '+title:title;
       updateActions();
-      if (show) renderPreview();
+      renderPreview();
+      preview.scrollTop=0;
       editor.closest('dialog').scrollTop=0;
       (show?back:showPreview).focus({preventScroll:true});
     }
@@ -556,7 +584,7 @@
         r.task.setCustomValidity(r.task.required && !r.task.value.trim() ? 'Enter a task description.' : '');
       }
       const invalid=draft.filter(r=>r.block.querySelector(':invalid'));
-      if (invalid.length && !preview.hidden) togglePreview(false);
+      if (invalid.length && form.hidden) togglePreview(false);
       for (const r of invalid) {
         expand(r);
         for (const section of r.block.querySelectorAll('details:has(:invalid)')) section.open=true;
@@ -570,7 +598,19 @@
       e.preventDefault();
       submit(!showPreview.hidden);
     });
-    form.addEventListener('input',e=>{ if (e.target.name==='title') e.target.setCustomValidity(''); });
+    // Selects and checkboxes update dependent fields on change. Text updates
+    // on input only, so leaving a field to click a card keeps that card in place.
+    const useChange='select,[name=start],[type=checkbox],[type=radio]';
+    form.addEventListener('input',e=>{
+      if (e.target.name==='title') e.target.setCustomValidity('');
+      if (!e.target.matches(useChange)) renderPreview();
+    });
+    form.addEventListener('change',e=>{
+      if (e.target.matches(useChange)) renderPreview();
+    });
+    form.addEventListener('click',e=>{
+      if (e.target.closest('button')) renderPreview();
+    });
 
     let syncStart;
     if (copying || editing) {
@@ -629,6 +669,7 @@
     } else if (mode==='new') addRow({},options.day===undefined ? data.today : options.day,options.group_id || '');
     else for (const item of sources) addRow(item,item.day,groupKey(item));
     expand(draft[0],true);
+    renderPreview();
     draft[0].kind.autofocus=true;
     return latest=>{
       const changed=JSON.stringify([data.groups,data.planned,data.vessels])!==
@@ -638,7 +679,7 @@
         for (const r of draft) for (const t of [r.target,...r.outputs]) t.refreshChoices();
         syncGroups();
       }
-      if (!preview.hidden && mode==='new') renderPreview();
+      if (!form.hidden || mode==='new') renderPreview();
     };
   };
 })();

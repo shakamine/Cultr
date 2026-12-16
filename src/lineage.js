@@ -61,6 +61,7 @@ $(function () {
     cancelAnimationFrame(pending);
     const target = {
       inventory: '#inventory_page h1',
+      reference: '#reference_page h1',
       history: '#details [data-group-id="' + id + '"] .history-head [data-lineage-id]',
       lineage: '#lineage_page h1',
       compare: '#compare_page h1',

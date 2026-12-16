@@ -2,6 +2,14 @@ source("src/load.R")
 source("src/ui.R")
 
 test_culture_search <- function() {
+  # A date-only reading never shows a made-up duration. A Feed uses the
+  # lab's calendar day, including a midnight that differs from UTC.
+  ago <- function(at,days_only=FALSE) relative_time(at,"America/New_York",days_only,
+    as.POSIXct("2026-03-08 08:00:00",tz="UTC"))
+  stopifnot(ago(NULL)=="—",ago("2026-03-08")=="Today",ago("2026-03-06")=="2 days ago",
+            ago("2026-03-08T07:45:00Z")=="15 min ago",ago("2026-03-08T07:00:00Z")=="1 hour ago",
+            ago("2026-03-08T06:00:00Z")=="2 hours ago",ago("2026-03-08T06:00:00Z",TRUE)=="Today",
+            ago("2026-03-08T04:59:00Z",TRUE)=="Yesterday")
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Search test")
@@ -134,6 +142,26 @@ test_culture_search <- function() {
     session$setInputs(inventory=updates$inventory,search=updates$search)
     stopifnot(grepl(paste0('data-group-id="',id,'"'),output$details$html,fixed=TRUE))
   })
-  cat("PASS: pasted text, filter changes, saved group selection across pages and renamed groups.\n")
+  # A stock on the next page must match by its visible label or location.
+  source <- add("register_group",label="Stock source",cell_line_id=line,vessel_id=vessel,quantity=22L)
+  for (i in 1:22)
+    add("freeze",group_id=source,quantity=1L,vials=1L,label=sprintf("Lot %02d",i),
+        storage_location=if (i==22L) "Last box" else "First box",occurred_at="2026-06-01")
+  labels <- stock_names(db,"UTC")
+  check <- function(term,offset=0L) vapply(filtered_stocks(db,term,labels,offset),`[[`,"","label")
+  stopifnot(length(check("lot"))==21L,identical(check(" lot 22 "),"Lot 22"),
+            identical(check("LAST BOX"),"Lot 22"),identical(check("stock source",20L),c("Lot 21","Lot 22")),
+            identical(check("",20L),check("lot",20L)))
+  # Unnamed duplicates must be searchable by the exact label shown in the table.
+  other <- add("register_group",label="Other",cell_line_id=line,vessel_id=vessel,quantity=2L)
+  for (i in 1:2) add("freeze",group_id=other,quantity=1L,vials=1L,occurred_at="2026-06-01")
+  labels <- stock_names(db,"UTC")
+  unnamed <- labels[startsWith(labels,"Unlabeled")]
+  stopifnot(length(unnamed)==2L,!anyDuplicated(unnamed))
+  for (id in names(unnamed)) {
+    match <- filtered_stocks(db,unnamed[[id]],labels)
+    stopifnot(length(match)==1L,match[[1]]$id==id)
+  }
+  cat("PASS: lab-relative times, stock filters, pasted text, saved group selection across pages and renamed groups.\n")
 }
 test_culture_search()

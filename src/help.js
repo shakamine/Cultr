@@ -20,6 +20,7 @@ $(function () {
     if (key) return key;
     if (!byId('backup_page').hidden) return 'backup';
     if (!byId('plans_view').hidden) return 'plans';
+    if (byId('reference_page').getClientRects().length) return 'reference';
     if (byId('lineage_page').getClientRects().length) return 'lineage';
     if (byId('compare_page').getClientRects().length) return 'compare';
     if (fromHistory && document.querySelector('#details .history-head')) return 'history';

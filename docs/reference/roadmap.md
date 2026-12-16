@@ -63,6 +63,30 @@ The [verification record](../verification.md) describes earlier local and shared
 
 **Future consideration for M9.** Revisit invoking AI directly from Cultr (option C) if routine use would justify maintaining the integration. The current plan covers file export and MCP review.
 
+## M13 · Faster routine entry
+
+[Cultr 3.0.0](../../CHANGELOG.md) covers the M13 workflow changes. These decisions supersede the corresponding M12 controls.
+
+| Stage | Current behavior | Local checks |
+| --- | --- | --- |
+| M13-1 | Open Observe from the confluence area, even when empty. Feed opens the same form with Feed checked. Passage opens its full form. Use relative times, compact counts and phone filters for cultures and stock. | [Grid and list](../../tests/grid.mjs), [stock](../../tests/frozen_stock.mjs), [relative times](../../tests/test_culture_search.R) |
+| M13-2 | More details keeps the current entry. Continue follows the original order on the current page. Keep the date and reset measurements, notes, feed selections and details. Save Washed with Feed. | [Consecutive saves and corrections](../../tests/quick_entry.mjs) |
+| M13-3 | Use inline P2 or P? editing, linked parent names, jump arrows only for long histories and Reuse in Plans. Keep shared calendar, Lineage and Compare icons. | [Group and parent history](../../tests/history_browser.mjs), [schedule reuse](../../tests/history_plan_browser.mjs) |
+| M13-4 | Open Compare with up to three matches. Prefer the closest match, then the most recent start. Skip curves that add no distinct observations. Preserve manual choices within the tab. | [Matching and manual selection](../../tests/m12_compare.mjs) |
+| M13-5 | Give Reference data its own page. Search each tab before paging in sets of 20. Retain the search and page after editing and return to the original inventory selection. | [Reference data](../../tests/reference.mjs) |
+| M13-6 | Open Reuse in Plans on a Compare candidate. Default to the active reference, keeping follow-ups tied to draft destinations. In either entry point, count from the earliest selected lab date as Day 0, including filtered selections. | [Compare to schedule](../../tests/history_plan_browser.mjs), [assignments](../../tests/test_history_plan.R) |
+| M13-7 | Show the calendar beside the editor on wide screens. Select a draft item to return to its fields. Keep the full Preview available at every width. | [Schedule editor](../../tests/m12_plans.mjs) |
+
+**Session recovery trial.** When an established Shiny session disconnects, wait for a visible tab, no ongoing Shiny reconnect and a successful same-origin request. Offer one automatic reload with a one-minute loop guard. Protect open dialogs, record selections and backup settings. Never resubmit a save. The [local browser test](../../tests/recovery.mjs) closes an established WebSocket. Sleep and wake on macOS and hosted server behavior still require device testing.
+
+**Last feed.** Count every Feed, including one without a medium name. Start at the Passage date for a new destination. Inherit prior records through Split. Show a dash when neither date exists. Passage does not create an extra Feed event.
+
+**Treatment history.** Treat is a one-time record by default. Only Ongoing entries remain in the inventory. Show the latest and a count of others, with the full list in group details. End treatment references selected starts by ID and preserves both records. After Split, the end applies to the selected branch. See [record checks](../../tests/test_ongoing.R).
+
+## Pending work
+
+- **Multilingual interface · Deferred.** Revisit support for additional interface languages after the current UI work. No implementation is scheduled.
+
 ## Thaw date correction
 
 A Thaw creates a culture episode. Its performed date and the episode start share a single control in Edit. The [date correction tests](../../tests/test_thaw_dates.R) and [browser scenario](../../tests/thaw_counts.mjs) cover the following behavior.

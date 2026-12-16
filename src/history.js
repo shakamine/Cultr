@@ -14,6 +14,14 @@ $(function () {
     const showVoided = panel.querySelector('.history-show-voided');
     const list = panel.querySelector('.history-list');
     const jumps = panel.querySelectorAll('[data-history-jump]');
+    // Observe the entries too. Expanding a row can introduce overflow
+    // without changing the height of the capped scroll area.
+    const size = new ResizeObserver(() => {
+      const fits = list.scrollHeight <= list.clientHeight + 1;
+      for (const button of jumps) button.hidden = fits;
+    });
+    size.observe(list);
+    size.observe(list.querySelector('.history-entries'));
     const state = filters.get(key);
     if (state) {
       if (Array.from(operation.options).some(o => o.value === state.kind)) operation.value = state.kind;
@@ -44,7 +52,6 @@ $(function () {
         day.hidden = count === before;
       }
       panel.querySelector('.history-empty').hidden = count !== 0;
-      for (const button of jumps) button.disabled = count === 0;
       plan.updateCount();
     }
     update();

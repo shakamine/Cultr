@@ -373,11 +373,15 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   }
   await checkFit('phone-registration','#save_record');
   await tap('.modal-footer [data-dismiss="modal"]');
-  await click('masters'); await click('add_vessel');
+  await click('masters');
+  await tap('#reference_tabs [data-value=vessels]');
+  await click('add_vessel');
   await fill('unit', 'plate');
   await until(contains('#area_cm2-label','Culture area per plate'), 'vessel area label');
   assert.deepEqual(await page.locator('#unit option').allTextContents(),['Dish','Plate','Flask']);
   await tap('.modal-footer [data-dismiss="modal"]');
+  await click('reference_close');
+  await page.locator('#current_table').waitFor();
 
   await fill('search','Second dish');
   await until(contains('.detail h2','Second dish'),'single-dish source');

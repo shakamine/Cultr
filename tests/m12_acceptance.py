@@ -12,6 +12,9 @@ from probe import free_port, shiny_worker
 # standalone browser scenarios with a URL as their sole argument.
 SCENARIOS = {
     "routine": ("m12.mjs", None),
+    "quick-entry": ("quick_entry.mjs", "fixtures/browser.R"),
+    "reference": ("reference.mjs", "fixtures/browser.R"),
+    "recovery": ("recovery.mjs", "fixtures/browser.R"),
     "history": ("history_browser.mjs", "test_m12_history.R"),
     "archive": ("archive.mjs", "test_archive.R"),
     "schedule": ("m12_plans.mjs", None),

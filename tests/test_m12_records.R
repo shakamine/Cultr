@@ -26,7 +26,7 @@ test_group_records <- function() {
   observe <- function(...) draft("observe",group_id=group,occurred_at=day,...)
   ref <- call("get_reference_data")
   stopifnot(setequal(unlist(ref$operations),c("register_group","register_cell_line","register_vessel",
-    "edit_cell_line","edit_vessel","observe","feed","treat","note","passage","split_group","freeze",
+    "edit_cell_line","edit_vessel","observe","feed","treat","end_treatment","note","passage","split_group","freeze",
     "thaw","harvest_cells","harvest_supernatant","end","correct")))
   reject(draft("unknown",group_id=group,occurred_at=day))
   reject(observe())
@@ -58,6 +58,12 @@ test_group_records <- function() {
     stopifnot(current()$last_confluence_pct==25,compare()$groups[[1]]$observations==2L)
   }
   reject(draft("feed",group_id=group,occurred_at=day,confluence_pct=101))
+  reject(draft("feed",group_id=group,occurred_at=day,sampled_quantity=1L))
+  reject(draft("feed",group_id=group,occurred_at=day,confluence_pct=0,sampled_quantity=5L))
+  paired <- draft("feed",group_id=group,occurred_at=day,confluence_pct=0,
+                  scope="group_estimate",sampled_quantity=3L,value_basis="measured")
+  stopifnot(paired$observation$scope=="group_estimate",paired$observation$sampled_quantity==3L,
+            paired$observation$value_basis=="measured")
   reject(draft("treat",group_id=group,occurred_at=day,treatment=" ",confluence_pct=30))
   pair <- function() draft("feed",group_id=group,occurred_at=timed,medium="Later",
     confluence_pct=0,note="Primary only",performed_by="User")
@@ -128,6 +134,11 @@ test_group_records <- function() {
   stopifnot(identical(baseline,state()),note$note=="Revised",note$occurred_at==timed,
             history_headline(note,current(),zone)=="Revised",
             !nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # The treatment strip stays on screen without a timer. Show a fixed local time.
+  save("treat",group_id=group,occurred_at=timed,treatment="Example",ongoing=TRUE)
+  strip <- as.character(ongoing_treatments_ui(current(),zone))
+  stopifnot(grepl("2026-12-03 12:50",strip,fixed=TRUE))
 }
 
 test_group_records()

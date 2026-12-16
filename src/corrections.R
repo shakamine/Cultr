@@ -10,8 +10,9 @@ editable_fields <- function(kind, operation) {
     switch(kind,
       register_group=c("medium","location"),
       observe=c("value_basis","occurred_at","scope","sampled_quantity"),
-      feed=c("medium","occurred_at"),
-      treat=c("treatment","occurred_at"),
+      feed=c("medium","washed","occurred_at"),
+      treat=c("treatment","ongoing","occurred_at"),
+      end_treatment="occurred_at",
       passage=if (!is.null(operation$count_mode)) "instrument",
       freeze=c("stock_label","storage_location",names(freezing_fields),"vial_contents"),
       thaw=c("location","medium",if (is.null(operation$stock_id)) "external_source"),
@@ -21,6 +22,7 @@ editable_fields <- function(kind, operation) {
 replacement_key <- function(field) {
   switch(field, note="replacement_note", confluence_pct="replacement_pct",
     occurred_at="replacement_at", volume_ml=,volume_per_vial_ml="replacement_volume_ml",
+    ongoing="replacement_ongoing", washed="replacement_washed",
     quantity=,vials=,sampled_quantity="replacement_quantity", passage="replacement_passage",
     source_quantities=,destination_quantities="replacement_quantities",
     vial_contents=names(vial_fields), "replacement_text")
@@ -57,6 +59,9 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   event$detail_json <- NULL
   event$detail <- detail
   op <- detail$operation
+  if (identical(op$kind,"end_treatment")) event$kind <- "end_treatment"
+  if (event$kind=="treat") event$ongoing <- isTRUE(op$ongoing)
+  if (event$kind=="feed") event$washed <- isTRUE(op$washed)
   event$fields <- editable_fields(event$kind, op)
   event$passage <- group$passage
   event$quantity <- if (event$kind=="register_group") event$target_quantity else op$quantity
@@ -86,6 +91,10 @@ check_edit_time <- function(db, group, event, at) {
     ORDER BY e.rowid DESC",group$id,group$id,group$id)
   check_not_before(group,event$kind,at,bounds[bounds$position<event$event_order,],"replacement_at")
   check_not_after(group,event$kind,at,bounds[bounds$position>event$event_order,],"replacement_at")
+  if (event$kind=="end_treatment")
+    check_not_before(group,event$kind,at,treatment_starts(db,event$detail$operation$treatment_ids),"replacement_at")
+  if (isTRUE(event$ongoing))
+    check_not_after(group,event$kind,at,treatment_ends(db,event$id),"replacement_at")
 }
 
 # Rebuild the initial medium at each split using only feeds recorded before
@@ -141,6 +150,7 @@ prepare_correction <- function(db, op, group) {
     check_edit_time(db,group,target,after)
     op$replacement_at <- after
   }
+  if (field=="ongoing" && !after) check_treatment_removal(db,target$id,field)
   if (field=="stock_label") check_stock_label(db,after,target$id,"replacement_text")
   if (field=="volume_ml" && !clear) op$replacement_volume_unit <- op$replacement_volume_unit %||% target$display_volume_unit
   if (json(before)==json(after) && !(field=="volume_ml" && !clear && op$replacement_volume_unit!=target$display_volume_unit))
@@ -229,6 +239,8 @@ apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=
     execute(db,"UPDATE frozen_stocks SET cells_per_vial=?,wells_per_vial=?,confluence_pct=?,revision=revision+1
       WHERE freeze_event_id=?",value$cells_per_vial,value$wells_per_vial,value$confluence_pct,id)
 
+  if (field=="washed")
+    execute(db,"INSERT OR IGNORE INTO event_details VALUES (?,?)",id,json(list(operation=list(kind="feed"))))
   row <- query(db,"SELECT detail_json FROM event_details WHERE event_id=?",id)
   if (!nrow(row) || kind=="register_group") return(impact)
   detail <- decode(row$detail_json)

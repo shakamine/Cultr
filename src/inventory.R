@@ -131,15 +131,15 @@ reconcile_passage_amounts <- function(db,detail,impact) {
 
 # Membership changes follow insertion order even for backdated observations.
 later_inventory_records <- function(db,gid,position) {
-  records(query(db,"SELECT e.id,e.group_id,e.kind,e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
+  records(query(db,paste0("SELECT e.id,e.group_id,",record_kind_sql," AS kind,e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
     FROM events e LEFT JOIN observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     WHERE e.rowid>? AND e.kind!='correct' AND (e.group_id=? OR
     (e.kind='passage' AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
-    ORDER BY e.rowid",position,gid,gid))
+    ORDER BY e.rowid"),position,gid,gid))
 }
 
 inventory_record_label <- function(e) {
-  label <- if (e$kind=="feed") "Feed" else plan_kinds[[e$kind]] %||% tools::toTitleCase(e$kind)
+  label <- time_action(e$kind)
   paste(label,local_time(e$occurred_at,display_zone()),substr(e$id,1,8),sep=" · ")
 }
 

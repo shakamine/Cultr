@@ -2,15 +2,15 @@
 # can include inherited events, so use the actual participants for matching.
 plan_matching_events <- function(db,item,event_id=NULL) {
   if (item$status!="pending" || item$kind=="task" || !is.null(item$planned_id)) return(list())
-  records(query(db,"SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind,f.id AS stock_id FROM ordered_events e
+  records(query(db,paste0("SELECT e.id,e.group_id,g.label,e.occurred_at,e.kind,f.id AS stock_id FROM ordered_events e
     JOIN culture_groups g ON g.id=e.group_id
     LEFT JOIN frozen_stocks f ON f.freeze_event_id=e.id
-    WHERE (e.kind=? OR (?='freeze' AND e.kind='passage' AND f.id IS NOT NULL))
+    WHERE (",record_kind_sql,"=? OR (?='freeze' AND e.kind='passage' AND f.id IS NOT NULL))
       AND (? IS NULL OR e.id=?)
       AND (? IS NULL OR e.group_id=? OR (e.kind='passage'
         AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
       AND NOT EXISTS (SELECT 1 FROM plan_items i WHERE i.event_id=e.id)
-    ORDER BY e.sort_at DESC,e.rowid DESC",
+    ORDER BY e.sort_at DESC,e.rowid DESC"),
     item$kind,item$kind,event_id,event_id,item$group_id,item$group_id,item$group_id))
 }
 
@@ -105,9 +105,11 @@ plan_link_preview <- function(db,draft,preferred=NULL,from_plan=FALSE) {
   affected <- Filter(function(i) !is.null(i$group_id) && i$group_id %in% scope$affected,rows)
   if (!is.null(preferred)) {
     index <- match(preferred,vapply(candidates,`[[`,"","id"))
-    if (is.na(index))
+    # An observation copied with As planned can become the companion to Feed.
+    companion_match <- !from_plan && preferred %in% vapply(observations,`[[`,"","id")
+    if (is.na(index) && !companion_match)
       invalid("schedule","The planned item no longer matches this record. Check its group and operation in Plans.")
-    # Record now identifies the observation. As planned only copies quantities.
+    # Only Record now can complete a standalone observation without the picker.
     if (from_plan && kind=="observe") return(list(fixed=candidates[[index]]))
   }
   if (!length(candidates) && !length(observations) && !length(affected)) return(NULL)
@@ -148,8 +150,9 @@ plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=displ
   repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
   labels[repeated] <- paste(labels[repeated],substr(names(labels)[repeated],1,8),sep=" · ")
   today_ids <- ids[vapply(items,function(i) identical(i$day,today),TRUE)]
-  picker <- function(key,label,options,selected="none") {
+  picker <- function(key,label,options) {
     if (!length(options)) return(NULL)
+    selected <- if (isTRUE(links$preferred %in% options)) links$preferred else "none"
     choices <- stats::setNames(options,labels[options])
     due <- options %in% today_ids
     if (any(due)) {
@@ -162,7 +165,7 @@ plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=displ
   }
   shiny::tags$section(class="inset-section",
     shiny::tags$h3("Plans"),
-    picker("plan_link","Complete scheduled item (optional)",candidate_ids,links$preferred %||% "none"),
+    picker("plan_link","Complete scheduled item (optional)",candidate_ids),
     picker("plan_observation_link","Complete scheduled observation (optional)",observation_ids),
     lapply(links$candidates,function(i) {
       controls <- lapply(i$destinations,function(d) {

@@ -47,6 +47,12 @@ test_history_browser <- function() {
     length(edited$edits)==1L,length(edited$edits[[1]]$fields)==2L,
     edited$edits[[1]]$editor=="Editor",edited$edits[[1]]$reason=="Checked both")
   group <- Filter(function(g) g$id==child,call("list_cultures")$cultures)[[1]]
+  # Pooled sources may have the same display name. Navigation uses their IDs.
+  parents <- list(list(id="abc12345-one",label="Source"),list(id="def67890-two",label="Source"))
+  identity <- as.character(history_identity(group,parents))
+  stopifnot(grepl("Parent(s):",identity,fixed=TRUE),grepl("Source · abc12345",identity),
+            grepl("Source · def67890",identity),grepl('data-source-id="abc12345-one"',identity),
+            grepl('data-source-id="def67890-two"',identity))
   markup <- function(rows,source=FALSE,order="asc")
     as.character(history_list(rows,group,zone,source=source,order=order))
   html <- markup(history())

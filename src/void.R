@@ -23,17 +23,17 @@ check_destination_removal <- function(db,group_id,event_id,void=FALSE,retained=F
     EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.child_id=?))",
     event_id,group_id,group_id)
   if (!nrow(created)) invalid("record","The destination no longer belongs to this record.")
-  dependent <- records(query(db,"SELECT e.id,e.kind,e.occurred_at FROM events e WHERE e.id!=?
+  dependent <- records(query(db,paste0("SELECT e.id,",record_kind_sql," AS kind,e.occurred_at FROM events e WHERE e.id!=?
     AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?))
     AND NOT EXISTS (SELECT 1 FROM event_corrections c LEFT JOIN event_details d ON d.event_id=e.id
       WHERE c.correction_event_id=e.id AND c.target_event_id=?
         AND (? OR (? AND e.group_id=? AND c.field='group_label'
-          AND json_extract(d.detail_json,'$.changes.archived')=1))) ORDER BY e.rowid",
+          AND json_extract(d.detail_json,'$.changes.archived')=1))) ORDER BY e.rowid"),
     event_id,group_id,group_id,event_id,void,retained,group_id))
   items <- plan_records(query(db,paste(plan_select,"WHERE i.group_id=? AND i.status!='canceled'
     AND NOT (? AND i.event_id IS NOT NULL AND i.event_id=?) ORDER BY i.rowid"),group_id,void,event_id))
   zone <- display_zone()
-  blockers <- c(vapply(dependent,function(e) paste(plan_kinds[[e$kind]] %||% e$kind,
+  blockers <- c(vapply(dependent,function(e) paste(time_action(e$kind) %||% e$kind,
     local_time(e$occurred_at,zone),paste0("(",substr(e$id,1,8),")")),""),
     vapply(items,function(i) {
       # The full plan label can include dozens of destination names.
@@ -108,9 +108,11 @@ orphaned_voids <- function(db) {
 void_context <- function(db,id) {
   record <- read_history_record(db,id)
   kind <- record$kind
-  if (!kind %in% c("register_group","observe","feed","treat","note",branch_kinds,
+  if (!kind %in% c("register_group","observe","feed","treat","end_treatment","note",branch_kinds,
                    "thaw","freeze",harvest_kinds,"end"))
     invalid("record","This record cannot be voided.")
+  if (kind=="treat" && isTRUE(record$details$operation$ongoing))
+    check_treatment_removal(db,id,"record")
   relations <- query(db,"SELECT parent_id,child_id FROM group_relations WHERE event_id=?",id)
   affected <- unique(c(record$group_id,relations$parent_id))
   removed <- if (kind %in% c("register_group","thaw")) record$group_id else unique(relations$child_id)
@@ -186,7 +188,7 @@ apply_void <- function(db,context) {
     adjust_group_inventory(db,group_id,n,record$event_order,impact,allow_split_change=TRUE,record_later=record_later)
   }
   reopen_void_plan(db,context$linked,context$unassigned)
-  if (kind %in% c("observe","feed","treat"))
+  if (kind %in% c("observe","feed","treat","end_treatment"))
     before <- void_condition(db,gid,kind)
   if (kind=="freeze" || !is.null(detail$operation$freeze)) {
     stock <- records(query(db,"SELECT * FROM frozen_stocks WHERE freeze_event_id=?",id))[[1]]
@@ -219,10 +221,10 @@ apply_void <- function(db,context) {
     impact(child,"Initial medium",child$previous,child$replacement)
     record_later(list(id=child$event_id,kind=child$kind,occurred_at=child$occurred_at),child)
   }
-  if (kind %in% c("observe","feed","treat")) {
+  if (kind %in% c("observe","feed","treat","end_treatment")) {
     after <- void_condition(db,gid,kind)
     if (!identical(before,after)) impact(group_snapshot(db,gid),
-      switch(kind,observe="Last observation",feed="Medium",treat="Most recent treatment"),before,after)
+      switch(kind,observe="Last observation",feed="Medium","Ongoing treatments"),before,after)
   }
   changed <- setdiff(c(context$affected,vapply(impacts,`[[`,"","group_id")),context$removed_groups)
   if (length(changed)) execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",changed)
@@ -233,7 +235,10 @@ apply_void <- function(db,context) {
 void_condition <- function(db,gid,kind) {
   g <- group_snapshot(db,gid)
   if (kind=="feed") return(g$current_medium)
-  if (kind=="treat") return(inventory_conditions(db,list(g))[[1]]$treatment)
+  if (kind %in% c("treat","end_treatment")) {
+    active <- inventory_conditions(db,list(g))[[1]]$ongoing_treatments
+    return(if (length(active)) paste(vapply(active,`[[`,"","treatment"),collapse=", "))
+  }
   reading <- records(query(db,paste0(membership_path("?"),"
     SELECT e.occurred_at,o.effective_pct FROM path p JOIN ordered_events e ON e.group_id=p.gid
     JOIN effective_observations o ON o.event_id=e.id WHERE p.cutoff IS NULL OR e.rowid<p.cutoff

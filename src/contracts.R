@@ -13,8 +13,10 @@ performed_field <- string_field(25L, paste("Local date YYYY-MM-DD, or", instant_
 date_field <- string_field(10L, "Calendar date, YYYY-MM-DD.")
 note_fields <- list(note = string_field(2000L), performed_by = string_field())
 confluence_field <- list(type = "number", minimum = 0L, maximum = 100L)
+observation_options <- list(scope = string_field(values = c("representative", "group_estimate")),
+  sampled_quantity = int_field(), value_basis = string_field(values = c("estimate", "measured")))
 optional_confluence <- c(confluence_field, list(description = paste(
-  "If supplied, also save one separate representative observation with estimated value basis.",
+  "If supplied, also save a separate observation. The default is a representative estimate.",
   "The note belongs only to the primary record.")))
 operation_schema <- function(kind, fields, required) {
   schema_object(c(list(kind = string_field(values = kind)), fields), c("kind", required))
@@ -33,12 +35,11 @@ operation_schemas <- list(
     treatment = string_field(), location = string_field()), note_fields),
     c("label", "cell_line_id", "vessel_id", "quantity")),
   observe = operation_schema("observe", c(list(group_id = id_field, occurred_at = performed_field,
-    scope = string_field(values = c("representative", "group_estimate")), sampled_quantity = int_field(),
-    confluence_pct = confluence_field,
-    value_basis = string_field(values = c("estimate", "measured"))), note_fields),
+    confluence_pct = confluence_field), observation_options, note_fields),
     c("group_id", "occurred_at", "confluence_pct")),
   feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = performed_field,
-    medium = string_field(), confluence_pct = optional_confluence), note_fields), c("group_id", "occurred_at")),
+    medium = string_field(), washed = list(type="boolean",default=FALSE),
+    confluence_pct = optional_confluence), observation_options, note_fields), c("group_id", "occurred_at")),
   note = operation_schema("note", c(list(group_id = id_field, occurred_at = performed_field),
     note_fields), c("group_id", "occurred_at", "note"))
 )
@@ -75,8 +76,12 @@ operation_schemas$split_group <- operation_schema("split_group", c(source_fields
   c(names(source_fields),"outputs"))
 operation_schemas$treat <- operation_schema("treat", c(source_fields,list(
   treatment=string_field(description="One treatment entry. Repeated treatments are separate events."),
+  ongoing=list(type="boolean",default=FALSE,description="Keep this entry active until End treatment."),
   confluence_pct=optional_confluence),
   note_fields),c(names(source_fields),"treatment"))
+operation_schemas$end_treatment <- operation_schema("end_treatment", c(source_fields,list(
+  treatment_ids=array_field(c(id_field,list(description="An ongoing_treatments entry ID for this group.")))),
+  note_fields),c(names(source_fields),"treatment_ids"))
 
 lifecycle_schema <- function(kind, fields, required) {
   operation_schema(kind, c(source_fields, fields, note_fields), c(names(source_fields), required))
@@ -110,7 +115,8 @@ for (kind in harvest_kinds) {
 operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field()), "quantity")
 edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
   occurred_at="Performed at",value_basis="Value basis",
-  medium="Medium",location="Culture location",treatment="Treatment",instrument="Counter or method",
+  medium="Medium",washed="Washed",location="Culture location",treatment="Treatment",ongoing="Ongoing",
+  instrument="Counter or method",
   stock_label="Frozen stock label",storage_location="Freezer / box location",vial_contents="Contents per vial",
   freezing_medium="Freezing medium",volume_per_vial_ml="Volume per vial (mL)",
   sample_label="Sample label",volume_ml="Collected volume",external_source="External vial source",
@@ -122,6 +128,7 @@ operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_fi
   field = string_field(values = names(edit_labels)), replacement_note = string_field(2000L),
   replacement_pct = list(type = "number", minimum = 0, maximum = 100), reason = string_field(2000L),
   replacement_text=string_field(2000L), replacement_at=performed_field, replacement_volume_ml=positive_field,
+  replacement_washed=list(type="boolean"), replacement_ongoing=list(type="boolean"),
   replacement_volume_unit=volume_display,
   replacement_quantity=int_field(), replacement_passage=int_field(0L),
   replacement_quantities=quantity_rows,
@@ -152,7 +159,8 @@ catalog <- list(
     "List active groups by default, newest observation first. All filters apply together before paging.",
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
-    "Observations and treatments carry across splits. recent_treatments shows the latest two events.",
+    "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
+    "recent_treatments shows the latest two Treat records. ongoing_treatments lists active entries by ID.",
     "Use get_culture_history for all entries."),
     c(list(search = string_field(description = "Substring of the label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
@@ -205,6 +213,7 @@ validation_label <- function(key,values=NULL) {
     dose=if (identical(values[["mode"]],"live_cells")) "Live cells per vessel" else "Split ratio",
     area_cm2="Culture area (cm²)", vessel_id="Vessel type", cell_line_id="Cell line",
     quantity="Number of vessels", harvested="Harvested vessels", outputs="Destinations",
+    treatment_ids="Ongoing treatments",
     additional_pooled_sources="Additional source groups", mode="Seeding method",
     vials=if (kind=="thaw") "Vials thawed" else if (kind=="freeze") "Vials frozen" else "Number of vials",
     wells_per_vial="Well equivalents per vial", cells_per_vial="Cells per vial",

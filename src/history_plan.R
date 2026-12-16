@@ -79,12 +79,16 @@ history_note_task <- function(text) {
   list(title=substr(title,1L,120L),notes=text)
 }
 
+history_plan_offsets <- function(context) {
+  days <- as.Date(vapply(context$events,function(e) substr(e$local,1,10),""))
+  as.integer(days-min(days))
+}
+
 history_plan_rows <- function(context,start,assignments=context$defaults,include_quantities=TRUE,
                               include_time=FALSE,include_notes=FALSE,all_destinations=character()) {
   if (!scalar_text(start)) invalid("start","Choose a schedule start date.")
   calendar_date(start,"start")
-  days <- as.Date(vapply(context$events,function(e) substr(e$local,1,10),""))
-  dates <- as.Date(start) + as.integer(days-min(days))
+  dates <- as.Date(start) + history_plan_offsets(context)
   # Copy an explicit allowlist. The original operation and its calculated
   # values, performer and history remain on the record side of this boundary.
   lapply(seq_along(context$events),function(i) {

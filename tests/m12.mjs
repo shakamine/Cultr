@@ -24,13 +24,15 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await tap('.display-options summary');
     assert.match(await find('.option-menu #time_zone').innerText(),/^Time zone: E[SD]T$/);
     await tap('.display-options summary');
+    await click('masters');
     for (const [action,input,value] of [['add_line','line_name','Test line'],['add_vessel','vessel_name','Test plate']]) {
-      await click('masters');
+      if (action==='add_vessel') await tap('#reference_tabs [data-value=vessels]');
       await click(action);
       await change('#'+input,value);
       if (action==='add_vessel') await change('#unit','plate');
       await save();
     }
+    await click('reference_close');
     await click('new_group');
     assert.equal(await find('#quantity').inputValue(),'');
     assert.equal(await find('#performed_by').inputValue(),'Test user');

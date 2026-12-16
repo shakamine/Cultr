@@ -1,7 +1,7 @@
 # Route by operation ID so a group label or a changed dialog title cannot
 # affect the section that opens.
 operation_help <- function(kind) {
-  switch(kind, register_group="register", split_group="split",
+  switch(kind, register_group="register", split_group="split", end_treatment="treat",
     harvest_cells="harvest-cells", harvest_supernatant="collect", kind)
 }
 

@@ -1,7 +1,17 @@
 .history-browser { container-type: inline-size; }
 .history-browser [hidden] { display: none !important; }
 .history-archive > summary { padding: 12px 15px; cursor: pointer; color: var(--teal); font-weight: 600; }
-.history-browser .history-head { align-items: center; }
+.history-identity { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
+.history-identity p { font-size: 14px; }
+.history-group, .history-parents { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px; }
+.history-parents { color: var(--muted); font-size: 13px; gap: 2px 6px; }
+.history-parents button, button.history-number { font-weight: 500; text-underline-offset: 3px;
+  line-height: 1.5; overflow-wrap: anywhere; min-width: 0; }
+.history-browser .history-head { align-items: center; column-gap: 6px; }
+.history-head .history-group h3 { margin-right: 0; }
+.history-head .history-plan-toggle { color: var(--teal); background: var(--tint); padding: 4px 10px; font-size: 13px; }
+.history-head .history-plan-toggle:hover { background: var(--hover); }
+.history-head .btn { min-height: 30px; }
 .history-tools, .history-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 14px;
   padding: 0 15px 9px; font-size: 13px; }
 .history-filter-controls { display: flex; align-items: center; flex-wrap: wrap; gap: inherit; }
@@ -9,9 +19,10 @@
   font-weight: 500; cursor: pointer; }
 .history-tools input[type=checkbox] { margin: 0; accent-color: var(--teal); }
 .history-tools button { min-height: 28px; }
-.history-tools button:disabled { opacity: .5; text-decoration: none; cursor: default; }
-.history-filter { border: 1px solid var(--line); border-radius: 5px; background: var(--surface);
+.history-jump, .history-filter { border: 1px solid var(--line); border-radius: 5px; background: var(--surface);
   color: var(--teal); width: 32px; padding: 3px; }
+.history-jump:hover, .history-filter:hover { border-color: var(--teal); }
+.history-jump svg { vertical-align: middle; }
 .history-filter[aria-expanded=true] { border-color: var(--teal); background: var(--tint); }
 .history-filter.active { color: white; background: var(--accent); }
 .history-filters label { display: block; width: min(100%, 185px); margin: 0; }
@@ -47,7 +58,13 @@
   .history-event > summary { grid-template-columns: 8px 126px minmax(0,1fr) 132px; }
 }
 @container (max-width: 580px) {
-  .history-browser .history-head, .history-tools, .history-filters { gap: 4px 10px; padding-inline: 10px; }
+  .history-browser .history-head, .history-tools, .history-filters { gap: 5px; padding-inline: 10px; }
+  .history-head :is(.history-identity,h3) { flex-basis: 100%; }
+  .history-head .history-group h3 { flex-basis: auto; }
+  .history-head .group-views { display: contents; }
+  .history-head .btn { padding: 5px 6px; font-size: 12px; min-height: 36px; }
+  .history-head .export-open span { position: absolute; clip-path: inset(50%); }
+  .history-head .export-open { width: 36px; }
   .history-tools { gap: 3px 8px; font-size: 12px; }
   .history-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
   .history-filters .form-control { padding-inline: 6px; font-size: 13px; }
@@ -55,6 +72,23 @@
   .history-item .history-actions { gap: 10px; right: 10px; font-size: 12px; }
   .history-actions button { padding: 9px 0; }
   .history-changes { padding: 10px; }
+}
+@container (max-width: 360px) {
+  .history-head .btn .operation-icon { display: none; }
+  .history-head .btn { padding-inline: 5px; }
+}
+@media (max-width: 560px) {
+  .detail-head .culture-actions {
+    display: grid; grid-template-columns: 1.15fr .8fr 1.12fr .8fr 36px; gap: 4px; width: 100%; }
+  .detail-head .culture-actions > button { min-height: 40px; padding: 6px 2px; font-size: 13px; }
+  .culture-actions .more-actions summary { width: 100%; font-size: 0; padding: 0; }
+  .culture-actions .more-actions summary::after { content: '⋯'; font-size: 21px; line-height: 38px; }
+}
+@media (max-width: 458px) {
+  .detail-head .culture-actions > button svg { display: none; }
+}
+@media (max-width: 360px) {
+  .detail-head .culture-actions > button { font-size: 12px; }
 }
 @container (max-width: 285px) {
   .history-item .history-actions { position: static; padding: 0 10px 0 24px; }

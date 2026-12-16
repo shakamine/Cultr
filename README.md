@@ -6,26 +6,50 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 - **Desktop and mobile** — Check the same cultures, add observations and update plans in a browser on your PC or phone.
 - **AI integration** — [Connect Codex](#ai-integration) to the built-in MCP server and ask questions about your records without exporting files.
 
-![Current cultures in the default Light theme. Four active demo groups appear in one row, with H11 selected and its history below.](docs/demo/cultures.png)
+<p>
+  <img src="docs/demo/cultures.png" width="77%" align="top" alt="Current cultures on desktop with H11 selected, four demo groups in a row and History below">
+  <img src="docs/demo/phone.png" width="21%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
+</p>
 
 ## From records to plans
 
-- **Cultures and History** — Track vessel counts, passage numbers and frozen stock. Log observations, medium changes, treatments and collections. Preview how corrections affect later entries.
-- **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare confluence or live cell density over time across similar groups.
-- **Plans** — Build tasks from past records, shift dates, print checklists and link planned work to actual results.
+- **Cultures and History** — Record observations, feeds and passages directly from the grid or list. Track ongoing treatments, vessel counts and frozen stock. Preview how corrections affect later entries.
+- **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare opens with up to three matches. Plot confluence or live cell density over time.
+- **Plans** — Reuse records from History or Compare, shift dates from Day 0 and check the draft against your calendar. Print checklists and link planned work to results.
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.
 
 <details>
-<summary>Lineage timeline, family tree, phone view and calendar</summary>
+<summary>More screenshots · Desktop and phone</summary>
 
-![Timeline showing H10 branching into H11 and H12, with H13 split from H11. Dots show recorded confluence.](docs/demo/lineage.png)
-
+**Lineage timeline**
 <p>
-  <img src="docs/demo/tree.png" width="75%" alt="Family tree with H13 selected and its source H11 above it">
-  <img src="docs/demo/phone.png" width="20%" alt="Two-column grid on a phone with quick actions for H13">
+  <img src="docs/demo/lineage.png" width="78%" align="top" alt="Timeline of H10 branching into H11 and H12, with confluence readings along each branch">
+  <img src="docs/demo/lineage-phone.png" width="19%" align="top" alt="Family timeline on a phone with H13 selected">
 </p>
 
-![Two-week calendar with scheduled and completed tasks](docs/demo/plans.png)
+**Family tree**
+<p>
+  <img src="docs/demo/tree.png" width="78%" align="top" alt="Family tree showing H13, its ancestors and related branches">
+  <img src="docs/demo/tree-phone.png" width="19%" align="top" alt="H13 and its ancestors on a phone">
+</p>
+
+**Compare**
+<p>
+  <img src="docs/demo/compare.png" width="77%" align="top" alt="Confluence for H11 and three past groups aligned by days since start">
+  <img src="docs/demo/compare-phone.png" width="20%" align="top" alt="The same comparison and candidate list on a phone">
+</p>
+
+**New schedule**
+<p>
+  <img src="docs/demo/editor.png" width="78%" align="top" alt="An editable three-item draft beside existing calendar entries">
+  <img src="docs/demo/editor-phone.png" width="19%" align="top" alt="Schedule preview on a phone showing draft and saved items">
+</p>
+
+**Plans**
+<p>
+  <img src="docs/demo/plans.png" width="81%" align="top" alt="Two-week calendar with pending and completed items">
+  <img src="docs/demo/plans-phone.png" width="15%" align="top" alt="Two weeks of plans arranged vertically on a phone">
+</p>
 
 </details>
 
@@ -57,7 +81,7 @@ Rscript --vanilla scripts/setup.R
 
 Setup installs the packages in [renv.lock](renv.lock). See [startup and configuration](docs/reference/setup.md) for the Shiny entry point and database settings.
 
-Open **Help (?)** in Cultr for step-by-step instructions.
+Open **Help (?)** in Cultr for step-by-step instructions. See the [changelog](CHANGELOG.md) for version history.
 
 ## License
 

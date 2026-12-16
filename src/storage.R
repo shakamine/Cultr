@@ -14,6 +14,12 @@ execute <- function(db, sql, ...) {
 records <- function(df) lapply(seq_len(nrow(df)), function(i)
   lapply(as.list(df[i, , drop = FALSE]), function(x) if (is.na(x[[1]])) NULL else x[[1]]))
 
+# Both treatment operations share the same storage category. Queries that
+# display operation names without loading full event details use alias e.
+record_kind_sql <- "CASE WHEN e.kind='treat' THEN
+  (SELECT json_extract(detail_json,'$.operation.kind') FROM event_details WHERE event_id=e.id)
+  ELSE e.kind END"
+
 write_transaction <- function(db, expr) {
   DBI::dbExecute(db, "BEGIN IMMEDIATE")
   complete <- FALSE

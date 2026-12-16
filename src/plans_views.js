@@ -32,6 +32,7 @@ window.cultrPlanViews = function (root, api) {
   let savedIds;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
+  window.cultrPlanViews.hasSelection = () => selected.size > 0;
   let filtersOpen = false, planRows;
   const plans = {key:'plan', title:'Plans', ids:new Set(), search:''};
   const activeGroups = {key:'group', title:'Active groups', ids:new Set(), search:''};
@@ -241,7 +242,7 @@ window.cultrPlanViews = function (root, api) {
     select.dataset.planSelect = '';
     select.setAttribute('aria-pressed',String(selecting));
     select.disabled = !items.length && !selecting;
-    const create = button('+ Schedule',()=>api.newItem({day:data.today}),'btn btn-primary','Schedule');
+    const create = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day:data.today}),'btn btn-primary','Schedule');
     create.dataset.planNew = '';
     const tools = div('pv-tools',printButton('today'));
     return div('toolbar pv-heading', node('h1','','Plans'),
@@ -450,7 +451,7 @@ window.cultrPlanViews = function (root, api) {
   function dateSections(rows) {
     return Array.from(Map.groupBy(rows,dayKey),([day,entries])=>{
       const title = (day===data.today?'Today · ':'')+dayText(day);
-      const plus = button('+ Schedule',()=>api.newItem({day}),'pv-link','Schedule on '+dayText(day));
+      const plus = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day}),'pv-link','Schedule on '+dayText(day));
       return itemList(title,entries,plus);
     });
   }

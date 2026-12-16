@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import {runBrowser} from './browser_session.mjs';
+
+await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, tap}) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(7000);
+  const find = selector => page.locator(selector);
+  const modal = find('#shiny-modal');
+  const quick = find('.quick-entry');
+  const card = name => find('.culture-card').filter({hasText:name});
+  const open = async (name, kind) => {
+    await card(name).locator('[data-quick-action='+kind+']').click();
+    await modal.locator('.modal-title').filter({hasText:name}).waitFor();
+  };
+  const save = async () => {
+    await click('save_record');
+    await modal.waitFor({state:'detached'});
+  };
+  const history = kind => find('#details [data-event-kind='+kind+']');
+  const saveText = () => find('#save_record').textContent();
+  const current = name => find('#details h2').filter({hasText:name}).waitFor();
+  // Hold the server's replies until both clicks have left the same form.
+  // The first save starts a new group before the browser sees the change.
+  let replies, client;
+  await page.routeWebSocket('**/*', socket => {
+    client = socket;
+    const server = socket.connectToServer();
+    server.onMessage(message => replies ? replies.push(message) : socket.send(message));
+  });
+  await page.reload();
+  await current('G01');
+  await tap('.display-options summary');
+  assert.match(await find('.app-version').innerText(),/^Cultr \d+\.\d+\.\d+$/);
+  await tap('.display-options summary');
+
+  // An unselected group with no previous observation is still actionable.
+  await open('G02','observe');
+  assert.equal(await find('#quick_feed').isChecked(),false);
+  assert.equal(await find('#save_record').isDisabled(),true);
+  await find('#confluence_pct').press('Home');
+  assert.equal(await saveText(),'Save observation');
+  await find('#quick_feed').check();
+  await find('#washed').check();
+  await change('#medium','');
+  assert.equal(await saveText(),'Save observation & feed');
+  await tap('.quick-details > summary');
+  await change('#performed_day input','2026-12-08');
+  await change('#note','Saved from details');
+  await find('#quick_next').check();
+  replies = [];
+  await find('#save_record').dblclick({delay:60});
+  for (const message of replies) client.send(message);
+  replies = null;
+  await modal.locator('.modal-title').filter({hasText:'G03'}).waitFor();
+  assert.equal(await find('.quick-details').evaluate(el => el.open),false);
+  assert.equal(await find('#performed_day input').inputValue(),'2026-12-08');
+  assert.equal(await find('#note').inputValue(),'');
+  assert.equal(await find('#quick_feed').isChecked(),false);
+  assert.equal(await find('#washed').isChecked(),false);
+  assert.equal(await find('#save_record').isDisabled(),true);
+  await find('#confluence_pct').press('End');
+  await save();
+  await current('G03');
+  assert.equal(await history('observe').count(),1);
+  assert.equal(await history('feed').count(),0);
+  assert.match(await history('observe').innerText(),/100%/);
+  await card('G02').locator('[data-culture-id]').click();
+  await current('G02');
+  assert.match(await history('observe').innerText(),/0%/);
+  assert.match(await history('feed').innerText(),/Washed/);
+  assert.match(await history('feed').innerText(),/Saved from details/);
+  assert.equal(await history('observe').locator('.history-note').count(),0);
+  await history('feed').locator('[data-correct-id]').click();
+  assert.equal(await find('#edit_washed').isChecked(),true);
+  await find('#edit_washed').uncheck();
+  await save();
+  await page.waitForFunction(()=>!document.querySelector('#details [data-event-kind=feed] .history-headline').innerText.includes('Washed'));
+
+  await page.setViewportSize({width:360,height:760});
+  await open('G01','feed');
+  assert.equal(await find('#quick_feed').isChecked(),true);
+  assert.equal(await saveText(),'Save feed');
+  assert.ok(await quick.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  // Switching to Feed alone leaves the observation plan pending.
+  const planned = find('#use_planned');
+  assert.ok(await planned.isHidden());
+  await find('#quick_feed').uncheck();
+  await planned.click();
+  await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
+  await find('#quick_feed').check();
+  assert.ok(await planned.isHidden());
+  await save();
+  await current('G01');
+  assert.equal(await history('observe').count(),1);
+
+  // If a reading is present, its copied quantity and plan belong to the
+  // companion observation, even after changing the primary action to Feed.
+  await open('G01','observe');
+  const planId = (await find('#planned_choice').inputValue()).split(':')[0];
+  await planned.click();
+  await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
+  await find('#confluence_pct').press('Home');
+  await find('#quick_feed').check();
+  await tap('.quick-details > summary');
+  await change('#value_basis','measured');
+  await click('save_record');
+  assert.equal(await find('#plan_observation_link').inputValue(),planId);
+  assert.equal(await find('#plan_link').count(),0);
+  await click('commit');
+  await modal.waitFor({state:'detached'});
+  const measured = history('observe').filter({hasText:'0% confluence (measured)'});
+  await measured.locator('summary').click();
+  assert.match(await measured.innerText(),/2 sampled out of 5/);
+  assert.equal(await history('feed').count(),2);
+  await open('G01','observe');
+  assert.equal(await planned.count(),0);
+  await tap('.modal-footer [data-dismiss=modal]');
+  await open('G02','passage');
+  await find('#harvested').waitFor();
+  await tap('.modal-footer [data-dismiss=modal]');
+  await tap('#culture_view [data-view=list]');
+  await tap('#current_table tr:has-text("G03") [data-quick-action=observe]');
+  await quick.waitFor();
+  assert.match(await modal.innerText(),/G03/);
+  await tap('.modal-footer [data-dismiss=modal]');
+  await tap('#culture_view [data-view=grid]');
+
+  const treat = async (name,ongoing) => {
+    await click('action_treat');
+    await change('#treatment',name);
+    assert.equal(await find('#ongoing').isChecked(),false);
+    if (ongoing) await find('#ongoing').check();
+    await save();
+    await history('treat').locator('.history-headline').filter({hasText:new RegExp('^'+name)}).waitFor();
+  };
+  await treat('Single',false);
+  assert.equal(await find('.ongoing-strip').count(),0);
+  await treat('A',true);
+  await treat('B',true);
+  await find('.ongoing-strip > span').nth(1).waitFor();
+  const started = find('.ongoing-strip time').first();
+  assert.equal(await started.innerText(),await started.getAttribute('datetime'));
+  assert.match(await card('G01').innerText(),/\+1/);
+  await click('action_end_treatment');
+  await find('#treatment_ids input').first().check();
+  await save();
+  await history('end_treatment').waitFor();
+  assert.equal(await find('.ongoing-strip > span').count(),1);
+  assert.equal(await history('treat').count(),3);
+  assert.deepEqual(errors,[]);
+  console.log('PASS: quick actions, consecutive saves, washed corrections and ongoing treatment selection.');
+});

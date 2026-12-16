@@ -41,12 +41,18 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await pick(kind('note').filter({hasText:'First line'}));
     await pick(kind('observe').filter({hasText:'40%'}));
     await pick(kind('feed'));
+    const heading = day=>panel.locator('[data-day="'+day+'"] .history-date time');
+    assert.equal(await heading('2026-03-09').innerText(),'Day 0');
+    assert.equal(await heading('2026-03-10').innerText(),'Day 1');
     await pick(kind('passage'));
+    assert.equal(await heading('2026-03-07').innerText(),'Day 0');
+    assert.equal(await heading('2026-03-09').innerText(),'Day 2');
     await tap('#details .history-filter');
     await operation.selectOption('note');
     await search.fill('First line');
     assert.equal(await visible.count(),1);
     assert.equal(await count.innerText(),'4 selected · 3 hidden');
+    assert.equal(await heading('2026-03-10').innerText(),'Day 3');
     await screenshot('history-filter-desktop');
     await review.press('Enter');
     assert.equal(await visible.count(),4);
@@ -55,6 +61,8 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await tap('#details [data-history-order]');
     await page.locator('#details .history-browser[data-order=desc]').waitFor();
     assert.equal(await visible.count(),4);
+    assert.equal(await heading('2026-03-07').innerText(),'Day 0');
+    assert.equal(await heading('2026-03-10').innerText(),'Day 3');
     await panel.getByRole('button',{name:'Back to history'}).click();
     assert.equal(await operation.inputValue(),'note');
     assert.equal(await search.inputValue(),'First line');
@@ -72,6 +80,8 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.equal(await startDate.inputValue(),'2026-11-31');
     await startDate.fill('2026-11-01');
     await startDate.press('Tab');
+    assert.deepEqual(await settings.locator('.history-offsets time').allTextContents(),
+      ['2026-11-01 Sun','2026-11-03 Tue','2026-11-03 Tue','2026-11-04 Wed']);
     await tap('#history_plan_time');
     await tap('#history_plan_notes');
     await tap('.history-plan-branch input');
@@ -93,6 +103,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.match(await field(1,'group').locator('option:checked').textContent(),/Destination 2/);
     await click('pe-cancel');
     await tap('#details .history-clear');
+    assert.equal(await heading('2026-03-09').innerText(),'2026-03-09 Mon');
     await tap('#details .history-plan-toggle');
     await page.setViewportSize({width:360,height:720});
     await kind('feed').locator('.history-select').press('Space');
@@ -112,6 +123,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.ok(await search.isVisible());
     assert.ok(await panel.locator('.history-plan-close:focus').isVisible());
     await tap('#details .history-clear');
+    assert.equal(await heading('2026-03-09').innerText(),'2026-03-09 Mon');
     await pick(kind('feed'));
     await pick(kind('passage'));
     await page.setViewportSize({width:340,height:720});
@@ -148,6 +160,39 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await tap('#source_records .history-plan-close');
     assert.ok(await page.locator('#source_records .history-filter').isVisible());
     assert.ok(await page.locator('#source_records [data-event-kind=passage] [data-correct-id]').isVisible());
+    await click('source_back');
+    await page.setViewportSize({width:1360,height:840});
+    const reference=await page.locator('#details .detail').getAttribute('data-group-id');
+    await tap('#details [data-compare-id]');
+    await tap('.cm-table tr:has-text("New") .cm-reuse');
+    await tap('#source_records [data-event-kind=freeze] .history-select');
+    await tap('#source_records .history-create-schedule');
+    await defaults();
+    assert.equal(await targets.first().inputValue(),reference);
+    await click('history_plan_open');
+    await rows.first().waitFor();
+    assert.deepEqual(await values('kind'),['freeze']);
+    assert.deepEqual(await values('group'),[reference]);
+    await click('pe-cancel');
+    await page.locator('#compare_page').waitFor();
+
+    // The ended parent shares the reference label. Keep the reference ID
+    // when visiting that parent and when returning to the candidate.
+    await tap('.cm-table tr:has-text("Side") .cm-reuse');
+    const source=page.locator('#source_records .history-browser');
+    await source.locator('h3').filter({hasText:'Side'}).waitFor();
+    await source.locator('[data-source-id]').click();
+    for (const group of ['Group','Side']) {
+      await source.locator('h3').filter({hasText:group}).waitFor();
+      await pick(source.locator('[data-event-kind=passage]'));
+      await source.locator('.history-create-schedule').click();
+      await defaults();
+      assert.equal(await targets.first().inputValue(),reference);
+      await click('history_plan_cancel');
+      await source.locator('h3').filter({hasText:group}).waitFor();
+      await click('source_back');
+    }
+    await page.locator('#source_records').waitFor({state:'detached'});
     assert.deepEqual(errors,[]);
     console.log('PASS: schedule drafts from History, branches, editable assignments and mobile source History.');
   } catch(e) {

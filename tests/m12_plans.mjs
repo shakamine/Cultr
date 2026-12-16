@@ -12,12 +12,18 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     const create=()=>tap('[data-plan-new]');
     await create();
     await find('.pe-row').waitFor();
+    const live=find('.pe-live');
+    const left=await find('.pe-form').boundingBox();
+    const right=await live.boundingBox();
+    assert.ok(left.x+left.width<=right.x+1 && left.y===right.y);
+    assert.match(await live.innerText(),/Select item/);
     assert.doesNotMatch(await find('.pe-header').innerText(),/America\/New_York/);
     assert.equal(await find('.pe-time').isVisible(),false);
     await screenshot('schedule-date');
     await tap('.pe-time-toggle');
     await change('[name=time]','1007');
     assert.equal(await find('[name=time]').inputValue(),'10:07');
+    assert.match(await live.innerText(),/10:07/);
     await screenshot('schedule-time');
     await tap('.pe-time-toggle');
     assert.ok(await find('.pe-time').isHidden());
@@ -49,6 +55,7 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await tap('.pe-row:first-child .pe-row-toggle');
     assert.equal(await find('.pe-row:first-child [name=time]').inputValue(),'09:37');
     await page.setViewportSize({width:360,height:760});
+    assert.ok(await live.isHidden());
     assert.ok(await find('#plan_dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await click('pe-preview');
     assert.equal(await find('.pe-preview .pe-draft').count(),2);
@@ -121,6 +128,18 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await click('pe-another');
     await change('.pe-row:last-child [name=kind]','observe');
     await tap('.pe-row:last-child .pe-clear');
+    assert.equal(await live.locator('.pe-draft').count(),3);
+    assert.equal(await live.locator('.pe-week').count(),2);
+    assert.equal(await live.locator('.pe-saved button').count(),0);
+    // A click from an unfinished text field must reach the selected item.
+    const note=find('.pe-row:last-child [name=notes]');
+    await note.fill('Keep this note');
+    await live.locator('[data-pe-day="2027-01-03"] .pe-draft button').click();
+    assert.equal(await find('.pe-row:not(.pe-collapsed) [name=title]').inputValue(),'Check notes');
+    await live.locator('.pe-unscheduled button').click();
+    assert.ok(await note.isVisible());
+    assert.equal(await note.inputValue(),'Keep this note');
+    await screenshot('desktop-schedule-live');
     await change('#pe-name','New year');
     await click('pe-preview');
     assert.equal(await find('.pe-preview h3').innerText(),'New year · 3 items');
@@ -141,6 +160,7 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     assert.equal(await find('.pe-row:first-child [name=time]').inputValue(),'08:45');
     assert.equal(await find('[data-pe-remove]').count(),2);
     await tap('[data-pe-remove="2026-12-18"]');
+    assert.equal(await live.locator('.pe-week').count(),1);
     await click('pe-preview');
     assert.equal(await find('.pe-week').count(),1);
     assert.equal(await find('.pe-draft').count(),2);
@@ -179,6 +199,8 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
 
     // Omitting the defining passage leaves its follow-up on the original group.
     await open('Duplicate');
+    const savedObservation=live.locator('.pe-saved').filter({hasText:'Observation'});
+    assert.equal(await savedObservation.count(),1);
     await tap('.pe-row:first-child .pe-row-header .pe-remove');
     assert.equal(await first.inputValue(),'2027-01-10');
     await change('#pe-start','2027-01-20');
@@ -207,6 +229,7 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
 
     // Shift the dates currently in the form, including newly added items.
     await open('Edit');
+    assert.equal(await savedObservation.count(),0);
     await tap('.pe-row:first-child .pe-clear');
     assert.equal(await first.inputValue(),'2027-01-10');
     await tap('.pe-row:nth-child(2) .pe-row-toggle');

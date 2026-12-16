@@ -12,13 +12,13 @@ group_snapshot <- function(db, id) {
 check_time <- function(db,g,op,structural=TRUE) {
   # Routine entries may be backdated within the current set of vessels.
   # A transfer also has to follow the group's readings and notes.
-  prior <- query(db,"SELECT e.kind,e.occurred_at,e.sort_at,g.label
+  prior <- query(db,paste0("SELECT ",record_kind_sql," AS kind,e.occurred_at,e.sort_at,g.label
     FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
     WHERE (e.group_id=? AND (e.kind IN ('thaw','freeze','harvest_cells','end')
       OR (? AND e.kind NOT IN ('register_group','correct'))))
     OR e.id IN (SELECT event_id FROM group_relations
       WHERE child_id=? OR (parent_id=? AND relation!='thaw'))
-    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1",g$id,structural,g$id,g$id)
+    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1"),g$id,structural,g$id,g$id)
   kind <- if (is.null(op$freeze)) op$kind else "freeze_passage"
   check_not_before(g,kind,op$occurred_at,prior,"occurred_at")
 }
