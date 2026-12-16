@@ -22,6 +22,15 @@ test_quick_entry <- function() {
     list(kind="observe",group_id=a,day=day),list(kind="feed",group_id=a,day=day),
     list(kind="observe",group_id=b,day=day))),zone)$ids
   fixed <- lapply(scheduled[c(1,3)],function(id) plan_item(db,id))
+  # The same task can appear in two roles. Only distinct IDs need suffixes.
+  original <- fixed[[1]]
+  same_label <- original
+  same_label$id <- new_id(db)
+  label <- plan_link_label(original)
+  stopifnot(identical(unname(plan_link_labels(list(original,original))),label))
+  labels <- plan_link_labels(list(original,same_label,original))
+  stopifnot(length(labels)==2L,
+            identical(unname(labels),paste(label,substr(names(labels),1,8),sep=" · ")))
   f <- quick_session(db,rows(),fixed)
   first <- list(id=a,quick_feed=TRUE,confluence_pct=0,washed=TRUE,
                 feed_link=scheduled[[2]],performed_day=day,performed_mode="day",sampled_quantity=2L)

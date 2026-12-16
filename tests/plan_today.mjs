@@ -109,6 +109,37 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await closed();
   await badge(3);
   assert.equal(await later.count(),0);
+
+  // A shared unassigned item can be offered on both panels, but only
+  // one recorded observation can complete it. Focus the duplicate picker.
+  await click('tab_cultures');
+  await find('.culture-card [data-quick-action=observe]').first().click();
+  await current.waitFor();
+  const first = await current.innerText();
+  const other = modal.locator('#quick_observe_link');
+  const selectUnassigned = async () => {
+    await find('#confluence_pct').press('Home');
+    await tap('.quick-details > summary');
+    const id = await other.locator('option').filter({hasText:'Unassigned'}).getAttribute('value');
+    await other.selectOption(id);
+    await tap('.quick-details > summary');
+  };
+  await selectUnassigned();
+  await click('quick_next');
+  const second = await current.innerText();
+  await selectUnassigned();
+  await click('quick_prev');
+  await click('save_record');
+  await find('#record-error').filter({hasText:'already selected for '+first}).waitFor();
+  assert.equal(await current.innerText(),second);
+  assert.ok(await other.evaluate(el=>el===document.activeElement));
+  await badge(3);
+  // Feed alone ignores the hidden observation selection.
+  await find('#quick_feed').check();
+  await tap('.confluence-clear');
+  await click('save_record');
+  await closed();
+  await badge(2);
   assert.deepEqual(errors,[]);
-  console.log('PASS: today list, direct entry, date shortcuts and consecutive scheduled observations.');
+  console.log('PASS: today list, date shortcuts, scheduled observations and duplicate link checks.');
 });

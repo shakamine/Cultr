@@ -30,6 +30,11 @@ plan_record_group <- function(db,item) {
     invalid("schedule","Link an existing record or clear the group before recording a new group.")
   if (item$kind %in% c("thaw","register_group")) return(NULL)
   if (is.null(item$group_id)) invalid("schedule","This item is unassigned. Choose Assign group in Plans to select an active group.")
+  if (item$kind %in% c("observe","feed")) {
+    active <- list_cultures(db,list(group_id=plan_id_value(item$group_id)))$cultures
+    if (!length(active)) invalid("schedule","Check that the scheduled group is still active.")
+    return(active[[1]])
+  }
   plan_group(db,item$group_id)
   g <- group_snapshot(db,item$group_id)
   if (item$kind=="split_group" && g$quantity<2L)

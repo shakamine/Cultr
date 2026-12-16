@@ -39,6 +39,13 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await open('G02','observe');
   assert.equal(await find('#quick_feed').isChecked(),false);
   assert.equal(await find('#save_record').isDisabled(),true);
+  // Visiting G02 without entering anything does not lock it to today.
+  // An explicit day on G01 must survive even though G01 has no reading.
+  const day = find('#performed_day input');
+  await click('quick_prev');
+  await change('#performed_day input','2026-12-09');
+  await click('quick_next');
+  assert.equal(await day.inputValue(),'2026-12-09');
   await find('#confluence_pct').press('Enter');
   assert.equal(await saveText(),'Save observation');
   await click('quick_reset');
@@ -75,10 +82,12 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await find('#confluence_pct').inputValue(),'0');
   assert.ok(await find('#washed').isChecked());
   await click('quick_prev');
+  assert.equal(await day.inputValue(),'2026-12-09');
   await find('#quick_feed').check();
   assert.equal(await saveText(),'Save 3 groups');
   await click('quick_reset');
   assert.equal(await saveText(),'Save 2 groups');
+  assert.equal(await day.inputValue(),'2026-12-08');
   await find('.quick-tabs button').nth(2).click();
   assert.equal(await find('#confluence_pct').inputValue(),'46.7');
   // A server-side error must reopen the right panel, including its
@@ -100,6 +109,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   replies = null;
   await modal.waitFor({state:'detached'});
   await current('G03');
+  await find('.saved-notice summary').click();
+  assert.deepEqual(await find('.saved-notice time').allTextContents(),['2026-12-08','2026-12-08']);
   await click('action_note');
   const previousDay = find('.previous-day[data-performed-day="2026-12-08"]');
   if (await find('#performed_day input').inputValue()!=='2026-12-08') {
@@ -199,5 +210,5 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await find('.ongoing-strip > span').count(),1);
   assert.equal(await history('treat').count(),3);
   assert.deepEqual(errors,[]);
-  console.log('PASS: batch drafts, navigation, rollback, washed corrections and ongoing treatment selection.');
+  console.log('PASS: batch drafts, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
 });

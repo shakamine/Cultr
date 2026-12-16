@@ -93,5 +93,64 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,click,tap,set,fil
   await notice.getByRole('button',{name:'Edit End for G20'}).click();
   await modal.locator('.modal-title').filter({hasText:'G20'}).waitFor();
   assert.equal(await page.locator('#edit_quantity').inputValue(),'5');
-  console.log('PASS: saved record actions, combined batch, stable paging and explicit inventory sorting.');
+  await tap('.modal-footer [data-dismiss=modal]');
+  await modal.waitFor({state:'detached'});
+
+  const search = page.locator('#search');
+  const register = async (label,quantity,passage) => {
+    await click('new_group');
+    await fill('label',label);
+    await fill('quantity',quantity);
+    await fill('passage',passage);
+    await submit();
+    await selected(label);
+    assert.equal(await search.inputValue(),label);
+  };
+  const startPassage = async (label,quantity='1') => {
+    await click('action_passage');
+    await fill('dest_1_label',label);
+    await fill('dest_1_quantity',quantity);
+    await fill('dest_1_ratio','4');
+  };
+  const inventoryRestored = async () => {
+    await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).waitFor();
+    assert.equal(await search.inputValue(),'');
+  };
+
+  // Register filters to the source until its last dish is used.
+  await register('Starter','2','3');
+  await startPassage('Early');
+  await submit();
+  await page.locator('#details [data-event-kind=passage]').waitFor();
+  assert.equal(await search.inputValue(),'Starter');
+  await startPassage('Batch A','2');
+  await submit();
+  await inventoryRestored();
+  await notice.getByRole('button',{name:'View culture Batch A'}).waitFor();
+
+  // The automatic filter belongs to the pooled source. The primary stays active.
+  await register('Batch','1','4');
+  await page.locator('#current_table').getByRole('button',{name:'Batch A',exact:true}).click();
+  await selected('Batch A');
+  await startPassage('Combined');
+  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+  await page.locator('#extra_parents').evaluate(select => {
+    const picker = select.selectize;
+    picker.addItem(Object.values(picker.options).find(o=>o.label==='Batch').value);
+  });
+  await page.locator('#pool_counts input').waitFor();
+  await page.locator('#include_freeze').check();
+  await fill('cells_per_vial','100');
+  await submit();
+  await inventoryRestored();
+
+  // The same text entered by the operator survives a full Passage.
+  await set('#search','Batch');
+  await page.waitForFunction(()=>document.querySelectorAll('#current_table [data-culture-id]').length===1);
+  await selected('Batch A');
+  await startPassage('Batch B');
+  await submit();
+  await selected('Batch B');
+  assert.equal(await search.inputValue(),'Batch');
+  console.log('PASS: saved record actions, stable paging and sorting, and Passage search filters.');
 });
