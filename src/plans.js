@@ -147,6 +147,7 @@ $(function () {
   el('tab_cultures').addEventListener('click',()=>{
     switchPage(false);
     if (el('lineage_page').getClientRects().length) el('lineage_close').click();
+    if (el('reference_page').getClientRects().length) el('reference_close').click();
   });
   document.querySelector('.mast .brand').addEventListener('click',()=>{
     el('tab_cultures').click();

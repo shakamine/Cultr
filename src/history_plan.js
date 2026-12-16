@@ -3,6 +3,20 @@
 (() => {
   const selections = new Map();
   const key = (id,source) => (source ? 'source:' : 'main:') + id;
+  const {dayNumber,add,dayText} = window.cultrDates;
+  // The same lab dates drive the day headings and the dates in the draft.
+  // Use UTC midnight for arithmetic across daylight-saving changes.
+  $(document).on('input change changeDate','#history_plan_start input',function() {
+    const start = this.value;
+    const valid = /^\d{4}-\d{2}-\d{2}$/.test(start) && Number.isFinite(dayNumber(start)) &&
+      add(start,0)===start;
+    for (const item of document.querySelectorAll('.history-offsets li')) {
+      const time = item.querySelector('time');
+      const date = valid ? add(start,Number(item.dataset.offset)) : '';
+      time.dateTime = date;
+      time.textContent = date ? dayText(date) : '—';
+    }
+  });
   // Only the displayed position changes when sibling destinations are added.
   // Preserve the selected option, including an operator's explicit override.
   document.addEventListener('change',event=>{
@@ -25,6 +39,10 @@
     const boxes = Array.from(panel.querySelectorAll('.history-select'));
     start.disabled = !boxes.length;
     let plan = selections.get(id);
+    if (panel.dataset.reuseTarget && boxes.length && !plan) {
+      plan = {ids:new Set(),review:false};
+      selections.set(id,plan);
+    }
     if (plan) {
       plan.ids = new Set(boxes.filter(box => plan.ids.has(box.value)).map(box => box.value));
       if (!plan.ids.size) plan.review = false;
@@ -33,6 +51,22 @@
       panel.classList.toggle('history-planning', !!plan);
       start.setAttribute('aria-pressed', String(!!plan));
       for (const box of boxes) box.checked = !!plan?.ids.has(box.value);
+    }
+    // A filter can hide the first selection, but never moves Day 0.
+    function updateHeadings() {
+      const dates = boxes.filter(box=>box.checked)
+        .map(box=>dayNumber(box.closest('.history-day').dataset.day));
+      const first = dates.length ? Math.min(...dates) : null;
+      for (const time of panel.querySelectorAll('.history-date time')) {
+        const day = dayNumber(time.dateTime);
+        if (first!==null && day>=first) {
+          time.title ||= time.textContent;
+          time.textContent = 'Day '+(day-first);
+        } else if (time.title) {
+          time.textContent = time.title;
+          time.removeAttribute('title');
+        }
+      }
     }
     function updateCount() {
       if (!plan) return;
@@ -54,6 +88,7 @@
       selections.delete(id);
       plan = null;
       syncMode();
+      updateHeadings();
       updateHistory();
       start.focus({preventScroll:true});
     });
@@ -66,6 +101,7 @@
       if (!box.matches('.history-select')) return;
       if (box.checked) plan.ids.add(box.value);
       else plan.ids.delete(box.value);
+      updateHeadings();
       if (!plan.review) return updateCount();
       if (!plan.ids.size) plan.review = false;
       updateHistory();
@@ -76,8 +112,10 @@
       if (ids.length) Shiny.setInputValue('history_plan_pick',{group_id:group,source,ids},{priority:'event'});
     });
     syncMode();
+    if (plan?.ids.size) updateHeadings();
     return {reviewedIds: () => plan?.review ? plan.ids : null, updateCount};
   };
+  window.cultrHistoryPlan.hasSelection = () => [...selections.values()].some(plan => plan.ids.size > 0);
   $(function () {
     Shiny.addCustomMessageHandler('cultr-history-planned',({id,source}) => {
       selections.delete(key(id,source));

@@ -1,7 +1,8 @@
 group_views <- function(group) {
   tags$span(class="group-views",lineage_button(group),
     tags$button(type="button",class="btn btn-default compare-open",`data-compare-id`=group$id,
-                title=paste("Compare confluence and cell density for",group$label),"Compare"))
+                title=paste("Compare confluence and cell density for",group$label),
+                culture_icon("compare",inline=TRUE),"Compare"))
 }
 
 compare_page <- function() {
@@ -11,14 +12,14 @@ compare_page <- function() {
       div(class="actions",
         export_button(),
         actionButton("compare_close","Cultures"),
-        actionButton("compare_lineage","Lineage"),
+        actionButton("compare_lineage",tagList(culture_icon("lineage",inline=TRUE),"Lineage")),
         actionButton("compare_history","History",class="btn-primary"))),
     div(id="cm-work", `aria-label`="Culture comparison"))
 }
 
 # Record IDs come from the chart. Resolve them within the current comparison,
 # including inherited points that belong to an earlier group.
-mount_compare <- function(input,session,db,zone,version,view,focus,read_focus) {
+mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,reuse) {
   snapshot <- reactive({
     req(view()=="compare",focus())
     version()
@@ -26,6 +27,11 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus) {
   })
   observe({
     session$sendCustomMessage("cultr-compare",snapshot())
+  })
+  observeEvent(input$compare_reuse,{
+    id <- input$compare_reuse
+    req(scalar_text(id),id!=focus(),id %in% vapply(snapshot()$groups,`[[`,"","id"))
+    reuse(id,focus())
   })
   event_at <- function(id) {
     req(scalar_text(id))

@@ -1,4 +1,4 @@
-.pe-editor { container-type: inline-size; color: var(--ink); overflow-wrap: anywhere; }
+.pe-editor { container: pe-editor / inline-size; color: var(--ink); overflow-wrap: anywhere; }
 .pe-more summary { color:var(--teal); cursor:pointer; font-size:14px; font-weight:600; }
 .pe-more label { margin-top:8px; }
 .pe-row.pe-collapsed > :not(.pe-row-header) { display:none; }
@@ -86,6 +86,28 @@
 .pe-before { color: var(--muted); }
 .pe-arrow { color: var(--teal); font-size: 18px; }
 .pe-preview { font-variant-numeric: tabular-nums; }
+.pe-live { display: none; }
+.pe-live h3 { display: flex; align-items: baseline; gap: 10px; }
+.pe-live :is(.pv-group,.pv-title) { display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; overflow: hidden; }
+.pe-live button.pv-open:hover { background: var(--hover); }
+.pe-live button.pv-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Keep the controls in view while either side scrolls. Compact screens
+   retain the full-width editor and the read-only Preview action. */
+@media (min-width: 1120px) {
+  #plan_dialog.plan-wide:has(.pe-editor) { width: min(1560px,calc(100% - 40px)); }
+  .pe-workspace:has(.pe-live) {
+    display: grid; grid-template-columns: 40% minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr);
+    max-height: max(230px,calc(100dvh - 158px));
+  }
+  .pe-form, .pe-live { min-height: 0; overflow: auto; align-content: start; }
+  .pe-form { container-type: inline-size; }
+  .pe-live { display: grid; border-left: 1px solid var(--line); background: var(--canvas); }
+  .pe-live .pv-day { padding-inline: 4px; }
+  .pe-live .pv-day-head { gap: 3px; padding-inline: 3px; }
+  .pe-live .pv-slots .pv-open { padding: 5px; font-size: 12px; }
+}
 .pe-preview h4 { margin: 0 0 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .pe-preview .pv-day-head:hover { background: none; }
 .pe-preview .pv-item:hover { filter: none; }
@@ -99,7 +121,7 @@
   .pe-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .pe-new, .pe-task { grid-column: 1 / -1; }
 }
-@container (max-width: 520px) {
+@container pe-editor (max-width: 520px) {
   .pe-header, .pe-actions { padding: 10px; }
   .pe-header h2 { font-size: 19px; }
   .pe-form, .pe-preview { padding: 10px; gap: 10px; }

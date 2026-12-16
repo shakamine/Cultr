@@ -117,8 +117,8 @@ await runBrowser(url, mode, async controls => {
     await click('tab_cultures');
     await until('document.querySelector("#inventory_title")?.getClientRects().length && document.querySelector("#inventory_title").textContent === "Ended cultures"', 'return to the same inventory');
   } else {
-    await until(['G01', '60%', 'representative', '5 ×'].map(text).join(' && '),
-      'the five-dish culture and its representative observation');
+    await until(['G01', '60%', '5 ×'].map(text).join(' && '),
+      'the five-dish culture and its last observation');
   }
   if (mode === 'verify') {
     await page.locator('#current_table').getByRole('button',{name:'UI group',exact:true}).click();
@@ -128,7 +128,9 @@ await runBrowser(url, mode, async controls => {
     process.stdout.write('READY\n');
     await until(text('External feed fixture'), 'MCP write to appear without refreshing');
     await click('masters'); await click('add_line'); await fill('line_name', 'Browser line'); await direct();
-    await click('masters'); await click('add_vessel'); await fill('vessel_name', 'Browser dish'); await direct();
+    await tap('#reference_tabs [data-value=vessels]');
+    await click('add_vessel'); await fill('vessel_name', 'Browser dish'); await direct();
+    await click('reference_close');
     await click('new_group'); await fill('label', 'UI group');
     await page.locator('#cell_line_id').evaluate((el, label) => {
       el.selectize.setValue(Object.values(el.selectize.options).find(o => o.label === label).value);
@@ -154,22 +156,21 @@ await runBrowser(url, mode, async controls => {
   if (mode === 'inventory') {
     await tap('#culture_view [data-view=list]');
     await page.locator('#current_table tbody tr').first().waitFor();
-    async function reference(kind) {
-      await click('masters');
-      await tap('[data-kind=' + kind + ']');
-    }
-    await reference('edit_cell_line');
+    await click('masters');
+    await tap('[data-kind=edit_cell_line]');
     await fill('line_name','Renamed line');
     await fill('reason','Confirmed name');
     await save();
     await until(text('Renamed line'), 'revised cell line');
-    await reference('edit_cell_line');
+    await tap('[data-kind=edit_cell_line]');
     await until('document.querySelector(".modal-body")?.textContent.includes("Confirmed name")','reference edit history');
     await tap('.modal-footer [data-dismiss=modal]');
-    await reference('edit_vessel');
+    await tap('#reference_tabs [data-value=vessels]');
+    await tap('[data-kind=edit_vessel]');
     await fill('vessel_name','Revised dish');
     await fill('reason','Confirmed vessel');
     await save();
+    await click('reference_close');
     await until(text('Revised dish'), 'revised vessel name in inventory');
     async function correct(kind, field, value) {
       await openEdit(kind);
@@ -265,10 +266,11 @@ await runBrowser(url, mode, async controls => {
     assert.match(await changes('passage'),/Passage number\s*4\s*→\s*7/);
     await fill('search','');
     await until('document.querySelectorAll("#current_table tbody tr").length===3','both siblings and source');
-    const passages = await evaluate('Object.fromEntries(Array.from(document.querySelectorAll("#current_table tbody tr"),tr=>[tr.cells[0].querySelector("button").textContent.trim(),tr.cells[1].textContent.trim()]))');
-    assert.equal(passages['New group'],'7');
-    assert.equal(passages['Sibling group'],'4');
-    assert.equal(passages.G01,'3');
+    const passages = await page.locator('#current_table tbody tr').evaluateAll(rows=>Object.fromEntries(
+      rows.map(row=>[row.querySelector('[data-culture-id]').textContent.trim(),row.querySelector('.card-passage').textContent.trim()])));
+    assert.equal(passages['New group'],'P7');
+    assert.equal(passages['Sibling group'],'P4');
+    assert.equal(passages.G01,'P3');
     await correct('passage','dest_1_quantity','2');
     await until(text('2 × Revised dish'), 'corrected destination quantity');
     assert.match(await history('passage').locator('.history-headline').innerText(),/2 dishes/);
@@ -397,7 +399,7 @@ await runBrowser(url, mode, async controls => {
     await fill('destination_passage','8'); await fill('dest_1_label','Z01');
     await fill('dest_1_quantity','2'); await fill('dest_1_ratio','4');
     await review('Destination passage · 8');
-    await until(text('Current passage 8'),'reported destination number');
+    await until('document.querySelector("#details .history-number")?.textContent==="P8"','reported destination number');
     await fill('search','');
     await fill('culture_sort','time_since_start_asc');
     await until(order+'==="Z01,A01,G01"','shortest duration first with label tie-break');

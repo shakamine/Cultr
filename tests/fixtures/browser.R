@@ -24,6 +24,28 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="forms") save("register_vessel",list(name="Example flask",unit="flask"))
   data$observation$group_id <- save("register_group",group)$entity_id
   save("observe",data$observation)
+  if (scenario=="recovery") {
+    group$label <- "G02"
+    save("register_group",group)
+    tomorrow <- as.character(as.Date(Sys.time(),tz=display_zone())+1L)
+    plan_write(db,list(op="save",mode="new",rows=list(list(kind="task",title="Review",day=tomorrow))))
+  }
+  if (scenario=="quick-entry") {
+    plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind="observe",group_id=data$observation$group_id,amounts=list(sampled_quantity=2L)))))
+    for (label in c("G02","G03")) {
+      group$label <- label
+      save("register_group",group)
+    }
+  }
+  if (scenario=="reference") {
+    group$label <- "G02"
+    save("register_group",group)
+    for (i in seq_len(21L)) {
+      save("register_cell_line",list(name=sprintf("Series %02d",i),clone=paste0("C",i),source="Fixture 100%"))
+      save("register_vessel",list(name=sprintf("Tray %02d",i),unit="plate",area_cm2=10,area_source=paste0("Lot ",i)))
+    }
+  }
   if (scenario=="thaw-counts")
     plan_write(db,list(op="save",mode="new",rows=list(
       list(kind="passage",group_id=data$observation$group_id,destinations=list(list(planned_label="Reserved"))))))

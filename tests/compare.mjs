@@ -14,6 +14,8 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   const candidate = compare.getByRole('checkbox',{name:'Compare G01'});
   const pin = compare.getByRole('button',{name:'Highlight G01'});
   const point = percent => compare.getByRole('button',{name:new RegExp('G01 · '+percent+'%.*Shared by')});
+  await candidate.waitFor();
+  assert.equal(await compare.locator('.cm-chip').count(),1,'Shared readings alone add no new curve');
   await candidate.check();
   assert.equal(await compare.locator('#cm-name').innerText(),'G02');
   const id = await point(60).getAttribute('data-event-id');

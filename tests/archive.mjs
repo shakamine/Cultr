@@ -106,10 +106,11 @@ await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screensh
   await click('confirm_void');
   await modal.waitFor({state:'detached'});
   await set('#inventory','active');
-  await labels.filter({hasText:proposed}).click();
+  await page.locator('#current_table .culture-card [data-culture-id]').filter({hasText:proposed}).click();
   await page.locator('#details h2').filter({hasText:proposed}).waitFor();
-  await page.locator('#details .history-show-voided').check();
   const voided = page.locator('#details .history-voided[data-event-kind=end]');
+  await voided.waitFor({state:'attached'});
+  await page.locator('#details .history-show-voided').check();
   await voided.locator('summary').click();
   assert.ok((await voided.locator('.history-body').innerText()).includes(proposed+' · 1 → 0 active vessels'));
   console.log('PASS: archive preview, selection, filters, label counts, visibility, reuse and void history.');

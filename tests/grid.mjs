@@ -29,12 +29,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     const layout = await page.locator(cards).evaluateAll(tiles => {
       const format = document.getElementById('cell_format');
       const rect = format.getBoundingClientRect();
+      const panel = document.querySelector('#current_table');
       const button = document.querySelector('.display-options > summary').getBoundingClientRect();
       const usable = [rect.left+5,rect.right-5].every(x =>
         [rect.top+5,rect.bottom-5].every(y => document.elementFromPoint(x,y) === format));
       return {
         usable: usable && rect.top>=button.bottom && rect.width>=160 && rect.height>0,
-        fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth+1 &&
+        fits: panel.scrollHeight <= panel.clientHeight+1 &&
+          document.documentElement.scrollWidth <= document.documentElement.clientWidth+1 &&
           tiles.every(tile => tile.scrollWidth <= tile.clientWidth+1 &&
             tile.getBoundingClientRect().left >= -1 && tile.getBoundingClientRect().right <= innerWidth+1),
         columns: new Set(tiles.map(tile => Math.round(tile.getBoundingClientRect().left))).size
@@ -89,10 +91,10 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   const highlighted = searchFill + '!==' + JSON.stringify(idleFill);
   const g01 = await evaluate(detail);
   assert.match(await evaluate(heading),/P\?/);
-  // Use the same local day as the fixture's observation. Read the labels from
-  // the picker so the test never assumes the browser's own time zone.
+  // Use the same local day as the fixture's observation. A feed without
+  // a medium still moves Last feed. Only ongoing treatments stay visible.
   const conditions = [
-    {kind:'feed', button:'feed', field:'medium', value:'Fixture medium', at:'2026-12-03T16:15:00Z'},
+    {kind:'feed', button:'feed', field:'medium', value:'', at:'2026-12-03T16:15:00Z'},
     {kind:'treat', button:'action_treat', field:'treatment', value:'Fixture alpha', at:'2026-12-03T17:45:00Z'},
     {kind:'treat', button:'action_treat', field:'treatment', value:'Fixture beta', at:'2026-12-03T18:15:00Z'}
   ];
@@ -106,18 +108,18 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     .map(row=>row.querySelector('.history-headline').textContent.trim())`;
   for (const c of conditions) {
     await click(c.button);
+    if (c.kind==='treat') await page.locator('#ongoing').check();
     await fill(c.field,c.value);
     await set('#performed_day input','2026-12-03');
     await tap('#performed_mode > summary');
     await set('#performed_slot',c.at);
-    c.clock=await page.locator('#performed_slot option[value="'+c.at+'"]').textContent();
     await saveDirect();
     if (c.kind==='treat') {
-      recorded.push(c.value);
+      recorded.push(c.value+' · Started');
       await until(headlines+'.length==='+recorded.length,'independent treatment entries');
       assert.deepEqual(await evaluate(headlines),recorded,'one treatment per history headline');
     }
-    await until(el('#current_table')+'.innerText.includes('+JSON.stringify(c.value)+')','saved '+c.kind);
+    await page.locator('#current_table time[datetime="'+c.at+'"]').waitFor();
   }
   await tap('.more-actions > summary');
   await until(visible('#action_split_group'),'expanded More actions');
@@ -170,26 +172,20 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.deepEqual(newest,[g02,g01,g03,g04]);
   await view('grid');
   await until(selected(g04) + ' && ' + ordered(newest),'selection and order carried into grid');
-  assert.equal(await evaluate(visible(cards+'.chosen .card-conditions time')),false);
-  // G02 has a newer observation. Use the original G01 observation as a
-  // locale-aware reference for the short date on the inherited records.
-  const original=cards+':has([data-culture-id="'+g01+'"])';
-  const stamp=await page.locator(original+' .card-observation time').textContent();
-  assert.match(stamp,/\d\d:\d\d$/);
+  assert.equal(await evaluate(visible(cards+'.chosen .card-condition time')),false);
+  assert.equal(await page.locator(cards+' .card-observation').count(),4);
+  assert.equal(await page.locator(cards+' .card-actions button').count(),8);
+  assert.doesNotMatch(await page.locator('#current_table').innerText(),/representative|Time since start|Fixture alpha/i);
+  assert.ok(await page.locator(cards+'.chosen [data-quick-action=observe]').isEnabled(),
+    'a first observation is available without a prior record');
   for (const id of [g01,g02,g03]) {
     const card=cards+':has([data-culture-id="'+id+'"])';
-    for (const kind of ['feed','treat']) {
-      const selector=card+' .card-conditions [data-condition="'+kind+'"]';
-      const lines=await page.locator(selector).evaluateAll(rows=>rows.map(
-        row=>({label:row.innerText,time:row.querySelector('time')?.innerText.trim()})));
-      const expected=conditions.filter(c=>c.kind===kind).reverse();
-      assert.equal(lines.length,expected.length,kind+' count on '+id);
-      expected.forEach((c,i)=>{
-        assert.ok(lines[i].label.includes(c.value),kind+' newest first on '+id);
-        assert.equal(lines[i].time,stamp.replace(/\d\d:\d\d$/,c.clock));
-        assert.doesNotMatch(lines[i].time,/2026|\d\d:\d\d:\d\d/);
-      });
-    }
+    const feed=page.locator(card+' [data-condition=feed]');
+    const treatment=page.locator(card+' [data-condition=treat]');
+    assert.match(await feed.innerText(),/Last feed/);
+    assert.equal(await feed.locator('time').getAttribute('datetime'),conditions[0].at);
+    assert.match(await treatment.innerText(),/Fixture beta\s*\+1/);
+    assert.equal(await treatment.locator('time').getAttribute('datetime'),conditions[2].at);
   }
   await tap(cards + ' [data-culture-id="' + g03 + '"]');
   await until(selected(g03),'select a different card');
@@ -199,6 +195,8 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await until(ordered(oldest) + ' && ' + selected(g03),'grid sorts without losing selection');
   await view('list');
   await until(ordered(oldest) + ' && ' + detail + '===' + JSON.stringify(g03),'list keeps sort and selection');
+  assert.equal(await page.locator('#current_table [data-quick-action=observe]').count(),4);
+  assert.equal(await page.locator('#current_table td[data-column="Last feed"]').count(),4);
   await view('grid');
   await until(selected(g03),'return to same card');
   await checkLayout(1366,768,'desktop-grid');
@@ -235,11 +233,13 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
       await pick(g04);
     }
   }
-  await fill('search','G02');
+  assert.ok(await page.locator('#search').isHidden());
+  await click('inventory_more');
+  await set('#search','G02');
   await until(ordered([g02]) + ' && ' + selected(g02),'filter cards');
   assert.ok(await evaluate(highlighted),'highlight a typed filter');
-  await tap(cards + ' [data-lineage-id="' + g02 + '"]');
-  await until(visible('#lineage_view [data-lineage-group="' + g02 + '"][aria-current=true]'),'Lineage from card');
+  await tap('#details .history-head [data-lineage-id="' + g02 + '"]');
+  await until(visible('#lineage_view [data-lineage-group="' + g02 + '"][aria-current=true]'),'Lineage from selected group');
   await click('lineage_close');
   await until(pressed('grid') + ' && ' + selected(g02) + ' && ' + ordered([g02]),'return to filtered grid');
   assert.ok(await evaluate(highlighted),'retain the highlight after leaving Lineage');
@@ -263,6 +263,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   // browser uses a different time zone. Correct the same event in place.
   assert.equal(await evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone'),'Asia/Tokyo');
   await click('action_treat');
+  await page.locator('#ongoing').check();
   await fill('treatment','Date fixture');
   const timeToggle = page.locator('#performed_mode > summary');
   const clock = page.locator('#performed_clock');
@@ -271,13 +272,13 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await set('#performed_day input','2026-12-28');
   await saveDirect();
   const datedItem = `Array.from(document.querySelectorAll('#details .history-item'))
-    .find(row => row.querySelector('.history-headline').textContent.trim()==='Date fixture')`;
+    .find(row => row.querySelector('.history-headline').textContent.trim()==='Date fixture · Started')`;
   const recordedTime = datedItem + `?.querySelector('.history-time').textContent`;
   await until(recordedTime + '==="2026-12-28"','date-only treatment history');
   const latest = el(cards + '.chosen [data-condition=treat] time');
-  await until(latest + '?.textContent==="Dec 28"','date-only card');
+  await until(latest + '?.dateTime==="2026-12-28"','date-only card');
   const editTime = async () => {
-    await tap('#details .history-item:has(.history-headline:text-is("Date fixture")) [data-correct-id]');
+    await tap('#details .history-item:has(.history-headline:text-is("Date fixture · Started")) [data-correct-id]');
     await timeToggle.waitFor();
     assert.equal(await page.locator('#performed_day input').inputValue(),'2026-12-28');
   };
@@ -289,7 +290,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.equal(await clock.inputValue(),'09:38');
   await saveDirect();
   await until(recordedTime + '==="2026-12-28 09:38"','corrected clock time');
-  await until(latest + '?.textContent==="Dec 28, 09:38"','corrected card clock');
+  await until(latest + '?.title==="2026-12-28 09:38"','corrected card clock');
   await editTime();
   assert.equal(await timeToggle.innerText(),'Remove time');
   await clock.waitFor();
@@ -298,5 +299,5 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await clock.waitFor({state:'hidden'});
   await saveDirect();
   await until(recordedTime + '==="2026-12-28"','removed time without losing the date');
-  await until(latest + '?.textContent==="Dec 28"','removed time from card');
+  await until(latest + '?.dateTime==="2026-12-28"','removed time from card');
 }

@@ -4,7 +4,7 @@ import { buffer, text } from 'node:stream/consumers';
 
 const original = 'Example medium';
 const changed = 'Saved after backup';
-const table = (page, medium) => page.locator('#current_table').filter({hasText:medium}).waitFor();
+const table = (page, value) => page.locator('#inventory_page').filter({hasText:value}).waitFor();
 
 async function openBackups(page) {
   await page.locator('details.display-options > summary').click();

@@ -278,11 +278,11 @@ $(function () {
     return g[k];
   }
   const collator=new Intl.Collator('en',{numeric:true,sensitivity:'base'});
-  function compareRows(a,b) {
+  function compareRows(a,b,order=settings.sort) {
     const byDate=(dir=1)=>!a.start_label || !b.start_label?
       Number(!a.start_label)-Number(!b.start_label):dir*a.start_label.localeCompare(b.start_label);
     const byName=()=>collator.compare(a.display,b.display);
-    switch (settings.sort) {
+    switch (order) {
       case 'newest': return byDate(-1) || byName();
       case 'oldest': return byDate() || byName();
       case 'name': return byName();
@@ -322,7 +322,17 @@ $(function () {
       label.append(check);
     }
     label.append(meta);
-    left.append(label);
+    const group=el('div','cm-group');
+    group.append(label);
+    if (!g.reference) {
+      const reuse=button('',()=>Shiny.setInputValue('compare_reuse',g.id,{priority:'event'}),'cm-reuse');
+      reuse.title='Reuse in Plans · '+g.display;
+      reuse.setAttribute('aria-label',reuse.title);
+      reuse.dataset.reuseGroup=g.id;
+      reuse.append(window.cultrPlanIcon({kind:'plan'}));
+      group.append(reuse);
+    }
+    left.append(group);
     tr.append(left);
     const rating=tr.insertCell();
     if (g.reference) rating.append(el('strong','cm-ref','Reference'));
@@ -364,9 +374,7 @@ $(function () {
     } else readings.textContent=g.observations;
     return tr;
   }
-  function renderTable(reset=true) {
-    header.lastElementChild.textContent=session.density?'Density':'Obs.';
-    header.lastElementChild.title=session.density?'Available density points':'Observation count';
+  function matchingGroups() {
     const needle=session.search.trim().toLowerCase();
     const results=[];
     for (const g of groups.values()) {
@@ -374,12 +382,17 @@ $(function () {
       g.match=window.cultrCompareMatch(ref,g,settings);
       if (matches(g,needle)) results.push(g);
     }
+    return results;
+  }
+  function renderTable(reset=true,results=matchingGroups()) {
+    header.lastElementChild.textContent=session.density?'Density':'Obs.';
+    header.lastElementChild.title=session.density?'Available density points':'Observation count';
     results.sort(compareRows);
     sort.value=settings.sort;
     const count=Object.keys(session.filters).length;
     filters.textContent='Filters'+(count?' ('+count+')':'');
     filters.classList.toggle('cm-filtered',!!count);
-    search.classList.toggle('cm-filtered',!!needle);
+    search.classList.toggle('cm-filtered',!!session.search.trim());
     total.textContent=results.length===groups.size-1?String(results.length):results.length+' of '+(groups.size-1);
     if (body.rows.length) pinReference.unobserve(body.rows[0]);
     body.replaceChildren(rowFor(ref),...results.map(rowFor));
@@ -397,7 +410,7 @@ $(function () {
   }
   // Only replace the chart and legend on selection. Keep table scroll and focus.
   body.addEventListener('click',e=>{
-    if (e.target.closest('label,input')) return;
+    if (e.target.closest('button,label,input')) return;
     e.target.closest('tr')?.querySelector('input')?.click();
   });
   function paintRows() {
@@ -426,6 +439,19 @@ $(function () {
   }
 
   const hasStart=g=>!!(g.started_at||g.started_on);
+  // A Split can share every reading with an earlier group. Only suggest
+  // candidates that add a visible point, using the closest match ordering
+  // even when the operator prefers a different table sort.
+  function selectRecentMatches(results) {
+    const seen=new Set(ref.event_ids);
+    for (const g of results.sort((a,b)=>compareRows(a,b,'match'))) {
+      if (settings.axis==='elapsed' && hasStart(ref) && !hasStart(g)) continue;
+      if (!g.event_ids.some(id=>!seen.has(id) && events.get(id)?.kind==='observe')) continue;
+      session.selected.set(g.id,palette[session.selected.size+1]);
+      for (const id of g.event_ids) seen.add(id);
+      if (session.selected.size===3) break;
+    }
+  }
   function emphasize(id) {
     // Keep visible curves readable when the pinned group needs Calendar.
     const visible=!id || ((!hasStart(ref) || settings.axis==='calendar' || hasStart(groups.get(id))) &&
@@ -527,7 +553,8 @@ $(function () {
       g.display=g.label+(duplicate.has(g.label)?' · '+g.id.slice(0,8):'');
     }
     for (const e of events.values()) e.group_label=groups.get(e.group_id)?.display || e.group_label;
-    if (!sessions.has(ref.id)) sessions.set(ref.id,{
+    const firstVisit=!sessions.has(ref.id);
+    if (firstVisit) sessions.set(ref.id,{
       selected:new Map(),opacity:'1',next:0,search:'',filters:{},expanded:false,collapsed:false,density:false
     });
     session=sessions.get(ref.id);
@@ -543,7 +570,9 @@ $(function () {
     ].filter(Boolean).join(' · ');
     search.value=session.search;
     layout();
+    const results=matchingGroups();
+    if (firstVisit) selectRecentMatches(results);
     renderChart();
-    renderTable(changed);
+    renderTable(changed,results);
   });
 });

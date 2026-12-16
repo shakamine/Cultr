@@ -13,23 +13,32 @@ membership_path <- function(root) paste0("WITH RECURSIVE roots(id) AS (SELECT ",
 # The group stores the initial treatment. Dated entries stay in History.
 inventory_conditions <- function(db,rows) {
   if (!length(rows)) return(rows)
-  sql <- paste0(membership_path("value FROM json_each(?)"),", ranked AS (
+  sql <- paste0(membership_path("value FROM json_each(?)"),", entries AS (
     SELECT p.root_id,e.id,e.kind,e.occurred_at,
       CASE e.kind WHEN 'feed' THEN e.medium
         ELSE json_extract(d.detail_json,'$.operation.treatment') END AS value,
-      count(*) OVER (PARTITION BY p.root_id,e.kind) AS total,
-      row_number() OVER (PARTITION BY p.root_id,e.kind
-        ORDER BY e.sort_at DESC,e.rowid DESC) AS position
+      json_extract(d.detail_json,'$.operation.ongoing') AS ongoing,
+      json_extract(d.detail_json,'$.operation.treatment_ids') AS ended,
+      e.sort_at,e.rowid AS entry_order
     FROM path p JOIN ordered_events e ON e.group_id=p.gid
     LEFT JOIN event_details d ON d.event_id=e.id AND e.kind='treat'
     WHERE (e.kind='treat' OR (e.kind='feed' AND e.medium IS NOT NULL))
       AND (p.cutoff IS NULL OR e.rowid<p.cutoff)
-  ) SELECT * FROM ranked WHERE position=1 OR (kind='treat' AND position=2)
+  ), ranked AS (
+    SELECT *,count(*) OVER (PARTITION BY root_id,kind) AS total,
+      row_number() OVER (PARTITION BY root_id,kind ORDER BY sort_at DESC,entry_order DESC) AS position,
+      ongoing=1 AND NOT EXISTS (
+        SELECT 1 FROM entries stop,json_each(stop.ended) ids
+        WHERE stop.root_id=entries.root_id AND ids.value=entries.id
+      ) AS active
+    FROM entries WHERE ended IS NULL
+  ) SELECT * FROM ranked WHERE position=1 OR (kind='treat' AND position=2) OR active
     ORDER BY root_id,kind,position")
   ids <- vapply(rows,`[[`,"","id")
   rows <- lapply(rows,function(r) {
     r["initial_treatment"] <- list(r$treatment)
     r$recent_treatments <- list()
+    r$ongoing_treatments <- list()
     r$treatment_count <- 0L
     r
   })
@@ -44,8 +53,11 @@ inventory_conditions <- function(db,rows) {
       rows[[i]]$treatment_at <- event$occurred_at
       rows[[i]]$treatment_count <- event$total
     }
-    rows[[i]]$recent_treatments[[event$position]] <- list(
+    if (event$position<=2L) rows[[i]]$recent_treatments[[event$position]] <- list(
       event_id=event$id,treatment=event$value,occurred_at=event$occurred_at)
+    if (isTRUE(event$active==1L))
+      rows[[i]]$ongoing_treatments <- c(rows[[i]]$ongoing_treatments,
+        list(list(id=event$id,treatment=event$value,occurred_at=event$occurred_at)))
   }
   rows
 }
@@ -62,6 +74,7 @@ inventory_filters <- function(a,hide_archived=FALSE) {
     params <<- c(params,list(...))
   }
   if (!identical(a$status,"all")) add("g.status=?",a$status %||% "active")
+  if (!is.null(a$group_id)) add("g.id=?",a$group_id)
   if (hide_archived) add(paste(archive_original_sql,"IS NULL"))
   if (!is.null(a$search)) add(paste0("instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
     || ' ' || COALESCE(g.location,'')",
@@ -101,7 +114,15 @@ list_cultures <- function(db, a, show_archived=NULL) {
     g.status, g.revision, last.occurred_at AS last_observed_at, o.scope AS last_scope,
     o.sampled_quantity AS last_sampled_quantity, o.effective_pct AS last_confluence_pct,
     o.value_basis AS last_value_basis, last.group_id AS last_observation_group_id,
-    observed.label AS last_observation_group_label
+    observed.label AS last_observation_group_label,
+    (",membership_path("g.id"),", feeds(id) AS (
+      SELECT f.id FROM path p JOIN events f ON f.group_id=p.gid
+        WHERE f.kind='feed' AND (p.cutoff IS NULL OR f.rowid<p.cutoff)
+      UNION ALL
+      SELECT r.event_id FROM path p JOIN group_relations r ON r.child_id=p.gid
+        WHERE r.relation='passage'
+    ) SELECT ev.occurred_at FROM feeds JOIN ordered_events ev ON ev.id=feeds.id
+      ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1) AS last_feed_at
     FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
@@ -200,14 +221,55 @@ require_group <- function(db, id) {
   rows[[1L]]
 }
 
+# A treatment end is a Treat event whose operation points to one or more
+# starts. Match IDs, even when multiple entries have the same name and time.
+treatment_starts <- function(db,ids) {
+  query(db,"SELECT e.id,e.kind,e.occurred_at,e.sort_at,g.label,
+      json_extract(d.detail_json,'$.operation.treatment') AS treatment
+    FROM json_each(?) ids JOIN ordered_events e ON e.id=ids.value
+    JOIN culture_groups g ON g.id=e.group_id JOIN event_details d ON d.event_id=e.id
+    ORDER BY ids.key",json(ids))
+}
+
+treatment_ends <- function(db,id) {
+  query(db,"SELECT e.id,'end_treatment' AS kind,e.occurred_at,e.sort_at,g.label
+    FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
+    JOIN event_details d ON d.event_id=e.id
+    JOIN json_each(d.detail_json,'$.operation.treatment_ids') ids
+    WHERE e.kind='treat' AND ids.value=? ORDER BY e.sort_at,e.rowid",id)
+}
+
+check_treatment_removal <- function(db,id,field) {
+  ends <- treatment_ends(db,id)
+  if (nrow(ends))
+    invalid(field,sprintf('Void End treatment for "%s" (%s) before removing this ongoing treatment.',
+      ends$label[1],local_time(ends$occurred_at[1],display_zone())))
+}
+
+check_treatment_end <- function(db,group,op) {
+  ids <- unlist(op$treatment_ids,use.names=FALSE)
+  active <- inventory_conditions(db,list(group))[[1]]$ongoing_treatments
+  if (anyDuplicated(ids) || !all(ids %in% vapply(active,`[[`,"","id")))
+    invalid("treatment_ids","Select each ongoing treatment once. Reopen the group if it has changed.")
+  starts <- treatment_starts(db,op$treatment_ids)
+  check_not_before(group,op$kind,op$occurred_at,starts,"occurred_at")
+  paste(starts$treatment,collapse=", ")
+}
+
 # History and Export select their own rows, then apply the same corrected
 # values. A cleared note must remain an explicit null alongside its original.
-decode_event <- function(e) {
+decode_event <- function(db,e) {
   e["original_note"] <- list(e$note)
   e["note"] <- list(e$effective_note)
   e$effective_note <- NULL
   if (!is.null(e$detail_json)) e$details <- decode(e$detail_json)
   e$detail_json <- NULL
+  if (identical(e$details$operation$kind,"end_treatment")) {
+    e$kind <- "end_treatment"
+    starts <- treatment_starts(db,e$details$operation$treatment_ids)
+    e$details$changes$treatment <- paste(starts$treatment,collapse=", ")
+    e$details$starts <- records(starts[c("id","treatment","occurred_at")])
+  }
   e
 }
 
@@ -263,7 +325,7 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       e$edit_ids <- NULL
     }
     if (!inline) e$event_order <- e$sort_at <- NULL
-    decode_event(e)
+    decode_event(db,e)
   })
 }
 
@@ -351,7 +413,9 @@ group_history <- function(db,id) {
 }
 
 # A combined entry shares the group and time checks with its primary record.
-observation_defaults <- function(op) {
+observation_defaults <- function(op,group) {
+  if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
+    invalid("sampled_quantity",inventory_limit("observe",group$label,op$occurred_at,group$quantity,op$sampled_quantity))
   op$scope <- op$scope %||% "representative"
   op$value_basis <- op$value_basis %||% "estimate"
   op
@@ -390,18 +454,18 @@ plan_operation <- function(db, op) {
     revision <- group$revision
     check_time(db,group,op,structural=FALSE)
     if (kind == "observe") {
-      op <- observation_defaults(op)
-      if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
-        invalid("sampled_quantity",inventory_limit("observe",group$label,op$occurred_at,group$quantity,op$sampled_quantity))
+      op <- observation_defaults(op,group)
     } else if (kind %in% c("feed","treat") && !is.null(op$confluence_pct)) {
-      observation <- observation_defaults(list(kind="observe",group_id=op$group_id,
-        occurred_at=op$occurred_at,confluence_pct=op$confluence_pct))
-      observation$performed_by <- op$performed_by
+      shared <- c("group_id","occurred_at","confluence_pct","performed_by",names(observation_options))
+      observation <- observation_defaults(c(list(kind="observe"),op[intersect(shared,names(op))]),group)
+    } else if (kind=="feed" && any(names(observation_options) %in% names(op))) {
+      invalid("confluence_pct","Enter confluence to record observation details with Feed.")
     }
     changes <- list(label = group$label, quantity_before = group$quantity, quantity_after = group$quantity,
                     events_added = 1L + !is.null(observation),
                     observations_added = as.integer(kind == "observe" || !is.null(observation)))
     if (kind=="treat") changes$treatment <- op$treatment
+    if (kind=="end_treatment") changes$treatment <- check_treatment_end(db,group,op)
   }
   plan <- list(operation = op, expected_revision = revision, changes = changes)
   plan$observation <- observation
@@ -464,13 +528,17 @@ apply_operation <- function(db, op, revision, ctx, now) {
     quantity <- query(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=? RETURNING quantity", id)$quantity
   }
   event <- new_id(db)
-  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, kind, op$occurred_at %||% utc_minute(now),
+  stored_kind <- if (kind=="end_treatment") "treat" else kind
+  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, stored_kind, op$occurred_at %||% utc_minute(now),
           now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity, revision, op$note, op$medium)
   if (kind=="register_group" && !is.null(op$seed_live_per_unit))
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(seed_live_per_unit=op$seed_live_per_unit)))
-  if (kind=="treat") {
+  if (kind=="feed" && isTRUE(op$washed))
+    execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(operation=list(kind="feed",washed=TRUE))))
+  if (kind %in% c("treat","end_treatment")) {
     op$confluence_pct <- NULL
-    detail <- list(operation=op,changes=list(treatment=op$treatment))
+    detail <- list(operation=op)
+    if (kind=="treat") detail$changes <- list(treatment=op$treatment)
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   }
   if (kind == "observe")

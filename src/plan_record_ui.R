@@ -17,12 +17,13 @@ plan_record_bar <- function(db,f,scheduled) {
   duplicate <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
   keys <- vapply(items,function(i) paste(i$id,i$revision,sep=":"),"")
   if (any(duplicate)) labels[duplicate] <- paste(labels[duplicate],substr(keys[duplicate],1,6),sep=" · ")
-  tags$div(class="wide-field plan-transfer",
+  bar <- tags$div(class="wide-field plan-transfer",
     div(class="plan-transfer-detail",
         selectInput("planned_choice","Planned quantities",choices=stats::setNames(keys,labels),
                     selected=keys[1],selectize=FALSE,width="100%"),
         tags$span(class="plan-transfer-summary")),
     actionButton("use_planned","As planned",title="Copy the planned quantities into this record"))
+  if (isTRUE(f$quick)) conditionalPanel(quick_observation_visible,class="wide-field",bar) else bar
 }
 
 record_amount_item <- function(db,key,f) {

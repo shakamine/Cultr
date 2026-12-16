@@ -31,7 +31,7 @@ test_treatments <- function() {
   stopifnot(identical(headlines(id),c("Earlier","Alpha","Alpha")),
             identical(row(id)$initial_treatment,"Initial note"),
             identical(require_group(db,id)$treatment,"Initial note"),
-            grepl("1 earlier treatment in History",as.character(culture_grid(list(row(id)),id,"UTC")),fixed=TRUE))
+            !length(row(id)$ongoing_treatments))
   split <- save("split_group",group_id=id,occurred_at=at(5),outputs=list(list(label="Child",quantity=1L)))
   child <- split$children[[1]]$group_id
   commit(treat(id,5,"Parent only"))

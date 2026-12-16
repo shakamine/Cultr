@@ -4,7 +4,7 @@ export_button <- function(group=NULL) {
     tags$svg(width="15",height="15",viewBox="0 0 20 20",fill="none",stroke="currentColor",
       "stroke-width"="1.8","stroke-linecap"="round","stroke-linejoin"="round",
       "aria-hidden"="true",tags$path(d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5")),
-    "Export")
+    tags$span("Export"))
 }
 
 export_dialog <- function() {

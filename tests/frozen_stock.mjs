@@ -20,6 +20,22 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
   assert.ok(await page.locator('#current_table').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
   assert.ok(await combined.locator('time').isVisible());
+  const search = page.locator('#stock_search');
+  assert.ok(await search.isHidden());
+  await click('inventory_more');
+  await search.fill('  g05  ');
+  await combined.waitFor({state:'detached'});
+  assert.ok(await pooled.isVisible(),'matches a second pool contributor');
+  assert.match(await pooled.innerText(),/G04\s*\+\s*G05\s+Pooled · P3/);
+  await search.fill('box b');
+  await combined.waitFor();
+  assert.ok(await pooled.isHidden(),'storage location');
+  await search.fill('No matching vial');
+  await page.locator('#current_table .empty').waitFor();
+  await click('clear-stock_search');
+  await pooled.waitFor();
+  await click('inventory_more');
+  assert.ok(await search.isHidden());
   await pooled.scrollIntoViewIfNeeded();
   assert.ok(await pooled.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await screenshot('frozen-stock-mobile');
@@ -56,7 +72,7 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   for (const [name,number] of [['G04',3],['G05',4]]) {
     await pooled.getByRole('button',{name,exact:true}).click();
     await page.locator('#source_records h3').filter({hasText:name}).waitFor();
-    assert.equal(await page.locator('#source_records .history-number').innerText(),'Current passage '+number);
+    assert.equal(await page.locator('#source_records .history-number').innerText(),'P'+number);
     await click('source_back');
     await page.locator('#shiny-modal').waitFor({state:'detached'});
   }

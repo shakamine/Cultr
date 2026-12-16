@@ -5,6 +5,12 @@ culture_icon <- function(name, inline=FALSE) {
     note = "M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5",
     list = "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11",
     grid = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    filter = "M3 4h18l-7 8v6l-4 2v-8Z",
+    up = "M5 4h14M12 21V8m-6 6 6-6 6 6",
+    down = "M5 20h14M12 3v13m-6-6 6 6 6-6",
+    plan = "M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3ZM7 3v4m10-4v4M3 10h18M7 14h5m0 3.6h5",
+    lineage = "M9 2h6v5H9zM12 7v5m-7 4v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z",
+    compare = "M3 3v18h18M6 13l5-6 4 3 6-7M6 18l1.5-1.5m2-2L11 13m2 1.5 2 1.5m2-2 1-1m2-2 1-1",
     clock = "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
     register_group = "M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 2h6q1 0 1 1v3q0 1-1 1H9q-1 0-1-1V3q0-1 1-1ZM9 14h6M12 11v6",
     thaw = "M3 3h9v4H3zM4 7v11a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3V7M4 14h7M18.5 18V6m-3.5 3.5L18.5 6 22 9.5",
@@ -13,6 +19,7 @@ culture_icon <- function(name, inline=FALSE) {
     passage = "M10 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22 18a4 4 0 1 1-8 0 4 4 0 1 1 8 0M13 6h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3",
     split_group = "M9 2h6v6H9zM2 16h6v6H2zM16 16h6v6h-6zM12 8v4M5 16v-4h14v4",
     treat = "M4 13.5 13.5 4a4.6 4.6 0 0 1 6.5 6.5L10.5 20A4.6 4.6 0 0 1 4 13.5ZM8.75 8.75l6.5 6.5",
+    end_treatment = "M10.2 7.3 13.5 4a4.6 4.6 0 0 1 6.5 6.5L16.9 14M13.8 16.7 10.5 20A4.6 4.6 0 0 1 4 13.5L7.2 10.3M2.5 2.5l19 19",
     freeze = "M12 2v20M3.3 7l17.4 10M3.3 17l17.4-10M9 4l3 3 3-3M9 20l3-3 3 3M4 10l3.6-1.5L7 5M17 19l-.6-3.5L20 14M4 14l3.6 1.5L7 19M17 5l-.6 3.5L20 10",
     harvest_cells = "M12 3v12M6.5 9.5 12 15l5.5-5.5M3 15v4q0 2 2 2h14q2 0 2-2v-4",
     harvest_supernatant = "M3 3h18M3 3l2.5 3v12q0 3 3 3h7q3 0 3-3V3M5.5 12q3.25-2 6.5 0t6.5 0",
@@ -43,40 +50,108 @@ culture_view_control <- function() {
     }))
 }
 
+search_control <- function(id,label,placeholder) {
+  tagList(textInput(id,label,placeholder=placeholder),
+    tags$button(type="button",id=paste0("clear-",id),class="search-clear",`aria-controls`=id,
+                `aria-label`="Clear search",title="Clear search","×"))
+}
+
+inventory_filters_ui <- function() {
+  div(class="search-row inventory-filters",
+    selectInput("inventory","Inventory",c("Active cultures"="active","Frozen stock"="frozen",
+      "Ended cultures"="ended"),selectize=FALSE),
+    tags$button(id="inventory_more",type="button",`aria-controls`="inventory_options",
+                `aria-expanded`="false",`aria-label`="Filters",culture_icon("filter"),tags$span("Filters")),
+    div(id="inventory_options",
+      conditionalPanel("input.inventory === 'frozen'",class="culture-search stock-search",
+        search_control("stock_search","Find frozen stock","Stock, cell line, source or location")),
+      conditionalPanel("input.inventory !== 'frozen'",class="culture-search group-search",
+        search_control("search","Find a culture","Group, cell line, clone or location")),
+      conditionalPanel("input.inventory !== 'frozen'",class="culture-sort",
+        selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
+      conditionalPanel("input.inventory === 'ended'",class="archive-visibility",
+        checkboxInput("show_archived","Show archived",FALSE))),
+    conditionalPanel("input.inventory === 'active'",class="culture-switch",culture_view_control()))
+}
+
+# Include all contributors and the generated labels of unnamed stocks. Filter
+# before paging so a match on a later page is reachable from the first one.
+filtered_stocks <- function(db,search,labels,offset=0L) {
+  filtering <- !blank(search)
+  rows <- if (filtering) reference_stocks(db,-1L,0L) else reference_stocks(db,21L,offset)
+  if (!length(rows)) return(rows)
+  sources <- stock_pool_sources(db,rows)
+  rows <- lapply(rows,function(s) {
+    s$pool_sources <- sources[[s$freeze_event_id]]
+    s
+  })
+  if (!filtering) return(rows)
+  term <- label_keys(search)
+  matches <- Filter(function(s) {
+    pool <- vapply(s$pool_sources,`[[`,"","label")
+    values <- c(labels[s$id],s$cell_line,s$source_label,pool,s$storage_location)
+    any(grepl(term,tolower(values),fixed=TRUE))
+  },rows)
+  head(if (offset) tail(matches,-offset) else matches,21L)
+}
+
+# Never infer a clock time for a date-only record. Feed age uses the lab day
+# even if the operation has a precise time or the browser is in another zone.
+relative_time <- function(at,zone,days_only=FALSE,now=Sys.time()) {
+  if (is.null(at)) return("—")
+  days <- as.integer(as.Date(now,tz=zone)-as.Date(substr(local_time(at,zone),1,10)))
+  if (days<0L) return(local_time(at,zone,compact=TRUE))
+  if (days==1L) return("Yesterday")
+  if (days>1L) return(paste(days,"days ago"))
+  if (days_only || day_only(at)) return("Today")
+  instant <- as.POSIXct(at,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
+  minutes <- floor(as.numeric(difftime(now,instant,units="mins")))
+  if (minutes<0) return(local_time(at,zone,compact=TRUE))
+  if (!minutes) return("Just now")
+  if (minutes<60) return(paste(minutes,"min ago"))
+  hours <- minutes %/% 60
+  paste(hours,ngettext(hours,"hour","hours"),"ago")
+}
+
+inventory_time <- function(at,zone,days_only=FALSE) {
+  if (is.null(at)) return("—")
+  tags$time(datetime=at,title=local_time(at,zone),relative_time(at,zone,days_only))
+}
+
+quick_button <- function(r,kind,...,class=NULL) {
+  tags$button(type="button",class=class,`data-quick-action`=kind,`data-group-id`=r$id,
+    tags$span(class="sr-only",r$label,if (kind=="observe") " Observe "),...)
+}
+
 card_observation <- function(r,zone) {
-  if (is.null(r$last_observed_at))
-    return(div(class="card-observation",tags$span(class="card-ring"),"No observation"))
-  pct <- paste0(r$last_confluence_pct,"%")
-  div(class="card-observation",title=paste("Last observation",local_time(r$last_observed_at,zone)),
-    tags$span(class="card-ring",style=paste0("--observed:",pct),`aria-hidden`="true"),
-    div(tags$strong(pct),gsub("_"," ",r$last_scope),
-      tags$time(datetime=r$last_observed_at,local_time(r$last_observed_at,zone,TRUE)),
-      if (r$last_observation_group_id!=r$id)
-        tags$span(class="card-origin",paste("From",r$last_observation_group_label))))
+  at <- r$last_observed_at
+  pct <- if (!is.null(at)) paste0(r$last_confluence_pct,"%")
+  reading <- tagList(
+    tags$span(class="card-ring",style=if (!is.null(pct)) paste0("--observed:",pct),`aria-hidden`="true"),
+    tags$span(class="card-reading",
+      if (is.null(at)) "No observation" else tagList(
+        tags$strong(pct),inventory_time(at,zone),
+        if (r$last_observation_group_id!=r$id)
+          tags$span(class="card-origin",paste("From",r$last_observation_group_label)))))
+  if (r$status!="active") return(div(class="card-observation",reading))
+  quick_button(r,"observe",reading,class="card-observation",
+    tags$span(class="observation-link",`aria-hidden`="true",culture_icon("observe"),tags$span("Observe")))
 }
 
-card_condition <- function(kind,value,at,zone) {
-  if (is.null(value)) return(NULL)
-  label <- if (kind=="feed") "Medium" else "Treatment"
-  div(class="card-condition",`data-condition`=kind,title=label,culture_icon(kind),
-      tags$span(tags$span(class="sr-only",paste0(label," ")),value),
-      if (!is.null(at)) tags$time(datetime=at,local_time(at,zone,TRUE)))
+card_treatment <- function(r,zone) {
+  n <- length(r$ongoing_treatments)
+  if (!n) return(NULL)
+  entry <- r$ongoing_treatments[[1L]]
+  div(class="card-condition",`data-condition`="treat",
+    culture_icon("treat"),tags$span(class="card-treatment",title=entry$treatment,entry$treatment),
+    if (n>1L) tags$span(class="card-passage",title="More ongoing treatments",paste0("+",n-1L)),
+    inventory_time(entry$occurred_at,zone))
 }
 
-initial_treatment_label <- function(r) {
-  if (!is.null(r$initial_treatment)) paste("Initial ·",r$initial_treatment)
-}
-
-treatment_rows <- function(r,zone,grid=FALSE) {
-  entries <- r$recent_treatments
-  if (!length(entries)) return(NULL)
-  earlier <- r$treatment_count-length(entries)
-  tagList(lapply(entries,function(entry) {
-    if (grid) return(card_condition("treat",entry$treatment,entry$occurred_at,zone))
-    div(class="list-treatment",culture_icon("treat"),tags$span(entry$treatment),
-        tags$time(datetime=entry$occurred_at,local_time(entry$occurred_at,zone,TRUE)))
-  }),if (earlier>0L) tags$small(class="earlier-treatments",
-      paste0("+",earlier," earlier ",ngettext(earlier,"treatment","treatments")," in History")))
+card_actions <- function(r) {
+  div(class="card-actions",
+    quick_button(r,"feed",culture_icon("feed"),"Feed",class="btn btn-default"),
+    quick_button(r,"passage",culture_icon("passage"),"Passage",class="btn btn-default"))
 }
 
 culture_grid <- function(rows,selected_id,zone) {
@@ -90,14 +165,25 @@ culture_grid <- function(rows,selected_id,zone) {
             tags$button(type="button",`data-culture-id`=r$id,`aria-pressed`=if (chosen) "true" else "false",r$label),
             tags$span(paste(c(r$cell_line,r$clone),collapse=" / "))),
           tags$span(class="card-passage",title=paste("Passage",r$passage %||% "unknown"),short_passage(r))),
-        div(class="card-facts",
-          tags$span(paste(r$quantity,"×",r$vessel)),
-          tags$span(class="card-age",title="Time since start",culture_icon("clock"),elapsed_time(r,zone))),
-        if (!is.null(r$medium) || !is.null(r$treatment)) div(class="card-conditions",
-          card_condition("feed",r$medium,r$medium_at,zone),
-          card_condition("treat",initial_treatment_label(r),NULL,zone),
-          treatment_rows(r,zone,grid=TRUE)),
-        if (!is.null(r$location)) div(class="card-location",culture_icon("location"),r$location)),
-      div(class="card-footer",card_observation(r,zone),group_views(r)))
+        div(class="card-facts",paste(r$quantity,"×",r$vessel))),
+      div(card_observation(r,zone),
+        div(class="card-condition",`data-condition`="feed",culture_icon("feed"),tags$span("Last feed"),
+          inventory_time(r$last_feed_at,zone,TRUE)),
+        card_treatment(r,zone)),
+      card_actions(r))
   }))
+}
+
+culture_inventory <- function(rows,selected_id,zone,grid) {
+  if (grid) return(culture_grid(rows,selected_id,zone))
+  active <- rows[[1L]]$status=="active"
+  data_table(c("Group / cell line","Vessels","Confluence","Last feed",if (active) "Record" else "View"),
+    lapply(rows,function(r) tags$tr(class=if (r$id==selected_id) "chosen" else "",
+      tags$td(tags$button(type="button",class="group-link",`data-culture-id`=r$id,r$label),
+        tags$span(class="card-passage",short_passage(r)),
+        tags$small(paste(c(r$cell_line,r$clone),collapse=" / ")),
+        if (!active) tags$small(if (isTRUE(r$archived==1L)) "Archived" else paste("Record",substr(r$id,1,8)))),
+      tags$td(paste(r$quantity,"×",r$vessel),if (active) card_treatment(r,zone)),
+      tags$td(card_observation(r,zone)),tags$td(inventory_time(r$last_feed_at,zone,TRUE)),
+      tags$td(if (active) card_actions(r) else group_views(r)))))
 }

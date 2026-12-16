@@ -1,0 +1,34 @@
+.quick-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.quick-entry > * { flex: 1 1 100%; min-width: 0; }
+.quick-context, .quick-feed, .ongoing-strip, .ongoing-strip > span {
+  display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: center;
+}
+.quick-context, .quick-feed { justify-content: space-between; }
+.quick-context { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.quick-reading { border-block: 1px solid var(--line); padding: 12px 0 8px; }
+.quick-entry .checkbox { margin: 0; }
+.quick-entry .checkbox label { padding-block: 6px; }
+.quick-feed .checkbox label { font-weight: 600; }
+.quick-feed svg { width: 16px; height: 16px; vertical-align: -3px; color: var(--teal); margin-right: 4px; }
+.quick-entry .quick-feed > .shiny-input-container { width: auto; }
+.quick-details { border: none; }
+.quick-details:not([open]) { flex-basis: auto; }
+.quick-details > summary { justify-content: start; gap: 12px; width: fit-content; font-size: 14px; }
+.quick-continue { flex: 0 1 auto; max-width: 100%; overflow-wrap: anywhere; }
+.quick-entry .field-grid:has(> .shiny-input-container #medium) { grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+.ongoing-strip { padding: 8px 15px; border-bottom: 1px solid var(--line); }
+.ongoing-strip > span { gap: 5px; overflow-wrap: anywhere; }
+.ongoing-strip time, .option-menu .app-version { color: var(--muted); font-size: 12px; }
+.ongoing-strip svg { width: 16px; height: 16px; color: var(--teal); vertical-align: -3px; }
+.ongoing-strip .group-link { margin-left: auto; font-size: 13px; text-decoration: none; }
+.ongoing-strip .group-link:hover { text-decoration: underline; }
+.ongoing-strip .action-label { display: inline-flex; align-items: center; gap: 5px; }
+#treatment_ids .shiny-options-group { flex-direction: column; overflow-wrap: anywhere; }
+.option-menu .app-version { display: block; margin-top: 10px; }
+@media (max-width: 520px) {
+  .quick-entry { gap: 8px; }
+  .quick-entry .checkbox label, .quick-details > summary { padding-block: 10px; }
+  .quick-details > .field-grid { grid-template-columns: minmax(0,1fr); }
+  .modal-content:has(.quick-entry) .modal-footer .btn { font-size: 13px; padding: 7px 9px; min-height: 42px; }
+  .ongoing-strip { padding: 8px 10px; }
+}

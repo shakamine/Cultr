@@ -2,7 +2,7 @@ source("src/lineage_tree.R",local=TRUE)
 
 lineage_button <- function(group) {
   tags$button(type="button",class="btn btn-default lineage-open",`data-lineage-id`=group$id,
-              title=paste("View lineage for",group$label),"Lineage")
+              title=paste("View lineage for",group$label),culture_icon("lineage",inline=TRUE),"Lineage")
 }
 
 lineage_page <- function() {
@@ -12,7 +12,7 @@ lineage_page <- function() {
       div(class="actions",
         actionButton("lineage_close","Cultures"),
         actionButton("lineage_back","← Back",disabled="disabled"),
-        actionButton("lineage_compare","Compare"),
+        actionButton("lineage_compare",tagList(culture_icon("compare",inline=TRUE),"Compare")),
         actionButton("lineage_history","History",class="btn-primary"))),
     tags$section(class="panel-box",`aria-label`="Lineage",
       div(class="lineage-controls",
@@ -159,8 +159,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     div(class="lineage-summary",`aria-live`="polite",`data-selected-id`=id,
       div(class="lineage-heading",tags$h2(current$label),tags$span(class="lineage-status",
         if (current$status=="active") "Active" else "Ended"),tags$span(class="lineage-info",info),
-        tags$span(class="lineage-number",short_passage(current),
-          tags$button(type="button",class="group-link",`data-passage-group`=id,"Edit passage"))),
+        tags$span(class="lineage-number",passage_link(current))),
       record(arrival,
         p(culture_icon(current$entry_kind,inline=TRUE),paste(c(current$entry,local_time(current$entry_at,zone),
                   paste(current$entry_quantity,unit_name(current$quantity_unit,current$entry_quantity!=1L),"at entry"),
@@ -234,6 +233,7 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   navigate <- function(to) {
     session$sendCustomMessage("cultr-lineage-nav",list(to=to,id=focus(),back=length(trail())>0))
   }
+  mount_reference(input,output,db,version,view,navigate)
   go_inventory <- function(removed=FALSE) {
     if (removed) {
       if (identical(selected_id(),focus())) selected_id(NULL)
@@ -280,7 +280,10 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   observeEvent(input$open_compare,open_view(input$open_compare,"compare"))
   observeEvent(input$lineage_compare,{req(active()); view("compare"); navigate("compare")})
   observeEvent(input$compare_lineage,{req(view()=="compare"); view("lineage"); navigate("lineage")})
-  compare_context <- mount_compare(input,session,db,zone,version,view,focus,read_focus)
+  compare_context <- mount_compare(input,session,db,zone,version,view,focus,read_focus,
+    reuse=function(id,target) {
+      open_history(list(id=id,order="asc",reuse_target=target),"Reuse in Plans")
+    })
   data <- reactive({
     req(active(),focus(),input$lineage_scope %in% c("ancestors","family"))
     version()

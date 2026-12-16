@@ -54,7 +54,7 @@ create_demo <- function(path) {
   h12 <- branch$children[[2]]$group_id
   observe(h11,at(-5,9),24)
   observe(h12,at(-5,11),29)
-  event(h11,"feed",at(-3,9),confluence_pct=48)
+  event(h11,"feed",at(-3,9),washed=TRUE,confluence_pct=48)
   event(h12,"treat",at(-3,11),treatment="Demo B",confluence_pct=54)
   h13 <- event(h11,"split_group",at(-2,14),outputs=list(list(label="H13",quantity=1L)))$children[[1]]$group_id
 
@@ -68,7 +68,7 @@ create_demo <- function(path) {
   partial(h12,at(-1,9),"H15",5200)
   observe(h12,at(-1,14),71)
   event(h12,"end",day(0),quantity=2L)
-  event(h13,"treat",at(-1,8),treatment="Demo A",confluence_pct=59)
+  event(h13,"treat",at(-1,8),treatment="Demo A",ongoing=TRUE,confluence_pct=59)
   latest <- observe(h11,at(-1,9),65)
 
   # A second family links the active and frozen inventories.

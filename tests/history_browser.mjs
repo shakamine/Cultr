@@ -10,6 +10,10 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   });
   const visible = panel.locator('.history-item:not([hidden])');
   assert.equal(await visible.count(), 54);
+  assert.equal(await page.locator('#details .history-number').innerText(),'P?');
+  assert.match(await page.locator('#details .history-parents').innerText(), /Parent\(s\):\s*Initial/);
+  assert.equal((await panel.locator('.history-plan-toggle').innerText()).trim(),'Reuse in Plans');
+  assert.equal(await panel.locator('[data-history-jump] svg').count(),2);
   assert.equal(await panel.getByRole('button',{name:'Void',exact:true}).count(),0);
   assert.equal(await panel.locator('.history-filters').isVisible(), false);
   await tap('#details .history-filter');
@@ -33,12 +37,13 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await change('#details .history-filters input', 'no match');
   assert.equal(await visible.count(), 0);
   assert.equal(await panel.locator('.history-empty').isVisible(), true);
-  assert.equal(await panel.locator('[data-history-jump]:disabled').count(), 2);
+  await panel.locator('[data-history-jump]:visible').first().waitFor({state:'hidden'});
   await change('#details .history-filters select', 'feed');
   await change('#details .history-filters input', 'Attached note');
   assert.equal(await visible.count(), 0);
   await tap('#details .history-show-voided');
   assert.equal(await visible.count(), 1);
+  assert.equal(await panel.locator('[data-history-jump]:visible').count(),0);
   await tap('#details .history-edited');
   assert.match(await panel.locator('.history-changes').innerText(), /Duplicate/);
   await tap('#details .history-clear');
@@ -89,7 +94,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   const tooltip = page.locator('#cultr_tooltip');
   await openVoid.hover();
   await tooltip.waitFor();
-  assert.match(await tooltip.innerText(),/Initial is needed by note .* and \d+ more/);
+  assert.match(await tooltip.innerText(),/Initial is needed by Note .* and \d+ more/);
   assert.ok(await tooltip.evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight));
   await page.mouse.move(0,0);
   await modal.getByRole('button',{name:'Cancel'}).press('Shift+Tab');
@@ -121,6 +126,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await memo.locator('.history-edited').click();
   assert.match(await memo.locator('.history-changes').innerText(),/Voided by Reviewer[\s\S]*Mistake/);
 
+  await tap('#inventory_more');
   await change('#search','Vessel review');
   await panel.locator('.history-headline').filter({hasText:'4 × T25'}).waitFor();
   await panel.locator('.history-show-voided').check();

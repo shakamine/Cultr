@@ -6,10 +6,6 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   const notes = page.locator('#details [data-event-kind=note]');
   const observation = page.locator('#details [data-event-kind=observe]');
   const modal = page.locator('#shiny-modal');
-  await click('masters');
-  await modal.getByText('Reference data',{exact:true}).first().waitFor();
-  await page.mouse.click(3,100);
-  await modal.waitFor({state:'detached'});
 
   async function reject(action, field) {
     await click(action);

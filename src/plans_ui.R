@@ -2,11 +2,11 @@ plans_nav <- function() {
   tags$nav(class="workspace-nav",`aria-label`="Workspace",
     tags$button(type="button",id="tab_cultures",`aria-current`="page",
                 `aria-controls`="culture_workspace","Cultures"),
-    tags$button(type="button",id="tab_plans",`aria-controls`="plans_view","Plans",
+    tags$button(type="button",id="tab_plans",`aria-controls`="plans_view",culture_icon("plan",inline=TRUE),"Plans",
                 tags$span(id="plans_count",hidden="hidden")))
 }
 plans_page <- function() {
-  tagList(lapply(setdiff(names(plan_kinds),"task"),function(kind)
+  tagList(lapply(c("plan",setdiff(names(plan_kinds),"task")),function(kind)
       tags$template(id=paste0("plan-icon-",kind),culture_icon(kind,inline=TRUE))),
     tags$section(id="plans_view",hidden="hidden",`aria-label`="Plans"),
     tags$dialog(id="plan_dialog",`aria-label`="Schedule",
@@ -16,7 +16,7 @@ plans_page <- function() {
 plan_next <- function(id) {
   div(class="plan-strip",`data-plan-group`=id,
       div(class="plan-upcoming"),
-      tags$button(type="button",class="plan-schedule",`data-schedule`=id,"+ Schedule"))
+      tags$button(type="button",class="plan-schedule",`data-schedule`=id,culture_icon("plan",inline=TRUE),"Schedule"))
 }
 
 # Launch the usual form against the exact ID, independently of inventory filters.

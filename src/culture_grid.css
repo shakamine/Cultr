@@ -1,97 +1,142 @@
 .inventory-filters { align-items: flex-end; }
-.inventory-filters .culture-search { flex: 1; }
+#inventory_more { display: none; }
+#inventory_options { display: contents; }
+.inventory-filters .culture-search { flex: 1; min-width: 0; }
 .inventory-filters input { min-width: 0; }
-.inventory-filters #search:placeholder-shown { padding-right: 8px; text-overflow: ellipsis; }
+.inventory-filters input:placeholder-shown { padding-right: 8px; text-overflow: ellipsis; }
 #culture_view { display: inline-flex; padding: 2px; gap: 2px; vertical-align: bottom;
   background: var(--tint); border: 1px solid var(--line); border-radius: 7px; }
 #culture_view button { display: grid; place-items: center; width: 35px; height: 28px;
   border: 0; border-radius: 4px; color: var(--muted); background: transparent; }
 #culture_view button:hover { background: var(--hover); color: var(--teal); }
 #culture_view button[aria-pressed=true] { color: white; background: var(--accent); }
-#culture_view button:focus-visible, .culture-card .lineage-open:focus-visible {
+.inventory-filters button:focus-visible, #current_table button:focus-visible {
   outline: 2px solid var(--teal); outline-offset: 2px;
 }
 
-#current_table:has(> .culture-grid) { max-height: clamp(300px, 52dvh, 640px); }
+/* Frozen stock has no History panel below it. */
+.inventory-filters:has(#inventory option[value=frozen]:checked) + #current_table { max-height: none; }
+#current_table:has(> .culture-grid) { max-height: none; }
+#current_table:has(.culture-card:nth-child(5)) { max-height: clamp(300px, 52dvh, 640px); }
+@media (min-width: 721px) {
+  #current_table:has(> .table-scroll):not(:has(tbody tr:nth-child(5))) { max-height: none; }
+}
 .culture-grid { display: grid; gap: 12px; padding: 5px 15px 15px;
   grid-template-columns: repeat(auto-fill, minmax(max(218px, (100% - 36px) / 4), 1fr)); }
-.culture-card { cursor: pointer; display: flex; flex-direction: column; min-width: 0;
-  background: var(--surface); border-radius: 10px; border: 1px solid var(--line); padding: 14px 14px 10px;
-  box-shadow: 0 2px 4px #183d3609; color: var(--muted); font-size: 13px;
-  overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.culture-card > div { container-type: inline-size; }
+.culture-card { cursor: pointer; display: grid; grid-row: span 3; grid-template-rows: subgrid;
+  row-gap: 9px; min-width: 0; background: var(--surface); border-radius: 10px;
+  border: 1px solid var(--line); padding: 12px; box-shadow: 0 2px 4px #183d3609;
+  color: var(--muted); font-size: 13px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .culture-card:hover { border-color: #80ab9b; box-shadow: 0 3px 9px #173d3614; }
 .culture-card.chosen { background: var(--active-row); border-color: var(--teal);
   box-shadow: inset 0 0 0 1px var(--teal); }
-/* Line up the latest readings even when only some were inherited. */
-@supports (grid-template-rows: subgrid) {
-  .culture-card { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; }
-  .culture-card .card-footer { margin-top: 0; }
-}
-.card-identity { display: flex; align-items: flex-start; gap: 10px; }
-.card-vessel { flex: none; display: grid; place-items: center; width: 38px; height: 38px;
+.culture-card > div { container-type: inline-size; }
+.card-identity { display: flex; align-items: flex-start; gap: 9px; }
+.card-vessel { flex: none; display: grid; place-items: center; width: 36px; height: 36px;
   border-radius: 10px; background: var(--tint); color: var(--teal); }
-.card-vessel svg { width: 25px; height: 25px; stroke-width: 1.55; }
+.card-vessel svg { width: 23px; height: 23px; stroke-width: 1.55; }
 .chosen .card-vessel { background: var(--accent); color: white; }
 .card-name { flex: 1; min-width: 0; }
 .card-name button { display: block; max-width: 100%; padding: 0; background: none; border: 0;
   color: var(--ink); font-size: 19px; line-height: 1.2; font-weight: 700; letter-spacing: -.025em;
   text-align: left; overflow-wrap: anywhere; }
-.card-name button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
-.card-passage { color: var(--teal); font-weight: 600; font-size: 12px; padding: 2px 7px;
-  background: var(--tint); border-radius: 5px; }
-.card-facts { margin: 12px 0 9px; display: flex; flex-wrap: wrap; gap: 3px 8px;
-  justify-content: space-between; color: var(--ink); font-weight: 600; }
-.card-age, .card-location { display: flex; gap: 5px; color: var(--muted); font-weight: 400; }
-.card-age svg, .card-location svg, .card-condition svg, .list-treatment svg {
-  width: 15px; height: 15px; flex: none; margin-top: 2px; }
-.card-location, .card-conditions { margin: -3px 0 9px; }
-.card-conditions { display: grid; gap: 4px; }
-.card-condition { display: grid; grid-template-columns: auto minmax(0,1fr) auto; column-gap: 5px; }
-.card-condition svg, .list-treatment svg { color: var(--teal); }
-.card-condition time, .list-treatment time { font-size: 12px; white-space: nowrap; line-height: 19px; }
-.list-treatment { display: flex; flex-wrap: wrap; gap: 0 5px; font-size: 13px; align-items: baseline; }
-.list-treatment svg { align-self: start; }
-.list-treatment time, .earlier-treatments { color: var(--muted); }
-.earlier-treatments { font-size: 12px; }
-@container (max-width: 222px) {
-  .card-condition { grid-template-columns: auto minmax(0,1fr); }
-  .card-condition time { grid-column: 2; }
-}
-.card-footer { margin-top: auto; border-top: 1px solid var(--line); padding-top: 8px;
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px; justify-content: space-between; }
-.card-observation { display: flex; gap: 7px; align-items: center; font-size: 12px; flex: 1; min-width: 0; }
-.card-observation strong { color: var(--ink); font-size: 14px; margin-right: 4px; }
-.card-observation time, .card-origin { display: block; }
-.card-ring { flex: none; width: 23px; height: 23px; border-radius: 50%;
+.card-passage { color: var(--teal); font-weight: 600; font-size: 12px; padding: 2px 6px;
+  background: var(--tint); border-radius: 5px; overflow-wrap: anywhere; }
+.card-facts { margin-top: 8px; color: var(--ink); font-weight: 500; }
+.card-condition { margin-top: 6px; display: flex; align-items: center; gap: 5px; font-size: 12px;
+  color: var(--ink); }
+.card-condition svg { flex: none; color: var(--teal); height: 14px; width: 14px; }
+.card-condition[data-condition=feed] span { margin-right: auto; }
+.card-condition time { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.card-treatment { white-space: nowrap; text-overflow: ellipsis; min-width: 0; overflow: hidden; }
+.card-condition .card-passage { padding: 0 4px; flex: none; }
+.card-observation { display: flex; gap: 8px; align-items: center; font-size: 12px;
+  min-width: 0; color: var(--muted); line-height: 1.3; }
+button.card-observation { width: 100%; text-align: left; min-height: 48px; padding: 6px 8px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--tint); }
+button.card-observation:hover { border-color: var(--teal); background: var(--hover); }
+.card-reading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card-reading strong { font-weight: 650; color: var(--ink); font-size: 14px; }
+.card-reading time, .card-origin { display: block; }
+.observation-link { color: var(--teal); font-weight: 600; display: inline-flex; gap: 4px;
+  align-items: center; }
+.card-ring { flex: none; width: 22px; height: 22px; border-radius: 50%;
   background: conic-gradient(var(--ring) var(--observed, 0%), var(--track) 0%);
   mask: radial-gradient(circle closest-side, transparent 64%, black 70%); }
-.culture-card .lineage-open { background: transparent; border-color: transparent;
-  color: var(--teal); padding: 5px; margin-right: -5px; }
-.culture-card .lineage-open:hover { background: var(--hover); }
-@container (max-width: 234px) {
-  .card-ring { width: 18px; height: 18px; }
-  .card-observation { gap: 5px; }
-  .card-identity { gap: 7px; }
-  .card-observation strong { display: block; }
+.card-actions { display: grid; grid-template-columns: 1fr 1.1fr; gap: 6px; }
+.card-actions .btn { display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px; padding: 7px 4px; color: var(--teal); font-size: 13px; }
+.card-actions svg { width: 16px; height: 16px; }
+.card-actions [data-quick-action=feed] { background: var(--tint); border-color: transparent; }
+.chosen .card-actions [data-quick-action=feed] { background: var(--accent); color: white; }
+.card-actions .btn:hover { background: var(--hover); border-color: var(--teal); }
+.chosen .card-actions [data-quick-action=feed]:hover { background: var(--accent-hover); }
+#current_table .record-table td { vertical-align: middle; }
+#current_table .record-table .card-passage { margin-left: 5px; }
+#current_table .record-table .card-treatment { max-width: 120px; }
+#current_table .record-table .card-condition { flex-wrap: wrap; }
+#current_table .record-table .card-condition time { margin-left: 2px; }
+#current_table .record-table .card-observation { max-width: 255px; }
+#current_table .record-table .card-actions { max-width: 230px; }
+#current_table .record-table td[data-column="Last feed"] { font-size: 13px; }
+
+@container (max-width: 205px) {
+  .card-actions svg, .observation-link span { display: none; }
+  .card-identity { gap: 6px; }
 }
-@container (max-width: 178px) {
-  .card-vessel { display: none; }
+@container (max-width: 170px) {
+  .card-vessel, .card-condition svg { display: none; }
+  .card-name { font-size: 12px; }
   .card-name button { font-size: 17px; }
-  .card-observation strong { display: inline; }
-  .card-observation { flex-basis: 100%; }
-  .culture-card .lineage-open { width: 100%; margin: 0; background: var(--tint); }
+  button.card-observation { padding: 5px; gap: 6px; }
+  .card-ring { width: 18px; height: 18px; }
+  .card-condition, .card-reading time { font-size: 11.5px; }
+  .card-actions .btn { font-size: 12px; padding-inline: 2px; }
+  .card-passage { padding-inline: 3px; }
+}
+@container (max-width: 134px) {
+  .card-ring { display: none; }
+  .card-condition { font-size: 11px; gap: 3px; }
+}
+@media (max-width: 1000px) {
+  #current_table .record-table :is(.card-actions svg,.observation-link span) { display: none; }
+  #current_table .record-table .card-treatment { max-width: 85px; }
 }
 @media (max-width: 720px) {
-  .inventory-filters { grid-template-columns: max(134px, 40%) minmax(0, 1fr) auto; }
-  .inventory-filters .culture-search { grid-column: 2 / -1; }
-  .inventory-filters:has(#inventory option[value=active]:checked) .culture-sort { grid-column: 1 / 3; }
-  .culture-grid { gap: 9px; padding: 2px 10px 10px;
-    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); }
-  .culture-card { padding: 11px; }
+  .inventory-filters { grid-template-columns: minmax(0,1fr) auto auto; gap: 7px; }
+  .inventory-filters:not(:has(#inventory option[value=active]:checked)) { grid-template-columns: minmax(0,1fr) auto; }
+  .inventory-filters #inventory-label { position: absolute; clip-path: inset(50%); }
+  #inventory_more { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 0 10px; height: 42px; border-radius: 6px; border: 1px solid var(--button-border);
+    color: var(--teal); background: var(--surface); font-weight: 600; font-size: 13px; }
+  #inventory_more[aria-expanded=true] { background: var(--selected); border-color: var(--teal); }
+  .inventory-filters:has(#inventory option[value=active]:checked) #inventory_more span { display: none; }
+  .inventory-filters:has(#inventory option[value=frozen]:checked):has(#stock_search.has-filter) #inventory_more,
+  .inventory-filters:not(:has(#inventory option[value=frozen]:checked)):has(#search.has-filter) #inventory_more,
+  .inventory-filters:has(#inventory option[value=ended]:checked):has(#show_archived:checked) #inventory_more {
+    color: white; background: var(--accent); }
+  #inventory_more[aria-expanded=false] + #inventory_options { display: none; }
+  #inventory_options { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; order: 2; }
+  #inventory_options .culture-search, #inventory_options .culture-sort { grid-column: 1/-1; min-width: 0; }
+  #inventory_options .archive-visibility { grid-column: 1/-1; }
+  .inventory-filters .form-control { font-size: 16px; min-height: 42px; }
+  .inventory-filters .search-clear { height: 40px; width: 40px; }
+  #culture_view button { width: 38px; height: 36px; }
+  .culture-grid { gap: 8px; padding: 2px 10px 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(45%, 166px), 1fr)); }
+  .culture-card { row-gap: 7px; padding: 9px; }
+  .card-actions .btn { min-height: 42px; }
+  #current_table .record-table td[data-column="Record"], #current_table .record-table td[data-column="View"] { grid-column: 1/-1; }
+  #current_table .record-table td[data-column="Record"]::before,
+  #current_table .record-table td[data-column="View"]::before { display: none; }
+  #current_table .record-table .card-actions { max-width: none; }
+  #current_table .record-table .card-ring { display: none; }
+  #current_table .record-table .card-condition svg { display: none; }
 }
 @media (max-width: 364px) {
-  .inventory-filters .form-control { font-size: 13px; padding-inline: 6px; }
-  .inventory-filters #search { padding-right: 32px; }
-  #culture_view button { width: 30px; }
+  .inventory-filters { gap: 5px; }
+  .inventory-filters #inventory { font-size: 14px; padding-inline: 5px; }
+  #culture_view button { width: 34px; }
+  .culture-grid { padding-inline: 6px; gap: 5px; }
+  .culture-card { padding: 7px; }
 }

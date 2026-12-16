@@ -76,7 +76,7 @@ export_scope_events <- function(db,paths) {
   lapply(records(events),function(e) {
     e$applies_to <- decode(e$applies_to)
     e$event_order <- NULL
-    decode_event(e)
+    decode_event(db,e)
   })
 }
 

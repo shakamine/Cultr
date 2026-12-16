@@ -1,6 +1,7 @@
 history_plan_controls <- function() {
   tagList(
-    tags$button(type="button",class="group-link history-plan-toggle",`aria-pressed`="false","Plan from history"),
+    tags$button(type="button",class="btn btn-default history-plan-toggle",`aria-pressed`="false",
+      culture_icon("plan",inline=TRUE),"Reuse in Plans"),
     div(class="history-plan-actions",
       div(class="history-selection",
         tags$span(class="history-selection-count",role="status","0 selected"),
@@ -23,8 +24,17 @@ history_plan_settings <- function(context,start) {
   if (nrow(context$planned)) choices[["Planned groups"]] <-
     stats::setNames(paste0("planned:",context$planned$id),
                     paste(context$planned$display_label,substr(context$planned$id,1,8),sep=" · "))
+  offsets <- history_plan_offsets(context)
   div(class="history-plan-settings",
-    calendar_input("history_plan_start","Start date",start),
+    calendar_input("history_plan_start","First selected item · Day 0",start),
+    tags$ol(class="history-offsets",`aria-label`="Draft dates",
+      lapply(seq_along(context$events),function(i) {
+        event <- context$events[[i]]
+        day <- as.character(as.Date(start)+offsets[i])
+        tags$li(`data-offset`=offsets[i],tags$strong(paste("Day",offsets[i])),
+          tags$span(if (event$kind=="note") "Task" else history_kind(event$kind)),
+          tags$time(datetime=day,date_with_weekday(day)))
+      })),
     div(class="history-plan-options",
       checkboxInput("history_plan_amounts","Include quantities",TRUE),
       checkboxInput("history_plan_time","Include time",FALSE),
@@ -57,8 +67,15 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
     tryCatch({
       ids <- unname(unlist(pick$ids))
       context <- DBI::dbWithTransaction(db,history_plan_context(db,group,ids,zone))
+      # From Compare, reuse earlier operations on the active reference.
+      # Follow-ups of a copied Passage still belong to its draft destination.
+      target <- source$reuse_target
+      if (!is.null(target)) {
+        direct <- !startsWith(context$defaults,"draft:")
+        context$defaults[direct] <- if (target %in% names(context$active)) target else ""
+      }
       selection(list(group=group,source=source,ids=ids,context=context))
-      showModal(modalDialog(title=help_title("Plan from history","plan-from-history"),fade=FALSE,
+      showModal(modalDialog(title=help_title("Reuse in Plans","plan-from-history"),fade=FALSE,
         history_plan_settings(context,format(Sys.time(),"%Y-%m-%d",tz=zone)),
         footer=tagList(actionButton("history_plan_cancel","Cancel"),
           actionButton("history_plan_open","Open new schedule",class="btn-primary"))))
@@ -67,7 +84,9 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
   observeEvent(input$history_plan_cancel,{
     pick <- req(selection())
     selection(NULL)
-    if (is.null(pick$source)) removeModal() else open_history(pick$source)
+    if (is.null(pick$source)) removeModal()
+    else if (!is.null(pick$source$reuse_target)) open_history(pick$source,"Reuse in Plans")
+    else open_history(pick$source)
   })
   observeEvent(input$history_plan_open,{
     require_current_session(session)

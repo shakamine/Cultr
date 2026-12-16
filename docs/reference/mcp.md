@@ -79,10 +79,14 @@ For each write, send one `operation` to `preview_operation`, review the changes,
 | Type | New operation kinds |
 | --- | --- |
 | Reference data | `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel` |
-| Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `note`, `passage`, `split_group` |
+| Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `end_treatment`, `note`, `passage`, `split_group` |
 | Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct` |
 
-A `feed` or `treat` with `confluence_pct` also saves an observation. A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`.
+A `feed` or `treat` with `confluence_pct` also saves an observation. For `feed`, include `sampled_quantity`, `scope` or `value_basis` only with `confluence_pct`. These fields describe the observation.
+
+A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`.
+
+The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unless `ongoing` is true. Use `list_cultures` to read `last_feed_at` and `ongoing_treatments`. To end selected entries, pass their IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. The original entries remain in History.
 
 `passage`, `freeze` and `thaw` accept the same optional counter fields. Use `count_mode` (`live` or `total`) with the recorded `concentration` in cells/mL and any known `volume_ml`, `viability_pct`, `consumed_ml`, `uncorrected_dilution` and `instrument`. For a vial label, supply `cells_per_vial` separately. A measured count covers the entire suspension. Review calculated shortfall warnings before committing a Passage.
 

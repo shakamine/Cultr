@@ -2,6 +2,7 @@
 // offset and daylight-saving transitions never change the selected day.
 (() => {
   const asDate = iso => new Date(iso + 'T00:00:00Z');
+  const dayNumber = day => asDate(day).getTime() / 86400000;
   const isoDay = d => d.toISOString().slice(0,10);
   const format = options => new Intl.DateTimeFormat('en-US',{timeZone:'UTC',...options});
   const monthName = format({month:'long',year:'numeric'});
@@ -14,7 +15,7 @@
     return isoDay(value);
   }
   const weekStart = day => add(day,-asDate(day).getUTCDay());
-  window.cultrDates = {asDate,weekday,dayText,add,weekStart};
+  window.cultrDates = {asDate,dayNumber,weekday,dayText,add,weekStart};
   function node(tag,cls,text='') {
     const el = document.createElement(tag);
     el.className = cls;

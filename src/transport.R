@@ -5,6 +5,7 @@ scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
                                                  na = "null", digits = NA))
 decode <- function(x) jsonlite::parse_json(x, simplifyVector = FALSE)
+cultr_version <- "3.0.0"
 mcp_version <- "2025-11-25"
 body_limit <- 65536L
 
@@ -78,7 +79,7 @@ mcp_dispatch <- function(req, catalog, invoke) {
   if (!is_object(params)) return(rpc_reply(id, code = -32602L, message = "Invalid parameters."))
   if (msg$method == "initialize") {
     return(rpc_reply(id, list(protocolVersion = mcp_version, capabilities = list(tools = object()),
-                              serverInfo = list(name = "cultr", version = "0.1.0"))))
+                              serverInfo = list(name = "cultr", version = cultr_version))))
   }
   if (msg$method == "ping") return(rpc_reply(id, object()))
   if (msg$method == "tools/list") return(rpc_reply(id, list(tools = unname(catalog))))

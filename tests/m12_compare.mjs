@@ -25,11 +25,12 @@ await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot})=>{
   const snapshot={reference:'Reference',zone:'America/New_York',events:[],groups:[
     group('Reference',{}),group('Beta',{passage:20,initial:300}),
     group('Delta',{treatment:null}),group('Ended',{status:'ended'})]};
+  const publish=data=>page.evaluate(value=>Shiny.shinyapp.dispatchMessage(JSON.stringify({
+    custom:{'cultr-compare':value}})),data);
   async function load() {
     await tap('#details .history-head [data-compare-id]');
     await compare.locator('#cm-name').filter({hasText:'G01'}).waitFor();
-    await page.evaluate(value=>Shiny.shinyapp.dispatchMessage(JSON.stringify({
-      custom:{'cultr-compare':value}})),snapshot);
+    await publish(snapshot);
     await score('Beta').waitFor();
     await openFields();
   }
@@ -87,6 +88,32 @@ await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot})=>{
   await page.reload();
   await load();
   assert.ok(!await field('Medium').isChecked());
+
+  // Newly opened references use the closest candidates, independent of the
+  // saved table sort. Distinct readings matter more than sibling labels.
+  const reading=(id,day,extra={})=>group(id,{started_on:day,start_label:day,
+    observations:1,event_ids:[id],...extra});
+  const groups=[reading('Focus','2026-01-06'),reading('First','2026-01-03'),
+    reading('Second','2026-01-04',{status:'ended'}),reading('Third','2026-01-05'),
+    reading('Fourth','2026-01-06',{passage:30}),group('Empty',{}),
+    reading('Sibling','2026-01-06',{event_ids:['Focus']}),
+    reading('Related','2026-01-02',{event_ids:['Third']})];
+  const readings=groups.slice(0,5).map((g,i)=>({id:g.id,group_id:g.id,kind:'observe',
+    occurred_at:g.started_on,time_label:g.start_label,confluence_pct:i*20,value_basis:'estimate'}));
+  const next={reference:'Focus',zone:snapshot.zone,events:readings,groups};
+  const chips=()=>compare.locator('.cm-chip').evaluateAll(items=>items.map(i=>i.dataset.series));
+  await publish(next);
+  await score('First').waitFor();
+  assert.deepEqual(await chips(),['Focus','Third','Second','First']);
+  assert.equal(await compare.locator('.cm-reference .cm-reuse').count(),0);
+  assert.equal(await rows.locator('.cm-reuse').count(),groups.length-1);
+  await compare.getByRole('button',{name:'Remove First'}).click();
+  await compare.getByRole('checkbox',{name:'Compare Fourth'}).check();
+  await publish(next);
+  assert.deepEqual(await chips(),['Focus','Third','Second','Fourth']);
+  await compare.getByRole('button',{name:'Clear all'}).click();
+  await publish(next);
+  assert.deepEqual(await chips(),['Focus']);
   assert.deepEqual(errors,[]);
-  console.log('PASS: six match fields, scoring order, filters, selection, saved preferences and reset.');
+  console.log('PASS: automatic matches, six match fields, scoring order, filters, selection, saved preferences and reset.');
 });

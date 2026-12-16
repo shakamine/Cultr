@@ -61,7 +61,7 @@ earliest_at <- function(x) if (day_only(x)) day_bounds(x)[1] else x
 latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else x
 
 time_action <- function(kind,label=NULL) {
-  name <- switch(kind,culture_start="Culture start",feed="Feed",note="Note",
+  name <- switch(kind,culture_start="Culture start",feed="Feed",note="Note",end_treatment="End treatment",
                  freeze_passage="Freeze & Passage",plan_kinds[[kind]])
   if (is.null(label)) name else sprintf('%s for "%s"',name,label)
 }
@@ -168,7 +168,7 @@ save_day_order <- function(db,id,day) {
 # A correction can move a later day-only transfer along the same day. An
 # exact record in a successor group or a later draw still limits that move.
 check_later_times <- function(db,id,key,field,edited) {
-  conflict <- query(db,"WITH target AS (
+  conflict <- query(db,paste0("WITH target AS (
       SELECT e.rowid AS position,e.group_id,e.kind,e.occurred_at,g.label
       FROM events e JOIN culture_groups g ON g.id=e.group_id WHERE e.id=?
     ), affected AS (
@@ -180,11 +180,11 @@ check_later_times <- function(db,id,key,field,edited) {
       UNION SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks f ON f.id=t.stock_id WHERE f.freeze_event_id=?
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON a.stock_id=b.stock_id WHERE b.event_id=?
     )
-    SELECT e.kind,e.occurred_at,g.label,t.kind AS transfer,t.occurred_at AS day,t.label AS source
+    SELECT ",record_kind_sql," AS kind,e.occurred_at,g.label,t.kind AS transfer,t.occurred_at AS day,t.label AS source
     FROM events e JOIN culture_groups g ON g.id=e.group_id CROSS JOIN target t
     WHERE e.rowid>t.position AND length(e.occurred_at)>10
       AND e.kind NOT IN ('correct','register_group') AND e.occurred_at<?
-      AND (e.group_id IN affected OR e.id IN linked) ORDER BY e.occurred_at,e.rowid LIMIT 1",
+      AND (e.group_id IN affected OR e.id IN linked) ORDER BY e.occurred_at,e.rowid LIMIT 1"),
     id,id,id,id,id,key)
   if (nrow(conflict)) {
     change <- if (is.null(edited)) "This change" else paste("Changing",time_action(edited))
@@ -226,6 +226,18 @@ refresh_day_order <- function(db,position,times,field,edited=NULL) {
       execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)
       moved <- union(moved,e$kind)
     }
+  }
+  # Moving an earlier entry can also move a date-only Treat. A precise end
+  # on the same day still has to follow that start in the corrected History.
+  if ("treat" %in% c(edited,moved)) {
+    conflict <- query(db,"SELECT g.label,e.occurred_at FROM events e
+      JOIN culture_groups g ON g.id=e.group_id JOIN event_details d ON d.event_id=e.id
+      JOIN json_each(d.detail_json,'$.operation.treatment_ids') ids
+      JOIN event_day_order start ON start.event_id=ids.value
+      WHERE e.kind='treat' AND length(e.occurred_at)>10 AND e.occurred_at<start.sort_at LIMIT 1")
+    if (nrow(conflict))
+      invalid(field,sprintf('This change would put Treat for "%s" after End treatment (%s). Check the times.',
+        conflict$label,local_time(conflict$occurred_at,zone,disambiguate=TRUE)))
   }
   moved
 }

@@ -17,6 +17,9 @@ body > .container-fluid { padding: 0; }
 #operator_open:hover { background: #ffffff1a; }
 #operator_open svg { flex: none; }
 #operator_label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#connection-notice { position: fixed; z-index: 100000; top: 8px; left: 50%; transform: translateX(-50%);
+  width: min(92vw, 510px); padding: 12px 16px; border-radius: 6px; font-size: 14px;
+  background: var(--notice); color: var(--warn); border: 1px solid currentColor; }
 #operator_dialog { background: var(--surface); width: min(360px, 92vw); padding: 20px; color: var(--ink); border: 0; border-radius: 12px; }
 #operator_dialog::backdrop { background: #142f2b66; }
 #operator_dialog h2 { margin: 0 0 14px; font-size: 19px; }
@@ -57,14 +60,11 @@ body > .container-fluid { padding: 0; }
 }
 .hide-inline-icons .operation-icon { display: none; }
 .display-options select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px #155d501c; }
-.reference-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.reference-row:last-of-type { margin-bottom: 10px; }
 .history-head { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; padding: 10px 15px; }
 .history-head h3 { margin: 0 auto 0 0; overflow-wrap: anywhere; }
 .history-head .group-link, .history-number { font-size: 13px; }
 .history-number { color: var(--muted); font-variant-numeric: tabular-nums; }
-.history-list { container-type: inline-size; }
+.history-archive .history-list { container-type: inline-size; }
 .history-item { position: relative; border-top: 1px solid var(--line); }
 .history-event > summary {
   display: grid; grid-template-columns: 10px 133px 164px minmax(0,1fr); gap: 4px 12px;
@@ -135,9 +135,9 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   box-shadow: inset 4px 0 var(--teal); font-weight: 600;
 }
 .culture-search input.has-filter:focus { outline: 2px solid #60a897; outline-offset: 1px; }
-#clear-search { position: absolute; bottom: 1px; right: 1px; width: 34px; height: 32px;
+.search-clear { position: absolute; bottom: 1px; right: 1px; width: 34px; height: 32px;
   border: 0; border-radius: 4px; background: transparent; color: var(--teal); font-size: 22px; line-height: 1; }
-.culture-search:has(input:placeholder-shown) #clear-search { visibility: hidden; }
+.culture-search:has(input:placeholder-shown) .search-clear { visibility: hidden; }
 .confluence-field { margin: 0; }
 .confluence-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .confluence-heading output { padding: 0; color: var(--teal); font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -183,16 +183,10 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
 .more-actions button { width: 100%; justify-content: flex-start; gap: 10px; border-color: transparent; }
 .more-actions button svg { color: var(--teal); }
 .more-actions button:hover, .more-actions button:focus { background: var(--tint); border-color: transparent; }
-@media (max-width: 520px) {
-  .culture-actions { display: grid; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .culture-actions .more-actions { grid-column: 1 / -1; }
-  .culture-actions summary { width: 100%; }
-}
 .table-scroll { min-width: 0; max-width: 100%; overflow: auto; }
 /* Shiny replaces the table on selection. Keep scrolling on its stable parent. */
 #current_table { max-height: max(180px, 33vh); overflow: auto; }
 #current_table > .table-scroll { overflow: visible; }
-#current_table td[data-column="Passage"] { white-space: nowrap; }
 @media (min-width: 721px) and (max-width: 920px) {
   #current_table .record-table :is(th, td) { padding-inline: 7px; }
 }
@@ -320,8 +314,6 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
   .record-table td::before { content: attr(data-column); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
   .history-body td[data-column="Destination"], .modal-body td[data-column="Destination"] { grid-column: 1 / -1; }
   #current_table { max-height: max(210px, 40dvh); }
-  /* Frozen stock has no History panel below the list. */
-  .inventory-filters:has(#inventory option[value=frozen]:checked) + #current_table { max-height: none; }
   #back_to_cultures { display: block; padding-block: 6px; font-size: 13px; }
   .detail-head > :first-child { flex: 1 1 50%; }
   .detail-head .culture-actions { width: 100%; }

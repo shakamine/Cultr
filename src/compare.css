@@ -1,16 +1,6 @@
 .group-views { display: inline-flex; gap: 5px; flex-wrap: wrap; }
 .group-views .compare-open { padding: 4px 10px; font-size: 13px; }
 #current_table .group-views { flex-wrap: nowrap; }
-.culture-card .group-views { flex: 0 1 auto; gap: 2px; }
-.culture-card .group-views .btn { font-size: 12px; padding: 4px 5px; margin: 0;
-  color: var(--teal); background: transparent; border-color: transparent; }
-.culture-card .group-views .btn:hover { background: var(--hover); }
-.culture-card .group-views .btn:focus-visible { outline: 2px solid var(--teal); }
-@container (max-width: 265px) {
-  .card-footer .card-observation { flex-basis: 100%; }
-  .card-footer .group-views { width: 100%; }
-  .card-footer .group-views .btn { flex: 1; width: auto; padding-inline: 3px; background: var(--tint); }
-}
 
 #compare_page [hidden] { display: none !important; }
 #compare_page {
@@ -137,7 +127,13 @@
 .cm-table td:nth-child(4) { min-width: 64px; }
 .cm-table td:nth-child(8) { min-width: 118px; }
 .cm-table small { display: block; color: var(--cm-muted); font-size: 11px; margin-top: 2px; }
-.cm-row-label { cursor: inherit; margin: 0; gap: 10px; font-size: 13px; font-weight: 400; }
+.cm-group { display: flex; align-items: center; gap: 4px; }
+.cm-row-label { flex: 1; min-width: 0; cursor: inherit; margin: 0; gap: 10px; font-size: 13px; font-weight: 400; }
+.cm-reuse { display: grid; place-items: center; flex: none; width: 34px; height: 34px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--teal); }
+.cm-reuse:hover { background: var(--hover); }
+/* The standalone calendar remains usable with inline icons turned off. */
+.cm-table .cm-reuse .operation-icon { display: block; width: 18px; height: 18px; margin: 0; }
 .cm-ref-mark { color: var(--teal); width: 15px; flex: none; text-align: center; }
 .cm-name { min-width: 0; }
 .cm-status::before { content: ''; display: inline-block; width: 6px; height: 6px;
@@ -198,7 +194,7 @@
   .cm-opacity .cm-control { padding-inline: 4px; }
   .cm-hint { padding: 7px 9px; flex-wrap: wrap; }
   .cm-hint .group-link { font-size: 12px; }
-  .cm-table th:first-child { min-width: 118px; max-width: 126px; }
+  .cm-table th:first-child { min-width: 138px; max-width: 150px; }
   .cm-row-label { gap: 6px; }
   .cm-scroll { max-height: clamp(222px,calc(100dvh - 580px),45dvh); }
 }

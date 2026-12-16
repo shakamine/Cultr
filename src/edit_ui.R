@@ -19,6 +19,7 @@ record_edit_inputs <- function(target,zone,media=character(),presets=character()
       vials=quantity_input(id,label,value,target$vial_limit),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
+      ongoing=,washed=checkboxInput(id,label,isTRUE(value)),
       medium=medium_input(media,id,label,value),
       freezing_medium=medium_input(freezing_media,id,label,value,"Recent freezing media"),
       volume_per_vial_ml=numericInput(id,label,value %||% NA,min=0,step="any"),

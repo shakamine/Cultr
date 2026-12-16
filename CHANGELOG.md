@@ -1,0 +1,34 @@
+# Cultr versions
+
+Cultr uses **major.minor.patch**. A major version marks a fundamental workflow or data model redesign, a minor version adds a feature, and a patch corrects existing behavior. Reset the lower numbers when the major or minor number changes.
+
+**Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
+
+## 3.0.0 · M13
+
+- Record observations, feeds and passages from the inventory. Continue through the visible groups in order, with optional details on any entry.
+- See relative observation times, last feed and ongoing treatments. Record a wash and end selected treatments independently.
+- Search frozen stock, follow parent links, edit the passage number inline and use **Reuse in Plans** to build a schedule from History.
+- Search cell lines and vessels on the dedicated **Reference data** page.
+- Start Compare with up to three matches. Reuse a candidate's records for the reference group and shift the schedule from Day 0.
+- Review the calendar alongside the draft on wide screens. Open any draft card to edit its item.
+- Try a single reload when an idle tab loses its session. Keep open forms and previews on screen.
+
+## Earlier milestones
+
+The earlier numbers below group past changes by Git history. They are estimates and imply no Git tags or published releases. The first version shown in Options is 3.0.0.
+
+| Version | Milestone | Changes |
+| --- | --- | --- |
+| 2.9.2 | `d9192d1` | Fix schedule destinations, History corrections and backup transfers. |
+| 2.9.1 | `92f7dc0` | Fix backup downloads through Shiny. |
+| 2.9.0 | `d045529` | Add maximum quantity shortcuts and simplify vial contents. |
+| 2.8.0 | `d12151a` | Unify optional times and introduce responsive preview cards. |
+| 2.7.0 | `4bbed94` | Archive ended groups and reuse their labels. |
+| 2.5.0–2.6.0 | `5ecf144`–`b22ddea` | Add recent media, expanded count records and combined Freeze and Passage. |
+| 2.3.0–2.4.0 | `fdc1766`–`fdc1a94` | Generate demos on demand and simplify observations and plans. |
+| 2.1.0–2.2.0 | `a50e4c1`–`542133f` | Add density comparisons, schedule previews, resets and themes. |
+| 2.0.0 | M12 · `217275a` | Redesign group records, History and planning around a fresh database schema. |
+| 1.6.0–1.8.0 | M9–M11 | Add exports, MCP review, backup and restore, and contextual Help. |
+| 1.3.0–1.5.0 | M5–M7 | Add Lineage, Plans and Compare. |
+| 1.0.0–1.2.0 | M1–M4 | Establish the shared logbook, group history, inventory and recovery. |

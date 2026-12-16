@@ -234,7 +234,7 @@ $(function () {
   Shiny.inputBindings.register(view, 'cultr.cultureView');
 
   // Keep a selection further down the page in sight after changing layouts.
-  // Scroll only the inventory, and leave routine elapsed-time updates alone.
+  // Scroll only the inventory, and leave routine time updates alone.
   const inventory = document.getElementById('current_table');
   const details = document.getElementById('details');
   let requestedGroup;
@@ -249,6 +249,13 @@ $(function () {
   new MutationObserver(showSelection).observe(details, {childList:true});
   inventory.addEventListener('click', event => {
     const button = event.target.closest('button') || event.target.closest('.culture-card')?.querySelector('[data-culture-id]');
+    if (button?.dataset.quickAction) {
+      requestedGroup = null;
+      Shiny.setInputValue('quick_action', {
+        id:button.dataset.groupId, kind:button.dataset.quickAction
+      }, {priority:'event'});
+      return;
+    }
     const id = button?.dataset.cultureId;
     if (!id) return;
     requestedGroup = matchMedia('(max-width: 720px)').matches ? id : null;
@@ -320,11 +327,16 @@ $(document).on('input change shiny:bound', '.destination input[id$="_label"]', n
 $(document).on('shown.bs.tab', '#destination_tabs a', nameDestinationTabs);
 
 // Shiny also sets the filter when a newly registered group is selected.
-$(document).on('input change shiny:bound', '#search', function () {
+$(document).on('input change shiny:bound', '.culture-search input', function () {
   this.classList.toggle('has-filter', this.value.trim().length > 0);
 });
-$(document).on('click', '#clear-search', function () {
-  $('#search').val('').trigger('input').focus();
+$(document).on('click', '.search-clear', function () {
+  $(this).closest('.culture-search').find('input').val('').trigger('input').focus();
+});
+$(document).on('click', '#inventory_more', function () {
+  const open = this.getAttribute('aria-expanded') !== 'true';
+  this.setAttribute('aria-expanded', open);
+  if (open) $('#inventory_options .culture-search input:visible').focus();
 });
 // Move the same bound control so switching the counter never rounds or
 // overwrites an edited value.

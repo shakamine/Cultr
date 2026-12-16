@@ -19,6 +19,7 @@
     inline_icons: 'Show operation icons in History, Lineage and Plans.',
     inventory: 'Switch between active groups, frozen vials and groups that have ended.',
     search: 'Filter this inventory by group label, cell line, clone or location.',
+    stock_search: 'Filter by stock label, cell line, source group or storage location.',
     culture_sort: 'Choose the order of groups in both the list and grid.',
     masters: 'Add or edit the cell lines and vessels shared by culture records.',
     new_group: 'Add an existing culture and its starting details to the active inventory.',
@@ -190,8 +191,11 @@
     ['.history-time', performed],
     ['.history-origin', 'This earlier record belongs to the source group before a split.'],
     ['.history-number', passage],
-    ['.card-location', hints.location],
-    ['.list-treatment', 'A recorded treatment and when it was performed.'],
+    ['[data-quick-action="observe"]', 'Record a new observation. You can also add a feed.'],
+    ['[data-quick-action="feed"]', 'Record a feed, with an optional observation.'],
+    ['[data-quick-action="passage"]', 'Record a passage for this group.'],
+    ['[data-condition="treat"]', 'Latest ongoing treatment. See the group details for all ongoing treatments.'],
+    ['[data-condition="feed"]', 'Days since the last feed or the passage that started this group.'],
     ['.export-open', 'Choose groups, history and fields to download as JSON or Markdown.'],
     ['[data-export-field="corrections"]', 'Include the history of corrections alongside current values.'],
     ['[data-export-field="plans"]', 'Include schedule items linked to the exported records.'],
@@ -260,7 +264,7 @@
   function find(target) {
     if (target.closest('#help_page, .help-open, [title]:not([title=""]), .cm-chart, .selectize-dropdown')) return;
     const anchor = target.closest('.selectize-input, label') || target.closest(
-      'input, textarea, select, button, summary, th[scope=col], .history-meta strong, .history-time, .history-origin, .history-number, .card-location, .list-treatment, .cm-ref, .cm-key span, .backup-stats dt, .backup-kind');
+      'input, textarea, select, button, summary, th[scope=col], .history-meta strong, .history-time, .history-origin, .history-number, [data-condition], .cm-ref, .cm-key span, .backup-stats dt, .backup-kind');
     if (!anchor) return;
     const control = anchor.control || (anchor.htmlFor && document.getElementById(anchor.htmlFor)) ||
       (anchor.matches('.selectize-input') && anchor.querySelector('input')) || anchor;
