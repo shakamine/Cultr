@@ -203,18 +203,14 @@ time_choices <- function(choices) {
   choices
 }
 
-performed_clock <- function(day, zone, initial) {
+performed_clock <- function(day, zone, text=NULL) {
   choices <- time_choices(quarter_hours(day,zone))
-  if (is.null(initial)) {
+  if (is.null(text)) {
     # Start near the current time, even when switching from date only.
     now <- Sys.time()
     clock <- now - as.numeric(now) %% 900
     text <- format(clock,"%H:%M %Z",tz=zone)
     if (!text %in% names(choices)) text <- substr(text,1,5)
-  } else {
-    # Keep the original minute and disambiguate a repeated local hour.
-    minutes <- local_clock_choices(day,zone)
-    text <- names(minutes)[match(initial,minutes)]
   }
   div(class="form-group shiny-input-container",
     tags$label(class="control-label",`for`="performed_clock","Time"),
@@ -237,15 +233,13 @@ calendar_input <- function(id,label,day) {
 performed_input <- function(zone, initial=NULL, registration=FALSE) {
   unknown <- registration && is.null(initial)
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
-  mode <- if (day_only(initial)) "day" else "pick"
-  day <- if (mode=="day") initial else {
-    clock <- as.POSIXct(initial,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC")
-    format(clock,"%Y-%m-%d",tz=zone)
-  }
+  timed <- !day_only(initial)
+  shown <- local_time(initial,zone,disambiguate=TRUE)
+  day <- substr(shown,1,10)
   date <- calendar_input("performed_day","Date",day)
-  time <- performed_clock(day,zone,if (mode=="pick") initial)
+  time <- performed_clock(day,zone,if (timed) substring(shown,12))
   fields <- field_grid(date,
-    tags$details(id="performed_mode",class="optional-time",open=if (mode=="pick") NA,
+    tags$details(id="performed_mode",class="optional-time",open=if (timed) NA,
       tags$summary(tags$span(class="add-time","+ Time"),tags$span(class="remove-time","Remove time")),
       time))
   if (!registration) return(wide_field(fields))

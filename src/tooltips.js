@@ -226,7 +226,11 @@
   ];
 
   function describe(control) {
-    if (control.matches('.quantity-max')) return 'Use the maximum available quantity.';
+    if (control.matches('.quantity-max')) {
+      return control.closest('.record-form[data-saved-rows]')
+        ? 'Use the inventory limit. Later records may require a lower quantity.'
+        : 'Use the maximum available quantity.';
+    }
     if (control.closest('.pe-vial-mode')) return hints.vial_mode;
     if (control.id === 'pick_void') return control.getAttribute('aria-description') ||
       'Check the effects of voiding this record before confirming.';

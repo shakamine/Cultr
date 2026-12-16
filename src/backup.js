@@ -224,7 +224,9 @@ $(function () {
   async function saveBackup({url,name,size}) {
     let file;
     if (url) {
-      const response=await fetch(url,{mode:'same-origin',cache:'no-store',redirect:'error'});
+      // The signal covers both the initial response and reading its body.
+      const response=await fetch(url,{mode:'same-origin',cache:'no-store',redirect:'error',
+        signal:AbortSignal.timeout(15000)});
       if (!response.ok) throw new Error('Backup unavailable');
       file=await response.blob();
     } else {
@@ -241,18 +243,7 @@ $(function () {
     a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }
-  Shiny.addCustomMessageHandler('cultr-backup',async reply=>{
-    if (reply.download) {
-      try {
-        await saveBackup(reply.download);
-      } catch {
-        if (reply.download.url) {
-          request('download',{id:reply.download.id,via_session:true});
-          return;
-        }
-        message('Could not download a complete SQLite file. Try again or choose another backup.',true);
-      }
-    }
+  function finish(reply) {
     parts.length=0;
     loading(false);
     if (reply.view) render(reply.view);
@@ -268,5 +259,15 @@ $(function () {
     }
     activeOp=null;
     if (refresh) { refresh=false; request('view'); }
+  }
+  Shiny.addCustomMessageHandler('cultr-backup',reply=>{
+    const file=reply.download;
+    if (!file) return finish(reply);
+    // Shiny awaits handlers in order. Keep only the backup controls busy
+    // while HTTP runs, including through a retry on the Shiny session.
+    saveBackup(file).then(()=>finish(reply),()=>{
+      if (file.url) request('download',{id:file.id,via_session:true});
+      else finish({error:'Could not download a complete SQLite file. Try again or choose another backup.'});
+    });
   });
 });

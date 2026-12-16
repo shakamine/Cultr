@@ -97,6 +97,12 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   assert.equal(await openVoid.getAttribute('aria-describedby'),'cultr_tooltip');
   await openVoid.press('Enter');
   assert.equal(await review.count(),0);
+  await tap('#start_unknown');
+  await change('#performed_day input','2026-12-02');
+  await click('save_record');
+  await review.waitFor();
+  assert.deepEqual(await review.locator('.review-impact td').allTextContents(),
+    ['Child','Culture start','Unknown','2026-12-02']);
   await cancel();
   await tap('#details [data-event-kind=split_group] [data-correct-id]');
   await openVoid.click();
@@ -114,6 +120,17 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await modal.waitFor({state:'detached'});
   await memo.locator('.history-edited').click();
   assert.match(await memo.locator('.history-changes').innerText(),/Voided by Reviewer[\s\S]*Mistake/);
+
+  await change('#search','Vessel review');
+  await panel.locator('.history-headline').filter({hasText:'4 × T25'}).waitFor();
+  await panel.locator('.history-show-voided').check();
+  const end = panel.locator('.history-voided[data-event-kind=end]');
+  await end.locator('summary').click();
+  assert.match(await end.locator('.history-headline').innerText(),/1 dish ended/);
+  assert.match(await end.locator('.history-meta').innerText(),/Scope \/ quantity\s*1 dish/);
+  const freeze = panel.locator('.history-voided[data-event-kind=freeze]');
+  await freeze.locator('summary').click();
+  assert.match(await freeze.locator('.history-body').innerText(),/2 dishes harvested for freezing/);
   await change('#inventory','ended');
   await tap('.history-archive > summary');
   await tap('.history-archive .history-edited');

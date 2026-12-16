@@ -20,6 +20,19 @@ restore_validate <- function(db, live, size) {
   backup_check(db)
   change_version(db)
 
+  # integrity_check covers columns with JSON CHECK constraints. Check the
+  # remaining fields here so a damaged live DB can still be backed up first.
+  if (nrow(query(db, "
+    SELECT 1 FROM event_details WHERE NOT json_valid(detail_json)
+    UNION ALL SELECT 1 FROM event_corrections WHERE NOT json_valid(before_json) OR NOT json_valid(after_json)
+    UNION ALL SELECT 1 FROM reference_edits WHERE NOT json_valid(before_json) OR NOT json_valid(after_json)
+    UNION ALL SELECT 1 FROM plan_history WHERE (before_json IS NOT NULL AND NOT json_valid(before_json))
+                                           OR NOT json_valid(after_json)
+    UNION ALL SELECT 1 FROM operation_drafts WHERE NOT json_valid(operation_json)
+    UNION ALL SELECT 1 FROM operation_results WHERE NOT json_valid(result_json)
+    LIMIT 1")))
+    stop("Invalid JSON in backup.")
+
   # A committed request needs its original draft for idempotent replay.
   # Foreign keys cascade to draft_dependencies and draft_versions.
   execute(db, "DELETE FROM operation_drafts WHERE NOT EXISTS
@@ -30,26 +43,31 @@ restore_validate <- function(db, live, size) {
 restore_stale <- function() cultr_error("CONFLICT",
   "Your data or the backup changed since the preview. Start again and review the new comparison.")
 
-restore_available <- function(store, path) {
+restore_source <- function(store, path) {
   if (!scalar_text(path) || !backup_exists(path) ||
-      any(file.exists(paste0(path, c("-wal", "-journal"))))) return(FALSE)
+      any(file.exists(paste0(path, c("-wal", "-journal"))))) return(NULL)
   file <- normalizePath(path, winslash="/", mustWork=TRUE)
-  if (identical(file, store$source)) return(FALSE)
+  if (identical(file, store$source)) return(NULL)
   if (identical(dirname(file), store$dir)) {
     id <- sub("[.]sqlite$", "", basename(file))
-    return(tryCatch(identical(file, backup_path(store, id)), error=function(e) FALSE))
+    row <- tryCatch(backup_selection(store, id), error=function(e) NULL)
+    if (identical(file, row$path)) return(row)
+    return(NULL)
   }
   # Shiny puts uploaded files below the worker's private temporary directory.
-  startsWith(file, paste0(normalizePath(tempdir(), winslash="/"), "/"))
+  if (startsWith(file, paste0(normalizePath(tempdir(), winslash="/"), "/"))) list(path=file)
 }
 
 # Only an isolated copy is opened with SQLite. Retain no temporary databases
 # between showing the comparison and receiving explicit confirmation.
 with_restore_copy <- function(store, preview, fn) {
   path <- preview$path
-  if (is.null(preview$reset) && !restore_available(store, path)) {
-    if (!is.null(preview$sha256)) restore_stale()
-    invalid("backup", "This file is unavailable or incomplete. Choose another Cultr .sqlite backup.")
+  if (is.null(preview$reset)) {
+    preview$source <- restore_source(store, path)
+    if (is.null(preview$source)) {
+      if (!is.null(preview$sha256)) restore_stale()
+      invalid("backup", "This file is unavailable or incomplete. Choose another Cultr .sqlite backup.")
+    }
   }
   directory <- tempfile("cultr-restore-")
   if (!dir.create(directory, mode="0700", showWarnings=FALSE))
@@ -80,8 +98,13 @@ with_restore_copy <- function(store, preview, fn) {
     db <- DBI::dbConnect(RSQLite::SQLite(), copy, flags=RSQLite::SQLITE_RW,
                          loadable.extensions=FALSE, synchronous=NULL)
     on.exit(DBI::dbDisconnect(db), add=TRUE, after=FALSE)
+    # A copied WAL database can pass every integrity check while missing
+    # recent commits. Cultr's standalone backups use DELETE journaling.
+    if (is.null(preview$reset) && identical(query(db, "PRAGMA journal_mode")[[1]], "wal"))
+      invalid("backup", "This WAL database may be missing recent changes. In the original Cultr app, choose Download in Backup history and upload that file.")
     restore_validate(db, store$db, file.size(copy))
   }, error=function(e) {
+    if (inherits(e, "cultr_error") && identical(e$code, "VALIDATION_ERROR")) stop(e)
     if (!is.null(preview$reset))
       invalid("backup", "Could not verify the reset data. Your data is unchanged. Try again.")
     invalid("backup", "This file is damaged or incompatible. Choose another Cultr .sqlite backup.")

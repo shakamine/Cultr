@@ -212,7 +212,9 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
 replay_stock_draws <- function(db,stock,initial,impact,id=NULL,value=NULL,record_later=NULL) {
   remaining <- initial
   draw_limit <- NULL
-  draws <- records(query(db,"SELECT t.*,e.occurred_at FROM thaw_draws t JOIN events e ON t.event_id=e.id WHERE stock_id=? ORDER BY e.rowid",stock$id))
+  draws <- records(query(db,"SELECT t.event_id,t.used_vials,t.vials_before,e.occurred_at,g.id,g.label
+    FROM thaw_draws t JOIN events e ON e.id=t.event_id JOIN culture_groups g ON g.id=t.child_id
+    WHERE t.stock_id=? ORDER BY e.rowid",stock$id))
   for (draw in draws) {
     used <- if (identical(draw$event_id,id)) value else draw$used_vials
     # Reserve the other draws, even when the first shortfall occurs later.
@@ -223,7 +225,7 @@ replay_stock_draws <- function(db,stock,initial,impact,id=NULL,value=NULL,record
         sprintf("Recorded thaws from %s require at least %s. You entered %d.",
                 stock_name,vial_count(stock$initial_vials-stock$remaining_vials),initial)
       } else sprintf("For this thaw from %s, enter at most %s. You entered %d.",stock_name,vial_count(draw_limit),value)
-      thaw <- inventory_action("thaw",group_snapshot(db,draw$child_id)$label,draw$occurred_at)
+      thaw <- inventory_action("thaw",draw$label,draw$occurred_at)
       invalid("vials",sprintf("%s %s needs %s, but only %d would be available.",limit,thaw,vial_count(used),remaining))
     }
     if (used!=draw$used_vials || remaining!=draw$vials_before) {
@@ -233,14 +235,15 @@ replay_stock_draws <- function(db,stock,initial,impact,id=NULL,value=NULL,record
       thaw$changes$vials_after <- remaining-used
       write_detail(db,draw$event_id,thaw)
       execute(db,"UPDATE thaw_draws SET vials_before=?,used_vials=? WHERE event_id=?",remaining,used,draw$event_id)
-      group <- group_snapshot(db,draw$child_id)
+      group <- draw[c("id","label")]
       if (!is.null(record_later)) record_later(list(id=draw$event_id,kind="thaw",occurred_at=draw$occurred_at),group)
       impact(group,"Vials after thaw",draw$vials_before-draw$used_vials,remaining-used)
     }
     remaining <- remaining-used
   }
   execute(db,"UPDATE frozen_stocks SET initial_vials=?,remaining_vials=?,revision=revision+1 WHERE id=?",initial,remaining,stock$id)
-  impact(group_snapshot(db,stock$source_group_id),"Vials remaining",stock$remaining_vials,remaining)
+  source <- list(id=stock$source_group_id,label=stock$source_label)
+  impact(source,"Vials remaining",stock$remaining_vials,remaining)
 }
 
 reconcile_inventory <- function(db,changes,group_id) {

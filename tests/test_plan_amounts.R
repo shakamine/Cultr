@@ -1,4 +1,5 @@
 source("src/load.R")
+source("src/plan_record_ui.R")
 
 test_plan_amounts <- function() {
   db <- open_database(":memory:")
@@ -92,6 +93,16 @@ test_plan_amounts <- function() {
   reject(create("passage",list(outputs=list(list(quantity=2L,extra=1L)))))
   reject(create("passage",list(outputs=list(list(vessel_id=new_id(db))))))
   reject(create("passage",list(outputs=list(list(quantity=2L),NULL))))
+  # A retained tab can have a nonconsecutive ID. Unnamed rows use each
+  # remaining tab once, after exact matches and named rows needing blanks.
+  tabs <- plan_destination_tabs
+  stopifnot(
+    identical(tabs(c(1L,3L),c("X",""),"A"),3L),
+    identical(tabs(1:2,c("X","Y"),"A"),NA_integer_),
+    identical(tabs(1:3,c("X"," b "," "),c("","A","B")),c(1L,3L,2L)),
+    identical(tabs(1:2,c("X",""),c("","","")),c(1L,2L,NA_integer_)),
+    identical(tabs(1:50,paste0("X",1:50),"X50"),50L))
+  reject(tabs(1:50,paste0("X",1:50),"A"),"50 destinations","Destination")
   stopifnot(change_version(db)==version,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
   cat("PASS: optional plan quantities, validation, routing, revision checks and audit.\n")
 }

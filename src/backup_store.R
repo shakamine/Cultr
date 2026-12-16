@@ -106,15 +106,18 @@ backup_history <- function(store) backup_read(store,function(catalog) {
   Filter(function(row) backup_exists(backup_file(store,row$id)),rows)
 },list())
 
-backup_known_file <- function(store,catalog,id) {
+backup_lookup <- function(store,catalog,id) {
   path <- backup_file(store,id)
-  if (!nrow(query(catalog,"SELECT 1 FROM history WHERE id=?",id)) || !backup_exists(path))
+  row <- query(catalog,"SELECT id,kind,created_at,note,CAST(size AS REAL) AS size FROM history WHERE id=?",id)
+  if (!nrow(row) || !backup_exists(path))
     cultr_error("backup_error","This backup is unavailable. Reopen Backup & restore to refresh the list.")
-  path
+  c(records(row)[[1]],list(path=path))
 }
 
-backup_path <- function(store,id)
-  backup_catalog(store,function(catalog) backup_known_file(store,catalog,id))
+backup_selection <- function(store,id)
+  backup_catalog(store,function(catalog) backup_lookup(store,catalog,id))
+
+backup_path <- function(store,id) backup_selection(store,id)$path
 
 backup_remove <- function(store,catalog,id) {
   # A catalog commit can still fail after DELETE succeeds. Keep the file
@@ -122,7 +125,7 @@ backup_remove <- function(store,catalog,id) {
   moved <- complete <- FALSE
   on.exit(if (moved && !complete) file.rename(staged,path))
   write_transaction(catalog,{
-    path <- backup_known_file(store,catalog,id)
+    path <- backup_lookup(store,catalog,id)$path
     staged <- tempfile(".remove-",tmpdir=store$dir)
     execute(catalog,"DELETE FROM history WHERE id=?",id)
     if (!file.rename(path,staged))

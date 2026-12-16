@@ -39,10 +39,34 @@ record_amount_item <- function(db,key,f) {
   i
 }
 
+# Reserve matching tabs before filling blanks. An unmatched name needs a new
+# tab (NA) if the operator has already named all the remaining destinations.
+plan_destination_tabs <- function(ids,actual,labels) {
+  actual <- label_keys(actual)
+  labels <- label_keys(labels)
+  named <- nzchar(labels)
+  mapped <- rep(NA_integer_,length(labels))
+  mapped[named] <- ids[match(labels[named],actual)]
+  missing <- which(named & is.na(mapped))
+  mapped[missing] <- ids[!nzchar(actual)][seq_along(missing)]
+  # Unnamed plans follow the remaining tabs in order, including any labels
+  # the operator entered when recording the passage.
+  unnamed <- which(!named)
+  mapped[unnamed] <- setdiff(ids,mapped)[seq_along(unnamed)]
+  if (length(ids)+sum(is.na(mapped))>50L)
+    invalid("Destination","Copying the plan would exceed 50 destinations. Match or remove extra tabs first.")
+  mapped
+}
+
 # Only fields present in the schedule are copied. In particular, no measured
 # values, timestamps, labels or comments are replaced.
 apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_plan=FALSE) {
   a <- item$amounts
+  if (length(item$destinations)) {
+    actual <- vapply(ids,function(id) input[[paste0("dest_",id,"_label")]] %||% "","")
+    labels <- vapply(item$destinations,`[[`,"","label")
+    ids <- plan_destination_tabs(ids,actual,labels)
+  }
   if (freeze_plan) {
     updateCheckboxInput(session,"include_freeze",value=TRUE)
     a$harvested <- a$quantity
@@ -65,20 +89,6 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
   choice("vessel_id",a$vessel_id)
   choice("volume_unit",a$volume_unit)
   number("volume_ml",a[["volume"]])
-  # Reuse named tabs first. A user may have removed one of the original
-  # destinations, or entered the labels in a different order in Cultures.
-  if (length(item$destinations)) {
-    actual <- vapply(ids,function(id) normalize_text(input[[paste0("dest_",id,"_label")]] %||% ""),"")
-    labels <- vapply(item$destinations,`[[`,"","label")
-    mapped <- ids[match(tolower(labels),tolower(actual))]
-    # Several unnamed destinations must never all target the first blank tab.
-    # Their display names are local to the plan and cannot become group labels.
-    mapped[!nzchar(labels)] <- NA_integer_
-    free <- setdiff(ids,mapped)
-    available <- head(which(is.na(mapped)),length(free))
-    mapped[available] <- head(free,length(available))
-    ids <- mapped
-  }
   for (j in seq_len(max(length(a$outputs),length(item$destinations)))) {
     out <- if (length(a$outputs)) a$outputs[[j]]
     label <- if (length(item$destinations)) item$destinations[[j]]$label

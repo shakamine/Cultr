@@ -225,6 +225,22 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await open('Edit');
     assert.deepEqual(await dates(),['2027-01-20','2027-01-21','2027-01-23','']);
     await click('pe-cancel');
+
+    // An operator can remove the initial destination and decide on it later.
+    await create();
+    await change('[name=kind]','passage');
+    await tap('.pe-amount-output .pe-remove');
+    await change('[name=notes]','Decide later');
+    await click('pe-save');
+    await tap('.pv-open[title*="Decide later"]');
+    await find('#plan_dialog').getByRole('button',{name:'Edit',exact:true}).click();
+    await change('[name=notes]','Still undecided');
+    await click('pe-save');
+    await tap('.pv-open[title*="Still undecided"]');
+    assert.doesNotMatch(await find('.plan-focus').innerText(),/Destination 1/);
+    await find('#plan_dialog').getByRole('button',{name:'Duplicate',exact:true}).click();
+    assert.equal(await find('.pe-amount-output').count(),0);
+    await click('pe-cancel');
     assert.deepEqual(errors,[]);
     console.log('PASS: schedule previews, date shifts, copied destinations, time preference, quantities, collapsed rows, errors, mobile layout.');
   } catch(e) {

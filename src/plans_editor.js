@@ -337,11 +337,13 @@
         groupField.firstChild.textContent=passage?'Source group':'Group';
         destinations.hidden=!passage;
         for (const t of outputs) t.group.disabled=t.label.disabled=!passage;
-        if (passage && !outputs.length && !source.destinations?.length && !source.outputs?.length)
-          addDestination('new');
         syncGroups();
       }
-      kind.addEventListener('change',updateKind);
+      kind.addEventListener('change',()=>{
+        updateKind();
+        // Only a new selection gets a default. An existing passage may have none.
+        if (kind.value==='passage' && !outputs.length) addDestination('new');
+      });
 
       const day = field('day',{type:'date',value:date || '',max:'9999-12-31'});
       const time = field('time',{value:source.time || '',placeholder:'HH:MM',maxLength:5,autocomplete:'off'});
