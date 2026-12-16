@@ -159,11 +159,30 @@ export async function exerciseBackup(tab) {
   assert.equal(await rows.first().getAttribute('data-backup-id'),await manual.getAttribute('data-backup-id'));
   await screenshot('desktop-backup');
   await phone('#backup_page','phone-backup');
-  const [download] = await Promise.all([page.waitForEvent('download'),action(manual,'Download')]);
-  const name = download.suggestedFilename();
-  assert.match(name,/\.sqlite$/);
-  const data = await buffer(await download.createReadStream());
-  assert.equal(data.subarray(0,16).toString(),'SQLite format 3\0');
+  async function downloadBackup(row) {
+    const [download] = await Promise.all([page.waitForEvent('download'),action(row,'Download')]);
+    const name = download.suggestedFilename();
+    const id = await row.getAttribute('data-backup-id');
+    assert.ok(name.startsWith('Cultr-') && name.endsWith('-'+id.slice(0,6)+'.sqlite'),name);
+    assert.equal(await download.failure(),null);
+    const data = await buffer(await download.createReadStream());
+    assert.equal(data.subarray(0,16).toString(),'SQLite format 3\0');
+    return {name,data};
+  }
+  const normal = await downloadBackup(manual);
+  // A hosting layer may return an HTML page for a session download even
+  // while the Shiny session and its backup history are working.
+  const route = /\/session\/[^/]+\/download\//;
+  let intercepted=0;
+  await page.route(route, request => {
+    intercepted++;
+    return request.fulfill({status:404,contentType:'text/html',body:'<h1>Not Found</h1>'});
+  });
+  const {name,data} = await downloadBackup(manual);
+  await page.unroute(route);
+  assert.equal(intercepted,1);
+  assert.equal(name,normal.name);
+  assert.ok(data.equals(normal.data));
 
   // A save in another tab invalidates the displayed comparison. A rejected
   // restore must leave both the new record and the backup history intact.

@@ -101,6 +101,18 @@ backup_upload_path <- function(upload) {
   path
 }
 
+# A hosted app can have a working Shiny connection but no usable HTTP
+# download route. Send small text frames on that same session as a fallback.
+backup_send_parts <- function(session,path) {
+  stream <- file(path,"rb")
+  on.exit(close(stream))
+  repeat {
+    part <- readBin(stream,"raw",n=192L*1024L)
+    if (!length(part)) break
+    session$sendCustomMessage("cultr-backup-part",jsonlite::base64_enc(part))
+  }
+}
+
 mount_backups <- function(input,session,db,zone,runtime) {
   if (is.null(runtime$store)) runtime$store <- backup_store(db)
   store <- runtime$store
@@ -177,15 +189,22 @@ mount_backups <- function(input,session,db,zone,runtime) {
         if (!scalar_text(id)) invalid("backup","Select a backup.")
         path <- backup_path(store,id)
         row <- backup_catalog(store,function(catalog)
-          records(query(catalog,"SELECT kind,created_at,note FROM history WHERE id=?",id))[[1]])
+          records(query(catalog,"SELECT kind,created_at,note,CAST(size AS REAL) AS size FROM history WHERE id=?",id))[[1]])
         if (a$op=="download") {
+          if (!isTRUE(file.size(path)==row$size))
+            invalid("backup","This backup is incomplete. Choose another backup.")
           name <- paste0("Cultr-",gsub("[-:]","",row$created_at),"-",substr(id,1,6),".sqlite")
-          url <- session$registerDownload(paste0("backup_",id),name,
-            "application/octet-stream",function(file) {
-              require_current_session(session)
-              if (!file.copy(backup_path(store,id),file,overwrite=TRUE)) stop("Download failed.")
-            })
-          send(download=url)
+          download <- list(id=id,name=name,size=row$size)
+          if (isTRUE(a$via_session)) {
+            backup_send_parts(session,path)
+          } else {
+            download$url <- session$registerDownload(paste0("backup_",id),name,
+              "application/octet-stream",function(file) {
+                require_current_session(session)
+                if (!file.copy(backup_path(store,id),file,overwrite=TRUE)) stop("Download failed.")
+              })
+          }
+          send(download=download)
         } else {
           type <- switch(row$kind,manual="Manual",automatic="Automatic",
                          before_restore="Before restore",before_reset="Before reset")

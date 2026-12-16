@@ -214,7 +214,46 @@ $(function () {
       else request('view');
     }
   });
-  Shiny.addCustomMessageHandler('cultr-backup',reply=>{
+  const parts=[];
+  Shiny.addCustomMessageHandler('cultr-backup-part',encoded=>{
+    const raw=atob(encoded);
+    const bytes=new Uint8Array(raw.length);
+    for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+    parts.push(bytes);
+  });
+  async function saveBackup({url,name,size}) {
+    let file;
+    if (url) {
+      const response=await fetch(url,{mode:'same-origin',cache:'no-store',redirect:'error'});
+      if (!response.ok) throw new Error('Backup unavailable');
+      file=await response.blob();
+    } else {
+      file=new Blob(parts,{type:'application/octet-stream'});
+    }
+    // Never offer a proxy error page or a partial response as a backup.
+    if (file.size!==size || await file.slice(0,16).text()!=='SQLite format 3\0')
+      throw new Error('Invalid backup');
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(file);
+    a.download=name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }
+  Shiny.addCustomMessageHandler('cultr-backup',async reply=>{
+    if (reply.download) {
+      try {
+        await saveBackup(reply.download);
+      } catch {
+        if (reply.download.url) {
+          request('download',{id:reply.download.id,via_session:true});
+          return;
+        }
+        message('Could not download a complete SQLite file. Try again or choose another backup.',true);
+      }
+    }
+    parts.length=0;
     loading(false);
     if (reply.view) render(reply.view);
     if (reply.error) message(reply.error,true);
@@ -226,13 +265,6 @@ $(function () {
     } else if (reply.offer) {
       message('');
       offer(reply.offer);
-    } else if (reply.download) {
-      const a=document.createElement('a');
-      a.href=reply.download;
-      a.download='';
-      document.body.append(a);
-      a.click();
-      a.remove();
     }
     activeOp=null;
     if (refresh) { refresh=false; request('view'); }
