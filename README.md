@@ -13,7 +13,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 ## From records to plans
 
-- **Cultures and History** — Record observations, feeds and passages directly from the grid or list. Track ongoing treatments, vessel counts and frozen stock. Preview how corrections affect later entries.
+- **Cultures and History** — Save observations and feeds for several groups together, or record a passage from the grid or list. Track ongoing treatments, vessel counts and frozen stock. Preview how corrections affect later entries.
 - **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare opens with up to three matches. Plot confluence or live cell density over time.
 - **Plans** — Reuse records from History or Compare, shift dates from Day 0 and check the draft against your calendar. Print checklists and link planned work to results.
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.

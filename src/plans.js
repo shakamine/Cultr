@@ -134,16 +134,18 @@ $(function () {
   Shiny.addCustomMessageHandler('cultr-plan-from-history',rows=>{
     openEditor({mode:'history',rows});
   });
-  function switchPage(plans) {
+  function switchPage(plans,today=false) {
     notice.hidden=true;
     panel.hidden=!plans;
     cultures.hidden=plans;
     el(plans?'tab_cultures':'tab_plans').removeAttribute('aria-current');
     el(plans?'tab_plans':'tab_cultures').setAttribute('aria-current','page');
+    views.showToday(plans && today);
     if (!plans) $(cultures).trigger('shown');
     window.scrollTo(0,0);
   }
   el('tab_plans').addEventListener('click',()=>switchPage(true));
+  el('plans_count').addEventListener('click',()=>switchPage(true,true));
   el('tab_cultures').addEventListener('click',()=>{
     switchPage(false);
     if (el('lineage_page').getClientRects().length) el('lineage_close').click();
@@ -357,6 +359,16 @@ $(function () {
     trigger.setAttribute('aria-controls',menu.id);
     return trigger;
   }
+  function recordOptions(i) {
+    const creation=['register_group','thaw'].includes(i.kind);
+    const unassigned=!i.group_id && !i.planned_id;
+    const single=i.kind==='split_group' && data.groups.find(g=>g.id===i.group_id)?.quantity===1;
+    const canRecord=i.kind!=='task' && !single && !i.planned_id && (creation?unassigned:i.group_status==='active');
+    return {creation,unassigned,single,canRecord};
+  }
+  function record(i) {
+    request({op:'record',...ref(i)},close);
+  }
   function open(i) {
     if (!i) return;
     const {content,footer}=section(i.title,{allowBackdrop:true,item:i});
@@ -377,11 +389,7 @@ $(function () {
         content.append(text('div','Needs review · Check the assigned group.','record-warning'));
         if (i.group_id) content.append(button('Keep on source',()=>saveAction(i,'keep')));
       }
-      const creation=['register_group','thaw'].includes(i.kind);
-      const unassigned=!i.group_id && !i.planned_id;
-      const normalTarget=i.group_status==='active';
-      const single=i.kind==='split_group' && data.groups.find(g=>g.id===i.group_id)?.quantity===1;
-      const canRecord=!single && !i.planned_id && (creation?unassigned:normalTarget);
+      const {creation,unassigned,single,canRecord}=recordOptions(i);
       if (i.kind!=='task' && !canRecord) {
         const hint = single ? 'This group has only one vessel. Choose a group with at least two vessels to split.' :
           i.planned_id ? 'Link this planned group to an active group when it is available.' :
@@ -391,7 +399,7 @@ $(function () {
       }
       const assignment=i.planned_id?'Link planned group':unassigned?'Assign group':'Change group';
       if (i.kind==='task') main=primary('Complete task',()=>complete(i,true));
-      else if (canRecord) main=primary('Record now',()=>request({op:'record',...ref(i)},close));
+      else if (canRecord) main=primary('Record now',()=>record(i));
       else if (i.planned_id || !creation) main=primary(assignment,()=>assign(i));
       else main=primary('Link existing record',()=>link(i));
       footer.append(button('Edit',()=>openEditor({mode:'edit',ids:[i.id]})));
@@ -411,6 +419,10 @@ $(function () {
   }
   const views=window.cultrPlanViews(panel,{
     amountText,icon,group,
+    allPlans:()=>switchPage(true),
+    canRecord:i=>!i.needs_review && recordOptions(i).canRecord,
+    record,
+    observations:items=>request({op:'observations',items:items.map(ref)},close),
     print:options=>{
       prepare(true);
       printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group,helpButton});
@@ -437,9 +449,18 @@ $(function () {
     if (b && data) openEditor({mode:'new',group_id:b.dataset.schedule});
   });
   new MutationObserver(refreshNext).observe(el('details'),{childList:true});
+  function refreshPerformedDay() {
+    const hint=document.querySelector('.plan-date-hint');
+    if (!hint) return;
+    const day=el('start_unknown')?.checked ? null : el('performed_day').querySelector('input').value;
+    const use=hint.querySelector('[data-performed-day]');
+    hint.querySelector('.plan-performed-day').textContent=day || 'Unknown';
+    use.hidden=day===use.dataset.performedDay;
+  }
+  $(document).on('shiny:bound change','#performed_day, #start_unknown',refreshPerformedDay);
   function transferSummary() {
     const select=el('planned_choice');
-    if (!select || !data) return;
+    if (!select || !data || select.closest('.quick-entry')) return;
     const [id,revision]=select.value.split(':');
     const item=get(id);
     const current=item && item.revision===Number(revision) && item.status==='pending';

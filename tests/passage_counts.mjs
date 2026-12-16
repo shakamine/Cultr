@@ -47,6 +47,7 @@ await runBrowser(process.argv[2], 'passage-counts', async ({page, click, fill, s
   await check('440,000 / dish','8,000 / cm²');
   await screenshot('passage-counts-total');
   await click('commit');
+  await page.locator('.saved-notice [data-saved-view]').click();
   const entry = page.locator('#details [data-event-kind=passage]');
   await page.locator('#details').getByRole('heading',{name:'Ratio result',exact:true}).waitFor();
   await entry.locator('summary').first().click();

@@ -38,6 +38,31 @@ browser_fixture <- function(path,scenario) {
       save("register_group",group)
     }
   }
+  if (scenario=="plan-today") {
+    first <- data$observation$group_id
+    group$label <- "G02"
+    second <- save("register_group",group)$entity_id
+    day <- function(offset=0) as.character(as.Date(Sys.time(),tz=display_zone())+offset)
+    plan_write(db,list(op="save",mode="new",name="Daily checks",rows=list(
+      list(kind="task",day=day(),title="Review images"),
+      list(kind="observe",day=day(),group_id=first,time="09:00"),
+      list(kind="observe",day=day(),group_id=first,time="10:00"),
+      list(kind="observe",day=day(),group_id=second,time="08:00",notes="First check"),
+      list(kind="observe",day=day()),
+      list(kind="observe",day=day(),planned_label="Future group"),
+      list(kind="treat",day=day(),group_id=first),
+      list(kind="treat",day=day(-1),time="14:30",group_id=first),
+      list(kind="register_group",day=day(-1)),
+      list(kind="feed",day=day(-1),group_id=first),
+      list(kind="observe",day=day(1),group_id=first),
+      list(kind="observe",group_id=second))))
+  }
+  if (scenario=="saved-notice") {
+    for (i in 2:22) {
+      group$label <- sprintf("G%02d",i)
+      save("register_group",group)
+    }
+  }
   if (scenario=="reference") {
     group$label <- "G02"
     save("register_group",group)

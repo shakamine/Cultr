@@ -14,6 +14,7 @@ source("src/compare_ui.R", local=TRUE)
 source("src/export_ui.R", local=TRUE)
 source("src/backup_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
+source("src/saved_notice.R", local=TRUE)
 source("src/reference_ui.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
 source("src/plan_record_ui.R", local=TRUE)
@@ -41,7 +42,7 @@ app_page <- function(zone=display_zone()) {
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
-               "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","recovery")
+               "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       tags$link(rel="icon", type="image/png", href=app_icon),
@@ -326,6 +327,16 @@ mount_workspace <- function(input, output, session, db, zone) {
     version()
     filtered_stocks(db,input$stock_search,session$userData$stock_names(),offset=page())
   })
+  # Start a new ordering on explicit navigation or filter changes. Paging,
+  # changes to the underlying records and switching grid/list keep the order.
+  inventory_order <- reactive({
+    inventory()
+    input$search
+    input$culture_sort
+    input$show_archived
+    input$inventory_reopened
+    reactiveVal(character())
+  })
   groups <- reactive({
     if (inventory() == "frozen") return(list())
     version()
@@ -333,21 +344,52 @@ mount_workspace <- function(input, output, session, db, zone) {
     # A pasted spreadsheet row is a filter. Keep stored fields strictly validated.
     search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
-    list_cultures(db,a,show_archived=isTRUE(input$show_archived))$cultures
+    order <- inventory_order()
+    result <- list_cultures(db,a,show_archived=isTRUE(input$show_archived),prior_ids=isolate(order()))
+    order(result$order)
+    result
   })
-  visible <- reactive(head(groups(), 20L))
+  visible <- reactive(head(groups()$cultures, 20L))
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
-  show_saved_group <- function(id,search,status="active",filter_by_label=TRUE) {
-    saved_group(list(id=id,search=search,status=status,filter_by_label=filter_by_label))
+  show_saved_group <- function(id,search,status="active") {
+    saved_group(list(id=id,search=search,status=status))
     if (inventory()!=status || !identical(input$search,search) || !on_page(id)) page(0L)
     if (inventory()!=status) updateSelectInput(session,"inventory",selected=status)
     if (!identical(input$search,search)) updateTextInput(session,"search",value=search)
   }
-  # An observation can move the displayed group to a different page, even
-  # when the reading belongs to a split ancestor. Keep the existing filters.
+  # A quick entry may be for a different card than the open History.
   keep_observation_selection <- function(shown) {
-    if (!is.null(shown)) show_saved_group(shown$id,input$search,inventory(),filter_by_label=FALSE)
+    if (!is.null(shown) && on_page(shown$id)) selected_id(shown$id)
   }
+  # Match actions to the last receipt in this session, not to the selected
+  # group. The saved entry may be on another page or no longer active.
+  receipt <- reactiveVal(NULL)
+  dismiss_receipt <- function() {
+    if (!is.null(receipt())) removeNotification(receipt()$id)
+    receipt(NULL)
+  }
+  saved_notice <- function(results) {
+    entries <- saved_entries(db,results)
+    if (!length(entries)) return(info("Record saved."))
+    owners <- stats::setNames(vapply(entries,`[[`,"","group_id"),vapply(entries,`[[`,"","id"))
+    children <- unlist(lapply(results,function(r) vapply(r$children,`[[`,"","group_id")),use.names=FALSE)
+    id <- paste0("cultr-saved-",entries[[1]]$id)
+    receipt(list(id=id,owners=owners,children=children))
+    removeNotification("cultr-error")
+    showNotification(saved_notice_ui(entries,zone),id=id,closeButton=FALSE,
+                     duration=if (length(results)>1L || length(children)>1L) 30 else 12)
+  }
+  observeEvent(input$dismiss_saved,dismiss_receipt())
+  observeEvent(input$saved_culture, {
+    id <- req(input$saved_culture)
+    req(is.null(form()),is.null(pending()),id %in% receipt()$children)
+    dismiss_receipt()
+    tryCatch({
+      row <- group_snapshot(db,id)
+      show_saved_group(id,row$label,row$status)
+      session$sendCustomMessage("cultr-lineage-nav",list(to="history",id=id,back=FALSE))
+    },cultr_error=edit_unavailable)
+  })
   clear_ended_filter <- function(ids) {
     if (isTRUE(auto_filter_id() %in% ids)) updateTextInput(session,"search",value="")
   }
@@ -360,18 +402,23 @@ mount_workspace <- function(input, output, session, db, zone) {
   selected <- reactiveVal(NULL)
   observe({
     rows <- visible()
+    if (!length(rows) && page()>0L && inventory()!="frozen") {
+      page(page()-20L)
+      return()
+    }
     # Wait for both browser inputs before choosing by ID. A label search can
     # also match unrelated rows, even a full page of them.
     target <- saved_group()
     if (!is.null(target) && inventory()==target$status && identical(input$search,target$search)) {
-      if (length(groups())>20L && !on_page(target$id)) {
-        page(page()+20L)
+      index <- match(target$id,groups()$order)
+      if (!is.na(index) && !on_page(target$id)) {
+        page((index-1L) %/% 20L * 20L)
         return()
       }
       selected_id(target$id)
       # The search observer runs first. Only a saved group's own automatic
       # label filter should disappear when the last active vessel is gone.
-      if (target$filter_by_label && target$status=="active") auto_filter_id(target$id)
+      if (target$status=="active") auto_filter_id(target$id)
       saved_group(NULL)
     }
     matches <- Filter(function(r) identical(r$id, selected_id()), rows)
@@ -404,7 +451,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       else "No cultures match this search."))
     culture_inventory(rows,selected()$id,zone,grid=inventory()=="active" && !identical(input$culture_view,"list"))
   })
-  output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()) > 20L))
+  output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()$cultures) > 20L))
   output$voided_groups <- renderUI({
     if (inventory()!="ended") return(NULL)
     version()
@@ -487,6 +534,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     list(cell_lines = reference_cell_lines(db), vessels = reference_vessels(db))
   }
   begin_form <- function(kind, group=NULL, ...) {
+    dismiss_receipt()
     pending(NULL)
     form(list(kind=kind,group=group,...))
   }
@@ -518,7 +566,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch(reference_form(pick$kind,pick$id),cultr_error=function(e) info(e$message,TRUE))
   })
   operation_modal <- function(title,...,scheduled=NULL,wide=FALSE,steps=FALSE) {
-    record_modal(title,plan_record_bar(db,form(),scheduled),...,topic=operation_help(form()$kind),
+    record_modal(title,planned_date_hint(scheduled),plan_record_bar(db,form(),scheduled),...,topic=operation_help(form()$kind),
                  kind=form()$kind,wide=wide,steps=steps)
   }
   register_form <- function(scheduled=NULL) {
@@ -544,14 +592,10 @@ mount_workspace <- function(input, output, session, db, zone) {
     operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
       performed_input(zone),
       if (kind=="treat") tagList(textInput("treatment","Treatment"),checkboxInput("ongoing","Ongoing")),
-      if (kind=="feed") feed_fields(db,r),
-      if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=kind!="observe"),
+      if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=TRUE),
       if (kind=="note") wide_field(textAreaInput("note","Note",rows=4,width="100%"))
-      else if (kind=="observe") record_notes(observation_fields(r))
       else record_notes())
   }
-  observeEvent(input$observe, event_form("observe"))
-  observeEvent(input$feed, event_form("feed"))
   observeEvent(input$action_treat, event_form("treat"))
   observeEvent(input$action_end_treatment, {
     r <- req(selected())
@@ -561,12 +605,16 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   observeEvent(input$action_note, event_form("note"))
 
-  quick_form <- function(r,kind,queue,day=NULL) {
-    # Either entry point can copy quantities from an observation plan.
-    begin_form("observe",r,quick=TRUE,queue=queue)
-    operation_modal(paste(r$label,"· Observe / Feed"),
-                    quick_inputs(db,r,zone,kind=="feed",queue,day))
+  quick_form <- function(r,kind,rows=visible(),scheduled=list()) {
+    if (!r$id %in% vapply(rows,`[[`,"","id")) rows <- list(r)
+    f <- quick_session(db,rows,scheduled)
+    dismiss_receipt()
+    pending(NULL)
+    form(f)
+    quick_modal(db,f,r,zone,kind=="feed")
   }
+  observeEvent(input$observe,quick_form(req(selected()),"observe"))
+  observeEvent(input$feed,quick_form(req(selected()),"feed"))
   observeEvent(input$quick_action, {
     pick <- input$quick_action
     req(inventory()=="active",pick$kind %in% c("observe","feed","passage"))
@@ -574,9 +622,32 @@ mount_workspace <- function(input, output, session, db, zone) {
     pos <- match(pick$id,vapply(rows,`[[`,"","id"))
     if (is.na(pos)) return(info("This group is no longer in the list. Select it again.",TRUE))
     if (pick$kind=="passage") return(branch_form("passage",rows[[pos]]))
-    # Freeze the visible order before new observations change the sort order.
-    queue <- lapply(tail(rows,-pos),function(row) row[c("id","label")])
-    quick_form(rows[[pos]],pick$kind,queue)
+    quick_form(rows[[pos]],pick$kind,rows)
+  })
+  observeEvent(input$quick_save,{
+    require_current_session(session)
+    request <- input$quick_save
+    f <- req(form())
+    # A delayed second click cannot submit a closed or replaced batch.
+    req(f$kind=="quick",identical(f$token,request$token))
+    fail <- function(message,id=NULL,field=NULL) {
+      session$sendCustomMessage("quick-error",list(token=f$token,id=id,message=message,field=field))
+      NULL
+    }
+    saved <- tryCatch(save_quick_entries(db,f,request$entries,zone,ctx),
+      cultr_error=function(e) fail(e$message,e$group_id,e$field),
+      error=function(e) {
+        message("Quick entry failed: ",conditionMessage(e))
+        fail("Could not save these entries. Check the database and try again.")
+      })
+    if (is.null(saved)) return()
+    form(NULL)
+    last <- request$entries[[length(saved)]]
+    session$userData$last_record_day <- last$performed_day
+    refresh_versions()
+    keep_observation_selection(f$groups[[last$id]])
+    removeModal()
+    saved_notice(saved)
   })
 
   lifecycle_form <- function(kind,row=req(selected()),scheduled=NULL) {
@@ -619,6 +690,13 @@ mount_workspace <- function(input, output, session, db, zone) {
     thaw_form(matches[[1]])
   })
   edit_context <- function(pick) {
+    if (isTRUE(pick$saved)) {
+      req(is.null(form()),is.null(pending()),pick$id %in% names(receipt()$owners))
+      id <- receipt()$owners[[pick$id]]
+      events <- history_events(db,list(group_id=id),inline=TRUE,ids=pick$id)
+      if (!length(events)) invalid("event_id","The saved record is no longer available.")
+      return(list(id=id,events=events))
+    }
     if (isTRUE(pick$compare)) return(group_context$compare(pick$id))
     if (!is.null(pick$lineage)) return(group_context$lineage(pick$lineage))
     source <- isTRUE(pick$source)
@@ -888,7 +966,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       insertUI("#pool_counts",ui=harvest_quantity_input(pool_options()[[id]],pooled=TRUE))
     pool_ids(ids)
   }, ignoreNULL=FALSE, priority=1)
-  add_destination <- function(label=NULL,amounts=NULL,select=TRUE) {
+  add_destination <- function(label=NULL,amounts=NULL,select=TRUE,copied=FALSE) {
     f <- req(form())
     req(f$kind %in% branch_kinds)
     if (length(dest_ids()) >= 50L) {info("Up to 50 destinations per operation."); return()}
@@ -902,9 +980,17 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,added=editing))
     else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,
-                   added=editing,media=recent_media(db)),select=select)
+                   use_conditions=copied,added=editing,media=recent_media(db)),select=select)
+    if (copied) session$onFlushed(function() session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
   }
   observeEvent(input$add_output,add_destination())
+  observeEvent(input$duplicate_output,{
+    f <- req(form())
+    req(f$kind=="passage",is.null(f$target),is.null(pending()))
+    i <- as.integer(req(input$destination_tabs))
+    req(i %in% dest_ids())
+    add_destination(amounts=copy_destination(input,i),copied=TRUE)
+  })
   observeEvent(input$use_planned, {
     f <- req(form())
     req(is.null(pending()))
@@ -942,10 +1028,19 @@ mount_workspace <- function(input, output, session, db, zone) {
     observeEvent(input[[paste0("action_",kind)]],branch_form(kind),ignoreInit=TRUE)
   })
 
-  mount_plans(input,session,db,zone,version,plan_revision,function(item) {
+  mount_plans(input,session,db,zone,version,plan_revision,function(item,queue=list()) {
     kind <- item$kind
     row <- plan_record_group(db,item)
     form(NULL)
+    if (kind %in% c("observe","feed")) {
+      scheduled <- c(list(item),queue)
+      rows <- lapply(scheduled,function(task) {
+        active <- list_cultures(db,list(group_id=task$group_id))$cultures
+        if (!length(active)) invalid("schedule","Check that the scheduled group is still active.")
+        active[[1]]
+      })
+      return(quick_form(rows[[1]],kind,rows,scheduled))
+    }
     if (kind=="register_group") register_form(item)
     else if (kind=="thaw") thaw_form(scheduled=item)
     else if (kind %in% branch_kinds) branch_form(kind,row,item)
@@ -962,7 +1057,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(f$target)) {
         values <- record_edit_values(f,input,zone,dest_ids(),pool_ids())
         result <- review_edit(db,f,values)
-        omission <- edit_omission(values)
+        omission <- edit_omission(values,result$fields)
         pending(list(edit=values,links=result$links,return_to=if (preview) "preview" else "save_record"))
         if (!preview && !result$required && is.null(omission)) return(commit_record())
         return(show_review(paste("Preview edit ·",f$group$label),
@@ -970,14 +1065,6 @@ mount_workspace <- function(input, output, session, db, zone) {
                            review_context(f$target$occurred_at,values$editor,zone,f$target$kind),
                            review_edit_ui(result,zone),
                            plan_link_controls(result$links),omission=omission))
-      }
-      if (isTRUE(f$quick)) {
-        # A second click from the previous form can arrive after Continue.
-        req(identical(input$quick_group_id,f$group$id))
-        if (isTRUE(input$quick_feed)) {
-          f$kind <- "feed"
-          if (blank(input$confluence_pct)) f$plan_item <- f$plan_revision <- NULL
-        }
       }
       op <- form_operation(f,input,zone,dest_ids(),pool_ids())
       if (f$kind=="correct" && (require_group(db,f$group$id)$revision != f$group$revision ||
@@ -992,6 +1079,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       links <- plan_link_preview(db,draft,f$plan_item,isTRUE(f$from_plan))
       omission <- important_omission(draft$operation)
       pending(list(id=draft$draft_id,key=new_id(db),label=draft$operation$label,links=links,
+                   day=if (!is.null(op$occurred_at)) as.character(input$performed_day),
                    ended=identical(draft$changes$status_after,"ended"),
                    return_to=if (preview) "preview" else "save_record"))
       required <- !is.null(draft$changes$shortfall) || f$kind %in% reference_edits ||
@@ -1049,28 +1137,17 @@ mount_workspace <- function(input, output, session, db, zone) {
                              c(ctx,list(plan_links=choices)))
       refresh_versions()
       if (draft$ended) clear_ended_filter(saved$entity_id)
-      f <- form()
-      if (isTRUE(f$quick)) keep_observation_selection(f$group)
-      else if (saved$kind=="observe" || !is.null(saved$observation_event_id)) keep_observation_selection(shown)
+      if (!is.null(draft$day)) session$userData$last_record_day <- draft$day
+      if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
       if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)
-      if (length(saved$children)) {
+      if (saved$kind=="split_group" && length(saved$children)) {
         first <- saved$children[[1]]
         show_saved_group(first$group_id,first$label)
       }
       pending(NULL)
       form(NULL)
-      if (isTRUE(f$quick) && length(f$queue) && isTRUE(input$quick_next)) {
-        next_id <- f$queue[[1]]$id
-        rows <- list_cultures(db,list(group_id=next_id))$cultures
-        if (length(rows)) {
-          info(paste(f$group$label,"saved."))
-          return(quick_form(rows[[1]],"observe",f$queue[-1L],as.character(input$performed_day)))
-        }
-        removeModal()
-        return(info("Record saved. The next group is no longer active."))
-      }
       removeModal()
-      info("Record saved.")
+      saved_notice(list(saved))
     },cultr_error=function(e) {resume_editing(); record_error(e)})
   }
   observeEvent(input$commit,commit_record())

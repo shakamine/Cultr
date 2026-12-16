@@ -265,6 +265,15 @@ row_label <- function(key,item,i) {
   paste(switch(key,outputs="Destination",additional_pooled_sources="Additional source","Row"),i)
 }
 
+# Keep the row separate from the readable message and the API's field key.
+with_input_row <- function(expr,destination=NULL,source=NULL) {
+  tryCatch(expr,cultr_error=function(e) {
+    e$destination <- destination
+    e$source <- source
+    stop(e)
+  })
+}
+
 validate_fields <- function(value, schema, context=NULL) {
   label <- function(key) paste(c(context,validation_label(key,value)),collapse=" · ")
   fail <- function(key,reason) input_error(key,reason,label(key))
@@ -287,7 +296,12 @@ validate_fields <- function(value, schema, context=NULL) {
         fail(key,sprintf("Use %d to %d rows.",spec$minItems,spec$maxItems))
       if (identical(spec$items$type,"string")) {
         x <- lapply(x, validate_string, key=key, spec=spec$items)
-      } else x <- lapply(seq_along(x),function(i) validate_fields(x[[i]],spec$items,row_label(key,x[[i]],i)))
+      } else x <- lapply(seq_along(x),function(i) {
+        item <- x[[i]]
+        with_input_row(validate_fields(item,spec$items,row_label(key,item,i)),
+          destination=if (key=="outputs") i,
+          source=if (key=="additional_pooled_sources" && is_object(item)) item$group_id)
+      })
     } else if (identical(spec$type,"object")) {
       x <- validate_fields(x,spec,if (key=="freeze") "Freeze")
     } else if (identical(spec$type,"boolean")) {

@@ -32,10 +32,19 @@ test_split_sort <- function() {
   reject(moved(6L))
   partial <- moved(2L)
   stale <- moved(3L)
+  previous <- list_cultures(db,list(limit=2L),prior_ids=character())$order
+  stopifnot(identical(previous,c(b,a,c_id)))
   stopifnot(partial$changes$remaining==4L,group(b)$quantity==6L)
   split <- commit(partial)
   reject(commit(stale))
   branch <- child(split)
+  # The open inventory shows fresh balances and appends the new group after
+  # existing matches. MCP still returns the current database sort immediately.
+  first_page <- list_cultures(db,list(limit=2L),prior_ids=previous)
+  last_page <- list_cultures(db,list(limit=2L,offset=2L),prior_ids=first_page$order)
+  stopifnot(identical(first_page$order,c(previous,branch)),
+            first_page$cultures[[1]]$quantity==4L,
+            identical(vapply(last_page$cultures,`[[`,"","id"),c(c_id,branch)))
   stopifnot(identical(labels(limit=2L),c("B","Moved")),
             identical(labels(sort="last_observation_asc"),c("A","B","Moved","C")))
   stopifnot(group(b)$quantity==4L, group(b)$status=="active",group(branch)$quantity==2L,

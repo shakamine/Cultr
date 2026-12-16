@@ -4,6 +4,7 @@ import { runBrowser } from './browser_session.mjs';
 await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,fill,set,screenshot}) => {
   const modal=page.locator('#shiny-modal');
   const error=page.locator('.shiny-notification-error');
+  const focused = id => page.locator('#'+id+':focus.record-error-field').waitFor();
   const checkPlacement=async () => {
     const bounds=await error.boundingBox();
     const footer=await modal.locator('.modal-footer').boundingBox();
@@ -23,16 +24,22 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
   };
   await page.locator('#details .history-head').waitFor();
   await click('observe');
-  await notice('save_record',/confluence.*0 to 100%/);
+  await page.locator('#confluence_pct').waitFor();
+  assert.equal(await page.locator('#save_record').isDisabled(),true);
+  await fill('sampled_quantity','7');
+  await notice('save_record',/Enter confluence or select Feed/);
   await error.getByRole('button',{name:'Dismiss error'}).click();
   await error.waitFor({state:'detached'});
   await page.locator('#confluence_pct').press('Home');
-  await fill('sampled_quantity','7');
   await notice('save_record',/Observation for "G01".*5 vessels available.*entered 7/);
-  await cancel();
+  await focused('sampled_quantity');
+  await click('quick_cancel');
+  await tap('.quick-discard [data-dismiss=modal]');
+  await modal.waitFor({state:'detached'});
   await tap('#details [data-event-kind=observe] [data-correct-id]');
   await fill('edit_sampled_quantity','-1');
   await notice('save_record',/Sampled quantity.*whole number from 1 to 1,000,000/);
+  await focused('edit_sampled_quantity');
   await cancel();
 
   await click('action_passage');
@@ -42,12 +49,15 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
   await set('#dest_2_label','South');
   await set('#dest_2_ratio','5');
   await notice('preview',/Destination "North".*Split ratio.*greater than 0/);
+  await focused('dest_1_ratio');
   await fill('dest_1_ratio','2');
   await fill('dest_2_quantity','1.5');
   await notice('save_record',/Destination "South".*Number of vessels.*whole number/);
+  await focused('dest_2_quantity');
   await fill('dest_2_quantity','1');
   await fill('dest_2_label','');
   await notice('preview',/Destination 2.*Group label.*required/);
+  await focused('dest_2_label');
   await set('#dest_2_label','South');
   await fill('count_mode','live');
   await tap('.extra-fields:has(#instrument) > summary');
@@ -58,12 +68,16 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
   await set('#uncorrected_dilution','1');
   await fill('concentration','125');
   await set('#viability_pct','101');
+  const desktop=page.viewportSize();
+  await page.setViewportSize({width:390,height:720});
+  await tap('.step-next');
   await notice('preview',/Viability.*0 to 100/);
+  await focused('viability_pct');
+  await page.setViewportSize(desktop);
   await set('#viability_pct','0');
   await notice('preview',/Viability is 0%.*live count is positive/);
   await checkPlacement();
   await screenshot('validation-error');
-  const desktop=page.viewportSize();
   await page.setViewportSize({width:390,height:720});
   await checkPlacement();
   await screenshot('validation-error-mobile');
@@ -73,5 +87,39 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
   await page.locator('#record-review').filter({hasText:'North'}).waitFor();
   await error.waitFor({state:'detached'});
   assert.match(await page.locator('#record-review').innerText(),/South/);
-  console.log('PASS: actionable messages, repeated attempts, named and unnamed destinations and preserved inputs.');
+  await click('edit_record');
+
+  // Duplicate a non-final tab. The original stays independent, including
+  // inactive values, and the new tab requires a fresh label.
+  await tap('#destination_tabs a[data-value="1"]');
+  await set('#dest_1_quantity','2');
+  await fill('dest_1_mode','live_cells');
+  await fill('dest_1_cells','12345');
+  await fill('dest_1_medium','');
+  await fill('dest_1_location','Room A');
+  await fill('dest_1_treatment','Example');
+  await click('duplicate_output');
+  await page.locator('#dest_3_label:focus').waitFor();
+  for (const [key,value] of Object.entries({label:'',quantity:'2',medium:'',location:'Room A',treatment:'Example',ratio:''}))
+    assert.equal(await page.locator('#dest_3_'+key).inputValue(),value,key);
+  assert.equal(await page.locator('input[name=dest_3_mode]:checked').inputValue(),'live_cells');
+  assert.equal(await page.locator('#dest_3_cells').inputValue(),await page.locator('#dest_1_cells').inputValue());
+  assert.equal(await page.locator('#dest_1_ratio').inputValue(),'2');
+  assert.equal(await page.locator('#dest_2_label').inputValue(),'South');
+  await tap('#destination_tabs a[data-value="2"]');
+  await click('remove_output');
+  await page.locator('#dest_2_label').waitFor({state:'detached'});
+  await tap('#destination_tabs a[data-value="1"]');
+  await notice('preview',/Destination 2.*Group label.*required/);
+  await focused('dest_3_label');
+  await set('#dest_3_label','East');
+  await fill('dest_3_location','X'.repeat(121));
+  await tap('#destination_tabs a[data-value="1"]');
+  await notice('preview',/Destination "East".*location.*120/i);
+  await focused('dest_3_location');
+  await set('#dest_3_location','Room B');
+  assert.equal(await page.locator('#dest_1_location').inputValue(),'Room A');
+  await click('preview');
+  await page.locator('#record-review').filter({hasText:'East'}).waitFor();
+  console.log('PASS: server error focus, hidden fields, tab removal and independent destination copies.');
 });

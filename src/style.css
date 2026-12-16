@@ -228,6 +228,10 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
 .start-unknown .checkbox { margin: 0; min-height: 34px; display: flex; align-items: center; }
 .start-unknown input { accent-color: var(--teal); }
 .optional-time { align-self: end; position: relative; }
+/* The last-date shortcut extends the Date column below the text field.
+   Keep the adjacent clock on the input row, clear of the open calendar. */
+#performed_day:has(.previous-day) + .optional-time { align-self: start; }
+#performed_day:has(.previous-day) + .optional-time:not([open]) { padding-top: 20px; }
 .optional-time summary { list-style: none; color: var(--teal); font-size: 13px; font-weight: 600; cursor: pointer; }
 .optional-time summary::-webkit-details-marker { display: none; }
 .optional-time:not([open]) summary { display: inline-flex; align-items: center; min-height: 34px;

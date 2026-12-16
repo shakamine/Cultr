@@ -4,7 +4,11 @@
 .workspace-nav button:hover { background: #ffffff12; }
 .workspace-nav button[aria-current] { color: white; background: #ffffff17; box-shadow: inset 0 -3px #e4f6ed; }
 .workspace-nav button:focus-visible { outline: 2px solid #c8f4dc; outline-offset: -3px; }
-#plans_count { padding: 1px 7px; background: #c1e4d0; color: #163f34; font-size: 12px; border-radius: 12px; white-space: nowrap; }
+#plans_count { flex: none; align-self: center; padding: 5px 10px; background: #c1e4d0; color: #163f34;
+  font-size: 13px; border-radius: 16px; white-space: nowrap; }
+#plans_count:hover { background: #dcf7e7; }
+#plans_count:focus-visible { outline-color: #163f34; }
+#plans_count[hidden] { display: none; }
 #plans_view[hidden], #culture_workspace[hidden], #plan_notice[hidden], #plan_dialog [hidden] { display: none !important; }
 .plan-strip { display: flex; align-items: center; justify-content: space-between; background: var(--tint);
   padding: 4px 14px; gap: 12px; border-bottom: 1px solid var(--line); }
@@ -30,6 +34,10 @@
 .plan-notes { white-space: pre-wrap; }
 .plan-status { color: var(--teal); font-size: 14px; }
 .plan-amount-summary, .plan-transfer { padding: 10px 12px; background: var(--tint); border-radius: 8px; font-size: 14px; }
+.plan-date-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
+  padding: 8px 12px; background: var(--tint); border-radius: 8px; color: var(--muted); font-size: 13px; }
+.plan-date-hint strong { color: var(--ink); }
+.plan-date-hint button { margin-left: auto; }
 .plan-transfer { display: flex; align-items: center; gap: 8px 12px; }
 .plan-transfer-detail { flex: 1; min-width: 0; }
 .plan-transfer .shiny-input-container { margin: 0 0 4px; }

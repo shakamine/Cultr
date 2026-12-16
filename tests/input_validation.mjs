@@ -100,7 +100,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await toggle.click();
   assert.equal(await pct.inputValue(),'');
   const unsetBackground = await readingStyle('backgroundColor');
-  await reject('save_record',pct);
+  assert.ok(await page.locator('#save_record').isDisabled());
   await pct.fill('101');
   await reject('save_record',pct);
   await pct.fill('62.5');

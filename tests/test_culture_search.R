@@ -82,8 +82,8 @@ test_culture_search <- function() {
     session$setInputs(groups_prev=1)
     stopifnot(grepl("A01-target",output$current_table$html,fixed=TRUE))
   })
-  # An observation can move the selected group across the page boundary.
-  # Keep the same ID for the next entry, also after a correction or void.
+  # A reading recorded while the inventory is open would sort onto page 1.
+  # Show the change on page 2, keeping selection through edits and voids.
   for (gid in query(db,"SELECT id FROM culture_groups WHERE label LIKE 'A%-target'")$id)
     add("observe",group_id=gid,occurred_at="2026-04-02",confluence_pct=15)
   target <- query(db,"SELECT id FROM culture_groups WHERE label='target'")$id
@@ -93,37 +93,37 @@ test_culture_search <- function() {
     session$setInputs(inventory="active",search="targ",culture_sort="last_observation_asc")
     session$setInputs(groups_next=1)
     session$setInputs(pick_group=target)
-    check_page <- function(first) {
+    check_page <- function(reading) {
       stopifnot(grepl(paste0('data-group-id="',target,'"'),output$details$html,fixed=TRUE),
-                grepl("A01-target",output$current_table$html,fixed=TRUE)==first,
+                !grepl("A01-target",output$current_table$html,fixed=TRUE),
+                grepl(reading,output$current_table$html,fixed=TRUE),
                 !any(c("search","inventory","culture_sort") %in% updates))
     }
-    check_page(FALSE)
-    session$setInputs(observe=1)
-    session$setInputs(performed_mode="day",performed_day="2026-04-01",confluence_pct=30)
-    session$setInputs(save_record=1)
-    check_page(TRUE)
+    check_page("No observation")
+    add("observe",group_id=target,occurred_at="2026-04-01",confluence_pct=30)
+    session$elapse(901)
+    check_page("30%")
     session$setInputs(action_note=1)
-    session$setInputs(note="Follow-up",save_record=2)
+    session$setInputs(performed_mode="day",performed_day="2026-04-01",note="Follow-up",save_record=2)
     stopifnot(identical(query(db,"SELECT group_id FROM events WHERE kind='note'")$group_id,target))
     reading <- query(db,"SELECT id FROM events WHERE kind='observe' AND group_id=?",target)$id
     session$setInputs(pick_correction=list(id=reading,source=FALSE))
     session$setInputs(performed_day="2026-04-03",edit_scope="representative",
                       edit_value_basis="estimate",note="")
     session$setInputs(save_record=3)
-    check_page(FALSE)
+    check_page("30%")
     session$setInputs(pick_correction=list(id=reading,source=FALSE))
     session$setInputs(pick_void=1)
     session$setInputs(confirm_void=1)
-    session$setInputs(feed=1)
-    session$setInputs(performed_day="2026-04-01",confluence_pct=50)
-    session$setInputs(save_record=4)
-    check_page(TRUE)
+    check_page("No observation")
+    add("feed",group_id=target,occurred_at="2026-04-01",confluence_pct=50)
+    session$elapse(901)
+    check_page("50%")
     combined <- query(db,"SELECT id FROM events WHERE kind='observe' AND group_id=?",target)$id
     session$setInputs(pick_correction=list(id=combined,source=FALSE))
     session$setInputs(pick_void=2)
     session$setInputs(confirm_void=2)
-    check_page(FALSE)
+    check_page("No observation")
   })
   # A single edit can rename a group and bring it back to the active list.
   id <- add("register_group",label="Prior",cell_line_id=line,vessel_id=vessel,quantity=1L)

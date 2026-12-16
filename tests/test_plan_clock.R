@@ -50,3 +50,36 @@ test_plan_clock <- function() {
   cat("PASS: lab-clock updates and revision-triggered plan snapshots.\n")
 }
 test_plan_clock()
+
+test_today_queue <- function() {
+  db <- open_database(":memory:")
+  on.exit(DBI::dbDisconnect(db))
+  ctx <- list(channel="shiny",client="Today test")
+  save <- function(kind,...) {
+    draft <- dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
+    dispatch_tool(db,"commit_operation",object(draft_id=draft$draft_id,request_id=new_id(db)),ctx)$entity_id
+  }
+  line <- save("register_cell_line",name="Example")
+  vessel <- save("register_vessel",name="Example",unit="dish")
+  group <- function(label) save("register_group",label=label,quantity=1L,cell_line_id=line,vessel_id=vessel)
+  a <- group("A")
+  b <- group("B")
+  today <- "2026-12-10"
+  ids <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="observe",day=today,group_id=a),list(kind="observe",day=today,group_id=b),
+    list(kind="observe",day=today,group_id=b),list(kind="observe",day=today),
+    list(kind="feed",day=today,group_id=b))))$ids
+  entries <- lapply(ids,function(id) list(id=id,revision=1L))
+  queue <- function(which,day=today) plan_observation_queue(db,entries[which],day)
+  reject <- function(...) stopifnot(inherits(tryCatch(queue(...),cultr_error=identity),"cultr_error"))
+  stopifnot(identical(vapply(queue(c(2,1)),`[[`,"","group_id"),c(b,a)))
+  reject(c(2,3))
+  reject(c(1,4))
+  reject(c(1,5))
+  reject(c(1,2),"2026-12-11")
+  plan_change(db,ids[[2]],1L,list(notes="Changed"),"Edited")
+  reject(c(1,2))
+  stopifnot(plan_item(db,ids[[1]])$status=="pending")
+  cat("PASS: today's observation queue checks dates, assignments, group uniqueness and revisions.\n")
+}
+test_today_queue()

@@ -65,17 +65,22 @@ The [verification record](../verification.md) describes earlier local and shared
 
 ## M13 · Faster routine entry
 
-[Cultr 3.0.0](../../CHANGELOG.md) covers the M13 workflow changes. These decisions supersede the corresponding M12 controls.
+[Cultr 3.0.0 and 3.1.0](../../CHANGELOG.md) cover the M13 workflow changes. Later stages supersede earlier controls.
 
 | Stage | Current behavior | Local checks |
 | --- | --- | --- |
 | M13-1 | Open Observe from the confluence area, even when empty. Feed opens the same form with Feed checked. Passage opens its full form. Use relative times, compact counts and phone filters for cultures and stock. | [Grid and list](../../tests/grid.mjs), [stock](../../tests/frozen_stock.mjs), [relative times](../../tests/test_culture_search.R) |
-| M13-2 | More details keeps the current entry. Continue follows the original order on the current page. Keep the date and reset measurements, notes, feed selections and details. Save Washed with Feed. | [Consecutive saves and corrections](../../tests/quick_entry.mjs) |
+| M13-2 | More details keeps the current entry. Save Washed with Feed. M13-9 replaces the original Continue control. | [Quick entry and corrections](../../tests/quick_entry.mjs) |
 | M13-3 | Use inline P2 or P? editing, linked parent names, jump arrows only for long histories and Reuse in Plans. Keep shared calendar, Lineage and Compare icons. | [Group and parent history](../../tests/history_browser.mjs), [schedule reuse](../../tests/history_plan_browser.mjs) |
 | M13-4 | Open Compare with up to three matches. Prefer the closest match, then the most recent start. Skip curves that add no distinct observations. Preserve manual choices within the tab. | [Matching and manual selection](../../tests/m12_compare.mjs) |
 | M13-5 | Give Reference data its own page. Search each tab before paging in sets of 20. Retain the search and page after editing and return to the original inventory selection. | [Reference data](../../tests/reference.mjs) |
 | M13-6 | Open Reuse in Plans on a Compare candidate. Default to the active reference, keeping follow-ups tied to draft destinations. In either entry point, count from the earliest selected lab date as Day 0, including filtered selections. | [Compare to schedule](../../tests/history_plan_browser.mjs), [assignments](../../tests/test_history_plan.R) |
 | M13-7 | Show the calendar beside the editor on wide screens. Select a draft item to return to its fields. Keep the full Preview available at every width. | [Schedule editor](../../tests/m12_plans.mjs) |
+| M13-8 | Use the same Observe / Feed form from cards, rows and History. Select the date directly, reuse the previous date and link matching schedules inline. | [Links](../../tests/plan_links.mjs), [dates](../../tests/input_validation.mjs) |
+| M13-9 | Keep drafts for the visible page in the browser. Prev, Next and the draft strip navigate without saving. Reset clears one group. Save entered groups and their links in one transaction. | [Navigation](../../tests/quick_entry.mjs), [rollback](../../tests/test_quick_entry.R) |
+| M13-10 | Keep the displayed order while recording. Reapply sorting on return or filter changes. Edit from the save notification and open new groups without leaving the source inventory automatically. | [Saved entries](../../tests/saved_notice.mjs) |
+| M13-11 | Duplicate a new Passage destination with a blank label. Reveal invalid fields. Suppress repeat omission prompts on note or performer edits alone. | [Destinations](../../tests/form_layout.mjs), [errors](../../tests/validation_messages.mjs), [edits](../../tests/m12.mjs) |
+| M13-12 | Open today's pending list from the Plans count. Record one item or the first eligible observation for each group. Show planned and performed dates and offer a date-only shortcut. | [Today](../../tests/plan_today.mjs) |
 
 **Session recovery trial.** When an established Shiny session disconnects, wait for a visible tab, no ongoing Shiny reconnect and a successful same-origin request. Offer one automatic reload with a one-minute loop guard. Protect open dialogs, record selections and backup settings. Never resubmit a save. The [local browser test](../../tests/recovery.mjs) closes an established WebSocket. Sleep and wake on macOS and hosted server behavior still require device testing.
 
@@ -85,6 +90,8 @@ The [verification record](../verification.md) describes earlier local and shared
 
 ## Pending work
 
+- **Confluence visualization · Candidate.** Explore an illustration of occupied area in a simulated field of view as an alternative to the inventory donut. Consider the same optional preview during observation entry to help readers interpret percentages consistently. Keep it collapsed by default and let users start with it expanded in Options. Evaluate visual distraction and consistency before adopting it. The illustration would represent the entered percentage, without measuring an image.
+- **M14 · Ask Cultr.** Plan a shared server-side interface for OpenAI-compatible endpoints and Codex CLI, starting with the former. Keep it optional and begin with read-only record lookup.
 - **Multilingual interface · Deferred.** Revisit support for additional interface languages after the current UI work. No implementation is scheduled.
 
 ## Thaw date correction

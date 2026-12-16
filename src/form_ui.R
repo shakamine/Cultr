@@ -56,6 +56,9 @@ record_error <- function(e,review=FALSE) {
     ui=div(id="record-error",class="alert shiny-notification shiny-notification-error",role="alert",
       tags$button(type="button",class="close",`data-dismiss`="alert",`aria-label`="Dismiss error","×"),
       e$message))
+  if (!review && scalar_text(e$field))
+    getDefaultReactiveDomain()$sendCustomMessage("cultr-record-error",
+      list(field=e$correction %||% e$field,destination=e$destination,source=e$source))
 }
 
 show_review <- function(title, ..., omission=NULL,confirm=NULL,topic="preview") {
@@ -232,11 +235,16 @@ calendar_input <- function(id,label,day) {
 
 performed_input <- function(zone, initial=NULL, registration=FALSE) {
   unknown <- registration && is.null(initial)
+  session <- getDefaultReactiveDomain()
+  previous <- if (!registration && is.null(initial)) session$userData$last_record_day
   if (is.null(initial)) initial <- format(Sys.time(), "%Y-%m-%d", tz=zone)
   timed <- !day_only(initial)
   shown <- local_time(initial,zone,disambiguate=TRUE)
   day <- substr(shown,1,10)
   date <- calendar_input("performed_day","Date",day)
+  if (!is.null(previous) && previous!=day)
+    date <- htmltools::tagAppendChild(date,tags$button(type="button",class="group-link previous-day",
+      `data-performed-day`=previous,paste("Use",date_with_weekday(previous))))
   time <- performed_clock(day,zone,if (timed) substring(shown,12))
   fields <- field_grid(date,
     tags$details(id="performed_mode",class="optional-time",open=if (timed) NA,
