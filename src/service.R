@@ -93,7 +93,7 @@ inventory_filters <- function(a,hide_archived=FALSE) {
   list(sql=if (length(clauses)) paste("WHERE",paste(clauses,collapse=" AND ")) else "",params=params)
 }
 
-list_cultures <- function(db, a, show_archived=NULL) {
+list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   # Compare calendar days and precise durations in the same units as the UI.
   # Order the entire result before applying the page boundary.
   # Only the Ended cultures screen filters or marks archived labels.
@@ -104,7 +104,7 @@ list_cultures <- function(db, a, show_archived=NULL) {
   metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
     ELSE julianday(?) - julianday(e.started_on) END" else "last.sort_at"
   direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
-  sql <- paste0("SELECT g.id, g.label,",
+  fields <- paste0("SELECT g.id, g.label,",
     if (ended && isTRUE(show_archived)) paste0(archive_original_sql," IS NOT NULL AS archived,"),
     "e.id AS episode_id, l.name AS cell_line, l.clone,
     e.passage, e.passage_source, e.started_at, e.started_on, e.start_precision,
@@ -122,8 +122,8 @@ list_cultures <- function(db, a, show_archived=NULL) {
       SELECT r.event_id FROM path p JOIN group_relations r ON r.child_id=p.gid
         WHERE r.relation='passage'
     ) SELECT ev.occurred_at FROM feeds JOIN ordered_events ev ON ev.id=feeds.id
-      ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1) AS last_feed_at
-    FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
+      ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1) AS last_feed_at")
+  joins <- paste0("FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
       SELECT ev.id FROM path p JOIN ordered_events ev ON ev.group_id=p.gid
@@ -131,11 +131,24 @@ list_cultures <- function(db, a, show_archived=NULL) {
       ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)
     LEFT JOIN culture_groups observed ON observed.id=last.group_id
     LEFT JOIN effective_observations o ON o.event_id=last.id")
-  sql <- paste(sql,filters$sql,"ORDER BY",metric,direction,"NULLS LAST, g.label, g.id LIMIT ? OFFSET ?")
-  args <- c(list(db,sql),filters$params,
-            if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=Sys.getenv("CULTR_TZ","America/New_York"))),
-            list(a$limit %||% 50L,a$offset %||% 0L))
-  list(cultures = inventory_conditions(db,records(do.call(query,args))))
+  sorted <- paste(joins,filters$sql,"ORDER BY",metric,direction,"NULLS LAST, g.label, g.id")
+  args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
+  limit <- a$limit %||% 50L
+  offset <- a$offset %||% 0L
+  if (is.null(prior_ids)) {
+    sql <- paste(fields,sorted,"LIMIT ? OFFSET ?")
+    rows <- do.call(query,c(list(db,sql),args,list(limit,offset)))
+    return(list(cultures=inventory_conditions(db,records(rows))))
+  }
+  # The inventory keeps only the order of matching IDs between saves. Append
+  # newcomers after the survivors, then fetch fresh details for this page.
+  matches <- do.call(query,c(list(db,paste("SELECT g.id",sorted)),args))$id
+  ids <- union(intersect(prior_ids,matches),matches)
+  page_ids <- if (offset) tail(ids,-offset) else ids
+  if (limit>=0L) page_ids <- head(page_ids,limit)
+  rows <- query(db,paste(fields,joins,"JOIN json_each(?) page ON page.value=g.id ORDER BY page.key"),
+                json(as.list(page_ids)))
+  list(cultures=inventory_conditions(db,records(rows)),order=ids)
 }
 
 save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
@@ -485,24 +498,27 @@ missing_detail_warnings <- function(plan) {
 }
 
 preview_operation <- function(db, op) {
-  write_transaction(db, {
-    plan <- plan_operation(db, op)
-    id <- new_id(db)
-    now <- Sys.time()
-    expires <- utc_now(now + 15 * 60)
-    execute(db, "DELETE FROM operation_drafts WHERE expires_at <= ? AND NOT EXISTS
-      (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now(now))
-    payload <- list(operation=plan$operation, revision=plan$expected_revision)
-    payload$versions <- plan$versions
-    hash <- digest::digest(json(payload),
-                           algo = "sha256", serialize = FALSE)
-    execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
-            plan$expected_revision, hash, utc_now(now), expires)
-    for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])
-    plan$versions <- NULL
-    plan$warnings <- c(plan$warnings,missing_detail_warnings(plan)) %||% list()
-    c(list(draft_id = id, expires_at = expires), plan)
-  })
+  write_transaction(db, draft_operation(db, op))
+}
+
+# Single records and quick-entry batches share this path inside a write transaction.
+draft_operation <- function(db, op) {
+  plan <- plan_operation(db, op)
+  id <- new_id(db)
+  now <- Sys.time()
+  expires <- utc_now(now + 15 * 60)
+  execute(db, "DELETE FROM operation_drafts WHERE expires_at <= ? AND NOT EXISTS
+    (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now(now))
+  payload <- list(operation=plan$operation, revision=plan$expected_revision)
+  payload$versions <- plan$versions
+  hash <- digest::digest(json(payload),
+                         algo = "sha256", serialize = FALSE)
+  execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
+          plan$expected_revision, hash, utc_now(now), expires)
+  for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])
+  plan$versions <- NULL
+  plan$warnings <- c(plan$warnings,missing_detail_warnings(plan)) %||% list()
+  c(list(draft_id = id, expires_at = expires), plan)
 }
 
 apply_operation <- function(db, op, revision, ctx, now) {
@@ -548,65 +564,68 @@ apply_operation <- function(db, op, revision, ctx, now) {
 }
 
 commit_operation <- function(db, draft_id, key, ctx) {
-  write_transaction(db, {
-    # Preview choices made after drafting are also part of the committed
-    # request. A retried key must never silently accept different choices.
-    link_hash <- if (!is.null(ctx$plan_links))
-      digest::digest(json(ctx$plan_links),algo="sha256",serialize=FALSE)
-    drafts <- records(query(db, "SELECT * FROM operation_drafts WHERE id=?", draft_id))
-    if (!length(drafts)) cultr_error("DRAFT_UNAVAILABLE", "Draft is unknown or expired. Preview again.", "draft_id")
-    d <- drafts[[1]]
-    previous <- records(query(db, "SELECT r.result_json, d.payload_hash FROM operation_results r
-      JOIN operation_drafts d ON d.id=r.draft_id WHERE r.request_id=?", key))
-    if (length(previous)) {
-      if (previous[[1]]$payload_hash != d$payload_hash)
-        cultr_error("CONFLICT", "Request ID was used for a different operation or revision.", "request_id")
-      receipt <- decode(previous[[1]]$result_json)
-      if (!identical(receipt$plan_choice_hash,link_hash))
-        cultr_error("CONFLICT","Request ID was used with different schedule choices.","request_id")
-      receipt
-    } else {
-      if (nrow(query(db, "SELECT 1 FROM operation_results WHERE draft_id=?", draft_id)))
-        cultr_error("CONFLICT", "Draft was committed with a different request ID.", "draft_id")
-      now <- utc_now()
-      if (d$expires_at <= now) cultr_error("DRAFT_UNAVAILABLE", "Draft expired. Preview again.", "draft_id")
-      op <- decode(d$operation_json)
-      validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
-      check_dependencies(db,op,draft_id)
-      if (!is.null(op$group_id)) {
-        group <- require_group(db,op$group_id)
-        if (group$revision != d$expected_revision)
-          cultr_error("CONFLICT",sprintf('Group "%s" changed after preview. Review it and preview again.',group$label),"group_id")
-      }
-      if (op$kind=="passage") {
-        changed <- query(db,"SELECT g.label FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
-          WHERE v.draft_id=? AND v.revision!=g.revision LIMIT 1",draft_id)
-        if (nrow(changed)) cultr_error("CONFLICT",sprintf('Pooled source "%s" changed. Preview again.',changed$label),"group_id")
-      }
-      if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
-        cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
-      plan <- plan_operation(db, op)
-      if (!identical(op,plan$operation))
-        cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
-      change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
-        if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
-        if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
-      if (day_only(op$occurred_at)) save_day_order(db,change$event_id,op$occurred_at)
-      if (!is.null(plan$observation)) {
-        extra <- apply_operation(db,plan$observation,change$revision,ctx,now)
-        if (day_only(op$occurred_at)) save_day_order(db,extra$event_id,op$occurred_at)
-        change$observation_event_id <- extra$event_id
-        change$revision <- extra$revision
-      }
-      result <- c(list(request_id = key), change)
-      apply_plan_links(db,plan,change,ctx$plan_links)
-      result$plan_choice_hash <- link_hash
-      execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
-              now, ctx$channel, ctx$client, "local_operator")
-      execute(db, "UPDATE change_state SET version=version+1 WHERE singleton=1")
-      result
+  write_transaction(db, commit_draft(db, draft_id, key, ctx))
+}
+
+# Single records and quick-entry batches share this path inside a write transaction.
+commit_draft <- function(db, draft_id, key, ctx) {
+  # Preview choices made after drafting are also part of the committed
+  # request. A retried key must never silently accept different choices.
+  link_hash <- if (!is.null(ctx$plan_links))
+    digest::digest(json(ctx$plan_links),algo="sha256",serialize=FALSE)
+  drafts <- records(query(db, "SELECT * FROM operation_drafts WHERE id=?", draft_id))
+  if (!length(drafts)) cultr_error("DRAFT_UNAVAILABLE", "Draft is unknown or expired. Preview again.", "draft_id")
+  d <- drafts[[1]]
+  previous <- records(query(db, "SELECT r.result_json, d.payload_hash FROM operation_results r
+    JOIN operation_drafts d ON d.id=r.draft_id WHERE r.request_id=?", key))
+  if (length(previous)) {
+    if (previous[[1]]$payload_hash != d$payload_hash)
+      cultr_error("CONFLICT", "Request ID was used for a different operation or revision.", "request_id")
+    receipt <- decode(previous[[1]]$result_json)
+    if (!identical(receipt$plan_choice_hash,link_hash))
+      cultr_error("CONFLICT","Request ID was used with different schedule choices.","request_id")
+    receipt
+  } else {
+    if (nrow(query(db, "SELECT 1 FROM operation_results WHERE draft_id=?", draft_id)))
+      cultr_error("CONFLICT", "Draft was committed with a different request ID.", "draft_id")
+    now <- utc_now()
+    if (d$expires_at <= now) cultr_error("DRAFT_UNAVAILABLE", "Draft expired. Preview again.", "draft_id")
+    op <- decode(d$operation_json)
+    validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
+    check_dependencies(db,op,draft_id)
+    if (!is.null(op$group_id)) {
+      group <- require_group(db,op$group_id)
+      if (group$revision != d$expected_revision)
+        cultr_error("CONFLICT",sprintf('Group "%s" changed after preview. Review it and preview again.',group$label),"group_id")
     }
-  })
+    if (op$kind=="passage") {
+      changed <- query(db,"SELECT g.label FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
+        WHERE v.draft_id=? AND v.revision!=g.revision LIMIT 1",draft_id)
+      if (nrow(changed)) cultr_error("CONFLICT",sprintf('Pooled source "%s" changed. Preview again.',changed$label),"group_id")
+    }
+    if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
+      cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
+    plan <- plan_operation(db, op)
+    if (!identical(op,plan$operation))
+      cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
+    change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
+      if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
+      if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
+    if (day_only(op$occurred_at)) save_day_order(db,change$event_id,op$occurred_at)
+    if (!is.null(plan$observation)) {
+      extra <- apply_operation(db,plan$observation,change$revision,ctx,now)
+      if (day_only(op$occurred_at)) save_day_order(db,extra$event_id,op$occurred_at)
+      change$observation_event_id <- extra$event_id
+      change$revision <- extra$revision
+    }
+    result <- c(list(request_id = key), change)
+    apply_plan_links(db,plan,change,ctx$plan_links)
+    result$plan_choice_hash <- link_hash
+    execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
+            now, ctx$channel, ctx$client, "local_operator")
+    execute(db, "UPDATE change_state SET version=version+1 WHERE singleton=1")
+    result
+  }
 }
 
 dispatch_tool <- function(db, name, args, context) {

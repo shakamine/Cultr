@@ -57,6 +57,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   assert.match(await stockCard.innerText(),/Frozen one\s+3 vials frozen\s+15 cells per vial/);
   assert.match(await stockCard.innerText(),/Freezing medium · Frozen A · 0\.75 mL per vial\s+Fixture shelf/);
   await click('commit');
+  await tap('.saved-notice [data-saved-view]');
   await selected('Combined');
   const entry=page.locator('#details [data-event-kind=passage]');
   assert.match(await entry.innerText(),/Freeze & Passage/);
@@ -82,6 +83,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await set('#label','After thaw');
   await addTime('15:45');
   await save();
+  await tap('.saved-notice [data-saved-view]');
   await selected('After thaw');
   await click('action_passage');
   await set('#dest_1_label','Too early');

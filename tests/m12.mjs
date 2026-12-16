@@ -40,7 +40,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await change('#label','Test01');
     await change('#quantity','8');
     await save();
-    await tap('#details [data-event-kind=register_group] [data-correct-id]');
+    await tap('.saved-notice [data-saved-edit]');
     assert.equal(await find('#edit_group_label').inputValue(),'Test01');
     assert.ok(await find('#start_unknown').isChecked());
     assert.ok(await find('#performed_day').isHidden());
@@ -64,6 +64,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     assert.notEqual(selectedAccent,unsetAccent);
     await tap('.confluence-toggle');
     assert.equal(await find('#confluence_pct').inputValue(),'0');
+    await tap('.quick-details > summary');
     await note('Feed only');
     await save();
     await find('#details').getByText(/0% confluence/).first().waitFor();
@@ -114,6 +115,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await click('preview');
     await find('.important-omission').waitFor();
     await click('commit');
+    await tap('.saved-notice [data-saved-view]');
     await page.waitForFunction(()=>document.querySelector('#details h2')?.innerText==='Test03');
     await click('operator_open');
     await change('#operator_value','');
@@ -152,6 +154,13 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     assert.equal(await observation.locator('[data-correct-id]').count(),0);
     const passage = find('#details [data-event-kind=passage]').first();
     await passage.locator('[data-correct-id]').click();
+    await find('#dest_1_label').waitFor();
+    assert.equal(await find('#duplicate_output').count(),0);
+    // The missing amount was already confirmed. A note needs no new warning.
+    await note('Updated text only');
+    await save();
+    await passage.getByText('Updated text only',{exact:true}).first().waitFor();
+    await passage.locator('[data-correct-id]').click();
     await click('add_output');
     await change('#dest_2_label','Test04');
     await click('pick_void');
@@ -162,6 +171,8 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await find('#record-review .important-omission').waitFor();
     await click('commit');
     await find('#shiny-modal').waitFor({state:'detached'});
+    // The earlier note already added an Edit history button. Wait for the new batch.
+    await passage.locator('.history-changes').getByText(/Test04/).first().waitFor({state:'attached'});
     await passage.locator('.history-edited').click();
     await passage.locator('.history-changes').getByText(/Test04/).first().waitFor();
     await passage.locator('[data-correct-id]').click();

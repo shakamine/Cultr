@@ -40,6 +40,11 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     const at = new Date(Date.parse(fixture.observation.occurred_at) + days * 86400000);
     const slot = at.toISOString().replace('.000Z','Z');
     await set('#performed_day input',slot.slice(0,10));
+    if (await page.locator('#performed_day .previous-day').isVisible()) {
+      const day = await page.locator('#performed_day input').boundingBox();
+      const time = await page.locator('#performed_mode > summary').boundingBox();
+      assert.ok(Math.abs(day.y-time.y)<5,'the time toggle stays beside the date, above the calendar');
+    }
     await tap('#performed_mode > summary');
     await set('#performed_slot',slot);
     return slot;
@@ -96,6 +101,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await fill('dest_1_ratio','10');
   await performAfterObservation(5);
   await save();
+  await tap('.saved-notice [data-saved-view]');
   await until(el('#details h2') + '?.textContent==="G02" && ' + detailId + '!==' + JSON.stringify(parent)
     + ' && ' + visible('#details .history-head [data-lineage-id]'), 'new G02 with a distinct ID');
   const child = await evaluate(detailId);

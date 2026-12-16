@@ -272,6 +272,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#record-review','Second dish'), 'updated destination in fresh preview');
   await tap('#commit');
   await until('!document.getElementById("shiny-modal")', 'saved passage');
+  await tap('.saved-notice [data-saved-view]');
   await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
   await until(contains('.detail h2','First plates'), 'plate group selected');
   const headline = await page.locator('.history-headline').first().innerText();
@@ -354,6 +355,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('performed_clock','09:37');
   await checkFit('phone-external-thaw-time','#preview',false);
   await save();
+  await tap('.saved-notice [data-saved-view]');
   await until(contains('.detail','External vials · Incoming lot A'), 'readable external history');
   await until(contains('[data-event-kind=thaw] .history-time','09:37'), 'external thaw time');
   await checkFreezeLabel('Flasks harvested for freezing');
@@ -414,6 +416,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await openPreview();
   await until(contains('#record-review','500 μL / dish'),'concentration-only seeding volume');
   await tap('#commit');
+  await tap('.saved-notice [data-saved-view]');
   await until(contains('.detail h2','From concentration'),'concentration-only child');
   await click('observe');
   await until(visible('#confluence_pct'),'confluence slider');

@@ -36,7 +36,7 @@ test_branch_forms <- function() {
     !length(checks(c("A",""))[[2]]$keep),checks("a-2")[[1]]$conflict,
     !checks("a-3")[[1]]$conflict)
   html <- as.character(destination_editor(list(list(id=vessel,name="Example",unit="dish")),vessel,source))
-  stopifnot(grepl('value="Current"',html),grepl('value="Room 1"',html),
+  stopifnot(grepl('value="Current"',html),grepl('value="Room 1"',html),grepl('duplicate_output',html),
     !grepl('Physical label|value="500000"|value="10"',html),
     !grepl('split_mode|destination_tabs',as.character(split_inputs(source))))
 
@@ -45,6 +45,11 @@ test_branch_forms <- function() {
     volume_ml=10,outputs=list(...))
   reject(passage(output("a-2")))
   reject(passage(output("A-4",dose=0)))
+  for (bad in list(output("B",dose=0),output("a-2"),output("B",location=strrep("X",121)))) {
+    problem <- tryCatch(passage(output("A-4"),bad),cultr_error=identity)
+    stopifnot(inherits(problem,"cultr_error"),problem$destination==2L,
+              problem$field %in% c("dose","label","location"))
+  }
   stopifnot(!is.null(passage(output("A-4",dose=0.5),output("A-5"))$changes$shortfall))
   stale <- passage(output("A-4"))
   plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_label="a-4"))))
@@ -54,6 +59,10 @@ test_branch_forms <- function() {
     important_omission(d$operation)$title=="Missing seeding amount",
     is.null(d$changes$allocated_ml),
     d$changes$allocations[[3]]$ml_per_unit==5)
+  fields <- list(list(field="note"),list(field="performed_by"))
+  values <- list(branch=d$operation)
+  stopifnot(is.null(edit_omission(values,fields)),
+            !is.null(edit_omission(values,c(fields,list(list(field="destinations"))))))
   saved <- commit(d)
   stopifnot(group_snapshot(db,saved$children[[1]]$group_id)$medium=="Current",
     group_snapshot(db,saved$children[[1]]$group_id)$location=="Room 1",
@@ -97,6 +106,9 @@ test_branch_forms <- function() {
     dest_2_medium="Current",dest_2_location="",
     dest_3_label="F",dest_3_vessel_id=vessel,dest_3_quantity=1L,dest_3_mode="ratio",
     dest_3_medium="",dest_3_location="Room 3")
+  copied <- copy_destination(c(input,list(dest_2_cells=123,dest_2_ratio=4)),2L)
+  stopifnot(is.null(copied$label),identical(copied$medium,"Current"),identical(copied$location,""),
+            copied$mode=="ratio",copied$dose==4,copied$vessel_id==vessel,copied$quantity==1L)
   preview <- call("preview_operation",operation=form_operation(form,input,"UTC",1:3))
   check_conditions <- function(rows) stopifnot(
     is.null(rows[[1]]$medium),is.null(rows[[1]]$location),

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 export async function exercisePlanLinks({page,click,fill,tap,press,change,screenshot}) {
   const upcoming = '#details .plan-upcoming button';
   const history = page.locator('#details .history-item');
-  const link = page.locator('#plan_link');
+  const feedLink = page.locator('.quick-link[data-kind="feed"] input');
   const empty = () => page.locator('#details .plan-upcoming').filter({hasText:/^No upcoming items$/}).waitFor();
   const dialogButton = name => press('#plan_dialog[open]',name);
   const closed = () => page.locator('#plan_dialog[open]').waitFor({state:'detached'});
@@ -41,11 +41,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await schedule('feed');
   await click('tab_plans');
   await recordNow('#plans_view [data-plan-open]');
-  await preview('medium','Unlinked fixture');
-  const id = await link.inputValue();
-  assert.match(id,/^[0-9a-f]{32}$/);
-  await fill('plan_link','none');
-  await commit();
+  await fill('medium','Unlinked fixture');
+  assert.ok(await feedLink.isChecked());
+  await feedLink.uncheck();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await click('tab_cultures');
   await history.nth(before).waitFor({state:'attached'});
   assert.equal(await history.count(),before+1);
@@ -53,10 +53,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   // A normal dashboard entry offers the same pending item with no automatic link.
   await click('feed');
-  await preview('medium','Linked fixture');
-  assert.equal(await link.inputValue(),'none');
-  await fill('plan_link',id);
-  await commit();
+  await fill('medium','Linked fixture');
+  assert.equal(await feedLink.isChecked(),false);
+  await feedLink.check();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await empty();
   await history.nth(before+1).waitFor({state:'attached'});
   assert.equal(await history.count(),before+2);
@@ -75,12 +76,13 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   // Cultures highlights today's match but leaves the choice to the user.
   await schedule('observe');
   await click('observe');
-  await preview('confluence_pct','55');
-  assert.equal(await link.inputValue(),'none');
-  assert.equal(await page.locator('#record-review .plan-link-today').innerText(),'Today · 1');
-  assert.match(await link.locator('option').nth(1).innerText(),/^Today · G01/);
+  await fill('confluence_pct','55');
+  const observationLink=page.locator('.quick-link[data-kind=observe]');
+  assert.equal(await observationLink.locator('input').isChecked(),false);
+  assert.match(await observationLink.innerText(),/today’s observation · G01/);
   await screenshot('observation-link-today');
-  await commit();
+  await click('save_record');
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();
 
   // Record now already identifies the target, so Save completes it directly.
@@ -131,6 +133,8 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.equal(await assign.inputValue(),'none');
   await assign.selectOption('2');
   await commit();
+  await page.locator('.saved-notice [data-saved-view]').first().click();
+  await page.locator('#details h2').filter({hasText:/^Planned child$/}).waitFor();
   await click('tab_plans');
   await page.waitForFunction(()=>document.querySelector('#plans_view').innerText.includes('Actual child'));
   assert.match(await page.locator('#plans_view').innerText(),/Planned child/);
@@ -144,6 +148,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
   await preview('dest_1_ratio','2');
   await commit();
+  await tap('.saved-notice [data-saved-view]');
   // Keep reuses the label. Wait for the new group, not the previous heading.
   await page.locator(`#details [data-group-id]:not([data-group-id="${previous}"]) h2`)
     .filter({hasText:/^Planned child$/}).waitFor();

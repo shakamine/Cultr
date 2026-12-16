@@ -36,7 +36,16 @@ harvest_quantity_input <- function(row,pooled=FALSE,value=1L) {
   quantity_input(id,label,value,row$max_quantity %||% row$quantity,row_id=if (pooled) paste0(id,"_row"))
 }
 
-destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,saved=FALSE,added=FALSE,media=character()) {
+copy_destination <- function(input,i) {
+  value <- function(key) input[[paste0("dest_",i,"_",key)]]
+  mode <- value("mode")
+  # Copy the active method only. The new label still uses the usual suggestions.
+  list(vessel_id=value("vessel_id"),quantity=value("quantity"),mode=mode,
+       dose=value(if (identical(mode,"live_cells")) "cells" else "ratio"),
+       medium=value("medium"),location=value("location"),treatment=value("treatment"))
+}
+
+destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,use_conditions=FALSE,added=FALSE,media=character()) {
   id <- function(key) paste0("dest_",i,"_",key)
   unit <- if (is.null(source_vessel)) vessels[[1]]$unit else source$quantity_unit
   tabPanel(title=paste("Destination",i),value=as.character(i),
@@ -58,8 +67,8 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
           count_input(id("cells"),tagList("Live cells per ",unit_text(unit)),
             if (identical(amounts$mode,"live_cells")) amounts$dose)),
         extra_fields("More options",
-          medium_input(media,id("medium"),value=if (saved) amounts$medium else source$medium),
-          textInput(id("location"),"Location",(if (saved) amounts$location else source$location) %||% ""),
+          medium_input(media,id("medium"),value=if (use_conditions) amounts$medium else source$medium),
+          textInput(id("location"),"Location",(if (use_conditions) amounts$location else source$location) %||% ""),
           wide_field(textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""))))))
 }
 
@@ -67,9 +76,12 @@ destination_editor <- function(vessels,source_vessel,source,destinations=NULL,ed
                                freeze=NULL,freezing_media=character()) {
   tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
     destination_tab(i,vessels,source_vessel,source,if (length(destinations)) destinations[[i]]$label,
-                    if (editing) destinations[[i]],saved=editing,media=media))
+                    if (editing) destinations[[i]],use_conditions=editing,media=media))
   tags$section(class="destination-editor",id="seeding_section",
-    div(class="section-head",tags$h3("Seeding destinations"),actionButton("add_output","+ Add destination")),
+    div(class="section-head",tags$h3("Seeding destinations"),
+      div(class="actions",actionButton("add_output","+ Add destination"),
+          if (!editing) actionButton("duplicate_output","Duplicate",
+            title="Copy this destination with a blank group label"))),
     do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills"))),
     actionButton("remove_output","Remove this destination",class="remove-row"),
     div(class="freeze-destination",

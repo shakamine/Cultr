@@ -41,6 +41,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
 
   // A managed thaw starts with a copy of the stock label only.
   await fill('inventory','frozen');
+  await set('#stock_search','Fixture');
   await tap('#current_table [data-thaw-id]');
   await click('vials-limit');
   assert.equal(await page.locator('#vials').inputValue(),'3');
@@ -54,6 +55,11 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await set('#cells_per_vial','23');
   await fill('label','Managed');
   await save();
+  await page.locator('.saved-notice [data-saved-view]').waitFor();
+  assert.equal(await page.locator('#inventory').inputValue(),'frozen');
+  assert.equal(await page.locator('#stock_search').inputValue(),'Fixture');
+  await page.locator('#current_table').getByText('1 / 3').waitFor();
+  await tap('.saved-notice [data-saved-view]');
   await selected('Managed');
   const thaw = page.locator('#details [data-event-kind=thaw]');
   await thaw.locator('[data-correct-id]').click();
@@ -116,6 +122,9 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await click('apply_preset');
   await page.waitForFunction(() => document.querySelector('#instrument')?.value === 'Fixture counter');
   await save();
+  await page.locator('.saved-notice [data-saved-view]').waitFor();
+  assert.equal(await page.locator('#inventory').inputValue(),'frozen');
+  await tap('.saved-notice [data-saved-view]');
   await selected('External');
   assert.equal(await thaw.locator('.history-time').innerText(),'2026-12-09');
   await tap('#details .history-head [data-compare-id]');

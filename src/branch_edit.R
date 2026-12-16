@@ -118,12 +118,14 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       delta <- entered[[i]]$harvested-s$harvested
       if (!delta) next
       label <- parent_labels[[s$group_id]]
+      pooled <- if (i>1L) s$group_id
       if (delta>s$remaining)
-        invalid("harvested",inventory_limit(if (is.null(op$freeze)) "passage" else "freeze_passage",
-          label,op$occurred_at,s$harvested+s$remaining,entered[[i]]$harvested))
+        with_input_row(invalid("harvested",inventory_limit(if (is.null(op$freeze)) "passage" else "freeze_passage",
+          label,op$occurred_at,s$harvested+s$remaining,entered[[i]]$harvested)),source=pooled)
       if (!s$remaining && delta<0 && label_keys(label) %in% label_keys(labels))
-        invalid("label",sprintf('This change would reopen "%s". Choose a different destination label.',label))
-      adjust(s$group_id,-delta)
+        with_input_row(invalid("label",sprintf('This change would reopen "%s". Choose a different destination label.',label)),
+                       destination=match(label_keys(label),label_keys(labels)))
+      with_input_row(adjust(s$group_id,-delta),source=pooled)
       sources[[i]]$harvested <- entered[[i]]$harvested
       sources[[i]]$remaining <- s$remaining-delta
       execute(db,"UPDATE suspension_sources SET harvested=? WHERE suspension_id=? AND group_id=?",
@@ -136,7 +138,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       exhausted <- parents[vapply(sources,function(s) s$remaining==0L,TRUE)]
       stored <- stored_group_labels(db)
       stored$status[stored$id %in% exhausted] <- "active"
-      check_label_availability(db,labels[changed],exhausted,parents,stored)
+      check_label_availability(db,labels[changed],exhausted,parents,stored,positions=which(changed))
     }
     if (is.null(original$count_mode) && is.null(op$count_mode)) op$consumed_ml <- original$consumed_ml
     prior_allocations <- ch$allocations
@@ -149,7 +151,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     ch[names(amounts)] <- amounts
     group_ids <- parents
   } else {
-    if (any(changed)) check_label_availability(db,labels[changed])
+    if (any(changed)) check_label_availability(db,labels[changed],positions=which(changed))
     remaining <- split_remaining(target$target_quantity,op$outputs,f$group$label,op$occurred_at)
     adjust(op$group_id,remaining-ch$remaining)
     record("remaining",ch$remaining,remaining)
@@ -168,7 +170,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     out <- op$outputs[[i]]
     old <- before[[index[i]]]
     execute(db,"UPDATE culture_groups SET label=? WHERE id=?",out$label,ids[i])
-    adjust(ids[i],out$quantity-old$quantity)
+    with_input_row(adjust(ids[i],out$quantity-old$quantity),destination=i)
     if (passage) {
       a <- ch$allocations[[i]]
       execute(db,"UPDATE culture_groups SET vessel_id=?,medium=?,location=? WHERE id=?",

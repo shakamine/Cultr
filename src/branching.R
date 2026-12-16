@@ -87,7 +87,9 @@ group_label_status <- function(db, label, replaced_parents=character(), stored=s
 
 check_destination_labels <- function(labels) {
   repeated <- anyDuplicated(label_keys(labels))
-  if (repeated) invalid("label",sprintf('Two destinations use "%s". Give each a different label.',labels[repeated]))
+  if (repeated) with_input_row(
+    invalid("label",sprintf('Two destinations use "%s". Give each a different label.',labels[repeated])),
+    destination=repeated)
 }
 
 check_labels <- function(db, rows, replaced_parents=character(),sources=character(),
@@ -99,15 +101,18 @@ check_labels <- function(db, rows, replaced_parents=character(),sources=characte
 
 # Edits check siblings together, then check availability only for new names.
 check_label_availability <- function(db,labels,replaced_parents=character(),sources=character(),
-                                     stored=stored_group_labels(db)) {
+                                     stored=stored_group_labels(db),positions=seq_along(labels)) {
   reserved <- reserved_plan_labels(db,sources)
-  for (label in labels) {
+  conflict <- function(i,message)
+    with_input_row(cultr_error("CONFLICT",message,"label"),destination=positions[i])
+  for (i in seq_along(labels)) {
+    label <- labels[i]
     if (label_keys(label) %in% reserved)
-      cultr_error("CONFLICT",sprintf('"%s" is reserved for a planned group. Choose a different label.',label),"label")
+      conflict(i,sprintf('"%s" is reserved for a planned group. Choose a different label.',label))
     if (group_label_status(db, label, replaced_parents, stored) == "taken") {
       hint <- if (length(sources)) "Only a fully harvested parent can pass its label to a destination."
               else "Choose a different label."
-      cultr_error("CONFLICT",sprintf('A group already uses "%s". %s',label,hint),"label")
+      conflict(i,sprintf('A group already uses "%s". %s',label,hint))
     }
   }
 }
@@ -174,12 +179,13 @@ passage_amounts <- function(db,op,sources) {
   volume <- op$volume_ml
   available <- if (is.null(volume)) 1 else 1-sampled/volume
   parents <- sum(vapply(sources,`[[`,0,"harvested"))
-  allocations <- lapply(op$outputs,function(d) {
+  allocations <- lapply(seq_along(op$outputs),function(i) with_input_row({
+    d <- op$outputs[[i]]
     vessel <- destination_vessel(db,d$vessel_id)
     amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel$area_cm2,concentration),
                         error=function(e) invalid("dose",conditionMessage(e)))
     c(d,list(vessel=vessel$name,unit=vessel$unit),amounts)
-  })
+  },destination=i))
   # Include a stock in the same balance check without creating a culture or
   # counting the harvested vessels twice. Unknown contents stay unquantified.
   uses <- allocations
@@ -251,8 +257,8 @@ plan_branch <- function(db,op) {
       if (parent$status!="active")
         cultr_error("INSUFFICIENT_QUANTITY",sprintf('Group "%s" has ended. Choose an active source.',parent$label),"harvested")
       if (s$harvested>parent$quantity)
-        cultr_error("INSUFFICIENT_QUANTITY",inventory_limit(if (is.null(op$freeze)) kind else "freeze_passage",
-          parent$label,op$occurred_at,parent$quantity,s$harvested),"harvested")
+        with_input_row(cultr_error("INSUFFICIENT_QUANTITY",inventory_limit(if (is.null(op$freeze)) kind else "freeze_passage",
+          parent$label,op$occurred_at,parent$quantity,s$harvested),"harvested"),source=if (i>1L) s$group_id)
       if (i>1L) {
         mismatch <- if (is.null(g$passage) || is.null(parent$passage)) "Both groups need a known passage number."
           else if (!identical(parent$passage,g$passage)) sprintf("Their passage numbers differ (%d and %d).",g$passage,parent$passage)

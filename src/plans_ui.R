@@ -2,8 +2,9 @@ plans_nav <- function() {
   tags$nav(class="workspace-nav",`aria-label`="Workspace",
     tags$button(type="button",id="tab_cultures",`aria-current`="page",
                 `aria-controls`="culture_workspace","Cultures"),
-    tags$button(type="button",id="tab_plans",`aria-controls`="plans_view",culture_icon("plan",inline=TRUE),"Plans",
-                tags$span(id="plans_count",hidden="hidden")))
+    tags$button(type="button",id="tab_plans",`aria-controls`="plans_view",culture_icon("plan",inline=TRUE),"Plans"),
+    tags$button(type="button",id="plans_count",`aria-controls`="plans_view",hidden="hidden",
+                title="Show today's pending items"))
 }
 plans_page <- function() {
   tagList(lapply(c("plan",setdiff(names(plan_kinds),"task")),function(kind)
@@ -40,6 +41,24 @@ plan_record_group <- function(db,item) {
   g
 }
 
+# Preserve the order shown in Today and validate each proposed link.
+plan_observation_queue <- function(db,items,today) {
+  if (!is.list(items) || !length(items) || !is.null(names(items)))
+    invalid("schedule","Choose observations from today's pending items.")
+  queue <- lapply(items,function(ref) {
+    if (!is_object(ref)) invalid("schedule","Choose an observation from today's pending items.")
+    item <- plan_item(db,ref$id)
+    plan_validate_revision(item,ref$revision)
+    if (item$kind!="observe" || item$status!="pending" || !identical(item$day,today) ||
+        !identical(item$group_status,"active") || item$needs_review==1L)
+      invalid("schedule","Today's observations changed. Check the pending items again.")
+    item
+  })
+  if (anyDuplicated(vapply(queue,`[[`,"","group_id")))
+    invalid("schedule","Choose one observation per group.")
+  queue
+}
+
 mount_plans <- function(input,session,db,zone,version,plan_revision,start_record) {
   observe({
     version()
@@ -63,6 +82,11 @@ mount_plans <- function(input,session,db,zone,version,plan_revision,start_record
         shift_preview=DBI::dbWithTransaction(db,plan_shift_preview(db,a,zone)),
         log=list(entries=plan_log(db,a$id)),
         candidates=list(events=plan_link_candidates(db,a$id)),
+        observations={
+          queue <- plan_observation_queue(db,a$items,format(Sys.time(),"%Y-%m-%d",tz=zone))
+          start_record(queue[[1]],queue=queue[-1L])
+          list()
+        },
         record={
           item <- plan_item(db,a$id)
           plan_validate_revision(item,a$revision)

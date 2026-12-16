@@ -107,7 +107,9 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
   values
 }
 
-edit_omission <- function(values) {
+edit_omission <- function(values,changes=NULL) {
+  # The branch form submits every destination even for a note-only correction.
+  if (length(changes) && all(vapply(changes,function(ch) ch$field %in% c("note","performed_by"),TRUE))) return(NULL)
   if (!is.null(values$branch)) return(important_omission(values$branch))
   if (any(vapply(values$fields,function(v) v$field=="vial_contents" && isTRUE(v$clear_value),TRUE)))
     important_omission(list(kind="freeze"))

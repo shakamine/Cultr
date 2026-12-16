@@ -245,6 +245,7 @@ await runBrowser(url, mode, async controls => {
     await fill('dest_2_label','Sibling group');
     await fill('dest_1_ratio','5'); await fill('dest_2_ratio','5');
     await save();
+    await tap('.saved-notice [data-saved-view]');
     await selected('New group');
     const event = history('passage').locator('.history-event');
     const summary = event.locator('summary').first();
@@ -358,6 +359,7 @@ await runBrowser(url, mode, async controls => {
     await fill('dest_1_label','Linked child');
     await fill('dest_1_ratio','4');
     await save();
+    await tap('.saved-notice [data-saved-view]');
     await selected('Linked child');
     await openEdit('passage');
     await until(text('Edit Passage · G01'), 'edit on original group');
@@ -399,6 +401,7 @@ await runBrowser(url, mode, async controls => {
     await fill('destination_passage','8'); await fill('dest_1_label','Z01');
     await fill('dest_1_quantity','2'); await fill('dest_1_ratio','4');
     await review('Destination passage · 8');
+    await tap('.saved-notice [data-saved-view]');
     await until('document.querySelector("#details .history-number")?.textContent==="P8"','reported destination number');
     await fill('search','');
     await fill('culture_sort','time_since_start_asc');
@@ -500,8 +503,11 @@ await runBrowser(url, mode, async controls => {
     await fill('dest_2_mode','live_cells');
     await fill('dest_2_cells','600000');
     await save();
-    // A save first filters to the new child. Wait for that round-trip before
-    // changing the search, otherwise the pending refresh closes More actions.
+    await page.locator('#current_table [data-culture-id]').filter({hasText:'Child plates'}).waitFor();
+    assert.equal(await page.locator('#search').inputValue(),'');
+    await selected('G01');
+    assert.equal(await page.locator('.saved-notice [data-saved-view]').count(),2);
+    await tap('.saved-notice [data-saved-view]');
     await selected('Child plates');
     assert.doesNotMatch(await page.locator('.culture-card.chosen').innerText(), /Example medium|Example incubator/);
     await fill('search','G01');
@@ -600,6 +606,7 @@ await runBrowser(url, mode, async controls => {
     await until(text('3 / 4'), 'remote thaw to update the open inventory');
     await tap('[data-thaw-id]');
     await fill('label','Browser thaw'); await fill('quantity','2'); await save();
+    await tap('.saved-notice [data-saved-view]');
     await until('document.querySelector(".detail h2")?.textContent === "Browser thaw"', 'new culture');
     await click('action_harvest_supernatant'); await fill('label','Media fixture'); await fill('volume_ml','1'); await direct();
     await until(text('Media fixture · 1 mL'), 'collected volume in history');

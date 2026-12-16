@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 3.1.0 · M13 routine entry refinements
+
+- Move between groups with Prev and Next. Review or reset individual drafts, then save all entered groups together. Blank groups stay untouched.
+- Link observations and feeds in the form, reuse the previous entry date and open today's pending items from the Plans count.
+- Keep the inventory in place while recording. Edit saved entries directly from the confirmation or follow a link to a new group.
+- Duplicate a destination in a new Passage. Locate invalid fields automatically and avoid repeated omission warnings when editing only notes or the performer.
+
 ## 3.0.0 · M13
 
 - Record observations, feeds and passages from the inventory. Continue through the visible groups in order, with optional details on any entry.

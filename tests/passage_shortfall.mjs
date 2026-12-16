@@ -37,6 +37,7 @@ await runBrowser(process.argv[2], 'passage-shortfall', async ({page, click, fill
   assert.equal(await page.locator('#dest_1_quantity').inputValue(),'2');
   await click('preview');
   await confirmWarning();
+  await page.locator('.saved-notice [data-saved-view]').click();
   await selected('Fixture child');
   await passage.locator('.history-headline').filter({hasText:'From G01 · 2 dishes'}).waitFor();
 

@@ -11,7 +11,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   const card = name => find('.culture-card').filter({hasText:name});
   const open = async (name, kind) => {
     await card(name).locator('[data-quick-action='+kind+']').click();
-    await modal.locator('.modal-title').filter({hasText:name}).waitFor();
+    if (kind==='passage') await modal.locator('.modal-title').filter({hasText:name}).waitFor();
+    else await modal.locator('.quick-nav strong').filter({hasText:name}).waitFor();
   };
   const save = async () => {
     await click('save_record');
@@ -38,6 +39,10 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await open('G02','observe');
   assert.equal(await find('#quick_feed').isChecked(),false);
   assert.equal(await find('#save_record').isDisabled(),true);
+  await find('#confluence_pct').press('Enter');
+  assert.equal(await saveText(),'Save observation');
+  await click('quick_reset');
+  assert.equal(await find('#save_record').isDisabled(),true);
   await find('#confluence_pct').press('Home');
   assert.equal(await saveText(),'Save observation');
   await find('#quick_feed').check();
@@ -47,21 +52,62 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await tap('.quick-details > summary');
   await change('#performed_day input','2026-12-08');
   await change('#note','Saved from details');
-  await find('#quick_next').check();
-  replies = [];
-  await find('#save_record').dblclick({delay:60});
-  for (const message of replies) client.send(message);
-  replies = null;
-  await modal.locator('.modal-title').filter({hasText:'G03'}).waitFor();
+  await change('#sampled_quantity','7');
+  await change('#performed_day input','2026-12-32');
+  await click('quick_next');
+  assert.equal(await find('.quick-nav strong').innerText(),'G02');
+  assert.ok(await find('#performed_day input:invalid').count());
+  await change('#performed_day input','2026-12-08');
+  await tap('.confluence-toggle');
+  await click('quick_next');
+  assert.equal(await find('.quick-nav strong').innerText(),'G03');
   assert.equal(await find('.quick-details').evaluate(el => el.open),false);
   assert.equal(await find('#performed_day input').inputValue(),'2026-12-08');
   assert.equal(await find('#note').inputValue(),'');
   assert.equal(await find('#quick_feed').isChecked(),false);
   assert.equal(await find('#washed').isChecked(),false);
-  assert.equal(await find('#save_record').isDisabled(),true);
-  await find('#confluence_pct').press('End');
-  await save();
+  assert.equal(await find('#confluence_pct').getAttribute('type'),'number');
+  assert.equal(await find('#confluence_pct').inputValue(),'');
+  await change('#confluence_pct','46.7');
+  assert.equal(await saveText(),'Save 2 groups');
+  await click('quick_prev');
+  assert.equal(await find('#note').inputValue(),'Saved from details');
+  assert.equal(await find('#confluence_pct').inputValue(),'0');
+  assert.ok(await find('#washed').isChecked());
+  await click('quick_prev');
+  await find('#quick_feed').check();
+  assert.equal(await saveText(),'Save 3 groups');
+  await click('quick_reset');
+  assert.equal(await saveText(),'Save 2 groups');
+  await find('.quick-tabs button').nth(2).click();
+  assert.equal(await find('#confluence_pct').inputValue(),'46.7');
+  // A server-side error must reopen the right panel, including its
+  // collapsed fields. No observation or feed has been committed yet.
+  await click('save_record');
+  await find('#record-error').filter({hasText:/G02.*5 vessels available/}).waitFor();
+  assert.equal(await find('.quick-nav strong').innerText(),'G02');
+  assert.ok(await find('#sampled_quantity').isVisible());
+  await change('#sampled_quantity','2');
+  await click('quick_next');
+  assert.equal(await find('#confluence_pct').inputValue(),'46.7');
+  await change('#confluence_pct','100');
+  // Discard must be explicit, and a second click cannot replay the batch.
+  await click('quick_cancel');
+  await click('quick_keep');
+  replies = [];
+  await find('#save_record').dblclick({delay:60});
+  for (const message of replies) client.send(message);
+  replies = null;
+  await modal.waitFor({state:'detached'});
   await current('G03');
+  await click('action_note');
+  const previousDay = find('.previous-day[data-performed-day="2026-12-08"]');
+  if (await find('#performed_day input').inputValue()!=='2026-12-08') {
+    await previousDay.click();
+    assert.equal(await find('#performed_day input').inputValue(),'2026-12-08');
+    assert.ok(await find('#performed_clock').isHidden());
+  }
+  await tap('.modal-footer [data-dismiss=modal]');
   assert.equal(await history('observe').count(),1);
   assert.equal(await history('feed').count(),0);
   assert.match(await history('observe').innerText(),/100%/);
@@ -88,7 +134,14 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await find('#quick_feed').uncheck();
   await planned.click();
   await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
+  // A partial number in a hidden observation field must not block Feed.
+  const sample = find('#sampled_quantity');
+  if (!await sample.isVisible()) await tap('.quick-details > summary');
+  await sample.press('End');
+  await sample.press('e');
+  assert.ok(await sample.evaluate(el=>el.validity.badInput));
   await find('#quick_feed').check();
+  assert.ok(await sample.isDisabled());
   assert.ok(await planned.isHidden());
   await save();
   await current('G01');
@@ -97,33 +150,30 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   // If a reading is present, its copied quantity and plan belong to the
   // companion observation, even after changing the primary action to Feed.
   await open('G01','observe');
-  const planId = (await find('#planned_choice').inputValue()).split(':')[0];
+  const planId = await find('#planned_choice').inputValue();
   await planned.click();
   await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
   await find('#confluence_pct').press('Home');
   await find('#quick_feed').check();
-  await tap('.quick-details > summary');
+  if (!await find('.quick-details').evaluate(el=>el.open)) await tap('.quick-details > summary');
   await change('#value_basis','measured');
-  await click('save_record');
-  assert.equal(await find('#plan_observation_link').inputValue(),planId);
-  assert.equal(await find('#plan_link').count(),0);
-  await click('commit');
-  await modal.waitFor({state:'detached'});
+  assert.equal(await find('#quick_observe_link').inputValue(),planId);
+  await save();
   const measured = history('observe').filter({hasText:'0% confluence (measured)'});
   await measured.locator('summary').click();
   assert.match(await measured.innerText(),/2 sampled out of 5/);
   assert.equal(await history('feed').count(),2);
   await open('G01','observe');
-  assert.equal(await planned.count(),0);
-  await tap('.modal-footer [data-dismiss=modal]');
+  assert.ok(await planned.isHidden());
+  await click('quick_cancel');
   await open('G02','passage');
   await find('#harvested').waitFor();
   await tap('.modal-footer [data-dismiss=modal]');
   await tap('#culture_view [data-view=list]');
   await tap('#current_table tr:has-text("G03") [data-quick-action=observe]');
   await quick.waitFor();
-  assert.match(await modal.innerText(),/G03/);
-  await tap('.modal-footer [data-dismiss=modal]');
+  assert.equal(await find('.quick-nav strong').innerText(),'G03');
+  await click('quick_cancel');
   await tap('#culture_view [data-view=grid]');
 
   const treat = async (name,ongoing) => {
@@ -149,5 +199,5 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await find('.ongoing-strip > span').count(),1);
   assert.equal(await history('treat').count(),3);
   assert.deepEqual(errors,[]);
-  console.log('PASS: quick actions, consecutive saves, washed corrections and ongoing treatment selection.');
+  console.log('PASS: batch drafts, navigation, rollback, washed corrections and ongoing treatment selection.');
 });

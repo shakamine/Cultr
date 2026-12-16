@@ -12,30 +12,130 @@ observation_fields <- function(r) {
           selectInput("value_basis","Value basis",c("Estimate"="estimate","Measured"="measured"),selectize=FALSE))
 }
 
-quick_observation_visible <- "!input.quick_feed || input.confluence_pct != null"
+# Keep the page order and plan revisions from the time the form opened.
+quick_session <- function(db,groups,scheduled=list()) {
+  ids <- vapply(groups,`[[`,"","id")
+  items <- Filter(function(i) i$kind %in% c("observe","feed"),
+                  pending_for_groups(db,ids,c("observe","feed")))
+  list(kind="quick",token=new_id(db),groups=stats::setNames(groups,ids),
+       items=stats::setNames(items,vapply(items,`[[`,"","id")),
+       scheduled=stats::setNames(scheduled,vapply(scheduled,`[[`,"","group_id")))
+}
 
-quick_inputs <- function(db,r,zone,feed,queue,day=NULL) {
-  previous <- if (!is.null(r$last_observed_at))
-    paste0("Last · ",r$last_confluence_pct,"% · ",relative_time(r$last_observed_at,zone))
-  else "No previous observation"
-  div(class="quick-entry wide-field",
-    # Bind the visible form's group alongside its readings in Shiny.
-    tags$input(type="text",id="quick_group_id",value=r$id,readonly=NA,hidden=NA),
-    div(class="quick-context",
-        tags$span(paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · ")),
-        tags$time(class="quick-day",day %||% format(Sys.time(),"%Y-%m-%d",tz=zone))),
-    div(class="quick-reading",confluence_slider("confluence_pct","Confluence",optional=TRUE),
-        tags$small(class="field-hint",previous)),
-    div(class="quick-feed",
-        checkboxInput("quick_feed",tagList(culture_icon("feed"),"Feed"),feed),
-        tags$small(class="field-hint",paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)))),
-    conditionalPanel("input.quick_feed",field_grid(feed_fields(db,r))),
-    tags$details(class="quick-details extra-fields",tags$summary("More details"),
-      field_grid(wide_field(textAreaInput("note","Notes",rows=2)),
-        performed_input(zone,day),operator_input(),
-        conditionalPanel(quick_observation_visible,class="wide-field",field_grid(observation_fields(r))))),
-    if (length(queue)) div(class="quick-continue",
-      checkboxInput("quick_next",paste("Continue to",queue[[1]]$label),!is.null(day))))
+quick_data <- function(f,zone) {
+  groups <- lapply(f$groups,function(r) {
+    previous <- if (!is.null(r$last_observed_at))
+      paste0("Last · ",r$last_confluence_pct,"% · ",relative_time(r$last_observed_at,zone))
+    else "No previous observation"
+    list(id=r$id,label=r$label,quantity=r$quantity,medium=r$medium,previous=previous,
+         context=paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "),
+         lastFeed=paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)),
+         scheduled=f$scheduled[[r$id]]$id)
+  })
+  items <- lapply(f$items,function(i)
+    list(id=i$id,kind=i$kind,group=i$group_id,label=plan_link_label(i),day=i$day,
+         count=i$amounts$sampled_quantity))
+  labels <- vapply(items,`[[`,"","label")
+  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+  for (i in which(repeated)) items[[i]]$label <- paste(labels[i],substr(items[[i]]$id,1,8),sep=" · ")
+  json(list(groups=unname(groups),items=unname(items),token=f$token,
+            today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
+}
+
+quick_modal <- function(db,f,r,zone,feed) {
+  button <- function(id,text,...) tags$button(id=id,type="button",class="btn btn-default",...,text)
+  plan_controls <- function(kind,what) {
+    div(class="quick-link",`data-kind`=kind,hidden=NA,
+        tags$label(tags$input(type="checkbox"),tags$span()),
+        tags$select(class="form-control",`aria-label`=paste("Link",what),hidden=NA))
+  }
+  other <- function(kind,what) div(class="quick-other",hidden=NA,
+    tags$label(`for`=paste0("quick_",kind,"_link"),paste("Link",what,"(optional)")),
+    tags$select(id=paste0("quick_",kind,"_link"),class="form-control"))
+  navigation <- length(f$groups)>1L
+  showModal(modalDialog(
+    title=tagList(help_title("Observe / Feed","observe"),
+      tags$button(id="quick_reset",type="button",class="group-link","Reset",disabled=NA)),
+    div(class="record-form quick-entry",`data-quick`=quick_data(f,zone),`data-start`=r$id,
+      div(class="quick-nav",
+        if (navigation) button("quick_prev","‹ Prev"),
+        div(`aria-live`="polite",tags$strong(r$label),tags$small()),
+        if (navigation) button("quick_next","Next ›")),
+      div(class="quick-context",tags$span()),
+      performed_input(zone),
+      div(class="quick-scheduled",hidden=NA,tags$span(),
+          tags$button(type="button",class="group-link",`data-performed-day`="","Use planned date")),
+      div(class="plan-transfer",hidden=NA,
+          div(class="plan-transfer-detail",
+            tags$label(`for`="planned_choice","Planned quantities"),
+            tags$select(id="planned_choice",class="form-control")),
+          button("use_planned","As planned")),
+      tags$small(class="quick-feedback",role="status",hidden=NA),
+      div(class="quick-reading",confluence_slider("confluence_pct","Confluence",optional=TRUE),
+          tags$small(class="field-hint")),
+      div(class="quick-feed",
+          checkboxInput("quick_feed",tagList(culture_icon("feed"),"Feed"),feed),
+          tags$small(class="field-hint")),
+      div(class="quick-feed-fields",field_grid(feed_fields(db,r))),
+      plan_controls("observe","observation"),plan_controls("feed","feed"),
+      tags$details(class="quick-details extra-fields",tags$summary("More details"),
+        field_grid(wide_field(textAreaInput("note","Notes",rows=2)),operator_input(),
+          div(class="quick-observation wide-field",field_grid(observation_fields(r))),
+          other("observe","observation"),other("feed","feed"))),
+      if (navigation) div(class="quick-summary",
+        div(class="quick-summary-head",tags$strong("Drafts"),tags$small(`aria-live`="polite")),
+        div(class="quick-tabs",role="group",`aria-label`="Group drafts"))),
+    fade=FALSE,footer=tagList(
+      div(class="quick-discard",hidden=NA,tags$strong("Discard unsaved entries?"),
+          button("quick_keep","Keep editing"),modalButton("Discard")),
+      button("quick_cancel","Cancel",`data-dismiss`="modal"),
+      tags$button(type="button",id="save_record",class="btn btn-primary",disabled=NA,"Save"))))
+}
+
+# Explicitly link the event the user selected, including the observation
+# paired with Feed. A scheduled observation is fixed only if recorded.
+quick_links <- function(f,r,values,op) {
+  scheduled <- f$scheduled[[r$id]]
+  choose <- function(kind,key) {
+    id <- values[[key]]
+    if (kind=="observe" && identical(scheduled$kind,kind)) id <- scheduled$id
+    if (blank(id)) return(NULL)
+    item <- f$items[[id]]
+    if (!identical(item$kind,kind) || (!is.null(item$group_id) && item$group_id!=r$id))
+      invalid("schedule","Choose a matching scheduled item or clear the link.")
+    item[c("id","revision")]
+  }
+  obs <- if (!is.null(op$confluence_pct)) choose("observe","observe_link")
+  if (op$kind=="feed") list(link=choose("feed","feed_link"),observation=obs)
+  else list(link=obs)
+}
+
+# Never start a second transaction for a companion observation or a plan.
+# A failure on any panel rolls back all drafts, events and plan completions.
+save_quick_entries <- function(db,f,entries,zone,ctx) {
+  if (!length(entries)) invalid("record","Enter confluence or select Feed.")
+  ids <- vapply(entries,`[[`,"","id")
+  if (anyDuplicated(ids) || !all(ids %in% names(f$groups)))
+    invalid("record","Check the groups and reopen the form.")
+  write_transaction(db,{
+    lapply(entries,function(values) {
+      r <- f$groups[[values$id]]
+      tryCatch({
+        kind <- if (isTRUE(values$quick_feed)) "feed" else "observe"
+        op <- form_operation(list(group=r,kind=kind,quick=TRUE),values,zone)
+        checked <- validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
+        links <- quick_links(f,r,values,op)
+        draft <- draft_operation(db,checked$operation)
+        if (draft$expected_revision!=r$revision)
+          invalid("group_id","This group changed. Reset it to save the others, or reopen the form.")
+        commit_draft(db,draft$draft_id,new_id(db),c(ctx,list(plan_links=links)))
+      },cultr_error=function(e) {
+        e$group_id <- r$id
+        e$message <- paste(r$label,"·",e$message)
+        stop(e)
+      })
+    })
+  })
 }
 
 ongoing_treatments_ui <- function(r,zone) {

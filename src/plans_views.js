@@ -28,7 +28,7 @@ window.cultrPlanViews = function (root, api) {
   const dayKey = item => item.day ?? null;
   const planKey = item => item.plan_id ?? null;
 
-  let data, allItems, items, start, dragged, selecting = false, from, to;
+  let data, allItems, items, start, dragged, selecting = false, from, to, todayOnly = false;
   let savedIds;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
@@ -322,19 +322,20 @@ window.cultrPlanViews = function (root, api) {
   function item(i, compact=false) {
     const task = i.kind === 'task';
     const status = isPending(i);
+    const selectable = selecting && !todayOnly;
     const {group,label} = itemLabels(i);
     const entry = div('pv-item pv-'+i.status + (task?' pv-task':''));
     entry.dataset.planItem = i.id;
-    if (selecting) entry.classList.toggle('pv-selected',selected.has(i.id));
+    if (selectable) entry.classList.toggle('pv-selected',selected.has(i.id));
     else if (task && i.status!=='canceled') entry.append(taskBox(i,label));
     const open = button([],()=>{
-      if (!selecting) return api.open(i.id);
+      if (!selectable) return api.open(i.id);
       if (selected.has(i.id)) selected.delete(i.id);
       else selected.add(i.id);
       paint();
     },'pv-open');
     open.dataset.planOpen = i.id;
-    if (selecting) open.setAttribute('aria-pressed',String(selected.has(i.id)));
+    if (selectable) open.setAttribute('aria-pressed',String(selected.has(i.id)));
     const amounts=api.amountText(i);
     open.title = [label,dayText(i.day),i.time,i.plan_name,amounts,i.notes].filter(Boolean).join(' · ');
     const title = span('pv-title',api.icon(i),i.title);
@@ -342,19 +343,25 @@ window.cultrPlanViews = function (root, api) {
       if (i.time || group) open.append(span('pv-meta',i.time,group && span('pv-group',group)));
       open.append(title);
     } else {
-      const timing = (view==='list' && grouping!=='date') || (view==='calendar' && i.day) ?
+      const timing = !todayOnly && ((view==='list' && grouping!=='date') || (view==='calendar' && i.day)) ?
         [dayText(i.day),i.time].filter(Boolean).join(' · ') :
         (i.time || (i.day?'Any time':''));
       const content = span('pv-content',title);
       if (amounts) content.append(span('pv-plan-label',amounts));
       open.append(span('pv-time',timing),span('pv-group',group || 'Unassigned'),content);
-      if ((view!=='list' || grouping!=='plan') && i.plan_name) open.append(span('pv-plan-label pv-plan-name',i.plan_name));
-      if (view==='list' && i.notes) open.append(span('pv-notes',i.notes));
+      if ((todayOnly || view!=='list' || grouping!=='plan') && i.plan_name) open.append(span('pv-plan-label pv-plan-name',i.plan_name));
+      if ((todayOnly || view==='list') && i.notes) open.append(span('pv-notes',i.notes));
     }
     const tags = flags(i);
     if (tags) open.append(tags);
     entry.append(open);
-    if (view==='calendar' && status && !selecting) {
+    if (todayOnly && api.canRecord(i)) {
+      const name=['Record',label,i.time,i.plan_name].filter(Boolean).join(' ');
+      const record=button('Record',()=>api.record(i),'btn btn-default',name);
+      record.dataset.planRecord=i.id;
+      entry.append(record);
+    }
+    if (!todayOnly && view==='calendar' && status && !selecting) {
       entry.draggable = true;
       entry.addEventListener('dragstart',e=>{
         if (e.target.closest('.pv-check')) { e.preventDefault(); return; }
@@ -519,6 +526,31 @@ window.cultrPlanViews = function (root, api) {
       view==='calendar' ? 'Choose a day to add your first item, or use Schedule to start a plan.' :
       'No plans yet. Choose Schedule to add an item.');
   }
+  // The badge counts every pending item for the lab day, across all plans.
+  // Keep the previous Calendar or List filters and selections for the return.
+  function todayList() {
+    const rows=allItems.filter(i=>isPending(i) && i.day===data.today);
+    const head=div('toolbar pv-today-head',node('h1','','Today'),
+      span('pv-today-date',dayText(data.today)+' · '+rows.length+' pending'),
+      button('Back to Plans',api.allPlans,'pv-link'));
+    const result=div('pv-today',head);
+    if (!rows.length) {
+      result.append(div('pv-empty panel-box','No pending items for today.'));
+      return result;
+    }
+    const observations=rows.filter(i=>i.kind==='observe' && api.canRecord(i));
+    const groups=Map.groupBy(observations,i=>i.group_id);
+    if (groups.size>1) {
+      const queue=Array.from(groups.values(),items=>items[0]);
+      const start=button('Record observations ('+queue.length+')',()=>api.observations(queue),'btn btn-primary');
+      start.dataset.planObservations='';
+      result.append(div('pv-today-start',start,
+        span('','One group at a time, in list order.'+(observations.length>queue.length?
+          ' Only the first observation per group is included.':''))));
+    }
+    result.append(div('pv-list panel-box',rows.map(i=>item(i))));
+    return result;
+  }
   function paint() {
     if (!data) return;
     // The save receipt can arrive before the snapshot. Dates sort first, then unscheduled items.
@@ -530,11 +562,13 @@ window.cultrPlanViews = function (root, api) {
     const key = root.contains(focused) ? Object.keys(focused.dataset).find(k=>k.startsWith('plan')) : null;
     const scroll = Array.from(root.querySelectorAll('.pv-choices'),list=>list.scrollTop);
     filterItems();
-    const page = view==='calendar' ? calendar() : list();
     const fragment = document.createDocumentFragment();
-    fragment.append(toolbar());
-    if (selecting) fragment.append(selectionBar());
-    fragment.append(page);
+    if (todayOnly) fragment.append(todayList());
+    else {
+      fragment.append(toolbar());
+      if (selecting) fragment.append(selectionBar());
+      fragment.append(view==='calendar' ? calendar() : list());
+    }
     root.replaceChildren(fragment);
     root.querySelectorAll('.pv-choices').forEach((list,n)=>{list.scrollTop=scroll[n] || 0;});
     if (saved) {
@@ -548,6 +582,11 @@ window.cultrPlanViews = function (root, api) {
     }
   }
   return {
+    showToday(value) {
+      if (todayOnly===value) return;
+      todayOnly=value;
+      paint();
+    },
     showSaved(ids) {
       savedIds=new Set(ids);
       paint();

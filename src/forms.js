@@ -130,6 +130,24 @@ $(function () {
 // Let the browser paste plain text. The datepicker's paste handler would
 // replace an invalid date before the user can see or correct the error.
 const calendarField = '.shiny-date-input input';
+function checkCalendarDate(field) {
+  const picked = $(field).bsDatepicker('getFormattedDate');
+  field.setCustomValidity(field.value && field.value !== picked ? 'Enter a valid date (YYYY-MM-DD).' : '');
+  return field.validity.valid;
+}
+function setPerformedDay(day) {
+  const field = $('#performed_day input');
+  field.bsDatepicker('update',day).trigger('change');
+}
+$(document).on('click','[data-performed-day]',function () {
+  const unknown = document.getElementById('start_unknown');
+  if (unknown?.checked) unknown.click();
+  setPerformedDay(this.dataset.performedDay);
+});
+$(document).on('shiny:bound change','#performed_day',function () {
+  const shortcut = this.querySelector('.previous-day');
+  if (shortcut) shortcut.hidden = shortcut.dataset.performedDay === this.querySelector('input').value;
+});
 document.addEventListener('paste', event => {
   if (event.target.matches(calendarField)) event.stopPropagation();
 }, true);
@@ -142,23 +160,69 @@ document.addEventListener('change', event => {
   if (event.target.matches(calendarField)) $(event.target).bsDatepicker('update');
 }, true);
 
-function showInvalidField(field) {
+function showInvalidField(field,native=true) {
   const section = field.closest('.passage-columns > section');
-  if (section) document.querySelector(`.passage-steps [aria-controls="${section.id}"]`)?.click();
+  if (section && !section.getClientRects().length)
+    document.querySelector(`.passage-steps [aria-controls="${section.id}"]`)?.click();
   const tab = field.closest('.tab-pane:not(.active)');
   if (tab) document.querySelector(`#destination_tabs a[href="#${tab.id}"]`)?.click();
-  const details = field.closest('details');
-  if (details) details.open = true;
+  for (let details = field.closest('details'); details; details = details.parentElement.closest('details'))
+    details.open = true;
   field.focus();
-  field.reportValidity();
+  if (native) field.reportValidity();
+  else field.scrollIntoView({block:'nearest'});
 }
+
+// The submitted rows follow the remaining tabs in order. Their input IDs
+// can have gaps when a destination has been removed.
+function recordErrorField(form, {field, destination, source}) {
+  const find = id => form.querySelector('#' + CSS.escape(id));
+  const rows = form.querySelectorAll('.destination, .split-row');
+  if (destination && rows.length) {
+    const row = rows[destination - 1];
+    if (!row) return;
+    if (field === 'dose') field = row.querySelector('input[type=radio]:checked')?.value === 'live_cells' ? 'cells' : 'ratio';
+    return row.querySelector(`[id$="_${CSS.escape(field)}"]`);
+  }
+  if (source && (field === 'harvested' || field === 'quantity')) return find('harvest_' + source);
+  if (['occurred_at','culture_start','started_at','started_on','replacement_at'].includes(field))
+    return form.querySelector('#performed_mode[open] #performed_clock') || form.querySelector('#performed_day input');
+  if (field === 'name') return find('preset_name') || find('line_name') || find('vessel_name');
+  const aliases = {
+    consumed_ml:'consumed_ul', additional_pooled_sources:'extra_parents', confluence_pct:'replacement_pct',
+    replacement_passage:'edit_passage', label:'edit_group_label', seed_live_per_unit:'edit_initial',
+    treatment:'edit_initial_treatment', vessel_id:'edit_vessel', cell_line_id:'edit_line',
+    freeze:'include_freeze', quantity:'harvested'
+  };
+  const control = find(field) || find('edit_' + field) || (aliases[field] && find(aliases[field]));
+  if (control?.selectize) return control.selectize.$control_input[0];
+  return control?.matches('input,select,textarea') ? control : control?.querySelector('input');
+}
+
+function showRecordError(form,error) {
+  if (!form) return;
+  form.querySelector('.record-error-field')?.classList.remove('record-error-field');
+  if (!error.field) return;
+  const field = recordErrorField(form,error);
+  if (!field) return;
+  field.classList.add('record-error-field');
+  showInvalidField(field,false);
+}
+$(function () {
+  Shiny.addCustomMessageHandler('cultr-record-error', error =>
+    showRecordError(document.querySelector('#shiny-modal .record-form'),error));
+  $(document).on('input change', '.record-error-field', function () {
+    this.classList.remove('record-error-field');
+  });
+});
 
 // Check before the Shiny action button fires. A partial number such as "2e"
 // otherwise reaches R as the same null value as an intentional deletion.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset, #freeze_to_passage, #archive_select');
+  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset, #freeze_to_passage, #archive_select, #duplicate_output');
   if (!button) return;
   const fields = button.id === 'save_preset' ? '#consumed_ul, #uncorrected_dilution'
+    : button.id === 'duplicate_output' ? '.tab-pane.active .destination input[type="number"]'
     : `${calendarField}, input[type="number"]`;
   for (const field of button.closest('.modal-content').querySelectorAll(fields)) {
     // Inactive Shiny conditions do not contribute to the record. Collapsed
@@ -166,8 +230,7 @@ document.addEventListener('click', event => {
     const inactive = $(field).parents('[data-display-if]').is((_, panel) => getComputedStyle(panel).display === 'none');
     if (field.disabled || inactive) continue;
     if (field.matches(calendarField)) {
-      const picked = $(field).bsDatepicker('getFormattedDate');
-      field.setCustomValidity(field.value && field.value !== picked ? 'Enter a valid date (YYYY-MM-DD).' : '');
+      checkCalendarDate(field);
     } else if (!field.matches('.confluence-slider') && !field.validity.badInput) {
       // Activating a button need not blur the field. Flush Shiny's pending
       // number update before the action reads the previous value.
@@ -426,7 +489,14 @@ $(function () {
       reflect();
       callback(false);
     };
-    $(el).on('input.cultr change.cultr', choose).on('click.cultr', event => {
+    // Restore the exact reading even if the range thumb snaps to a step.
+    $(el).on('quickvalue.cultr', (_,value) => {
+      if (value == null) delete el.dataset.chosen;
+      else el.dataset.chosen = String(value);
+      el.value = value ?? (el.type === 'range' ? el.defaultValue : '');
+      reflect();
+      callback(false);
+    }).on('input.cultr change.cultr', choose).on('click.cultr', event => {
       // A click forwarded by the label only focuses the slider.
       if (el.type === 'range' && event.detail) choose();
     }).on('keydown.cultr', event => {

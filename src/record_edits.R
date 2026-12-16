@@ -217,9 +217,16 @@ apply_edit_fields <- function(db,f,values) {
   deferred <- head(which(keys %in% c("medium","occurred_at")),-1L)
   for (i in seq_along(values$fields)) {
     replacement <- values$fields[[i]]
-    op <- validate_fields(c(list(kind="correct",event_id=f$event_id,group_id=f$group$id),replacement),
-                          operation_schemas$correct)
-    ch <- prepare_correction(db,op,group_snapshot(db,f$group$id))$changes
+    ch <- tryCatch({
+      op <- validate_fields(c(list(kind="correct",event_id=f$event_id,group_id=f$group$id),replacement),
+                            operation_schemas$correct)
+      prepare_correction(db,op,group_snapshot(db,f$group$id))$changes
+    },cultr_error=function(e) {
+      # Several different controls send the same replacement key.
+      if (identical(e$field,"field") || startsWith(e$field %||% "","replacement_"))
+        e$correction <- replacement$field
+      stop(e)
+    })
     defer <- ch$target_kind=="feed" && i %in% deferred
     ch$impact <- apply_correction(db,ch,f$group$id,defer_medium=defer)
     result$fields <- c(result$fields,list(ch))
