@@ -1,4 +1,5 @@
 source("src/load.R")
+source("src/ui.R")
 
 test_plan_links <- function() {
   db <- open_database(":memory:")
@@ -147,6 +148,7 @@ test_plan_links <- function() {
     list(channel="mcp",client="Plan link test"))
   stopifnot(out$children[[1]]$group_id!=other,item(unmatched)$group_id==other,
             item(unmatched)$needs_review==1L,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+  reject(plan_record_group(db,item(unmatched)),"active")
 
   # A new group has no actual ID until commit. Only a confirmed, unassigned
   # item can acquire that ID. A planned group with the same name stays separate.
@@ -336,32 +338,35 @@ test_plan_links <- function() {
     identical(item(first$id)$destinations,first$destinations),
     grepl("Destination 1 · Branch A",item(ids[2])$group_label,fixed=TRUE))
 
-  # A direct observation links only the chosen item, even if Shiny retains a
-  # previous selection. Copying quantities from Cultures leaves it optional.
+  # Treat offers today's observation first but never preselects a companion.
   observed <- group("Scheduled observation")
   earlier <- add("observe",observed)
   today <- add("observe",observed)
   plan_change(db,today,1L,list(day="2026-01-08"),"Moved")
-  reading <- function() draft("observe",group_id=observed,occurred_at=at,confluence_pct=55)
-  d <- reading()
+  d <- draft("treat",group_id=observed,occurred_at=at,treatment="Example",confluence_pct=55)
   manual <- plan_link_preview(db,d)
   controls <- as.character(plan_link_controls(manual,today="2026-01-08"))
   stopifnot(grepl("Today · 1",controls),grepl("Today · Scheduled observation",controls),
             regexpr(today,controls)<regexpr(earlier,controls),
             !grepl("Today",as.character(plan_link_controls(manual,today="2026-02-01"))),
             is.null(plan_link_inputs(manual,list())),
-            is.null(plan_link_inputs(plan_link_preview(db,d,today),list(plan_link="none"))))
-  direct <- plan_link_preview(db,d,today,from_plan=TRUE)
-  auto <- plan_link_inputs(direct,list(plan_link=earlier))
-  stopifnot(auto$link$id==today,!grepl("select",as.character(plan_link_controls(direct))))
-  reject(plan_link_preview(db,d,unmatched,from_plan=TRUE))
+            identical(plan_link_inputs(manual,list(plan_observation_link=today))$observation$id,today))
+  reject(plan_link_preview(db,d,today))
+
+  # Record now fixes the observation even if an earlier selection is supplied.
+  row <- plan_record_group(db,item(today))
+  direct <- function() quick_session(db,list(row),list(item(today)))
+  reading <- list(id=observed,performed_day="2026-01-08",performed_mode="day",
+                  confluence_pct=55,observe_link=earlier)
+  record <- function(f) save_quick_entries(db,f,list(reading),"UTC",ctx)[[1]]
+  opened <- direct()
   count <- nrecords()
-  plan_change(db,today,auto$link$revision,list(notes="Updated"),"Edited")
-  reject(commit(d,auto))
+  plan_change(db,today,item(today)$revision,list(notes="Updated"),"Edited")
+  reject(record(opened))
   stopifnot(nrecords()==count,item(today)$status=="pending")
-  d <- reading()
-  saved <- commit(d,plan_link_inputs(plan_link_preview(db,d,today,from_plan=TRUE),list()))
+  saved <- record(direct())
   stopifnot(item(today)$event_id==saved$event_id,item(earlier)$status=="pending")
+  reject(plan_record_group(db,item(today)),"pending")
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

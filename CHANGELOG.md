@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 3.1.1 · Batch dates, plan links and inventory filters
+
+- Apply the last chosen date to untouched panels, even after a visit. Keep each draft's own date once set.
+- Keep schedule links when reselecting the same date. Flag duplicate assignments before saving and distinguish matching item labels with eight-character IDs.
+- Clear the automatic search when a Passage uses the last vessel of the filtered group. Keep manual searches.
+
 ## 3.1.0 · M13 routine entry refinements
 
 - Move between groups with Prev and Next. Review or reset individual drafts, then save all entered groups together. Blank groups stay untouched.

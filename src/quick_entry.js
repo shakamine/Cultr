@@ -50,13 +50,10 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     const check = area.querySelector('input'), select = area.querySelector('select');
     const key = kind+'_link';
     let due = [], options = [], fixed = false;
-    function choose(id) {
-      drafts[pos][key] = id;
-      sync();
-    }
-    check.oninput = () => choose(check.checked ? due[0].id : '');
-    select.oninput = () => choose(select.value);
-    other.oninput = () => choose(other.value);
+    const active = kind === 'observe' ? reading : d => d.quick_feed;
+    const picker = () => due.length > 1 ? select : other;
+    check.oninput = () => { drafts[pos][key] = check.checked ? due[0].id : ''; };
+    select.oninput = other.oninput = event => { drafts[pos][key] = event.target.value; };
     function prepare(matches,scheduled,day) {
       const g = groups[pos], d = drafts[pos];
       fixed = kind === 'observe' && scheduled?.kind === kind;
@@ -67,26 +64,24 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
       area.querySelector('span').textContent = 'Complete '+prefix+action+' · '+g.label;
       // List all options once when there is more than one match.
       const ordered = [...due,...options.filter(i => !due.includes(i))];
-      const list = due.length > 1 ? select : other;
-      list.replaceChildren(new Option('Save without linking',''),
+      picker().replaceChildren(new Option('Save without linking',''),
         ...ordered.map(i => new Option(i.label,i.id)));
       if (fixed) d[key] = scheduled.id;
-      sync();
     }
     function sync() {
       const d = drafts[pos], id = d[key];
-      const active = kind === 'observe' ? reading(d) : d.quick_feed;
+      const enabled = active(d);
       const match = due.some(i => i.id === id);
-      area.hidden = fixed || !due.length || (kind === 'feed' && !active);
+      area.hidden = fixed || !due.length || (kind === 'feed' && !enabled);
       check.parentElement.hidden = due.length !== 1;
       check.checked = match;
-      check.disabled = select.disabled = !active;
+      check.disabled = select.disabled = !enabled;
       select.hidden = due.length <= 1;
       select.value = id;
       other.value = id;
-      other.parentElement.hidden = fixed || !active || due.length > 1 || options.length === due.length;
+      other.parentElement.hidden = fixed || !enabled || due.length > 1 || options.length === due.length;
     }
-    return {prepare,sync};
+    return {prepare,sync,picker,selected:d => active(d) && d[key]};
   });
 
   function configurePlans() {
@@ -125,9 +120,10 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     d.confluence_pct = slider.hasAttribute('data-chosen') ? Number(slider.dataset.chosen) : null;
     d.sampled_quantity = find('#sampled_quantity').value === '' ? null : Number(find('#sampled_quantity').value);
     d.performed_mode = time.open ? 'pick' : 'day';
-    d.performed_day = date.value;
     d.more = details.open;
     for (const key of textKeys) d[key] = find('#'+key).value;
+    // Merely visiting a blank panel must not pin it to an earlier default.
+    if (changed(d) || time.open) d.performed_day ??= defaultDay;
     return d;
   }
   function infoText(text) {
@@ -180,8 +176,8 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
       next.disabled = i===groups.length-1;
       find('.quick-nav small').textContent = (i+1)+' / '+groups.length;
     }
-    if (d.performed_day == null) d.performed_day = defaultDay;
-    if (date.value !== d.performed_day) setPerformedDay(d.performed_day);
+    const day = d.performed_day ?? defaultDay;
+    if (date.value !== day) setPerformedDay(day);
     time.open = d.performed_mode === 'pick';
     details.open = d.more;
     feed.checked = d.quick_feed;
@@ -264,23 +260,40 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     if (bad>=0) return problemAt(bad,'Enter confluence or select Feed, or reset this group.','confluence_pct');
     const entries = drafts.filter(ready);
     if (!entries.length) return;
+    // Unassigned items are offered to every group, but can be completed only once.
+    const selected = new Map();
+    for (const [i,d] of drafts.entries()) {
+      for (const link of links) {
+        const id = link.selected(d);
+        if (!id) continue;
+        if (selected.has(id)) {
+          problemAt(i,'This item is already selected for '+selected.get(id)+'. Choose another item or save without linking.');
+          showInvalidField(link.picker(),false);
+          return;
+        }
+        selected.set(id,groups[i].label);
+      }
+    }
     saving = true;
     modal.inert = true;
     save.disabled = true;
     Shiny.setInputValue('quick_save',{token,entries},{priority:'event'});
   };
-  $(form).on('change input toggle quickvalue',function (e) {
+  $(form).on('change input toggle',function (e) {
     if (switching || saving) return;
-    if (e.target===date && e.type==='change') {
-      if (checkCalendarDate(date)) defaultDay = date.value;
+    if (e.target===date && e.type==='change' && checkCalendarDate(date)) {
       const d = drafts[pos];
-      if (d.observe_link !== groups[pos].scheduled) d.observe_link = '';
-      if (d.feed_link !== groups[pos].scheduled) d.feed_link = '';
-      configurePlans();
+      const previous = d.performed_day ?? defaultDay;
+      d.performed_day = defaultDay = date.value;
+      if (date.value !== previous) {
+        if (d.observe_link !== groups[pos].scheduled) d.observe_link = '';
+        if (d.feed_link !== groups[pos].scheduled) d.feed_link = '';
+        configurePlans();
+      }
     }
     update();
   });
-  $(form).on('click','.confluence-clear,.confluence-slider,.recent-media button,.quantity-max',update);
+  $(form).on('click','.confluence-clear,.confluence-slider',update);
   $(slider).on('keydown',e => {
     if (e.key === 'Enter' || e.key === ' ') update();
   });

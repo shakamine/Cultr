@@ -22,10 +22,8 @@ plan_record_bar <- function(db,f,scheduled) {
       f$kind,f$group$id))
   }
   if (!length(items)) return(NULL)
-  labels <- vapply(items,plan_link_label,"")
-  duplicate <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+  labels <- plan_link_labels(items)
   keys <- vapply(items,function(i) paste(i$id,i$revision,sep=":"),"")
-  if (any(duplicate)) labels[duplicate] <- paste(labels[duplicate],substr(keys[duplicate],1,6),sep=" · ")
   tags$div(class="wide-field plan-transfer",
     div(class="plan-transfer-detail",
         selectInput("planned_choice","Planned quantities",choices=stats::setNames(keys,labels),

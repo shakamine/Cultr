@@ -65,7 +65,7 @@ The [verification record](../verification.md) describes earlier local and shared
 
 ## M13 · Faster routine entry
 
-[Cultr 3.0.0 and 3.1.0](../../CHANGELOG.md) cover the M13 workflow changes. Later stages supersede earlier controls.
+[Cultr 3.0 and 3.1](../../CHANGELOG.md) cover the M13 workflow changes. Later stages supersede earlier controls.
 
 | Stage | Current behavior | Local checks |
 | --- | --- | --- |

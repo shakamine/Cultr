@@ -202,8 +202,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
   keys <- setdiff(names(operation_schemas[[kind]]$properties),
                   c("kind","group_id","stock_id","event_id","reference_id"))
   op <- list(kind=kind)
-  # Only the combined quick form shows observation details alongside a feed.
-  if (kind=="feed" && (!isTRUE(f$quick) || blank(input$confluence_pct)))
+  if (kind=="feed" && blank(input$confluence_pct))
     keys <- setdiff(keys,names(observation_options))
   if (kind=="note" && !blank(input$operator_name)) op$performed_by <- input$operator_name
   if (kind=="register_group" && !isTRUE(input$start_unknown)) {
@@ -942,7 +941,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       scheduled <- if (!is.null(f$plan_item)) plan_item(db,f$plan_item)
       branch_form("passage",f$group,scheduled=scheduled,draft=draft)
       if (!is.null(scheduled)) form(c(form(),list(plan_item=f$plan_item,plan_revision=f$plan_revision,
-                                                 from_plan=f$from_plan,freeze_plan=TRUE)))
+                                                 freeze_plan=TRUE)))
     },cultr_error=record_error)
   })
   output$split_balance <- renderText({
@@ -1034,21 +1033,23 @@ mount_workspace <- function(input, output, session, db, zone) {
     form(NULL)
     if (kind %in% c("observe","feed")) {
       scheduled <- c(list(item),queue)
-      rows <- lapply(scheduled,function(task) {
-        active <- list_cultures(db,list(group_id=task$group_id))$cultures
-        if (!length(active)) invalid("schedule","Check that the scheduled group is still active.")
-        active[[1]]
-      })
-      return(quick_form(rows[[1]],kind,rows,scheduled))
+      rows <- c(list(row),lapply(queue,plan_record_group,db=db))
+      return(quick_form(row,kind,rows,scheduled))
     }
     if (kind=="register_group") register_form(item)
     else if (kind=="thaw") thaw_form(scheduled=item)
     else if (kind %in% branch_kinds) branch_form(kind,row,item)
     else if (kind %in% lifecycle_kinds) lifecycle_form(kind,row,item)
     else event_form(kind,row,item)
-    if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision,from_plan=TRUE)))
+    if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision)))
   })
 
+  ended_source_ids <- function(draft) {
+    if (identical(draft$changes$status_after,"ended")) return(draft$operation$group_id)
+    if (draft$operation$kind!="passage") return(character())
+    exhausted <- Filter(function(s) s$remaining==0L,draft$changes$sources)
+    vapply(exhausted,`[[`,"","group_id")
+  }
   prepare_record <- function(preview) {
     require_current_session(session)
     f <- req(form())
@@ -1076,16 +1077,16 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(f$plan_revision))
         plan_validate_revision(plan_item(db,f$plan_item),f$plan_revision)
       draft <- call("preview_operation", list(operation = op))
-      links <- plan_link_preview(db,draft,f$plan_item,isTRUE(f$from_plan))
+      links <- plan_link_preview(db,draft,f$plan_item)
       omission <- important_omission(draft$operation)
       pending(list(id=draft$draft_id,key=new_id(db),label=draft$operation$label,links=links,
                    day=if (!is.null(op$occurred_at)) as.character(input$performed_day),
-                   ended=identical(draft$changes$status_after,"ended"),
+                   ended_ids=ended_source_ids(draft),
                    return_to=if (preview) "preview" else "save_record"))
       required <- !is.null(draft$changes$shortfall) || f$kind %in% reference_edits ||
         (f$kind=="correct" && length(draft$changes$impact)>0L)
       if (!preview && !required) {
-        if ((is.null(links) || !is.null(links$fixed)) && is.null(omission)) return(commit_record())
+        if (is.null(links) && is.null(omission)) return(commit_record())
         return(show_review(paste("Confirm ·",title_for[[f$kind]]),plan_link_controls(links),omission=omission))
       }
       show_review(paste("Preview ·", if (!is.null(op$freeze)) "Freeze & Passage" else title_for[[f$kind]]),
@@ -1136,7 +1137,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       saved <- dispatch_tool(db,"commit_operation",list(draft_id=draft$id,request_id=draft$key),
                              c(ctx,list(plan_links=choices)))
       refresh_versions()
-      if (draft$ended) clear_ended_filter(saved$entity_id)
+      clear_ended_filter(draft$ended_ids)
       if (!is.null(draft$day)) session$userData$last_record_day <- draft$day
       if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
       if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)

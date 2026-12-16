@@ -5,6 +5,10 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   const upcoming = '#details .plan-upcoming button';
   const history = page.locator('#details .history-item');
   const feedLink = page.locator('.quick-link[data-kind="feed"] input');
+  const reselectDay = async () => {
+    await tap('#performed_day input');
+    await tap('.datepicker-dropdown td.day.active');
+  };
   const empty = () => page.locator('#details .plan-upcoming').filter({hasText:/^No upcoming items$/}).waitFor();
   const dialogButton = name => press('#plan_dialog[open]',name);
   const closed = () => page.locator('#plan_dialog[open]').waitFor({state:'detached'});
@@ -56,6 +60,8 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await fill('medium','Linked fixture');
   assert.equal(await feedLink.isChecked(),false);
   await feedLink.check();
+  await reselectDay();
+  assert.ok(await feedLink.isChecked());
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await empty();
@@ -81,6 +87,15 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.equal(await observationLink.locator('input').isChecked(),false);
   assert.match(await observationLink.innerText(),/today’s observation · G01/);
   await screenshot('observation-link-today');
+  await observationLink.locator('input').check();
+  await reselectDay();
+  assert.ok(await observationLink.locator('input').isChecked());
+  const today = await page.locator('#performed_day input').inputValue();
+  const yesterday = await page.evaluate(day=>window.cultrDates.add(day,-1),today);
+  await change('#performed_day input',yesterday);
+  assert.ok(await observationLink.isHidden());
+  await change('#performed_day input',today);
+  assert.equal(await observationLink.locator('input').isChecked(),false);
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();

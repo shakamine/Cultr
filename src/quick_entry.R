@@ -32,12 +32,10 @@ quick_data <- function(f,zone) {
          lastFeed=paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)),
          scheduled=f$scheduled[[r$id]]$id)
   })
+  labels <- plan_link_labels(f$items)
   items <- lapply(f$items,function(i)
-    list(id=i$id,kind=i$kind,group=i$group_id,label=plan_link_label(i),day=i$day,
+    list(id=i$id,kind=i$kind,group=i$group_id,label=labels[[i$id]],day=i$day,
          count=i$amounts$sampled_quantity))
-  labels <- vapply(items,`[[`,"","label")
-  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
-  for (i in which(repeated)) items[[i]]$label <- paste(labels[i],substr(items[[i]]$id,1,8),sep=" · ")
   json(list(groups=unname(groups),items=unname(items),token=f$token,
             today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
 }
@@ -122,7 +120,7 @@ save_quick_entries <- function(db,f,entries,zone,ctx) {
       r <- f$groups[[values$id]]
       tryCatch({
         kind <- if (isTRUE(values$quick_feed)) "feed" else "observe"
-        op <- form_operation(list(group=r,kind=kind,quick=TRUE),values,zone)
+        op <- form_operation(list(group=r,kind=kind),values,zone)
         checked <- validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
         links <- quick_links(f,r,values,op)
         draft <- draft_operation(db,checked$operation)

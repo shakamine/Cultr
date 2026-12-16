@@ -48,12 +48,14 @@ test_group_records <- function() {
     f <- list(kind=kind,group=list(id=group))
     input <- list(performed_day=as.Date(day),performed_mode="day",confluence_pct=0,
       medium="Routine",treatment="Repeat",performed_by="User",note="Kept")
-    stopifnot(form_operation(f,input,zone)$confluence_pct==0)
+    if (kind=="feed") input$sampled_quantity <- 2L
+    op <- form_operation(f,input,zone)
+    stopifnot(identical(op$confluence_pct,0),identical(op$sampled_quantity,input$sampled_quantity))
     input$confluence_pct <- NULL
     op <- form_operation(f,input,zone)
     d <- call("preview_operation",operation=op)
     stopifnot(is.null(d$observation),d$changes$events_added==1L,d$changes$observations_added==0L,
-              is.null(op$confluence_pct),op$note=="Kept")
+              is.null(op$confluence_pct),is.null(op$sampled_quantity),op$note=="Kept")
     commit(d)
     stopifnot(current()$last_confluence_pct==25,compare()$groups[[1]]$observations==2L)
   }

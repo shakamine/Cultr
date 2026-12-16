@@ -35,7 +35,7 @@ test_freeze_passage <- function() {
   plan <- new_plan(db,"Shared work")
   item <- plan_insert(db,list(plan_id=plan,kind="freeze",group_id=parent,day=day))
   d <- operation(lot)
-  links <- plan_link_preview(db,d,item,TRUE)
+  links <- plan_link_preview(db,d,item)
   stopifnot(!length(d$warnings),d$changes$allocated_ml==1,group(parent)$quantity==3L,
     nrow(query(db,"SELECT * FROM frozen_stocks"))==0,links$preferred==item)
   event <- commit(d,plan_link_inputs(links,list(plan_link=item)))
