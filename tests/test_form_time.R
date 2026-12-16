@@ -50,6 +50,13 @@ stopifnot(typed("00:00")=="2026-12-10T05:00:00Z",
           performed_value(list(performed_mode="day",performed_day=as.Date("2026-11-01"),
                                performed_clock="01:39"),zone)=="2026-11-01",
           local_time(NULL,zone)=="Unknown")
+edit_clock <- function(instant) {
+  input <- htmltools::tagQuery(performed_input(zone,instant))$find("#performed_clock")
+  input$selectedTags()[[1]]$attribs$value
+}
+stopifnot(edit_clock("2026-12-10T14:37:00Z")=="09:37",
+          edit_clock("2026-11-01T05:39:00Z")=="01:39 EDT",
+          edit_clock("2026-11-01T06:39:00Z")=="01:39 EST")
 dates <- c("2026-12-10",NA_character_,"2026-12-10T05:00:00Z")
 stopifnot(identical(local_time(dates,zone),c("2026-12-10",NA,"2026-12-10 00:00")),
           identical(local_time(dates,zone,compact=TRUE),c("Dec 10",NA,"Dec 10, 00:00")),

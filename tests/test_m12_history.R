@@ -40,7 +40,10 @@ test_history_browser <- function() {
     list(field="note",replacement_note="Attached note")))
   commit_edit(db,f,values,ctx)
   edited <- row(history(),feed$event_id)
-  stopifnot(identical(ids(history()),ids(before)),edited$medium=="New",edited$note=="Attached note",
+  # MCP exposes the two corrections separately. History groups them under the Feed.
+  mcp <- call("get_culture_history",group_id=child,limit=100L)$events
+  stopifnot(sum(vapply(mcp,`[[`,"","kind")=="correct")==2L,
+    identical(ids(history()),ids(before)),edited$medium=="New",edited$note=="Attached note",
     length(edited$edits)==1L,length(edited$edits[[1]]$fields)==2L,
     edited$edits[[1]]$editor=="Editor",edited$edits[[1]]$reason=="Checked both")
   group <- Filter(function(g) g$id==child,call("list_cultures")$cultures)[[1]]
@@ -69,7 +72,27 @@ test_history_browser <- function() {
   commit_void(db,preview_void(db,orphan$event_id),"Reviewer","Entered by mistake")
   retired <- as.character(orphaned_history(orphaned_voids(db),zone))
   stopifnot(grepl("Withdrawn",retired),grepl("Entered by mistake",retired),
-    !grepl("data-correct-id|data-void-id",retired),!nrow(query(db,"PRAGMA foreign_key_check")))
+    !grepl("data-correct-id|data-void-id",retired))
+
+  # A later vessel correction must not change the units saved at cancellation.
+  flask <- save("register_vessel",name="T25",unit="flask")$entity_id
+  birth <- save("register_group",label="Vessel review",quantity=4L,cell_line_id=line,vessel_id=vessel)
+  id <- birth$entity_id
+  end <- save("end",group_id=id,quantity=1L,occurred_at=day)
+  commit_void(db,preview_void(db,end$event_id))
+  freeze <- save("freeze",group_id=id,quantity=2L,vials=1L,occurred_at=day)
+  commit_void(db,preview_void(db,freeze$event_id))
+  g <- group_snapshot(db,id)
+  form <- list(group=g,event_id=birth$event_id,version=change_version(db),target=edit_target(db,birth$event_id,g))
+  commit_edit(db,form,list(birth=list(vessel_id=flask)),ctx)
+  current <- Filter(function(g) g$id==id,call("list_cultures")$cultures)[[1]]
+  entries <- group_history(db,id)$events
+  render <- function(record) as.character(history_event(row(entries,record$event_id),current,zone))
+  stopifnot(grepl("4 × T25",render(birth)),grepl("4 flasks",render(birth)),
+            grepl("1 dish ended",render(end)),!grepl("flask",render(end)),
+            grepl("2 dishes harvested for freezing",render(freeze)),!grepl("flask",render(freeze)),
+            !nrow(query(db,"PRAGMA foreign_key_check")))
+
   # Optional browser fixture. VACUUM INTO refuses to overwrite a database.
   path <- Sys.getenv("CULTR_HISTORY_FIXTURE")
   if (nzchar(path)) execute(db,"VACUUM INTO ?",path)

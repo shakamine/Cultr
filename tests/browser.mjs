@@ -566,6 +566,8 @@ await runBrowser(url, mode, async controls => {
     assert.match(await changes('harvest_supernatant'),/0\.5 mL\s*→\s*500 μL/);
     await click('action_harvest_cells');
     assert.equal(await page.locator('#quantity-limit').innerText(),'Max 5');
+    await page.locator('#quantity-limit').hover();
+    await page.locator('#cultr_tooltip').filter({hasText:'Use the maximum available quantity.'}).waitFor();
     await save();
     await until(text('5 → 4 active vessels'),'unlabeled cell harvest with no volume');
 
@@ -576,6 +578,8 @@ await runBrowser(url, mode, async controls => {
     await fill('quantity','2');
     await direct();
     await openEdit('harvest_cells');
+    await page.locator('#edit_quantity-limit').hover();
+    await page.locator('#cultr_tooltip').filter({hasText:'Later records may require a lower quantity.'}).waitFor();
     await click('edit_quantity-limit');
     assert.equal(await page.locator('#edit_quantity').inputValue(),'3');
     await page.locator('#preview').waitFor();

@@ -187,16 +187,15 @@ mount_backups <- function(input,session,db,zone,runtime) {
       if (a$op %in% c("download","restore","delete")) {
         id <- a$id
         if (!scalar_text(id)) invalid("backup","Select a backup.")
-        path <- backup_path(store,id)
-        row <- backup_catalog(store,function(catalog)
-          records(query(catalog,"SELECT kind,created_at,note,CAST(size AS REAL) AS size FROM history WHERE id=?",id))[[1]])
+        preview <- if (a$op=="restore") backup_preview(store,backup_file(store,id))
+        row <- preview$source %||% backup_selection(store,id)
         if (a$op=="download") {
-          if (!isTRUE(file.size(path)==row$size))
+          if (!isTRUE(file.size(row$path)==row$size))
             invalid("backup","This backup is incomplete. Choose another backup.")
           name <- paste0("Cultr-",gsub("[-:]","",row$created_at),"-",substr(id,1,6),".sqlite")
           download <- list(id=id,name=name,size=row$size)
           if (isTRUE(a$via_session)) {
-            backup_send_parts(session,path)
+            backup_send_parts(session,row$path)
           } else {
             download$url <- session$registerDownload(paste0("backup_",id),name,
               "application/octet-stream",function(file) {
@@ -209,7 +208,7 @@ mount_backups <- function(input,session,db,zone,runtime) {
           type <- switch(row$kind,manual="Manual",automatic="Automatic",
                          before_restore="Before restore",before_reset="Before reset")
           title <- paste(c(type,local_time(row$created_at,zone),row$note),collapse=" · ")
-          offer(a$op,title,id,if (a$op=="restore") backup_preview(store,path))
+          offer(a$op,title,id,preview)
         }
         return()
       }

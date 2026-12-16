@@ -144,6 +144,8 @@ Generate both views from typed relations. A graph database is unnecessary for th
 
 **As planned.** Offer the scheduled item from Record now or a choice of matching pending items in Cultures. Copy supplied fields into the editable draft on request. Preserve unrelated entries. Recheck the item revision and retain the normal Preview and save steps. A different actual quantity requires no explanation. Keep the plan and actual record separately and use only committed records for inventory.
 
+For Passage, reserve matching destination labels first. Assign unmatched names to blank tabs or add tabs as needed. Apply unnamed destinations to the remaining tabs in order. If the result would exceed 50 tabs, leave the draft unchanged.
+
 A plan can span multiple groups and dates. Its name is optional. **Schedule** in group details starts with that group selected. Allow a single item to be saved directly without first creating or naming a plan. **Add another** adds items to the same plan. A one-item plan can grow later.
 
 **Postpone from here.** A pending dated item can start a shift by a positive whole number of calendar days. Include that item and pending items with later dates in the same plan ID across groups. Include the whole starting day for a date-only item. For a timed item, include only timed items at or after its time on that day. Preserve local times and reject a shift to a nonexistent local time. Preview the old and new weekdays, dates and times before confirmation. Recheck all affected IDs and revisions inside a single transaction. A conflict requires a fresh preview. Keep the optional reason in each item's schedule history.
@@ -307,7 +309,7 @@ Create at most one backup on a visit, even if multiple intervals have elapsed. O
 
 **Storage and transfer.** Store backups in `<database path>.backups/` on the machine running Cultr. Keep the catalog, history and policy outside the database being restored. Each backup is a standalone SQLite file (`.sqlite`) containing the committed application data. Let the user download a selected backup from the Shiny UI and upload a Cultr backup up to 128 MiB for restoration, including one from another installation. Keep these transfers outside MCP.
 
-**Restore preview.** Let the user choose a stored backup or an uploaded file. Verify a separate copy before offering restoration. Check that it is a Cultr database, verify SQLite integrity and foreign keys, and require the current application ID, schema version and exact schema. Reject corrupt, unrelated or incompatible files. Uploading, validating or previewing a file must leave the active database untouched.
+**Restore preview.** Verify a separate copy of the selected backup. Check SQLite integrity, foreign keys, JSON syntax, application ID, schema version and exact schema. Reject WAL-mode files because recent changes may be in a separate file. Direct users to **Download** in **Backup history** for a standalone copy. Uploading, validating or previewing a file must leave the active database untouched.
 
 Show **Current** and **Restore target** side by side. Compare active cultures, total groups, records, frozen vials and the latest record timestamp. Require explicit confirmation. If the current data or the selected target changes after preview, require a fresh comparison and confirmation.
 
@@ -371,7 +373,7 @@ Whenever Preview is available, place it at the far right and give it the primary
 
 **Preview layout.** Show the performed date and optional time above the result. Group sources, measurements, destinations and frozen stock into cards that stack on small screens. Keep quantities, remaining balances and requested amounts visible. Show **/ cm²** beside known density values in Preview, History and Compare details. Use **Counter reading** and **Entered values** for additional details. For changes, show the old and new values together and identify affected records. Preserve the calendar for schedule previews and the page layout for print previews.
 
-**Quantity limits.** For vessel counts and managed vial withdrawals with an inventory limit, show **Max** and the available quantity beside the field. Selecting it fills the field. Recalculate Split limits as the other destinations change. Keep user-entered values intact when the limit changes and validate the complete record on preview or save.
+**Quantity limits.** For vessel counts and managed vial withdrawals with an inventory limit, show **Max** and the available quantity beside the field. Selecting it fills the field. In History edits, explain in the tooltip that later records may impose a lower limit. Recalculate Split limits as the other destinations change. Keep user-entered values intact when the limit changes and validate the complete record on preview or save.
 
 **Validation and decisions.** Run the same validation, conflict checks and duplicate protection on both save paths. If a choice is still needed, such as which scheduled item to complete, ask for that choice before committing. Avoid unnecessary warnings about omitted optional details. MCP writes continue to require preview and explicit commit.
 
@@ -442,7 +444,7 @@ Keep each stock linked to its source and thaw history by ID. In **Frozen stock**
 
 **Freezing details.** Both Freeze forms allow an optional freezing medium and a positive optional volume per vial in mL. Offer the three most recently entered distinct freezing media, ignoring case and blanks. Corrections replace the saved values without changing entry order. Keep these fields independent of culture medium and suspension volume.
 
-**Thaw date corrections.** Editing a managed or external Thaw in History changes the event and the start of the shared episode together. Preview identifies related Split groups. Keep stock draws in entry order, preserve downstream dates, and reject conflicts with later records from any participant. See the [acceptance criteria](roadmap.md#thaw-date-correction).
+**Culture start corrections.** Editing the start of a registered culture or the date of a managed or external Thaw updates the shared episode. Preview identifies affected Split groups, including changes to or from an unknown start. Update the Thaw event together with its episode. Keep stock draws in entry order, preserve downstream dates, and reject conflicts with later records from any participant. See the [acceptance criteria](roadmap.md#thaw-date-correction).
 
 **Freeze & Passage.** Start from either form, carrying Freeze entries into Passage. Record one Passage with one optional stock of one or more vials. Deduct each source once and include known vial cell counts in the shared balance check. Keep the source passage number for the stock. Use a single History edit and at most one linked Freeze or Passage task. Protect recorded Thaws when editing or voiding the combined record.
 
@@ -514,7 +516,7 @@ Recheck the link and item revision before saving. Commit the record cancellation
 
 **Edited.** Show a compact **Edited** button on each corrected record. Expand **Change history** inline without leaving the current position. Show when each correction was saved, who made it, the changed fields with their previous and replacement values, and any reason supplied. Keep fields changed in one save together. Collapsing the panel restores the compact row.
 
-**Show voided.** Add an unchecked **Show voided** checkbox to the History header. When selected, show canceled records in their original chronological positions, clearly marked **Voided**, with their previous edits and cancellation details available for review. Keep these entries read-only.
+**Show voided.** Add an unchecked **Show voided** checkbox to the History header. When selected, show canceled records in their original chronological positions, clearly marked **Voided**, with their previous edits and cancellation details available for review. Keep these entries read-only and retain the vessel unit recorded at cancellation.
 
 ##### M12-2f Browsing group history
 
@@ -532,7 +534,7 @@ Recheck the link and item revision before saving. Commit the record cancellation
 
 **One editor.** Start with one item. Keep the item type, group, date, weekday and **Add dates** visible. Show a task title when needed. Allow the draft to grow with **Add another** and **Duplicate item**. A plan name stays optional.
 
-**Planned quantities.** Keep this section outside **More options**. All quantities remain optional. Show existing values when editing, duplicating or planning from History, including for operations that normally start collapsed.
+**Planned quantities.** Keep this section outside **More options**. All quantities remain optional. Show existing values when editing, duplicating or planning from History, including for operations that normally start collapsed. Preserve an empty Passage destination list when editing or duplicating a saved item.
 
 | Operation | Initial display |
 | --- | --- |

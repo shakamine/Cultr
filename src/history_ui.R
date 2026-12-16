@@ -116,12 +116,17 @@ history_changes <- function(e,zone,id) {
 history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
   lot <- e$details$operation$freeze
   operation <- if (!is.null(lot)) "Freeze & Passage" else history_kind(e$kind)
+  void <- !is.null(e$voided)
+  if (void) {
+    # Keep the viewed group's identity for inherited rows, but use the vessel saved at Void.
+    group$vessel <- e$vessel
+    group$quantity_unit <- e$quantity_unit
+  }
   scope <- history_scope(e,group)
   entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
                    local_time(e$recorded_at,zone)),collapse=" · ")
   secondary <- if (e$kind!="note") e$note
   inherited <- !is.null(e$history_group_id) && e$history_group_id!=group$id
-  void <- !is.null(e$voided)
   edited <- length(e$edits)>0L
   changes_id <- paste0(prefix,"-changes-",e$id)
   tags$article(class=if (void) "history-item history-voided" else "history-item",
@@ -141,7 +146,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
       div(class="history-body",
         if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
         if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
-        if (e$kind %in% lifecycle_kinds) lifecycle_history(e$kind,e$details,group$quantity_unit,zone),
+        if (e$kind %in% lifecycle_kinds) lifecycle_history(e$kind,e$details,group$quantity_unit),
         div(class="history-meta",
           if (void && e$kind=="register_group") tagList(
             tags$span(tags$strong("Cell line"),paste(c(e$cell_line,e$clone),collapse=" / ")),

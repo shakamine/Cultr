@@ -203,7 +203,7 @@ revise_event_time <- function(db,changes) {
   refresh_day_order(db,position,c(changes$previous,value),"replacement_at",changes$target_kind)
 }
 
-# Rebuild from the edited or withdrawn record in entry order. Return the kinds
+# Rebuild only records after the edited or withdrawn record. Return the kinds
 # that moved, since an untimed Feed can move when another record changes.
 refresh_day_order <- function(db,position,times,field,edited=NULL) {
   zone <- display_zone()
@@ -214,7 +214,7 @@ refresh_day_order <- function(db,position,times,field,edited=NULL) {
   for (day in dates) {
     later <- records(query(db,"SELECT e.id,e.kind,d.sort_at FROM event_day_order d
       JOIN events e ON e.id=d.event_id WHERE e.occurred_at=?
-      AND e.rowid>=? ORDER BY e.rowid",day,position))
+      AND e.rowid>? ORDER BY e.rowid",day,position))
     if (!length(later)) next
     bounds <- day_bounds(day,zone)
     for (e in later) {

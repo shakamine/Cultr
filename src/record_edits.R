@@ -77,13 +77,13 @@ revise_episode_start <- function(db,g,target,ch) {
   precision <- if (is.null(value)) "unknown" else if (day_only(value)) "date" else "second"
   execute(db,"UPDATE episodes SET started_at=?,started_on=?,start_precision=? WHERE id=?",
           if (precision=="second") value,if (precision=="date") value,precision,g$episode_id)
-  if (!thaw) {
+  if (thaw) {
+    revise_event_time(db,ch)
+    if (!is.null(target$detail$stock_id))
+      execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE id=?",target$detail$stock_id)
+  } else {
     refresh_day_order(db,target$event_order,c(ch$previous,value),ch$field,"culture_start")
-    return(NULL)
   }
-  revise_event_time(db,ch)
-  if (!is.null(target$detail$stock_id))
-    execute(db,"UPDATE frozen_stocks SET revision=revision+1 WHERE id=?",target$detail$stock_id)
   related <- records(query(db,"SELECT id,label FROM culture_groups WHERE episode_id=? AND id!=? ORDER BY rowid",
                            g$episode_id,g$id))
   lapply(related,function(row) list(group_id=row$id,label=row$label,metric="Culture start",

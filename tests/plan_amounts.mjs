@@ -204,6 +204,30 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   assert.equal(await value('#dest_2_ratio'),'7');
   await dismiss();
 
+  // Keep an unrelated named tab intact. Use the blank tab for A and append B.
+  await click('action_passage');
+  await page.locator('#use_planned').waitFor();
+  await fill('dest_1_label','Fixture X');
+  await fill('dest_1_quantity','6');
+  await fill('dest_1_ratio','13');
+  await click('add_output');
+  await page.locator('#dest_2_label').waitFor({state:'attached'});
+  await tap('#use_planned');
+  await waitValue('#harvested','2');
+  assert.equal(await value('#dest_1_label'),'Fixture X');
+  assert.equal(await value('#dest_1_quantity'),'6');
+  assert.equal(await value('#dest_1_ratio'),'13');
+  assert.equal(await value('#dest_2_label'),'Fixture A');
+  assert.equal(await value('#dest_2_quantity'),'3');
+  assert.equal(await value('#dest_2_ratio'),'7');
+  await waitValue('#dest_3_label','Fixture B');
+  await waitValue('#dest_3_cells','9,100');
+  await fill('dest_2_quantity','1');
+  await tap('#use_planned');
+  await waitValue('#dest_2_quantity','3');
+  assert.equal(await page.locator('#destination_tabs a').count(),3);
+  await dismiss();
+
   // Verify a non-default volume unit and the other vial display mode.
   for (const [kind,fields,expected] of [
     ['harvest_supernatant',{quantity:'2',volume:'14',volume_unit:'uL'},

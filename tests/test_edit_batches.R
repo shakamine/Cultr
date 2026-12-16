@@ -89,6 +89,27 @@ test_edit_batches <- function() {
   saved <- commit_edit(db,draft(feed),together,ctx)
   stopifnot(!length(saved$impact),group_snapshot(db,first)$revision==revision+1L)
 
+  # The registration start belongs to the whole episode, including nested splits.
+  members <- c(id,first,second,third)
+  starts <- function() lapply(members,function(g) group_snapshot(db,g)$started_on)
+  revisions <- function() vapply(members,function(g) group_snapshot(db,g)$revision,0)
+  check_start <- function(before,after) {
+    form <- draft(registration)
+    values <- list(birth=list(culture_start=after))
+    prior <- revisions()
+    preview <- review_edit(db,form,values)
+    stopifnot(preview$required,identical(vapply(preview$impact,`[[`,"","group_id"),members[-1]),
+              all(vapply(preview$impact,function(i) i$metric=="Culture start" &&
+                identical(i$previous,before) && identical(i$replacement,after),TRUE)),
+              identical(starts(),rep(list(before),length(members))),identical(revisions(),prior))
+    saved <- commit_edit(db,form,values,ctx)
+    stopifnot(identical(preview$impact,saved$impact),all(revisions()==prior+1L),
+              identical(starts(),rep(list(after),length(members))))
+  }
+  check_start(NULL,"2026-01-30")
+  check_start("2026-01-30","2026-01-31")
+  check_start("2026-01-31",NULL)
+
   # Unit changes must be intelligible both before and after saving a batch.
   check_units <- function(receipt,values,before,after) {
     form <- draft(receipt)

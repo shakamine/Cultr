@@ -442,7 +442,7 @@ preview_operation <- function(db, op) {
 }
 
 apply_operation <- function(db, op, revision, ctx, now) {
-  id <- new_id(db)
+  id <- op$group_id %||% new_id(db)
   kind <- op$kind
   if (kind == "register_cell_line") {
     execute(db, "INSERT INTO cell_lines VALUES (?,?,?,?,?,?)", id, op$name, op$clone, op$source, op$note, now)
@@ -459,12 +459,11 @@ apply_operation <- function(db, op, revision, ctx, now) {
             op$started_at, op$started_on, precision, op[["passage"]], NULL)
     execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)", id, episode, op$label,
             op$vessel_id, op$quantity, op$medium, op$treatment, op$location)
+    quantity <- op$quantity
   } else {
-    id <- op$group_id
-    execute(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=?", id)
+    quantity <- query(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=? RETURNING quantity", id)$quantity
   }
   event <- new_id(db)
-  quantity <- require_group(db, id)$quantity
   execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, kind, op$occurred_at %||% utc_minute(now),
           now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity, revision, op$note, op$medium)
   if (kind=="register_group" && !is.null(op$seed_live_per_unit))

@@ -184,6 +184,42 @@ export async function exerciseBackup(tab) {
   assert.equal(name,normal.name);
   assert.ok(data.equals(normal.data));
 
+  // Return headers, then stall the body. Control the deadline so we can
+  // check that an unrelated Shiny form still opens before the fallback.
+  await page.evaluate(()=>{
+    const fetch=window.fetch, timeout=AbortSignal.timeout;
+    const deadline=new AbortController();
+    AbortSignal.timeout=ms=>{
+      AbortSignal.timeout=timeout;
+      window.downloadTimeout=ms;
+      return deadline.signal;
+    };
+    window.fetch=async (url,options)=>{
+      if (!url.includes('/download/')) return fetch(url,options);
+      window.fetch=fetch;
+      return {ok:true,blob:()=>new Promise((resolve,reject)=>{
+        options.signal.addEventListener('abort',()=>reject(options.signal.reason));
+        window.expireDownload=()=>deadline.abort();
+      })};
+    };
+  });
+  async function whileStalled() {
+    await page.waitForFunction(()=>!!window.expireDownload);
+    const timeout=await page.evaluate(()=>window.downloadTimeout);
+    assert.ok(timeout>0 && timeout<=30000);
+    await tap('#tab_cultures');
+    await tap('#feed');
+    await page.locator('#shiny-modal #medium').waitFor();
+    await tap('.modal-footer [data-dismiss=modal]');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
+    await openBackups(page);
+    assert.ok(await page.locator('#backup_now').isDisabled());
+    await page.evaluate(()=>window.expireDownload());
+  }
+  const [retried]=await Promise.all([downloadBackup(manual),whileStalled()]);
+  assert.ok(retried.data.equals(normal.data));
+  assert.ok(await page.locator('#backup_now').isEnabled());
+
   // A save in another tab invalidates the displayed comparison. A rejected
   // restore must leave both the new record and the backup history intact.
   const other = await tab.openTab();
@@ -209,6 +245,10 @@ export async function exerciseBackup(tab) {
   await message.filter({hasText:'.sqlite extension'}).waitFor();
   await upload.setInputFiles({name:'invalid.sqlite',mimeType:'application/octet-stream',buffer:Buffer.from('Invalid')});
   await message.filter({hasText:/damaged or incompatible.*another Cultr \.sqlite backup/i}).waitFor();
+  const wal=Buffer.from(data);
+  wal[18]=wal[19]=2; // SQLite WAL read and write format versions.
+  await upload.setInputFiles({name:'live.sqlite',mimeType:'application/octet-stream',buffer:wal});
+  await message.filter({hasText:/missing recent changes.*Download in Backup history/}).waitFor();
   assert.ok(!await dialog.isVisible());
   await action(manual,'Restore');
   await preview('3','2');

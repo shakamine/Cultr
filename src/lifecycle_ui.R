@@ -190,14 +190,8 @@ lifecycle_inputs <- function(kind, group, zone, presets=character(), freezing_me
     record_notes())
 }
 
-lifecycle_history <- function(kind, detail, unit, zone) {
+lifecycle_history <- function(kind, detail, unit) {
   ch <- detail$changes
-  if (kind == "correct") {
-    return(tagList(
-      if (!is.null(ch$anchor)) p(paste("Starting group ·",ch$anchor)) else
-        p(paste(c(title_for[[ch$target_kind]],if (!is.null(ch$target_at)) local_time(ch$target_at,zone)),collapse=" · ")),
-      impact_ui(ch$impact,show_ids=TRUE)))
-  }
   if (kind == "thaw") {
     origin <- if (identical(ch$source_type, "external"))
       paste(c("External vials",ch$source,paste(ch$vials_used,"thawed")),collapse=" · ") else

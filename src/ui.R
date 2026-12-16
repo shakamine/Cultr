@@ -519,12 +519,14 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (length(m$vessels)) lapply(m$vessels,reference_row_ui,"edit_vessel")
       else p("No vessels registered."), actionButton("add_vessel", "Register vessel")))
   })
-  begin_form <- function(kind, row = NULL) {pending(NULL); form(list(kind = kind, group = row))}
+  begin_form <- function(kind, group=NULL, ...) {
+    pending(NULL)
+    form(list(kind=kind,group=group,...))
+  }
   reference_form <- function(kind,id=NULL) {
     editing <- kind %in% reference_edits
     row <- if (editing) reference_row(db,kind,id)
-    pending(NULL)
-    form(list(kind=kind,reference_id=id,original=row))
+    begin_form(kind,reference_id=id,original=row)
     history <- if (editing) records(query(db,"SELECT * FROM reference_edits WHERE reference_id=? ORDER BY seq DESC",id))
     record_modal(title_for[[kind]],topic="reference",kind=kind,
       if (kind %in% c("register_cell_line","edit_cell_line")) tagList(
@@ -606,8 +608,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       return()
     }
     external <- is.null(stock)
-    begin_form("thaw")
-    form(list(kind="thaw", stock_id=stock$id, external=external))
+    begin_form("thaw",stock_id=stock$id,external=external)
     operation_modal(if (external) "Thaw external vials" else paste("Thaw ·", stock_display(stock$label,stock$id)),scheduled=scheduled,
       performed_input(zone),
       if (external) tagList(
@@ -647,8 +648,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     req(identical(pick$id,id))
     row <- group_snapshot(db,id)
     birth <- group_creation_event(db,id)
-    pending(NULL)
-    form(list(kind="correct",group=row,event_id=birth$id,version=change_version(db)))
+    begin_form("correct",row,event_id=birth$id,version=change_version(db))
     record_modal(paste("Edit passage ·",row$label,"·",substr(id,1,8)),topic="passage-number",kind="passage_number",
       wide_field(numericInput("edit_passage","Passage number",row$passage %||% NA,min=0,step=1)),
       textInput("reason","Reason for edit (optional)"),operator_input("Edited by"))
@@ -676,7 +676,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (current$id!=row$id || !event$kind %in% c("register_group","thaw"))
       target$fields <- setdiff(target$fields,"passage")
-    pending(NULL)
     if (event$kind %in% branch_kinds) {
       moved <- if (event$kind=="passage") target$detail$operation$harvested else
         target$target_quantity-target$detail$changes$remaining
@@ -687,7 +686,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       row$quantity_unit <- vessel$unit
       branch_form(event$kind,row,target=target)
     } else {
-      form(list(kind="correct",group=row,event_id=event$id,target=target,version=change_version(db)))
+      begin_form("correct",row,event_id=event$id,target=target,version=change_version(db))
       record_modal(paste("Edit",title_for[[event$kind]],"·",row$label),topic="corrections",
                    record_edit_inputs(target,zone,recent_media(db),preset_choices(),recent_freezing_media(db)),
                    void_action=void_button(db,form()))
@@ -822,10 +821,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
     }
     unit <- row$quantity_unit %||% "vessel"
-    begin_form(kind,row)
-    form(list(kind=kind,group=row,vessels=vessels,source_unit=unit,source_vessel=source_vessel,
-              target=target,event_id=target$id,version=change_version(db),
-              destination_ids=if (editing) vapply(target$detail$children,`[[`,"","group_id")))
+    begin_form(kind,row,vessels=vessels,source_unit=unit,source_vessel=source_vessel,
+               target=target,event_id=target$id,version=if (editing) change_version(db),
+               destination_ids=if (editing) vapply(target$detail$children,`[[`,"","group_id"))
     initial <- max(1L,length(destinations))
     dest_ids(seq_len(initial))
     next_row(initial+1L)
