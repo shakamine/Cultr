@@ -365,17 +365,13 @@
         timeToggle.setAttribute('aria-expanded',String(open));
       }
       const dayName = el('span','pe-weekday');
-      const clear = button('Clear',null,()=>{ day.value=''; updateDay(); syncStart?.(); day.focus(); },'pe-clear');
-      clear.setAttribute('aria-label','Clear date');
+      const clear = Object.assign(el('button','pe-clear','Clear'),{type:'button'});
       const dateLabel = labeled('Date',day,'pe-day',dayName);
       const updateDay = () => {
         dayName.textContent = day.value ? weekday(day.value) : 'Unscheduled';
         time.disabled = timeToggle.disabled = !day.value;
         clear.hidden = !day.value;
       };
-      day.addEventListener('input',updateDay);
-      if (mode!=='new') day.addEventListener('change',()=>{ updateDay(); syncStart(); syncGroups(); });
-      updateDay();
       const notes = Object.assign(el('textarea','form-control'),{name:'notes',maxLength:2000,rows:2,value:source.notes || ''});
       const noteLabel = labeled('Notes',notes,'pe-notes',optional());
       const remove = button(source.id ? 'Omit' : 'Remove', null,()=>{
@@ -410,6 +406,17 @@
           onChange:()=>{ syncGroups(); updateActions(); }});
         dateField.append(div('pe-date-tools',r.dates.toggle,clear));
         block.append(r.dates.root);
+      } else {
+        const changeDay=()=>{ updateDay(); syncStart(); syncGroups(); };
+        day.addEventListener('input',updateDay);
+        day.addEventListener('change',changeDay);
+        clear.setAttribute('aria-label','Clear date');
+        clear.addEventListener('click',()=>{
+          day.value='';
+          changeDay();
+          day.focus();
+        });
+        updateDay();
       }
       block.append(taskLabel,target.plannedLabel,destinations);
       r.amounts=window.cultrPlanAmounts(source,{el,div,field,select,labeled,optional,rowKey:target.key});
@@ -613,25 +620,30 @@
     });
 
     let syncStart;
-    if (copying || editing) {
+    if (copying || editing || history) {
       const start=field('start',{type:'date',id:'pe-start',required:true,max:'9999-12-31'});
       const week=el('span','pe-weekday');
       const shift = div('pe-shift',labeled(copying?'First date for copies':'Move first date to',start,'',week),
         el('span','pe-hint','Shift all dated items together. Times and spacing stay the same.'));
-      const firstDay=()=>draft.map(r=>r.day.value).filter(Boolean).sort()[0];
+      const draftDays=()=>draft.flatMap(r=>r.dates?.days() || [r.day.value]).filter(Boolean).sort();
       syncStart=()=>{
-        const first=firstDay();
-        shift.hidden=start.disabled=!first || (editing && draft.length===1);
+        const days=draftDays();
+        const first=days[0], last=days.at(-1);
+        shift.hidden=start.disabled=!first || (editing && draft.length===1) || (history && first===last);
+        if (first) start.max=addDays('9999-12-31',dayNumber(first)-dayNumber(last));
         start.value=first || '';
         week.textContent=first ? weekday(first) : '';
       };
       start.addEventListener('change',()=>{
         if (!start.validity.valid) { week.textContent=''; return; }
-        const offset=dayNumber(start.value)-dayNumber(firstDay());
+        const offset=dayNumber(start.value)-dayNumber(draftDays()[0]);
         for (const r of draft) {
           if (!r.day.value) continue;
-          r.day.value=addDays(r.day.value,offset);
-          r.updateDay();
+          if (r.dates) r.dates.shift(offset);
+          else {
+            r.day.value=addDays(r.day.value,offset);
+            r.updateDay();
+          }
         }
         syncGroups();
         updateActions();

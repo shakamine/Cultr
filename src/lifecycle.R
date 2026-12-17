@@ -77,10 +77,10 @@ plan_thaw <- function(db, op) {
   list(operation=op, expected_revision=revision, changes=changes)
 }
 
-plan_lifecycle <- function(db, op) {
+plan_lifecycle <- function(db, op, draft_id=NULL) {
   if (op$kind == "thaw") return(plan_thaw(db, op))
   group <- group_snapshot(db, op$group_id)
-  if (op$kind == "correct") return(plan_correction(db, op, group))
+  if (op$kind == "correct") return(plan_correction(db, op, group, draft_id))
   if (group$status != "active")
     cultr_error("CONFLICT",sprintf('Group "%s" has ended. Choose an active group.',group$label),"group_id")
   check_time(db,group,op,structural=op$kind!="harvest_supernatant")

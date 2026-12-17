@@ -10,8 +10,7 @@ planned_date_hint <- function(scheduled) {
 # Offer a transfer only for the requested item or exact group and operation.
 # The ordinary Preview/Save path still validates the record and confirms the link.
 plan_record_bar <- function(db,f,scheduled) {
-  if (!f$kind %in% names(plan_amount_fields) ||
-      (f$kind=="split_group" && f$group$quantity==1L)) return(NULL)
+  if (!f$kind %in% names(plan_amount_fields)) return(NULL)
   if (!is.null(scheduled)) {
     if (is.null(scheduled$amounts)) return(NULL)
     items <- list(scheduled)
@@ -89,7 +88,7 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
     number(paste0("dest_",ids[1],"_quantity"),a$quantity)
     return(invisible(NULL))
   }
-  for (key in c("quantity","vials","sampled_quantity","harvested","seed_live_per_unit",
+  for (key in c("quantity","vials","harvested","seed_live_per_unit",
                 "cells_per_vial","wells_per_vial","confluence_pct")) number(key,a[[key]])
   if (!is.null(a$cells_per_vial)) updateRadioButtons(session,"vial_mode",selected="cells")
   if (!is.null(a$wells_per_vial)) updateRadioButtons(session,"vial_mode",selected="wells")

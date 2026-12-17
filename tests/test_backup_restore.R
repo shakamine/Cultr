@@ -40,7 +40,8 @@ test_backup_restore <- function() {
   latest <- query(db, "SELECT recorded_at FROM events ORDER BY recorded_at DESC LIMIT 1")$recorded_at
   # A main file copied after a new commit still opens cleanly but is stale.
   query(db, "PRAGMA wal_checkpoint(TRUNCATE)")
-  save_counter_preset(db, "Recent", 2, 1, NULL)
+  # Version 1 backups can still include presets saved by earlier releases.
+  execute(db, "INSERT INTO counter_presets VALUES ('Recent',2,1,NULL)")
   partial <- file.path(root, "main-only.sqlite")
   stopifnot(file.copy(path, partial))
   old <- DBI::dbConnect(RSQLite::SQLite(), partial)
@@ -104,7 +105,7 @@ test_backup_restore <- function() {
   stopifnot(file.copy(file, upload))
   stale <- backup_preview(store, file)
   stopifnot(identical(stale$source, c(manual, list(path=file))))
-  save_counter_preset(db, "After preview", 2, 1, "Instrument")
+  plan_write(db, list(op="save", mode="new", rows=list(list(kind="task", title="Later"))), "UTC")
   reject(backup_restore(store, stale), "CONFLICT")
   live_pending <- draft("register_cell_line", name="Another draft")
   save(draft("register_group", label="C", cell_line_id=receipt$entity_id, vessel_id=vessel, quantity=1L))
@@ -129,6 +130,7 @@ test_backup_restore <- function() {
   before <- backup_restore(store, comparison)
   recovery <- backup_path(store, before$id)
   stopifnot(before$kind == "before_restore", length(backup_history(store)) == 2L,
+            identical(query(db, "SELECT name FROM counter_presets")$name, "Recent"),
             identical(backup_revision(db), saved), identical(hash(upload), fingerprint),
             identical(query(db, "SELECT rowid, id FROM events ORDER BY rowid"), order),
             query(db, "PRAGMA journal_mode")[[1]] == "wal", query(db, "PRAGMA foreign_keys")[[1]] == 1L,

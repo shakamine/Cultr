@@ -24,6 +24,10 @@ fails(cell_counts("live", 1, 1, NaN))
 stopifnot(is.na(cell_counts("live", 0, 5, 0)$total_cells))
 same(cell_counts("total", 3e6, 1, 0)$dead_cells, 3e6)
 same(cell_counts("live", 6e5, 5, 80, uncorrected_dilution = 2), live)
+# JSON integers can exceed the integer range at either multiplication.
+same(cell_counts("total", 30000000L, 2L, 80L, uncorrected_dilution = 100L),
+     cell_counts("total", 3e9, 2, 80))
+same(cell_counts("live", 30000000L, 100L, uncorrected_dilution = 1L)$live_cells, 3e9)
 fails(cell_counts("live", 1, 5, 0))
 fails(cell_counts("total", 1, 0, 80))
 fails(cell_counts("total", -1, 1))

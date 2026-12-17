@@ -80,7 +80,7 @@ For each write, send one `operation` to `preview_operation`, review the changes,
 | --- | --- |
 | Reference data | `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel` |
 | Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `end_treatment`, `note`, `passage`, `split_group` |
-| Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct` |
+| Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct`, `void` |
 
 A `feed` or `treat` with `confluence_pct` also saves an observation. For `feed`, include `sampled_quantity`, `scope` or `value_basis` only with `confluence_pct`. These fields describe the observation.
 
@@ -92,13 +92,39 @@ The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unle
 
 For a combined Freeze & Passage, submit one `passage` with its regular `outputs` and an optional `freeze` object. Include `vials` and any known stock fields (`label`, `storage_location`, `cells_per_vial` or the pair `wells_per_vial` and `confluence_pct`). Keep source quantities and counter fields on the parent operation. Submitting a separate Freeze for the same vessels would deduct them twice.
 
-Standalone and nested Freeze records also accept `freezing_medium` and `volume_per_vial_ml` (positive mL per vial). These optional fields describe the frozen stock. To correct the start of an episode created by Thaw, use **Edit** in Shiny History.
+Standalone and nested Freeze records also accept `freezing_medium` and `volume_per_vial_ml` (positive mL per vial). These optional fields describe the frozen stock.
 
 To preview a vessel registration, send the following object.
 
 ```json
 {"operation":{"kind":"register_vessel","name":"Example dish","unit":"dish"}}
 ```
+
+### Correct or void a record
+
+Use the original event's `id` and owning `group_id` from `get_culture_history`. An inherited event can belong to a different group. Preview one correction at a time. Supply the optional editor in `performed_by` and a `reason` if useful. Ask Codex to show the old and new values, affected groups and warnings before committing.
+
+For example, ask “Find the Thaw that started this group. Preview a change to its start date, list all affected groups and wait for my approval.” With the actual IDs, the preview arguments look like this.
+
+```json
+{"operation":{"kind":"correct","group_id":"<owner ID>","event_id":"<Thaw event ID>","field":"occurred_at","replacement_at":"2026-12-10"}}
+```
+
+| Record | Field and replacement |
+| --- | --- |
+| Register group | `culture_start` with `replacement_at` changes the culture start. Use `clear_value: true` to mark it unknown. The registration timestamp stays intact. |
+| Thaw, Observe, Feed, Treat, End treatment, Note | `occurred_at` with `replacement_at`. The Thaw date also updates the episode start. |
+| Register group and Thaw | `group_label` or `initial_treatment` with `replacement_text`. Use `replacement_id` for `vessel_id` or `cell_line_id`. Managed Thaws keep the stock's cell line. |
+| Register group or Thaw | `replacement_value` for `seed_live_per_unit` on registration or `cells_per_vial` on Thaw. Zero is a recorded value. |
+| Passage, Freeze, Thaw | `measurement` with the complete `replacement_measurement` object using the counter fields above. Omitted measurement fields are cleared. |
+| Passage | `freeze` with the complete `replacement_freeze` object to add or replace its stock. Include `vials` and all stock details to retain. |
+| Passage and Split | `destinations` with a `destination_changes` array. Include a child `group_id` to edit it, omit the ID to add a row, or supply just that ID and `remove: true` to remove a row. Unmentioned rows and fields stay unchanged. |
+
+Split rows accept `label` and `quantity`. New Passage rows also require `vessel_id` and `mode`. Changing the mode of a row with a dose requires a new dose or `clear_dose` because the units change. Use `clear_dose`, `clear_medium`, `clear_location` or `clear_treatment` on an existing row to clear an optional value. Set the flag to true and omit the corresponding value. Existing sources and transfer dates stay fixed.
+
+To remove an optional initial treatment, initial count, Thaw label count, entire measurement or unused combined stock, supply `clear_value: true` instead of a replacement. Review the original record before replacing a whole object. Corrections preserve the same date order, dependent records and inventory checks as History. A changed preview may require a fresh review.
+
+For a duplicate or erroneous record, preview `kind: "void"` with its owning `group_id` and `event_id`. Review the original entry, balances, affected groups and any plan item that will reopen. **Void is permanent.** Obtain explicit approval before committing. The original record and its edits remain in the browser's void history. Backup, restore and database reset have no MCP operations.
 
 ### Review records
 

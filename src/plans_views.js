@@ -455,11 +455,23 @@ window.cultrPlanViews = function (root, api) {
     const header = div('pv-list-head',node('h3','',title),buttons);
     return node('section','pv-block',header,div('pv-list panel-box',entries.map(i=>item(i))));
   }
+  function observationStart(entries) {
+    const observations=entries.filter(i=>isPending(i) && i.kind==='observe' && api.canRecord(i));
+    const groups=Map.groupBy(observations,i=>i.group_id);
+    if (groups.size<2) return null;
+    const queue=Array.from(groups.values(),items=>items[0]);
+    const start=button('Record observations ('+queue.length+')',()=>api.observations(queue),'btn btn-primary');
+    start.dataset.planObservations=queue[0].day;
+    return div('pv-today-start',start,
+      span('','One group at a time, in list order.'+(observations.length>queue.length?
+        ' Only the first observation per group is included.':'')));
+  }
   function dateSections(rows) {
     return Array.from(Map.groupBy(rows,dayKey),([day,entries])=>{
       const title = (day===data.today?'Today · ':'')+dayText(day);
       const plus = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day}),'pv-link','Schedule on '+dayText(day));
-      return itemList(title,entries,plus);
+      const batch = !selecting && day && day<data.today && observationStart(entries);
+      return itemList(title,entries,[plus,batch]);
     });
   }
   function byDate() {
@@ -538,16 +550,8 @@ window.cultrPlanViews = function (root, api) {
       result.append(div('pv-empty panel-box','No pending items for today.'));
       return result;
     }
-    const observations=rows.filter(i=>i.kind==='observe' && api.canRecord(i));
-    const groups=Map.groupBy(observations,i=>i.group_id);
-    if (groups.size>1) {
-      const queue=Array.from(groups.values(),items=>items[0]);
-      const start=button('Record observations ('+queue.length+')',()=>api.observations(queue),'btn btn-primary');
-      start.dataset.planObservations='';
-      result.append(div('pv-today-start',start,
-        span('','One group at a time, in list order.'+(observations.length>queue.length?
-          ' Only the first observation per group is included.':''))));
-    }
+    const batch=observationStart(rows);
+    if (batch) result.append(batch);
     result.append(div('pv-list panel-box',rows.map(i=>item(i))));
     return result;
   }

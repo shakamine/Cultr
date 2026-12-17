@@ -7,7 +7,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   const mode = page.locator('input[name=count_mode]:checked');
   const modal = page.locator('#shiny-modal');
   const timeToggle = modal.locator('#performed_mode summary');
-  const countingDetails = () => tap('.extra-fields:has(#instrument) > summary');
+  const removedControls = modal.locator('#counter_preset,#consumed_ul,#uncorrected_dilution,#instrument,#preset_name');
   async function cancelEdit() {
     await modal.getByRole('button',{name:'Cancel'}).click();
     await modal.waitFor({state:'detached'});
@@ -25,18 +25,14 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await tap('input[name=count_mode][value=live]');
   await set('#concentration','29');
   await set('#volume_ml','2');
-  await countingDetails();
-  await set('#instrument','Fixture counter');
-  await set('#preset_name','Fixture preset');
-  await click('save_preset');
-  await page.waitForFunction(() => document.querySelector('#counter_preset')?.value === 'Fixture preset');
+  assert.equal(await removedControls.count(),0);
   await save();
   await tap('#details [data-event-kind=freeze] [data-correct-id]');
   assert.equal(await page.locator('#cells_per_vial').inputValue(),'17');
   assert.equal(await mode.inputValue(),'live');
   assert.equal(await page.locator('#concentration').inputValue(),'29');
   assert.equal(await page.locator('#volume_ml').inputValue(),'2');
-  assert.equal(await page.locator('#instrument').inputValue(),'Fixture counter');
+  assert.equal(await removedControls.count(),0);
   await cancelEdit();
 
   // A managed thaw starts with a copy of the stock label only.
@@ -116,11 +112,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await set('#concentration','220');
   await set('#volume_ml','3');
   await set('#viability_pct','50');
-  await countingDetails();
-  assert.equal(await page.locator('#instrument').inputValue(),'');
-  await set('#counter_preset','Fixture preset');
-  await click('apply_preset');
-  await page.waitForFunction(() => document.querySelector('#instrument')?.value === 'Fixture counter');
+  assert.equal(await removedControls.count(),0);
   await save();
   await page.locator('.saved-notice [data-saved-view]').waitFor();
   assert.equal(await page.locator('#inventory').inputValue(),'frozen');
@@ -140,7 +132,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await modal.getByRole('button',{name:'Edit record'}).click();
   assert.equal(await label.inputValue(),'37');
   assert.equal(await mode.inputValue(),'total');
-  assert.equal(await page.locator('#instrument').inputValue(),'Fixture counter');
+  assert.equal(await removedControls.count(),0);
   // Only an active time change should require preview.
   assert.ok(await clock.isHidden());
   await timeToggle.click();
@@ -174,5 +166,5 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   assert.equal(await mode.inputValue(),'');
   assert.equal(await page.locator('#concentration').inputValue(),'');
   await cancelEdit();
-  console.log('PASS: Freeze and Thaw readings, shared presets, stock label, date corrections and Compare.');
+  console.log('PASS: Freeze and Thaw readings, stock label, date corrections and Compare.');
 });

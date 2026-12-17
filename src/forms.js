@@ -19,7 +19,7 @@ $(function () {
   }
 
   // Editable fields are parsed back into records and plans. Keep every digit
-  // when changing their notation, including on blur and preset updates.
+  // when changing their notation, including on blur.
   const decimal = new Intl.NumberFormat('en-US', {maximumSignificantDigits: 17, useGrouping: true});
   function formatInput(n) {
     if (format.value === 'grouped') return decimal.format(n);
@@ -187,9 +187,9 @@ function recordErrorField(form, {field, destination, source}) {
   if (source && (field === 'harvested' || field === 'quantity')) return find('harvest_' + source);
   if (['occurred_at','culture_start','started_at','started_on','replacement_at'].includes(field))
     return form.querySelector('#performed_mode[open] #performed_clock') || form.querySelector('#performed_day input');
-  if (field === 'name') return find('preset_name') || find('line_name') || find('vessel_name');
+  if (field === 'name') return find('line_name') || find('vessel_name');
   const aliases = {
-    consumed_ml:'consumed_ul', additional_pooled_sources:'extra_parents', confluence_pct:'replacement_pct',
+    additional_pooled_sources:'extra_parents', confluence_pct:'replacement_pct',
     replacement_passage:'edit_passage', label:'edit_group_label', seed_live_per_unit:'edit_initial',
     treatment:'edit_initial_treatment', vessel_id:'edit_vessel', cell_line_id:'edit_line',
     freeze:'include_freeze', quantity:'harvested'
@@ -219,10 +219,9 @@ $(function () {
 // Check before the Shiny action button fires. A partial number such as "2e"
 // otherwise reaches R as the same null value as an intentional deletion.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#save_record, #preview, #history_plan_open, #save_preset, #freeze_to_passage, #archive_select, #duplicate_output');
+  const button = event.target.closest('#save_record, #preview, #history_plan_open, #freeze_to_passage, #archive_select, #duplicate_output');
   if (!button) return;
-  const fields = button.id === 'save_preset' ? '#consumed_ul, #uncorrected_dilution'
-    : button.id === 'duplicate_output' ? '.tab-pane.active .destination input[type="number"]'
+  const fields = button.id === 'duplicate_output' ? '.tab-pane.active .destination input[type="number"]'
     : `${calendarField}, input[type="number"]`;
   for (const field of button.closest('.modal-content').querySelectorAll(fields)) {
     // Inactive Shiny conditions do not contribute to the record. Collapsed
@@ -231,7 +230,7 @@ document.addEventListener('click', event => {
     if (field.disabled || inactive) continue;
     if (field.matches(calendarField)) {
       checkCalendarDate(field);
-    } else if (!field.matches('.confluence-slider') && !field.validity.badInput) {
+    } else if (!field.matches('.confluence-number') && !field.validity.badInput) {
       // Activating a button need not blur the field. Flush Shiny's pending
       // number update before the action reads the previous value.
       if (field === document.activeElement) $(field).trigger('change');
@@ -401,14 +400,6 @@ $(document).on('click', '#inventory_more', function () {
   this.setAttribute('aria-expanded', open);
   if (open) $('#inventory_options .culture-search input:visible').focus();
 });
-// Move the same bound control so switching the counter never rounds or
-// overwrites an edited value.
-$(document).on('shiny:bound change', '#count_mode', function () {
-  const counted = this.querySelector('input:checked')?.value;
-  const target = document.getElementById(counted ? 'counted_volume' : 'uncounted_volume');
-  const field = document.getElementById('volume_ml')?.closest('.shiny-input-container');
-  if (target && field && field.parentElement !== target) target.append(field);
-});
 $(document).on('click', '[data-remove-split]', function () {
   Shiny.setInputValue('remove_split', Number(this.dataset.removeSplit), {priority:'event'});
 });
@@ -436,6 +427,17 @@ $(document).on('input change shiny:bound shiny:unbound', '#split_destinations in
   });
 });
 
+// Only replace the suggestions. A typed medium belongs to the current draft.
+function showMediaForLine(form, line) {
+  const panel = form?.querySelector('[data-media-by-line]');
+  if (!panel) return;
+  const choices = JSON.parse(panel.dataset.mediaByLine);
+  const names = choices[line] || choices.default;
+  panel.querySelectorAll('button').forEach((button,i) => { button.textContent = names[i]; });
+}
+$(document).on('shiny:bound change', '#cell_line_id, #edit_line', function () {
+  showMediaForLine(this.closest('.record-form'), this.value);
+});
 $(document).on('click', '.recent-media button', function () {
   const input = document.getElementById(this.getAttribute('aria-controls'));
   $(input).val(this.textContent).trigger('input').trigger('change');
@@ -472,65 +474,41 @@ $(function () {
   slider.find = scope => $(scope).find('.confluence-slider');
   slider.getValue = el => el.dataset.chosen === undefined ? null : Number(el.dataset.chosen);
   slider.subscribe = function (el, callback) {
-    const clear = el.parentElement.querySelector('.confluence-clear');
-    const toggle = el.parentElement.querySelector('.confluence-toggle');
-    const output = el.parentElement.querySelector('output');
-    const prompt = output.textContent;
-    const reflect = () => {
-      const value = el.dataset.chosen;
-      output.textContent = el.type === 'number' ? '(%)' : value === undefined ? prompt : value + '%';
-      if (clear) clear.disabled = value === undefined && !el.validity.badInput;
-      if (el.type === 'range') el.setAttribute('aria-valuetext', value === undefined ? prompt : value + '%');
-      else el.removeAttribute('aria-valuetext');
-    };
-    const choose = () => {
-      if (el.value === '') delete el.dataset.chosen;
-      else el.dataset.chosen = el.value;
-      reflect();
-      callback(false);
-    };
-    // Restore the exact reading even if the range thumb snaps to a step.
-    $(el).on('quickvalue.cultr', (_,value) => {
+    const box = el.closest('.confluence-field');
+    const clear = box.querySelector('.confluence-clear');
+    const number = box.querySelector('.confluence-number');
+    function choose(value,typing=false) {
       if (value == null) delete el.dataset.chosen;
       else el.dataset.chosen = String(value);
-      el.value = value ?? (el.type === 'range' ? el.defaultValue : '');
-      reflect();
+      el.value = value ?? el.defaultValue;
+      if (!typing) number.value = value ?? '';
+      if (number.defaultValue !== '')
+        box.classList.toggle('edit-changed', number.valueAsNumber !== Number(number.defaultValue));
+      if (clear) clear.disabled = value == null && !number.validity.badInput;
+      el.setAttribute('aria-valuetext',value == null ? 'Unset' : value+'%');
       callback(false);
-    }).on('input.cultr change.cultr', choose).on('click.cultr', event => {
-      // A click forwarded by the label only focuses the slider.
-      if (el.type === 'range' && event.detail) choose();
-    }).on('keydown.cultr', event => {
-      if (el.type === 'range' && (event.key === 'Enter' || event.key === ' ')) {
-        event.preventDefault();
-        choose();
-      }
-    });
-    $(toggle).on('click.cultr', () => {
-      const manual = el.type === 'range';
-      if (!manual && (el.value || el.validity.badInput) && !el.reportValidity()) return;
-      el.type = manual ? 'number' : 'range';
-      if (manual) el.placeholder = '0–100';
-      else el.removeAttribute('placeholder');
-      el.step = manual ? 'any' : '5';
-      el.required = manual && !clear;
-      el.classList.toggle('form-control',manual);
-      el.value = el.dataset.chosen ?? el.dataset.recorded ?? (manual ? '' : el.defaultValue);
-      toggle.textContent = manual ? 'Use slider' : 'Enter number';
-      reflect();
-      el.focus();
-      if (manual) el.select();
-    });
+    }
+    $(number).on('focus.cultr', () => number.select())
+      .on('input.cultr change.cultr', () => choose(number.value === '' ? null : number.valueAsNumber,true));
+    $(el).on('quickvalue.cultr', (_,value) => choose(value))
+      .on('input.cultr change.cultr', () => choose(el.value))
+      .on('click.cultr', event => {
+        // A click forwarded by the label only focuses the slider.
+        if (event.detail) choose(el.value);
+      }).on('keydown.cultr', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          choose(el.value);
+        }
+      });
     $(clear).on('click.cultr', () => {
-      delete el.dataset.chosen;
-      el.value = el.type === 'range' ? el.defaultValue : '';
-      reflect();
+      choose(null);
       el.focus();
-      callback(false);
     });
   };
   slider.unsubscribe = el => {
     $(el).off('.cultr');
-    $(el.parentElement).find('.confluence-clear, .confluence-toggle').off('.cultr');
+    $(el).closest('.confluence-field').find('.confluence-clear, .confluence-number').off('.cultr');
   };
   Shiny.inputBindings.register(slider, 'cultr.confluence');
   Shiny.addCustomMessageHandler('cultr-focus', id => document.getElementById(id)?.focus());
@@ -550,7 +528,7 @@ $(function () {
         button.dataset.label = label;
         if (!keep) button.dataset.forLabel = check.label;
         if (keep) button.dataset.reuseLabel = label;
-        button.textContent = label + (keep ? ' · Keep' : ' · New');
+        button.textContent = label + (keep ? ' · Keep label' : ' · New label');
         buttons.push(button);
       }
       for (const label of check.keep) suggestion(label, true);

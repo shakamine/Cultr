@@ -145,6 +145,10 @@ $(function () {
     window.scrollTo(0,0);
   }
   el('tab_plans').addEventListener('click',()=>switchPage(true));
+  el('mobile_masters').addEventListener('click',()=>{
+    if (!panel.hidden) switchPage(false);
+    el('masters').click();
+  });
   el('plans_count').addEventListener('click',()=>switchPage(true,true));
   el('tab_cultures').addEventListener('click',()=>{
     switchPage(false);
@@ -369,6 +373,15 @@ $(function () {
   function record(i) {
     request({op:'record',...ref(i)},close);
   }
+  function viewRecord(i) {
+    request({op:'view_record',...ref(i)},result=>{
+      if (!dialog.open) return;
+      const {content,footer}=section('Performed record',{back:backTo(i),allowBackdrop:true,topic:'complete'});
+      dialog.classList.toggle('plan-wide',result.wide);
+      Shiny.renderContent(content,result.html);
+      footer.querySelector('button').focus({preventScroll:true});
+    });
+  }
   function open(i) {
     if (!i) return;
     const {content,footer}=section(i.title,{allowBackdrop:true,item:i});
@@ -410,6 +423,7 @@ $(function () {
     } else if (i.status==='canceled') {
       main=primary('Restore',()=>saveAction(i,'restore'));
     } else if (i.kind==='task') main=primary('Reopen task',()=>complete(i,false));
+    else if (i.event_id) main=primary('View record',()=>viewRecord(i));
     footer.append(button('Duplicate',()=>openEditor({mode:'duplicate',ids:[i.id]})));
     actions.push(button('Schedule history',()=>changes(i)));
     if (i.status==='pending') actions.push(button('Cancel item',()=>cancel(i),'btn plan-cancel-item'));
@@ -449,6 +463,17 @@ $(function () {
     if (b && data) openEditor({mode:'new',group_id:b.dataset.schedule});
   });
   new MutationObserver(refreshNext).observe(el('details'),{childList:true});
+  // Plans and the current inventory page can refresh independently.
+  function markToday() {
+    if (!data) return;
+    const due=new Set(data.items.filter(i=>i.day===data.today && i.status==='pending' && i.group_id && !i.needs_review)
+      .map(i=>i.group_id+':'+i.kind));
+    for (const button of el('current_table').querySelectorAll('[data-quick-action]')) {
+      const {groupId,quickAction}=button.dataset;
+      button.querySelector('.scheduled-today').hidden=!due.has(groupId+':'+quickAction);
+    }
+  }
+  new MutationObserver(markToday).observe(el('current_table'),{childList:true});
   function refreshPerformedDay() {
     const hint=document.querySelector('.plan-date-hint');
     if (!hint) return;
@@ -460,7 +485,7 @@ $(function () {
   $(document).on('shiny:bound change','#performed_day, #start_unknown',refreshPerformedDay);
   function transferSummary() {
     const select=el('planned_choice');
-    if (!select || !data || select.closest('.quick-entry')) return;
+    if (!select || !data) return;
     const [id,revision]=select.value.split(':');
     const item=get(id);
     const current=item && item.revision===Number(revision) && item.status==='pending';
@@ -476,6 +501,7 @@ $(function () {
     const count=data.items.filter(i=>i.day===data.today && i.status==='pending').length;
     el('plans_count').textContent=count+' today';
     el('plans_count').hidden=!count;
+    markToday();
     views.render(data);
     refreshNext();
   }

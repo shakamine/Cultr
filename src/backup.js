@@ -60,6 +60,7 @@ $(function () {
     action('view');
   });
   el('back').addEventListener('click',leave);
+  document.getElementById('mobile_masters').addEventListener('click',leave,true);
   nav.addEventListener('click',event=>{
     if (event.target.closest('button')) leave();
   },true);
@@ -150,7 +151,7 @@ $(function () {
       const final=data.kind==='reset_final';
       el('action').textContent=final?data.title+'? (2 of 2)':'Review reset (1 of 2)';
       const target=data.reset==='demo'?'fictional demo data dated relative to '+data.demo_day:'an empty database';
-      description='Everyone will see '+target+'. This replaces all cultures, history, frozen stock, samples, plans, reference data and counter presets.';
+      description='Everyone will see '+target+'. This replaces all cultures, history, frozen stock, samples, plans and reference data.';
       el('notice').textContent='Cultr will save and verify a “Before reset” backup. Existing backups and backup settings stay in place. All tabs must reload. Unsaved input and pending previews will be lost.';
       el('confirm').textContent=final?data.title:'Confirm choice';
     } else if (data.kind==='restore') {

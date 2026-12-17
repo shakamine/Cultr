@@ -100,7 +100,7 @@ test_backup_store <- function() {
   execute(db,"UPDATE culture_groups SET vessel_id=? WHERE id=?",vessel,group)
   stopifnot(is.null(visit(76)),scalar_text(store$error),nzchar(store$error),identical(protected,ids()))
 
-  # Independent plan, schedule status and counter changes must each qualify.
+  # Independent plan, schedule status and legacy data changes must each qualify.
   version <- change_version(db)
   write <- function(...) plan_write(db,list(...),"UTC")
   task <- write(op="save",mode="new",rows=list(list(kind="task",title="Review")))$ids[[1]]
@@ -109,7 +109,7 @@ test_backup_store <- function() {
     identical(ids(),c(automatic$id,before$id,manual$id)))
   plan_change(db,task,1L,list(status="canceled"),"Canceled")
   stopifnot(is.null(visit(89)),visit(90)$kind=="automatic")
-  save_counter_preset(db,"Fixture",1,1,NULL)
+  execute(db,"INSERT INTO counter_presets VALUES ('Fixture',1,1,NULL)")
   stopifnot(visit(104)$kind=="automatic",identical(change_version(db),version),length(ids())==3L,
     all(c(manual$id,before$id) %in% ids()),is.null(visit(118)))
   revision <- backup_revision(db)
@@ -135,7 +135,7 @@ test_backup_store <- function() {
   other <- open_database(file.path(root,"other.sqlite"))
   blocked <- backup_store(other)
   stopifnot(file.create(blocked$dir))
-  save_counter_preset(other,"Counter",NULL,1,NULL)
+  plan_write(other,list(op="save",mode="new",rows=list(list(kind="task",title="Review"))),"UTC")
   stopifnot(is.null(backup_visit(blocked,day(1))),scalar_text(blocked$error),nzchar(blocked$error),
     !length(backup_history(blocked)),is.null(backup_due(blocked)))
   reject(backup_create(blocked,now=day(1)))

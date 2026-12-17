@@ -19,6 +19,8 @@ $(function () {
   });
   $(document).on('shiny:bound', '.record-form :input, .record-form .shiny-date-input, .record-form .shiny-input-radiogroup', function () {
     if (!this.closest('[data-saved-rows]')) return;
+    // Confluence compares the exact numeric reading in its shared input binding.
+    if (this.matches('.confluence-slider')) return;
     const elements = this.matches('input,select,textarea') ? [this] : this.querySelectorAll('input');
     for (const el of elements) if (!values.has(el)) values.set(el, value(el));
     if (this.id !== 'editor_name') return;

@@ -1,7 +1,7 @@
 # Cards and list rows share one form. Only the chosen operation contributes
 # fields to the save, even if a hidden panel still contains an earlier value.
 feed_fields <- function(db,r) {
-  tagList(medium_input(recent_media(db),label="Medium used (optional)",value=r$medium),
+  tagList(medium_input(media_by_line(db),label="Medium used (optional)",value=r$medium),
           checkboxInput("washed","Washed"))
 }
 
@@ -25,9 +25,12 @@ quick_session <- function(db,groups,scheduled=list()) {
 quick_data <- function(f,zone) {
   groups <- lapply(f$groups,function(r) {
     previous <- if (!is.null(r$last_observed_at))
-      paste0("Last · ",r$last_confluence_pct,"% · ",relative_time(r$last_observed_at,zone))
+      paste0("Last · ",r$last_confluence_pct,"% · ",relative_time(r$last_observed_at,zone),
+             if (!is.null(r$last_observation_group_id) && r$last_observation_group_id!=r$id)
+               paste0(" · From ",r$last_observation_group_label))
     else "No previous observation"
-    list(id=r$id,label=r$label,quantity=r$quantity,medium=r$medium,previous=previous,
+    list(id=r$id,label=r$label,quantity=r$quantity,medium=r$medium,line=r$cell_line_id,previous=previous,
+         unit=r$quantity_unit,units=unit_name(r$quantity_unit %||% "vessel",TRUE),
          context=paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "),
          lastFeed=paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)),
          scheduled=f$scheduled[[r$id]]$id)
@@ -35,7 +38,7 @@ quick_data <- function(f,zone) {
   labels <- plan_link_labels(f$items)
   items <- lapply(f$items,function(i)
     list(id=i$id,kind=i$kind,group=i$group_id,label=labels[[i$id]],day=i$day,
-         count=i$amounts$sampled_quantity))
+         time=i$time,plan=i$plan_name,count=i$amounts$sampled_quantity))
   json(list(groups=unname(groups),items=unname(items),token=f$token,
             today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
 }
@@ -44,7 +47,9 @@ quick_modal <- function(db,f,r,zone,feed) {
   button <- function(id,text,...) tags$button(id=id,type="button",class="btn btn-default",...,text)
   plan_controls <- function(kind,what) {
     div(class="quick-link",`data-kind`=kind,hidden=NA,
+        div(class="quick-link-head",tags$strong(),tags$small(`aria-live`="polite")),
         tags$label(tags$input(type="checkbox"),tags$span()),
+        div(class="quick-choices",role="group",`aria-label`=paste("Link",what)),
         tags$select(class="form-control",`aria-label`=paste("Link",what),hidden=NA))
   }
   other <- function(kind,what) div(class="quick-other",hidden=NA,
@@ -55,35 +60,27 @@ quick_modal <- function(db,f,r,zone,feed) {
     title=tagList(help_title("Observe / Feed","observe"),
       tags$button(id="quick_reset",type="button",class="group-link","Reset",disabled=NA)),
     div(class="record-form quick-entry",`data-quick`=quick_data(f,zone),`data-start`=r$id,
+      if (navigation) div(class="quick-tabs",role="group",`aria-label`="Group drafts"),
       div(class="quick-nav",
         if (navigation) button("quick_prev","‹ Prev"),
-        div(`aria-live`="polite",tags$strong(r$label),tags$small()),
+        div(`aria-live`="polite",tags$strong(r$label),tags$small(),div(class="quick-context")),
         if (navigation) button("quick_next","Next ›")),
-      div(class="quick-context",tags$span()),
       performed_input(zone),
-      div(class="quick-scheduled",hidden=NA,tags$span(),
-          tags$button(type="button",class="group-link",`data-performed-day`="","Use planned date")),
-      div(class="plan-transfer",hidden=NA,
-          div(class="plan-transfer-detail",
-            tags$label(`for`="planned_choice","Planned quantities"),
-            tags$select(id="planned_choice",class="form-control")),
-          button("use_planned","As planned")),
-      tags$small(class="quick-feedback",role="status",hidden=NA),
       div(class="quick-reading",confluence_slider("confluence_pct","Confluence",optional=TRUE),
           tags$small(class="field-hint")),
       div(class="quick-feed",
           checkboxInput("quick_feed",tagList(culture_icon("feed"),"Feed"),feed),
           tags$small(class="field-hint")),
       div(class="quick-feed-fields",field_grid(feed_fields(db,r))),
+      div(class="quick-scheduled",hidden=NA,tags$span(),
+          tags$button(type="button",class="group-link",`data-performed-day`="","Use planned date")),
       plan_controls("observe","observation"),plan_controls("feed","feed"),
       tags$details(class="quick-details extra-fields",tags$summary("More details"),
         field_grid(wide_field(textAreaInput("note","Notes",rows=2)),operator_input(),
           div(class="quick-observation wide-field",field_grid(observation_fields(r))),
-          other("observe","observation"),other("feed","feed"))),
-      if (navigation) div(class="quick-summary",
-        div(class="quick-summary-head",tags$strong("Drafts"),tags$small(`aria-live`="polite")),
-        div(class="quick-tabs",role="group",`aria-label`="Group drafts"))),
+          other("observe","observation"),other("feed","feed")))),
     fade=FALSE,footer=tagList(
+      if (navigation) tags$small(class="quick-summary",`aria-live`="polite"),
       div(class="quick-discard",hidden=NA,tags$strong("Discard unsaved entries?"),
           button("quick_keep","Keep editing"),modalButton("Discard")),
       button("quick_cancel","Cancel",`data-dismiss`="modal"),

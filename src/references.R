@@ -97,7 +97,8 @@ check_dependencies <- function(db,op,draft_id) {
   if (!nrow(state) || (state$reference_version!=state$latest &&
       op$kind %in% c("register_group","passage","thaw",reference_edits)))
     cultr_error("CONFLICT","Reference data changed. Preview again.","draft_id")
-  if ((op$kind %in% reference_edits || (op$kind=="correct" && op$field %in% inventory_fields)) &&
+  if ((op$kind %in% c(reference_edits,"void") ||
+       (op$kind=="correct" && op$field %in% c(inventory_fields,unlist(record_edit_fields)))) &&
       state$data_version!=change_version(db))
     cultr_error("CONFLICT","Data changed after preview. Review the updated impact before saving.","draft_id")
 }

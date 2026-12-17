@@ -60,10 +60,7 @@ history_kind <- function(kind) {
 
 change_label <- function(field) {
   if (field %in% names(edit_labels)) return(edit_labels[[field]])
-  switch(field,freeze="Frozen stock",group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
-    culture_start="Culture start",seed_live_per_unit="Initial live cells per vessel",
-    initial_treatment="Initial treatment",cells_per_vial="Cells per vial (label)",
-    tools::toTitleCase(gsub("_"," ",field)))
+  tools::toTitleCase(gsub("_"," ",field))
 }
 
 change_display <- function(change,side,zone) {
@@ -115,18 +112,39 @@ history_changes <- function(e,zone,id) {
     tags$h5("Change history"),lapply(e$edits,one),if (!is.null(e$voided)) one(e$voided,TRUE))
 }
 
-history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
+history_operation <- function(e) {
+  if (!is.null(e$details$operation$freeze)) "Freeze & Passage" else history_kind(e$kind)
+}
+
+history_body <- function(e,group,zone) {
   lot <- e$details$operation$freeze
-  operation <- if (!is.null(lot)) "Freeze & Passage" else history_kind(e$kind)
+  entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
+                   local_time(e$recorded_at,zone)),collapse=" · ")
+  div(class="history-body",
+    if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
+    if (e$kind=="end_treatment") lapply(e$details$starts,function(start)
+      p(start$treatment,"· Started",local_time(start$occurred_at,zone,disambiguate=TRUE))),
+    if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
+    if (e$kind %in% lifecycle_kinds) lifecycle_history(e$kind,e$details,group$quantity_unit),
+    div(class="history-meta",
+      if (!is.null(e$voided) && e$kind=="register_group") tagList(
+        tags$span(tags$strong("Cell line"),paste(c(e$cell_line,e$clone),collapse=" / ")),
+        tags$span(tags$strong("Culture start"),local_time(e$started_at %||% e$started_on,zone,disambiguate=TRUE)),
+        tags$span(tags$strong("Passage"),e$passage %||% "Unknown"),
+        if (!is.null(e$location)) tags$span(tags$strong("Location"),e$location),
+        if (!is.null(e$medium)) tags$span(tags$strong("Medium"),e$medium),
+        if (!is.null(e$initial_treatment)) tags$span(tags$strong("Initial treatment"),e$initial_treatment)),
+      tags$span(tags$strong("Scope / quantity"),history_scope(e,group)),
+      tags$span(tags$strong("Entry"),entry)))
+}
+
+history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
   void <- !is.null(e$voided)
   if (void) {
     # Keep the viewed group's identity for inherited rows, but use the vessel saved at Void.
     group$vessel <- e$vessel
     group$quantity_unit <- e$quantity_unit
   }
-  scope <- history_scope(e,group)
-  entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
-                   local_time(e$recorded_at,zone)),collapse=" · ")
   secondary <- if (e$kind!="note") e$note
   inherited <- !is.null(e$history_group_id) && e$history_group_id!=group$id
   edited <- length(e$edits)>0L
@@ -138,29 +156,14 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
     tags$details(class="history-event",
       tags$summary(
         tags$time(class="history-time",datetime=e$occurred_at,local_time(e$occurred_at,zone)),
-        tags$strong(class="history-kind",culture_icon(e$kind,inline=TRUE),operation),
+        tags$strong(class="history-kind",culture_icon(e$kind,inline=TRUE),history_operation(e)),
         tags$span(class="history-text",
           tags$span(class=if (e$kind=="note") "history-headline standalone-note" else "history-headline",
             if (archive) tags$span(class="history-origin",paste(e$owner_label,"·",substr(e$group_id,1,8)))
             else if (inherited) tags$span(class="history-origin",paste("Earlier ·",e$history_group_label)),
             history_headline(e,group,zone)),
           if (!blank(secondary)) tags$span(class="history-note",secondary))),
-      div(class="history-body",
-        if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
-        if (e$kind=="end_treatment") lapply(e$details$starts,function(start)
-          p(start$treatment,"· Started",local_time(start$occurred_at,zone,disambiguate=TRUE))),
-        if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
-        if (e$kind %in% lifecycle_kinds) lifecycle_history(e$kind,e$details,group$quantity_unit),
-        div(class="history-meta",
-          if (void && e$kind=="register_group") tagList(
-            tags$span(tags$strong("Cell line"),paste(c(e$cell_line,e$clone),collapse=" / ")),
-            tags$span(tags$strong("Culture start"),local_time(e$started_at %||% e$started_on,zone,disambiguate=TRUE)),
-            tags$span(tags$strong("Passage"),e$passage %||% "Unknown"),
-            if (!is.null(e$location)) tags$span(tags$strong("Location"),e$location),
-            if (!is.null(e$medium)) tags$span(tags$strong("Medium"),e$medium),
-            if (!is.null(e$initial_treatment)) tags$span(tags$strong("Initial treatment"),e$initial_treatment)),
-          tags$span(tags$strong("Scope / quantity"),scope),
-          tags$span(tags$strong("Entry"),entry)))),
+      history_body(e,group,zone)),
     div(class="history-actions",
       if (void && edited) tags$span("Voided"),
       if (edited || void) tags$button(type="button",class="group-link history-edited",

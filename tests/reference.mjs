@@ -66,10 +66,30 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
   await click('reference_close');
   await selected.waitFor();
   assert.equal(await page.locator('#search').inputValue(),'G0');
-  await click('masters');
+  assert.ok(await page.locator('#masters').isHidden());
+  const title = await page.locator('#inventory_title h1').boundingBox();
+  const register = await page.locator('#new_group').boundingBox();
+  assert.ok(register.y < title.y+title.height && register.y+register.height > title.y);
+  await tap('.display-options summary');
+  await click('mobile_masters');
   await ref.waitFor();
+  assert.ok(await page.locator('#mobile_masters').isHidden());
   await tap('.mast .brand');
   await selected.waitFor();
+  // Reference data is also accessible from Options while Backups covers the workspace.
+  for (const tabId of ['tab_cultures','tab_plans']) {
+    await click(tabId);
+    await tap('.display-options summary');
+    await click('backup_open');
+    await page.locator('#backup_page').waitFor();
+    await tap('.display-options summary');
+    await click('mobile_masters');
+    await ref.waitFor();
+    assert.ok(await page.locator('#backup_page').isHidden());
+    assert.equal(await page.locator('.workspace-nav [aria-current=page]').getAttribute('id'),'tab_cultures');
+    await click('reference_close');
+    await selected.waitFor();
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS: reference tabs, search across pages, editing, phone layout and retained inventory.');
 });

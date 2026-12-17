@@ -62,8 +62,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await find('#confluence_pct').press('Home');
     const selectedAccent = await sliderAccent();
     assert.notEqual(selectedAccent,unsetAccent);
-    await tap('.confluence-toggle');
-    assert.equal(await find('#confluence_pct').inputValue(),'0');
+    assert.equal(await find('.confluence-number').inputValue(),'0');
     await tap('.quick-details > summary');
     await note('Feed only');
     await save();
@@ -73,13 +72,10 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     assert.equal(await sliderAccent(),unsetAccent);
     await find('#confluence_pct').press('End');
     assert.equal(await sliderAccent(),selectedAccent);
-    await tap('.confluence-toggle');
-    assert.equal(await find('#confluence_pct').inputValue(),'100');
-    await change('#confluence_pct','48.5');
+    assert.equal(await find('.confluence-number').inputValue(),'100');
+    await change('.confluence-number','48.5');
     await tap('.confluence-clear');
-    assert.equal(await find('#confluence_pct').inputValue(),'');
-    await tap('.confluence-toggle');
-    assert.equal(await find('.confluence-field output').innerText(),'—');
+    assert.equal(await find('.confluence-number').inputValue(),'');
     assert.equal(await sliderAccent(),unsetAccent);
     await save();
     await find('#details').getByText('Example',{exact:true}).first().waitFor();

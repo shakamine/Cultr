@@ -120,7 +120,9 @@ inventory_time <- function(at,zone,days_only=FALSE) {
 
 quick_button <- function(r,kind,...,class=NULL) {
   tags$button(type="button",class=class,`data-quick-action`=kind,`data-group-id`=r$id,
-    tags$span(class="sr-only",r$label,if (kind=="observe") " Observe "),...)
+    tags$span(class="sr-only",r$label,if (kind=="observe") " Observe "),...,
+    tags$span(class="scheduled-today",hidden=NA,title="Scheduled today",
+              culture_icon("plan"),tags$span(class="sr-only","Scheduled today")))
 }
 
 card_observation <- function(r,zone) {

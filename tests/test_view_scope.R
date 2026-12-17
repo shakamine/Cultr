@@ -55,12 +55,26 @@ test_view_scope <- function() {
   })
 
   # A stale Edit click can arrive after another tab voided the record but
-  # before the next poll. Both edit entry points should keep the session alive.
+  # before the next poll. Each edit entry point should keep the session alive.
   race <- register("Race A")
   obs <- save("observe",group_id=race$entity_id,occurred_at=day,confluence_pct=90)
   testServer(server,{
     session$setInputs(inventory="active",search="",lineage_scope="ancestors",lineage_mode="timeline")
     session$setInputs(pick_group=race$entity_id)
+    session$setInputs(action_note=1)
+    session$setInputs(performed_mode="day",performed_day=day,note="Just saved",save_record=1)
+    note <- query(db,"SELECT id FROM events WHERE group_id=? AND kind='note'",race$entity_id)$id
+    note_edit <- paste0('data-correct-id="',note,'"')
+    stopifnot(grepl(note_edit,output$details$html,fixed=TRUE))
+    # A receipt cannot open a different event, even one visible in History.
+    opened <- FALSE
+    session$sendModal <- function(type,message) if (type=="show") opened <<- TRUE
+    session$setInputs(pick_correction=list(id=obs$event_id,saved=TRUE))
+    stopifnot(!opened)
+    commit_void(db,preview_void(db,note))
+    session$setInputs(pick_correction=list(id=note,saved=TRUE))
+    stopifnot(!session$isClosed(),!opened,!grepl(note_edit,output$details$html,fixed=TRUE))
+
     edit <- paste0('data-correct-id="',obs$event_id,'"')
     stopifnot(grepl(edit,output$details$html,fixed=TRUE))
     commit_void(db,preview_void(db,obs$event_id))

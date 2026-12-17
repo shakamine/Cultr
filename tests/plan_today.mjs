@@ -43,7 +43,20 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   assert.equal(await rows.count(),6);
   await click('tab_plans');
   assert.match(await find('[data-plan-filters]').innerText(),/Filters \(1\)/);
+  const batch=find('[data-plan-observations]');
+  assert.equal(await batch.count(),0); // One visible group, even with duplicate observations.
   await press('#plans_view','Clear filters');
+  assert.equal(await batch.count(),1);
+  assert.equal(await batch.getAttribute('data-plan-observations'),yesterday);
+  await tap('[data-plan-select]');
+  assert.equal(await batch.count(),0);
+  await tap('[data-plan-select]');
+  await tap('[data-plan-grouping=plan]');
+  assert.equal(await batch.count(),0);
+  await tap('[data-plan-grouping=date]');
+  await find('.pv-completed .pv-open').filter({hasText:'Review images'}).click();
+  assert.equal(await find('#plan_dialog').getByRole('button',{name:'View record'}).count(),0);
+  await press('#plan_dialog','Close');
 
   const past=find('.pv-block').filter({hasText:yesterday});
   const scheduled=async title=>{
@@ -76,6 +89,18 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   const feedId=await feed.getAttribute('data-plan-open');
   await feed.click();
   await press('#plan_dialog','Record now');
+  const hint=modal.locator('.quick-scheduled');
+  await hint.waitFor();
+  assert.ok(await modal.locator('.quick-link[data-kind=feed]').isHidden());
+  await find('#quick_feed').uncheck();
+  assert.ok(await hint.isHidden());
+  await find('#quick_feed').check();
+  await tap('.quick-details > summary');
+  const feedPicker=modal.locator('#quick_feed_link');
+  await feedPicker.selectOption('');
+  assert.ok(await hint.isHidden());
+  await feedPicker.selectOption(feedId);
+  await tap('.quick-details > summary');
   await tap('.quick-scheduled [data-performed-day]');
   assert.equal(await performed.inputValue(),yesterday);
   assert.equal(await modal.locator('.quick-link[data-kind=feed] input').isChecked(),true);
@@ -85,11 +110,41 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await tap('[data-plan-past]');
   await find('.pv-completed[data-plan-item="'+feedId+'"]').waitFor();
 
+  // The overdue heading takes only the first eligible observation for each
+  // visible group. Backdating is explicit and carries to untouched groups.
+  const overdue=past.locator('.pv-pending .pv-open').filter({hasText:'Observation'});
+  const ids=await overdue.evaluateAll(nodes=>nodes.map(n=>n.dataset.planOpen));
+  assert.equal(ids.length,3);
+  const current=modal.locator('.quick-nav strong');
+  assert.match(await batch.innerText(),/Record observations \(2\)/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await batch.evaluate(el=>el.scrollIntoView({block:'center'}));
+  await screenshot('plans-overdue-phone');
+  await batch.click();
+  await current.filter({hasText:'G01'}).waitFor();
+  assert.equal(await performed.inputValue(),today);
+  assert.match(await modal.locator('.quick-scheduled').innerText(),/08:00/);
+  await tap('.quick-scheduled [data-performed-day]');
+  assert.equal(await performed.inputValue(),yesterday);
+  await fill('confluence_pct','15');
+  await click('quick_next');
+  await current.filter({hasText:'G02'}).waitFor();
+  assert.equal(await performed.inputValue(),yesterday);
+  assert.match(await modal.locator('.quick-scheduled').innerText(),/09:00/);
+  await fill('confluence_pct','20');
+  await click('save_record');
+  await closed();
+  await badge(6);
+  const completed=id=>find('.pv-completed [data-plan-open="'+id+'"]');
+  await completed(ids[0]).waitFor();
+  await completed(ids[1]).waitFor();
+  assert.equal(await overdue.getAttribute('data-plan-open'),ids[2]);
+  assert.equal(await batch.count(),0);
+
   // One observation per distinct group, in the order shown. A later
   // observation for the same group must remain available for individual entry.
   await click('plans_count');
   await tap('[data-plan-observations]');
-  const current=modal.locator('.quick-nav strong');
   await current.filter({hasText:'G02'}).waitFor();
   assert.equal(await modal.locator('.quick-tabs button').count(),2);
   await fill('confluence_pct','25');
@@ -110,6 +165,25 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await badge(3);
   assert.equal(await later.count(),0);
 
+  // View the earlier linked record, not the latest reading. Returning stays
+  // on the same item in the date list with past items expanded.
+  await click('tab_plans');
+  await completed(ids[0]).click();
+  await press('#plan_dialog','View record');
+  await find('#plan_dialog .history-meta').waitFor();
+  const detail=find('#plan_dialog .plan-body');
+  const actual=await detail.innerText();
+  assert.match(actual,/Observation · G01/);
+  assert.match(actual,new RegExp('Performed '+yesterday));
+  assert.match(actual,/15% confluence/);
+  assert.equal(await detail.locator('input,button,select,textarea').count(),0);
+  assert.ok(await find('#plan_dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await screenshot('plans-view-record-phone');
+  await press('#plan_dialog','Back');
+  assert.match(await find('#plan_dialog .plan-focus').innerText(),/08:00/);
+  await press('#plan_dialog','Close');
+  assert.ok(await completed(ids[0]).isVisible());
+
   // A shared unassigned item can be offered on both panels, but only
   // one recorded observation can complete it. Focus the duplicate picker.
   await click('tab_cultures');
@@ -120,7 +194,7 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   const selectUnassigned = async () => {
     await find('#confluence_pct').press('Home');
     await tap('.quick-details > summary');
-    const id = await other.locator('option').filter({hasText:'Unassigned'}).getAttribute('value');
+    const id = await other.locator('option').filter({hasText:/^Unassigned/}).getAttribute('value');
     await other.selectOption(id);
     await tap('.quick-details > summary');
   };

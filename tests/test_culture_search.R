@@ -162,6 +162,25 @@ test_culture_search <- function() {
     match <- filtered_stocks(db,unnamed[[id]],labels)
     stopifnot(length(match)==1L,match[[1]]$id==id)
   }
-  cat("PASS: lab-relative times, stock filters, pasted text, saved group selection across pages and renamed groups.\n")
+  for (label in c("H10","H2-12","H2","H1","H2-3"))
+    add("register_group",label=label,cell_line_id=line,vessel_id=vessel,quantity=1L)
+  by_name <- function(search,offset=0L) {
+    page <- list_cultures(db,list(search=search,sort="label_asc",limit=3L,offset=offset))
+    stopifnot(is.null(page$order))
+    vapply(page$cultures,`[[`,"","label")
+  }
+  stopifnot(identical(by_name("H2"),c("H2","H2-3","H2-12")),
+            identical(by_name("H",2L),c("H2-3","H2-12","H10")),
+            !length(by_name("Missing group")),identical(label_order(c("aa","B")),1:2))
+  # Keep page positions on refresh, but fetch fresh observations for the page.
+  filters <- list(search="H2",cell_line="Example line",sort="label_asc",limit=1L,offset=1L)
+  before <- list_cultures(db,filters,prior_ids=character())
+  add("observe",group_id=before$cultures[[1]]$id,occurred_at="2026-06-01",confluence_pct=35)
+  added <- add("register_group",label="H2-1",cell_line_id=line,vessel_id=vessel,quantity=1L)
+  after <- list_cultures(db,filters,prior_ids=before$order)
+  stopifnot(identical(after$order,c(before$order,added)),after$cultures[[1]]$label=="H2-3",
+            isTRUE(after$cultures[[1]]$last_confluence_pct==35),
+            list_cultures(db,filters)$cultures[[1]]$label=="H2-1")
+  cat("PASS: relative times, natural label order, filters and selection across pages and renamed groups.\n")
 }
 test_culture_search()

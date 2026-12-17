@@ -122,18 +122,38 @@ edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluenc
   sample_label="Sample label",volume_ml="Collected volume",external_source="External vial source",
   quantity="Vessel quantity", vials="Vial quantity", passage="Passage number",
   source_quantities="Harvested quantities", destination_quantities="Destination quantities",
-  sampled_quantity="Sampled quantity")
+  sampled_quantity="Sampled quantity",group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
+  culture_start="Culture start",seed_live_per_unit="Initial live cells per vessel",
+  initial_treatment="Initial treatment",cells_per_vial="Cells per vial (label)",
+  measurement="Measurement",destinations="Destinations",freeze="Frozen stock")
 quantity_rows <- array_field(schema_object(list(quantity=int_field()),"quantity"))
 operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_field, event_id = id_field,
-  field = string_field(values = names(edit_labels)), replacement_note = string_field(2000L),
+  field = string_field(values = names(edit_labels),description=paste(
+    "Choose one field of the original event. Use replacement_at for culture_start on registration or occurred_at on Thaw, Observe, Feed, Treat, End treatment or Note.",
+    "For registration or Thaw, use replacement_text for group_label or initial_treatment and replacement_id for vessel_id or cell_line_id (registration or external Thaw only).",
+    "Use replacement_value for seed_live_per_unit on registration or cells_per_vial on Thaw.",
+    "Use destination_changes for destinations on Passage or Split.")), replacement_note = string_field(2000L),
   replacement_pct = list(type = "number", minimum = 0, maximum = 100), reason = string_field(2000L),
   replacement_text=string_field(2000L), replacement_at=performed_field, replacement_volume_ml=positive_field,
   replacement_washed=list(type="boolean"), replacement_ongoing=list(type="boolean"),
   replacement_volume_unit=volume_display,
   replacement_quantity=int_field(), replacement_passage=int_field(0L),
   replacement_quantities=quantity_rows,
+  replacement_id=id_field, replacement_value=nonnegative_field,
+  replacement_measurement=c(schema_object(counter_fields),list(description=paste(
+    "Replace the full measurement on Passage, Freeze or Thaw. Omitted previous measurement fields are cleared.",
+    "Use clear_value to remove it."))),
+  destination_changes=destination_change_schema(),
+  replacement_freeze=c(schema_object(stock_fields,"vials"),list(description=paste(
+    "Add or replace the entire frozen stock on a Passage. Omitted optional fields are cleared.",
+    "Use clear_value to remove it if unused."))),
   clear_value=list(type="boolean",description="Set true to remove an optional value instead of supplying a replacement."),
   performed_by = string_field()),vial_fields), c("group_id", "event_id", "field"))
+operation_schemas$void <- operation_schema("void",list(group_id=id_field,event_id=id_field,
+  performed_by=string_field(),reason=string_field(2000L)),c("group_id","event_id"))
+operation_schemas$void$description <- paste(
+  "Permanently void an original record by its event ID and owning group ID.",
+  "Inspect affected groups, balances and linked plans. Obtain explicit approval before committing.")
 
 # A cleared top-level optional text field is equivalent to omitting it in either client.
 operation_schemas <- lapply(operation_schemas,function(schema) {
@@ -153,7 +173,8 @@ define_tool <- function(name, description, properties, required = character()) {
 culture_sorts <- c("Last observation · newest first"="last_observation_desc",
                    "Last observation · oldest first"="last_observation_asc",
                    "Time since start · longest first"="time_since_start_desc",
-                   "Time since start · shortest first"="time_since_start_asc")
+                   "Time since start · shortest first"="time_since_start_asc",
+                   "Group label · A–Z"="label_asc")
 catalog <- list(
   list_cultures = define_tool("list_cultures", paste(
     "List active groups by default, newest observation first. All filters apply together before paging.",
@@ -206,8 +227,7 @@ validation_label <- function(key,values=NULL) {
       values[["field"]] %in% names(edit_labels)) return(edit_labels[[values[["field"]]]])
   switch(key,
     name=if (kind %in% c("register_cell_line","edit_cell_line")) "Cell line name" else
-         if (kind %in% c("register_vessel","edit_vessel")) "Vessel name" else
-         if ("uncorrected_dilution" %in% names(values)) "Preset name" else "Name",
+         if (kind %in% c("register_vessel","edit_vessel")) "Vessel name" else "Name",
     label=if (kind=="freeze" || (kind=="" && "vials" %in% names(values))) "Frozen stock label" else
           if (kind %in% harvest_kinds) "Sample label" else "Group label",
     dose=if (identical(values[["mode"]],"live_cells")) "Live cells per vessel" else "Split ratio",
@@ -218,7 +238,7 @@ validation_label <- function(key,values=NULL) {
     vials=if (kind=="thaw") "Vials thawed" else if (kind=="freeze") "Vials frozen" else "Number of vials",
     wells_per_vial="Well equivalents per vial", cells_per_vial="Cells per vial",
     volume_ml=if (kind %in% harvest_kinds) "Collected volume" else "Cell suspension (mL, total)",
-    consumed_ml=,consumed_ul="Volume taken for counting (µL)", uncorrected_dilution="Dilution multiplier to apply",
+    consumed_ml="Volume taken for counting (mL)", uncorrected_dilution="Dilution multiplier to apply",
     count_mode="Counter reading", concentration="Concentration (cells/mL)", viability_pct="Viability (%)",
     seed_live_per_unit="Initial live cells per vessel", destination_passage="Passage number for new groups",
     reason="Reason for edit", occurred_at="Performed date", volume="Collected volume",

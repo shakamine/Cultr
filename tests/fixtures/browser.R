@@ -31,12 +31,18 @@ browser_fixture <- function(path,scenario) {
     plan_write(db,list(op="save",mode="new",rows=list(list(kind="task",title="Review",day=tomorrow))))
   }
   if (scenario=="quick-entry") {
+    other <- group
+    other$label <- "G02"
+    other$cell_line_id <- save("register_cell_line",list(name="Second line"))$entity_id
+    other$medium <- "Second medium"
+    second <- save("register_group",other)$entity_id
+    group$label <- "G03"
+    save("register_group",group)
+    today <- as.character(as.Date(Sys.time(),tz=display_zone()))
     plan_write(db,list(op="save",mode="new",rows=list(
-      list(kind="observe",group_id=data$observation$group_id,amounts=list(sampled_quantity=2L)))))
-    for (label in c("G02","G03")) {
-      group$label <- label
-      save("register_group",group)
-    }
+      list(kind="observe",group_id=data$observation$group_id,amounts=list(sampled_quantity=2L)),
+      list(kind="observe",day=today,time="09:00",group_id=second,amounts=list(sampled_quantity=2L)),
+      list(kind="observe",day=today,time="10:00",group_id=second,amounts=list(sampled_quantity=4L)))))
   }
   if (scenario=="plan-today") {
     first <- data$observation$group_id
@@ -54,6 +60,9 @@ browser_fixture <- function(path,scenario) {
       list(kind="treat",day=day(-1),time="14:30",group_id=first),
       list(kind="register_group",day=day(-1)),
       list(kind="feed",day=day(-1),group_id=first),
+      list(kind="observe",day=day(-1),group_id=first,time="08:00"),
+      list(kind="observe",day=day(-1),group_id=first,time="10:00"),
+      list(kind="observe",day=day(-1),group_id=second,time="09:00"),
       list(kind="observe",day=day(1),group_id=first),
       list(kind="observe",group_id=second))))
   }
@@ -76,7 +85,7 @@ browser_fixture <- function(path,scenario) {
       list(kind="passage",group_id=data$observation$group_id,destinations=list(list(planned_label="Reserved"))))))
   if (scenario=="frozen-stock") {
     save("freeze",list(group_id=data$observation$group_id,quantity=1L,occurred_at="2026-12-04",
-                       label="Lot A",vials=3L,storage_location="Box A",cells_per_vial=100L))
+                       label=strrep("AB1234",20L),vials=3L,storage_location="Box A",cells_per_vial=100L))
     group$label <- "G02"
     group$passage <- 4L
     source <- save("register_group",group)$entity_id

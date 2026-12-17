@@ -21,7 +21,9 @@ editable_fields <- function(kind, operation) {
 
 replacement_key <- function(field) {
   switch(field, note="replacement_note", confluence_pct="replacement_pct",
-    occurred_at="replacement_at", volume_ml=,volume_per_vial_ml="replacement_volume_ml",
+    occurred_at=,culture_start="replacement_at", volume_ml=,volume_per_vial_ml="replacement_volume_ml",
+    vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,cells_per_vial="replacement_value",
+    measurement="replacement_measurement",destinations="destination_changes",freeze="replacement_freeze",
     ongoing="replacement_ongoing", washed="replacement_washed",
     quantity=,vials=,sampled_quantity="replacement_quantity", passage="replacement_passage",
     source_quantities=,destination_quantities="replacement_quantities",
@@ -114,18 +116,25 @@ split_medium_changes <- function(db,id) {
     WHERE g.medium IS NOT c.medium ORDER BY e.rowid,g.rowid",id))
 }
 
-prepare_correction <- function(db, op, group) {
+replacement_fields <- function(op) {
   field <- op$field
-  target <- edit_target(db,op$event_id,group,child_passage=field=="passage")
-  label <- edit_labels[[field]]
-  if (!field %in% target$fields)
-    input_error("field",sprintf("Cannot be edited on this %s record.",time_action(target$kind)),label)
   keys <- replacement_key(field)
   supplied <- setdiff(names(op),c("kind","group_id","event_id","field","reason","performed_by","clear_value"))
   clear <- isTRUE(op$clear_value)
   if (field=="volume_ml" && !clear) supplied <- setdiff(supplied,"replacement_volume_unit")
   if (length(setdiff(supplied,keys)) || clear == (length(supplied)>0))
-    input_error("field","Supply only the new value for this field.",label)
+    input_error("field",paste("Supply only",paste(keys,collapse=" or "),"for this field."),edit_labels[[field]])
+  supplied
+}
+
+prepare_correction <- function(db, op, group, target=edit_target(db,op$event_id,group,child_passage=op$field=="passage")) {
+  field <- op$field
+  label <- edit_labels[[field]]
+  if (!field %in% target$fields)
+    input_error("field",sprintf("Cannot be edited on this %s record.",time_action(target$kind)),label)
+  supplied <- replacement_fields(op)
+  clear <- isTRUE(op$clear_value)
+  keys <- replacement_key(field)
   before <- target[[field]]
   if (clear) {
     if (target$kind=="note") invalid("field","A standalone note requires text and a date.")
@@ -188,8 +197,11 @@ correction_warnings <- function(db,ch) {
 
 # Standalone drafts must leave the stored values untouched. Shiny batches
 # already have a transaction for the entire sequence of fields.
-plan_correction <- function(db,op,group) {
-  plan <- prepare_correction(db,op,group)
+plan_correction <- function(db,op,group,draft_id=NULL) {
+  target <- edit_target(db,op$event_id,group,child_passage=op$field=="passage")
+  if (op$field %in% record_edit_fields[[target$kind]])
+    return(plan_record_edit(db,op,group,target,draft_id))
+  plan <- prepare_correction(db,op,group,target)
   if (op$field %in% c(inventory_fields,"medium","occurred_at")) {
     execute(db,"SAVEPOINT correction_review")
     on.exit({

@@ -367,6 +367,36 @@ test_plan_links <- function() {
   saved <- record(direct())
   stopifnot(item(today)$event_id==saved$event_id,item(earlier)$status=="pending")
   reject(plan_record_group(db,item(today)),"pending")
+
+  # Look up the linked event, even after a correction or another observation.
+  view <- function(id,revision=item(id)$revision)
+    plan_performed_record(db,list(id=id,revision=revision),"UTC")$html
+  reject(view(earlier),"no linked record")
+  done <- add("task",observed)
+  plan_write(db,list(op="task",id=done,revision=1L,checked=TRUE))
+  reject(view(done),"no linked record")
+  reject(view(today,opened$scheduled[[observed]]$revision),"changed")
+  save("correct",group_id=observed,event_id=saved$event_id,field="confluence_pct",replacement_pct=62)
+  save("observe",group_id=observed,occurred_at="2026-01-09",confluence_pct=81)
+  actual <- view(today)
+  stopifnot(grepl("62% confluence",actual),grepl("Performed 2026-01-08",actual),
+            !grepl("81%|55%|data-correct-id|<button",actual))
+
+  # A Freeze item can link to a combined event owned by another pooled source.
+  parent <- function(label) save("register_group",label=label,quantity=2L,passage=1L,
+    cell_line_id=line,vessel_id=vessel)$entity_id
+  pool <- parent("Pool primary")
+  secondary <- parent("Pool secondary")
+  freeze <- add("freeze",secondary)
+  combined <- save("passage",group_id=pool,occurred_at=at,harvested=1L,
+    additional_pooled_sources=list(list(group_id=secondary,harvested=1L)),
+    freeze=list(label="Joint <stock>",vials=2L),
+    outputs=list(list(label="Combined child",quantity=1L,vessel_id=vessel,mode="ratio",dose=2)))
+  link(freeze,combined$event_id)
+  actual <- view(freeze)
+  stopifnot(grepl("Freeze &amp; Passage",actual,fixed=TRUE),
+            grepl("Pool primary + Pool secondary",actual,fixed=TRUE),
+            grepl("Combined child",actual),grepl("Joint &lt;stock&gt;",actual,fixed=TRUE))
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

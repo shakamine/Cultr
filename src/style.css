@@ -79,8 +79,6 @@ body > .container-fluid { padding: 0; }
   border-right: 2px solid var(--teal); border-bottom: 2px solid var(--teal); transform: rotate(-45deg);
 }
 .history-event[open] > summary::before { transform: rotate(45deg); margin-top: 5px; }
-.history-item > .group-link { position: absolute; top: 0; right: 14px; font-size: 13px; line-height: 20px; padding: 12px 0; }
-.history-edit .history-event > summary { padding-right: 16px; }
 .history-time { justify-self: start; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
 .history-kind { font-weight: 650; color: var(--teal); }
 .history-origin { display: inline-block; vertical-align: bottom; max-width: 45%; overflow: hidden;
@@ -102,7 +100,7 @@ body > .container-fluid { padding: 0; }
   .history-text { grid-column: 2 / -1; }
 }
 @container (max-width: 580px) {
-  .history-event > summary, .history-edit .history-event > summary {
+  .history-event > summary {
     grid-template-columns: 8px minmax(0,1fr); gap: 2px 8px; padding: 9px 10px;
   }
   .history-kind, .history-time, .history-text { grid-column: 2; }
@@ -110,7 +108,6 @@ body > .container-fluid { padding: 0; }
   .history-event:not([open]) .history-headline {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
   }
-  .history-item > .group-link { right: 10px; font-size: 12px; padding: 9px 0; }
   .history-body { padding: 8px 10px; }
 }
 .workspace { padding: 18px 0 26px; }
@@ -139,19 +136,22 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   border: 0; border-radius: 4px; background: transparent; color: var(--teal); font-size: 22px; line-height: 1; }
 .culture-search:has(input:placeholder-shown) .search-clear { visibility: hidden; }
 .confluence-field { margin: 0; }
-.confluence-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-.confluence-heading output { padding: 0; color: var(--teal); font-size: 13px; font-variant-numeric: tabular-nums; }
+.confluence-heading, .confluence-inputs, .confluence-value { display: flex; align-items: center; gap: 8px; }
+.confluence-heading { justify-content: space-between; min-height: 26px; }
 .confluence-heading button { font-size: 13px; min-height: 25px; }
 .confluence-heading button:disabled { color: var(--muted); text-decoration: none; opacity: .65; }
-.confluence-toggle { margin-left: auto; }
-.confluence-field input[type=range] { width: 100%; min-height: 30px; accent-color: var(--teal); }
+.confluence-inputs input[type=range] { flex: 1; min-width: 0; min-height: 34px; accent-color: var(--teal); }
+.confluence-inputs .confluence-value { margin: 0; padding: 0 8px 0 2px; gap: 3px;
+  background: var(--surface); color: var(--teal); border: 1px solid var(--button-border);
+  border-radius: 6px; font-variant-numeric: tabular-nums; }
+.confluence-value .confluence-number { appearance: textfield; width: 63px; min-height: 36px; text-align: right;
+  border: 0; background: transparent; font-size: 16px; color: inherit; }
+.confluence-number::-webkit-inner-spin-button, .confluence-number::-webkit-outer-spin-button { appearance: none; }
 /* The slider starts at its midpoint even when no reading has been entered. */
-.confluence-field:has(input[type=range]:not([data-chosen], [data-recorded]), input:placeholder-shown) {
-  & output { color: var(--muted); }
-  & input[type=range] { accent-color: #888; }
-}
-input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):placeholder-shown {
+.confluence-inputs:has(.confluence-number:placeholder-shown) input[type=range] { accent-color: #888; }
+.confluence-value:has(:placeholder-shown), input:is(#confluence_pct, [name=amount_confluence_pct]):placeholder-shown {
   background-color: color-mix(in srgb, var(--surface), #888 14%);
+  color: var(--muted);
 }
 @media (max-width: 600px) {
   .confluence-field { grid-column: 1 / -1; }
@@ -218,8 +218,6 @@ input:is(.confluence-slider, #confluence_pct, [name=amount_confluence_pct]):plac
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; align-items: start; }
 .field-grid > *, .passage-columns > *, .search-row > * { min-width: 0; }
 .wide-field, .field-grid > .extra-fields { grid-column: 1 / -1; }
-.preset-row { display: flex; gap: 8px; align-items: flex-end; }
-.preset-row > .form-group { min-width: 0; }
 .modal-body .shiny-input-container { width: 100%; max-width: 100%; margin-bottom: 0; }
 .modal-body .control-label { font-size: 13px; line-height: 1.25; font-weight: 600; margin: 0 0 4px; }
 .selectize-control { margin-bottom: 0; }

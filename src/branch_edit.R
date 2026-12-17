@@ -135,12 +135,11 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
            branch_source_values(sources,parent_labels))
     ch$sources <- sources
     if (any(changed)) {
-      exhausted <- parents[vapply(sources,function(s) s$remaining==0L,TRUE)]
+      exhausted <- exhausted_source_ids(sources)
       stored <- stored_group_labels(db)
       stored$status[stored$id %in% exhausted] <- "active"
       check_label_availability(db,labels[changed],exhausted,parents,stored,positions=which(changed))
     }
-    if (is.null(original$count_mode) && is.null(op$count_mode)) op$consumed_ml <- original$consumed_ml
     prior_allocations <- ch$allocations
     amounts <- passage_amounts(db,op,sources)
     record("measurement",measurement_input(original),amounts$measurement$input)
@@ -188,5 +187,6 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   write_detail(db,event,detail)
   if (length(impacts)) fields[[1]]$impact <- impacts
   list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
+       measurement=ch$measurement,allocations=ch$allocations,
        group_ids=unique(c(group_ids,intersect(ids,old_ids),vapply(impacts,`[[`,"","group_id"))))
 }

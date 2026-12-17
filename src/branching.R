@@ -168,6 +168,11 @@ passage_for_destination <- function(template) {
   number
 }
 
+exhausted_source_ids <- function(sources) {
+  exhausted <- Filter(function(s) s$remaining==0L,sources)
+  vapply(exhausted,`[[`,"","group_id")
+}
+
 passage_amounts <- function(db,op,sources) {
   measured <- measurement(op)
   live <- measured$counts$live_cells
@@ -271,8 +276,7 @@ plan_branch <- function(db,op) {
       versions[[parent$id]] <- parent$revision
       sources[[i]] <- c(s,list(label=parent$label,remaining=parent$quantity-s$harvested))
     }
-    exhausted <- Filter(function(s) s$remaining == 0L, sources)
-    check_labels(db,op$outputs,vapply(exhausted,`[[`,"","group_id"),names(versions))
+    check_labels(db,op$outputs,exhausted_source_ids(sources),names(versions))
     resolved <- op
     resolved$outputs <- passage_outputs(op$outputs,g)
     changes <- c(list(sources=sources,destination_passage=passage_for_destination(g)),

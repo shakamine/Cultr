@@ -4,6 +4,20 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 3.1.2 · Routine entry, Passage and schedule follow-up
+
+- Enter confluence directly beside the slider. Select a planned observation and its quantity together. Keep manual corrections while moving between drafts and show dates when they differ.
+- Mark today's scheduled actions in both inventory layouts, sort labels in natural order and show the source of inherited readings. On phones, find Reference data under Options.
+- Keep total suspension volume visible in Passage. Enter final concentrations directly in Passage, Freeze and Thaw. Remove the counting details and preset controls. Preserve existing measurements on unrelated edits.
+- Reopen the most recent multi-group save with **Last batch**. Review the saved record before voiding it and tap a disabled Void button for the reason.
+- Shift all dates in a reused schedule, open the linked record from a completed item and record observations together for an overdue day.
+- Clear the automatic search when a Passage correction uses the last vessel of the filtered group, including a pooled source. Keep manual searches.
+- Preserve large whole-number readings during calculations and edits. Highlight exact confluence changes from both the number field and the slider.
+- Open Reference data from Backups on phones and apply inventory changes before offering **View culture** for a reused label.
+- Correct registration and Thaw dates, group details, measurements, branch destinations and combined stocks through MCP. Preview and void erroneous records with the same dependency checks as History.
+- Prioritize recent media for the selected cell line. Keep separate suggestions for freezing media. Show the cell line under **Source culture** in Frozen stock.
+- Close an untouched Feed form with **Cancel** without a discard prompt. Keep the prompt for unsaved entries across groups.
+
 ## 3.1.1 · Batch dates, plan links and inventory filters
 
 - Apply the last chosen date to untouched panels, even after a visit. Keep each draft's own date once set.

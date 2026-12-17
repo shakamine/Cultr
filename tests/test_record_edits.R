@@ -47,9 +47,6 @@ test_record_edits <- function() {
   save(draft("thaw",stock_id=stock_id,occurred_at=at,label="Second thaw",vessel_id=dish,quantity=1L,vials=1L))
   reject(freeze_count(1L))
   stopifnot(query(db,"SELECT remaining_vials FROM frozen_stocks WHERE id=?",stock_id)$remaining_vials==1L)
-  save_counter_preset(db,"Desk",12.5,1.5,"Instrument")
-  reject(save_counter_preset(db,"desk",1,1,"Other"))
-  reject(save_counter_preset(db,"Invalid",1,0,"Other"))
   feed <- save(draft("feed",group_id=id,occurred_at=start,medium="Old",note="Previous"))
   save(edit(feed,"note",clear_value=TRUE))
   stopifnot(!length(edit(feed,"medium",clear_value=TRUE)$warnings))
@@ -125,7 +122,6 @@ test_record_edits <- function() {
   save(edit(end,"performed_by",replacement_text="Reviewer"))
   DBI::dbDisconnect(db)
   db <- open_database(file)
-  preset <- query(db,"SELECT * FROM counter_presets")
   stock <- query(db,"SELECT * FROM frozen_stocks WHERE id=?",lot$stock_id)
   history <- call("get_culture_history",group_id=id)$events
   record <- function(event) Filter(function(r) r$id==event$event_id,history)[[1]]
@@ -133,8 +129,7 @@ test_record_edits <- function() {
             query(db,"SELECT volume_ml FROM harvest_samples WHERE id=?",unnamed$sample_id)$volume_ml==0.05,
             record(unnamed)$details$changes$display_volume_unit=="uL",is.null(record(unnamed)$details$changes$sample),
             is.na(query(db,"SELECT volume_ml FROM harvest_samples WHERE id=?",cells$sample_id)$volume_ml))
-  stopifnot(preset$consumed_ul==12.5, preset$uncorrected_dilution==1.5, preset$instrument=="Instrument",
-            group_snapshot(db,id)$current_medium=="Second",group_snapshot(db,id)$location=="Shelf",
+  stopifnot(group_snapshot(db,id)$current_medium=="Second",group_snapshot(db,id)$location=="Shelf",
             is.null(record(feed)$note),record(feed)$original_note=="Previous",is.na(stock$label),
             record(obs)$performed_by=="Operator",record(obs)$value_basis=="measured",
             record(obs)$confluence_pct==65,record(obs)$original_confluence_pct==60,

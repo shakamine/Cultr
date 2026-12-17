@@ -101,6 +101,33 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.match(groups[1],/^draft:/);
     assert.deepEqual(groups.slice(1),Array(3).fill(groups[1]));
     assert.match(await field(1,'group').locator('option:checked').textContent(),/Destination 2/);
+    // A newly added date can become Day 0. Move every occurrence together
+    // across the lab's clock change, including collapsed rows and follow-ups.
+    const move=page.locator('#pe-start');
+    assert.equal(await move.inputValue(),'2026-11-01');
+    await rows.nth(3).locator('.pe-row-toggle').click();
+    await field(3,'day').fill('2026-10-31');
+    assert.equal(await move.inputValue(),'2026-10-31');
+    await rows.nth(3).locator('.pe-clear').click();
+    assert.ok(await field(3,'day').evaluate(el=>el===document.activeElement));
+    assert.equal(await move.inputValue(),'2026-11-01');
+    await rows.first().locator('.pe-dates-toggle').click();
+    await tap('.pe-month-prev');
+    await tap('[data-pe-date="2026-10-30"]');
+    assert.equal(await move.inputValue(),'2026-10-30');
+    await move.fill('2026-11-09');
+    await move.blur();
+    assert.deepEqual(await values('day'),['2026-11-11','2026-11-13','2026-11-13','']);
+    assert.deepEqual(await values('time'),['22:00','09:15','09:15','']);
+    assert.deepEqual(await values('group'),groups);
+    assert.match(await field(1,'group').locator('option:checked').textContent(),/Destination 2 .*2026-11-09/);
+    assert.match(await rows.nth(1).locator('.pe-row-toggle').innerText(),/^2026-11-13 Fri/);
+    assert.equal(await page.locator('[data-pe-date="2026-11-09"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-pe-remove]').count(),2);
+    await click('pe-preview');
+    assert.equal(await page.locator('[data-pe-day="2026-11-09"] .pe-draft').count(),1);
+    assert.equal(await page.locator('[data-pe-day="2026-11-13"] .pe-draft').count(),2);
+    assert.equal(await page.locator('.pe-unscheduled .pe-draft').count(),1);
     await click('pe-cancel');
     await tap('#details .history-clear');
     assert.equal(await heading('2026-03-09').innerText(),'2026-03-09 Mon');
@@ -143,6 +170,10 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.deepEqual(await values('group'),['','']);
     assert.deepEqual(await values('time'),['','']);
     assert.deepEqual(await values('notes'),['','']);
+    await move.fill('2027-01-03');
+    await move.blur();
+    assert.deepEqual(await values('day'),['2027-01-03','2027-01-05']);
+    await screenshot('history-move-first-date-phone');
     await click('pe-save');
     await page.locator('#plan_dialog').waitFor({state:'hidden'});
     await tap('#details [data-source-id]');
@@ -173,6 +204,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await rows.first().waitFor();
     assert.deepEqual(await values('kind'),['freeze']);
     assert.deepEqual(await values('group'),[reference]);
+    assert.ok(await move.isHidden());
     await click('pe-cancel');
     await page.locator('#compare_page').waitFor();
 
@@ -193,6 +225,10 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
       await click('source_back');
     }
     await page.locator('#source_records').waitFor({state:'detached'});
+    await click('tab_plans');
+    await tap('[data-plan-view=list]');
+    await page.locator('.pv-open[title*="2027-01-03"]').filter({hasText:'Passage'}).waitFor();
+    await page.locator('.pv-open[title*="2027-01-05"]').filter({hasText:'Medium change'}).waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS: schedule drafts from History, branches, editable assignments and mobile source History.');
   } catch(e) {

@@ -107,6 +107,17 @@ test_branch_edits <- function() {
   stopifnot(remaining(primary)==3L,remaining(secondary)==3L,
     !nrow(query(db,"PRAGMA foreign_key_check")))
 
+  # Only the fully harvested pooled source can pass its label to a destination.
+  f <- form(passage)
+  v <- values(f,1:2,f$target$detail$operation$outputs)
+  v$branch$additional_pooled_sources[[1]]$harvested <- 5L
+  v$branch$outputs[[2]]$label <- "E"
+  reject(review_edit(db,f,v),"fully harvested")
+  v$branch$outputs[[2]]$label <- "F"
+  saved <- commit_edit(db,f,v,ctx)
+  stopifnot(identical(ended_by_edit(saved$impact),secondary),remaining(primary)==3L,
+    remaining(secondary)==0L,group_snapshot(db,added)$label=="F")
+
   # Removing the first destination shifts the second into its position. Compare
   # the retained ID once, using the final inputs for the entire edit.
   src <- group("Allocation source")
@@ -180,9 +191,20 @@ test_branch_edits <- function() {
   # Reopening the passage must not invent a change to dependent measurements.
   src <- group("Q")
   prior <- save("passage",group_id=src,occurred_at=day,harvested=5L,count_mode="live",
-    concentration=100,volume_ml=2,consumed_ml=0.01,outputs=list(dest("Q")))
+    concentration=100,volume_ml=2,uncorrected_dilution=1.5,consumed_ml=0.01,outputs=list(dest("Q")))
   save("correct",group_id=src,event_id=prior$event_id,field="instrument",replacement_text="Recorded")
   f <- form(prior)
+  # The form shows the effective concentration. A note-only save must
+  # retain both the original inputs and the previously calculated amounts.
+  shown <- list(harvested=5L,count_mode="live",concentration=150,volume_ml=2,
+    dest_1_label="Q",dest_1_vessel_id=vessel,dest_1_quantity=1L,dest_1_mode="ratio",dest_1_ratio=10,
+    note="Added note")
+  original <- f$target$detail$changes
+  noted <- commit_edit(db,f,record_edit_values(f,shown,"UTC",1L,character()),ctx)
+  f <- form(prior)
+  stopifnot(length(noted$fields)==1L,noted$fields[[1]]$field=="note",
+    identical(f$target$detail$changes,original),
+    identical(measurement_input(f$target$detail$operation),measurement_input(original$measurement$input)))
   v <- values(f,1L,list(dest("Q",2L)))
   result <- commit_edit(db,f,v,ctx)
   stopifnot(length(result$fields)==1L,result$fields[[1]]$field=="destinations",

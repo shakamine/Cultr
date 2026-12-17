@@ -82,7 +82,7 @@ def main():
             assert set(reference["operations"]) == {
                 "register_cell_line", "register_vessel", "edit_cell_line", "edit_vessel",
                 "register_group", "observe", "feed", "note", "passage", "split_group",
-                "treat", "end_treatment", "freeze", "thaw", "harvest_cells", "harvest_supernatant", "end", "correct",
+                "treat", "end_treatment", "freeze", "thaw", "harvest_cells", "harvest_supernatant", "end", "correct", "void",
             }
         subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
         print("PASS: live Codex discovery and inventory read.")

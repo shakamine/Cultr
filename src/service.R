@@ -93,6 +93,19 @@ inventory_filters <- function(a,hide_archived=FALSE) {
   list(sql=if (length(clauses)) paste("WHERE",paste(clauses,collapse=" AND ")) else "",params=params)
 }
 
+# Sort H2 before H10, including numeric runs in labels like H2-12.
+label_order <- function(labels) {
+  key <- tolower(labels)
+  runs <- gregexpr("[0-9]+",key)
+  parts <- regmatches(key,runs)
+  width <- max(0L,nchar(unlist(parts,use.names=FALSE)))
+  regmatches(key,runs) <- lapply(parts,function(x) {
+    if (!length(x)) return(x)
+    paste0(strrep("0",width-nchar(x)),x)
+  })
+  order(key,tolower(labels),labels,method="radix")
+}
+
 list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   # Compare calendar days and precise durations in the same units as the UI.
   # Order the entire result before applying the page boundary.
@@ -106,7 +119,7 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
   fields <- paste0("SELECT g.id, g.label,",
     if (ended && isTRUE(show_archived)) paste0(archive_original_sql," IS NOT NULL AS archived,"),
-    "e.id AS episode_id, l.name AS cell_line, l.clone,
+    "e.id AS episode_id, e.cell_line_id, l.name AS cell_line, l.clone,
     e.passage, e.passage_source, e.started_at, e.started_on, e.start_precision,
     v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
     COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
@@ -123,8 +136,9 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
         WHERE r.relation='passage'
     ) SELECT ev.occurred_at FROM feeds JOIN ordered_events ev ON ev.id=feeds.id
       ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1) AS last_feed_at")
-  joins <- paste0("FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
-    JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id
+  base_joins <- "FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
+    JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id"
+  joins <- paste0(base_joins,"
     LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
       SELECT ev.id FROM path p JOIN ordered_events ev ON ev.group_id=p.gid
       WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
@@ -135,37 +149,26 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
-  if (is.null(prior_ids)) {
+  if (is.null(prior_ids) && sort!="label_asc") {
     sql <- paste(fields,sorted,"LIMIT ? OFFSET ?")
     rows <- do.call(query,c(list(db,sql),args,list(limit,offset)))
     return(list(cultures=inventory_conditions(db,records(rows))))
   }
   # The inventory keeps only the order of matching IDs between saves. Append
   # newcomers after the survivors, then fetch fresh details for this page.
-  matches <- do.call(query,c(list(db,paste("SELECT g.id",sorted)),args))$id
-  ids <- union(intersect(prior_ids,matches),matches)
+  if (sort=="label_asc") {
+    sql <- paste("SELECT g.id,g.label",base_joins,filters$sql)
+    rows <- do.call(query,c(list(db,sql),args))
+    matches <- rows$id[label_order(rows$label)]
+  } else matches <- do.call(query,c(list(db,paste("SELECT g.id",sorted)),args))$id
+  ids <- if (is.null(prior_ids)) matches else union(intersect(prior_ids,matches),matches)
   page_ids <- if (offset) tail(ids,-offset) else ids
   if (limit>=0L) page_ids <- head(page_ids,limit)
   rows <- query(db,paste(fields,joins,"JOIN json_each(?) page ON page.value=g.id ORDER BY page.key"),
                 json(as.list(page_ids)))
-  list(cultures=inventory_conditions(db,records(rows)),order=ids)
-}
-
-save_counter_preset <- function(db, name, consumed_ul, dilution, instrument) {
-  fields <- list(name=string_field(), consumed_ul=nonnegative_field,
-                 uncorrected_dilution=operation_schemas$passage$properties$uncorrected_dilution,
-                 instrument=string_field())
-  values <- list(name=name, uncorrected_dilution=dilution)
-  if (!is.null(consumed_ul) && !is.na(consumed_ul)) values$consumed_ul <- consumed_ul
-  if (!is.null(instrument) && nzchar(normalize_text(instrument))) values$instrument <- instrument
-  preset <- validate_fields(values, schema_object(fields,c("name","uncorrected_dilution")))
-  write_transaction(db, {
-    if (nrow(query(db,"SELECT 1 FROM counter_presets WHERE name=?",preset$name)))
-      invalid("name",sprintf('A counting preset named "%s" already exists. Choose another name.',preset$name))
-    execute(db,"INSERT INTO counter_presets (name,consumed_ul,uncorrected_dilution,instrument) VALUES (?,?,?,?)",
-            preset$name,preset$consumed_ul,preset$uncorrected_dilution,preset$instrument)
-  })
-  preset$name
+  result <- list(cultures=inventory_conditions(db,records(rows)))
+  if (!is.null(prior_ids)) result$order <- ids
+  result
 }
 
 # Shiny pickers need all master rows. MCP supplies a page limit and offset.
@@ -188,31 +191,46 @@ reference_vessels <- function(db, limit = -1L, offset = 0L) {
     ORDER BY u.position DESC NULLS LAST, v.name, v.id LIMIT ? OFFSET ?", limit, offset))
 }
 
-recent_medium_names <- function(media) {
+recent_medium_names <- function(media,preferred=character()) {
+  media <- c(preferred,media)
   media <- normalize_text(as.character(media[!is.na(media)]))
   head(media[nzchar(media) & !duplicated(tolower(media))],3L)
 }
 
-recent_freezing_media <- function(db) {
+recent_freezing_media <- function(db,cell_line_id=NULL) {
   stocks <- query(db,paste(stock_select,"ORDER BY e.rowid DESC"))
-  recent_medium_names(stocks$freezing_medium)
+  recent_medium_names(stocks$freezing_medium,stocks$freezing_medium[stocks$cell_line_id==cell_line_id])
 }
 
-recent_media <- function(db) {
+medium_history <- function(db) {
   # Edits update the saved values in place. Keep the original entry order,
   # using destination order within a passage and skipping inherited splits.
-  media <- query(db, "WITH choices(position,destination,medium) AS (
-      SELECT rowid,0,medium FROM events WHERE kind='feed'
+  query(db, "WITH choices(position,destination,group_id,medium) AS (
+      SELECT rowid,0,group_id,medium FROM events WHERE kind='feed'
       UNION ALL
-      SELECT e.rowid,0,g.medium FROM events e JOIN culture_groups g ON g.id=e.group_id
+      SELECT e.rowid,0,g.id,g.medium FROM events e JOIN culture_groups g ON g.id=e.group_id
         WHERE e.kind IN ('register_group','thaw')
       UNION ALL
-      SELECT e.rowid,a.rowid,g.medium FROM allocations a JOIN events e ON e.id=a.event_id
+      SELECT e.rowid,a.rowid,g.id,g.medium FROM allocations a JOIN events e ON e.id=a.event_id
         JOIN culture_groups g ON g.id=a.child_id
     )
-    SELECT medium FROM choices WHERE medium IS NOT NULL
-    ORDER BY position DESC,destination DESC")$medium
-  recent_medium_names(media)
+    SELECT c.medium,e.cell_line_id FROM choices c JOIN group_episodes e ON e.group_id=c.group_id
+    WHERE c.medium IS NOT NULL ORDER BY position DESC,destination DESC")
+}
+
+recent_media <- function(db,cell_line_id=NULL) {
+  rows <- medium_history(db)
+  recent_medium_names(rows$medium,rows$medium[rows$cell_line_id==cell_line_id])
+}
+
+# Forms that switch lines in place only need three suggestions per line.
+media_by_line <- function(db) {
+  rows <- medium_history(db)
+  common <- recent_medium_names(rows$medium)
+  if (!length(common)) return(character())
+  choices <- lapply(split(rows$medium,rows$cell_line_id),function(media)
+    as.list(recent_medium_names(common,media)))
+  c(list(default=as.list(common)),choices)
 }
 
 reference_stocks <- function(db, limit, offset) {
@@ -405,7 +423,7 @@ history_voids <- function(db,id) {
     e$event_order <- v$position
     e$sort_at <- v$sort_at
     e$edits <- decode(v$changes_json)
-    e$voided <- list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason)
+    e$voided <- c(list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason),e$voided)
     e
   })
 }
@@ -434,12 +452,13 @@ observation_defaults <- function(op,group) {
   op
 }
 
-plan_operation <- function(db, op) {
+plan_operation <- function(db, op, draft_id=NULL) {
   kind <- op$kind
   if (!is.null(op$occurred_at)) op$occurred_at <- performed_date(op$occurred_at, "occurred_at")
   if (!is.null(op$started_at)) op$started_at <- utc_instant(op$started_at, "started_at")
   if (!is.null(op$started_on)) op$started_on <- calendar_date(op$started_on, "started_on")
-  if (kind %in% lifecycle_kinds) return(plan_lifecycle(db, op))
+  if (kind=="void") return(plan_void(db,op))
+  if (kind %in% lifecycle_kinds) return(plan_lifecycle(db, op, draft_id))
   if (kind %in% reference_edits) return(plan_reference(db,op))
   if (kind %in% branch_kinds) return(plan_branch(db,op))
   revision <- 0L
@@ -501,22 +520,27 @@ preview_operation <- function(db, op) {
   write_transaction(db, draft_operation(db, op))
 }
 
+draft_hash <- function(plan) {
+  payload <- list(operation=plan$operation, revision=plan$expected_revision)
+  payload$versions <- plan$versions
+  # Linked plans can change independently of the group's revision.
+  if (plan$operation$kind=="void" || !is.null(plan$edit)) payload$review <- plan$changes
+  digest::digest(json(payload),algo="sha256",serialize=FALSE)
+}
+
 # Single records and quick-entry batches share this path inside a write transaction.
 draft_operation <- function(db, op) {
-  plan <- plan_operation(db, op)
   id <- new_id(db)
+  plan <- plan_operation(db, op, id)
   now <- Sys.time()
   expires <- utc_now(now + 15 * 60)
   execute(db, "DELETE FROM operation_drafts WHERE expires_at <= ? AND NOT EXISTS
     (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now(now))
-  payload <- list(operation=plan$operation, revision=plan$expected_revision)
-  payload$versions <- plan$versions
-  hash <- digest::digest(json(payload),
-                         algo = "sha256", serialize = FALSE)
   execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
-          plan$expected_revision, hash, utc_now(now), expires)
+          plan$expected_revision, draft_hash(plan), utc_now(now), expires)
   for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])
   plan$versions <- NULL
+  plan$edit <- NULL
   plan$warnings <- c(plan$warnings,missing_detail_warnings(plan)) %||% list()
   c(list(draft_id = id, expires_at = expires), plan)
 }
@@ -605,10 +629,15 @@ commit_draft <- function(db, draft_id, key, ctx) {
     }
     if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
       cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
-    plan <- plan_operation(db, op)
+    plan <- plan_operation(db, op, draft_id)
     if (!identical(op,plan$operation))
       cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
-    change <- if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
+    history_edit <- op$kind=="void" || !is.null(plan$edit)
+    if (history_edit && draft_hash(plan)!=d$payload_hash)
+      cultr_error("CONFLICT","The effects of this edit changed. Preview again.","draft_id")
+    change <- if (op$kind=="void") apply_planned_void(db,plan,ctx) else
+      if (!is.null(plan$edit)) apply_planned_edit(db,plan,ctx) else
+      if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
       if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
       if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
     if (day_only(op$occurred_at)) save_day_order(db,change$event_id,op$occurred_at)
@@ -619,7 +648,7 @@ commit_draft <- function(db, draft_id, key, ctx) {
       change$revision <- extra$revision
     }
     result <- c(list(request_id = key), change)
-    apply_plan_links(db,plan,change,ctx$plan_links)
+    if (!history_edit) apply_plan_links(db,plan,change,ctx$plan_links)
     result$plan_choice_hash <- link_hash
     execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
             now, ctx$channel, ctx$client, "local_operator")

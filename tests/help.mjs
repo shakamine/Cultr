@@ -6,6 +6,10 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   const contents = page.locator('#help_contents');
   const tooltip = page.locator('#cultr_tooltip');
   const chapter = name => contents.locator('button[data-help-go="' + name + '"]');
+  async function followLink(name, topic) {
+    await help.locator('#help_article [data-help-go="' + topic + '"]').click();
+    await checkHelp(name, topic);
+  }
   async function checkHelp(name, topic) {
     await help.waitFor();
     assert.equal(await help.getAttribute('data-chapter'),name);
@@ -48,6 +52,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.equal(await page.evaluate(()=>getSelection().toString()),await config.textContent());
   await help.locator('summary').click();
   assert.equal(await help.locator('code.help-mcp-url').innerText(),url);
+  await followLink('history','corrections');
   await back();
   await page.setViewportSize({width:320,height:640});
   await screenshot('small-help-header');
@@ -121,8 +126,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.equal(await help.locator('input').count(),0);
   await screenshot('desktop-help-history');
   for (const term of ['scope','entry']) {
-    await tap('#help_article [data-help-go="'+term+'"]');
-    await checkHelp('glossary',term);
+    await followLink('glossary',term);
     await chapter('history').click();
   }
   for (const name of ['history','start','cultures','lineage','plans','compare','export','backup','glossary']) {
@@ -141,6 +145,8 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
 
   await page.setViewportSize({width:390,height:568});
   await click('action_passage');
+  await page.locator('#volume_ml').hover();
+  await tooltip.filter({hasText:'total suspension volume in mL'}).waitFor();
   await set('#harvested','3');
   await tap('.step-next');
   await set('#dest_1_label','First destination');
@@ -183,7 +189,10 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   await completed.click();
   await click('help_open');
   await checkHelp('plans');
+  await followLink('plans','complete');
+  await followLink('cultures','thaw');
   await chapter('start').click();
+  await followLink('cultures','reference');
   await back();
   assert.ok(await completed.isVisible() && !await completed.isChecked());
   await until('document.querySelectorAll("[data-plan-day]").length===14','two-week schedule');
@@ -252,6 +261,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   await click('backup_open');
   await click('help_open');
   await checkHelp('backup');
+  await followLink('backup','manual');
   await back();
   assert.ok(await page.locator('#backup_page').isVisible());
 }

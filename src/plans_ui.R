@@ -46,22 +46,42 @@ plan_record_group <- function(db,item) {
   g
 }
 
-# Preserve the order shown in Today and validate each proposed link.
+# Preserve the visible list order and validate each proposed link.
 plan_observation_queue <- function(db,items,today) {
-  if (!is.list(items) || !length(items) || !is.null(names(items)))
-    invalid("schedule","Choose observations from today's pending items.")
+  if (!is.list(items) || length(items)<2L || !is.null(names(items)))
+    invalid("schedule","Choose at least two pending observations on the same date.")
   queue <- lapply(items,function(ref) {
-    if (!is_object(ref)) invalid("schedule","Choose an observation from today's pending items.")
+    if (!is_object(ref)) invalid("schedule","Choose a pending observation.")
     item <- plan_item(db,ref$id)
     plan_validate_revision(item,ref$revision)
-    if (item$kind!="observe" || item$status!="pending" || !identical(item$day,today) ||
+    if (item$kind!="observe" || item$status!="pending" || is.null(item$day) || item$day>today ||
         !identical(item$group_status,"active") || item$needs_review==1L)
-      invalid("schedule","Today's observations changed. Check the pending items again.")
+      invalid("schedule","Check the pending observations for today or an earlier date.")
     item
   })
+  if (length(unique(vapply(queue,`[[`,"","day")))>1L)
+    invalid("schedule","Choose observations on the same date.")
   if (anyDuplicated(vapply(queue,`[[`,"","group_id")))
     invalid("schedule","Choose one observation per group.")
   queue
+}
+
+# A pooled passage can belong to a different group from the scheduled item.
+# Resolve the event itself and use the same corrected values as History.
+plan_performed_record <- function(db,a,zone) {
+  item <- plan_item(db,a$id)
+  plan_validate_revision(item,a$revision)
+  if (item$status!="completed" || item$kind=="task" || is.null(item$event_id))
+    invalid("schedule","This item has no linked record. Reopen the item in Plans.")
+  e <- read_history_record(db,item$event_id)
+  content <- tagList(
+    div(class="plan-focus",paste(history_operation(e),e$owner_label,sep=" · ")),
+    tags$time(class="plan-status",datetime=e$occurred_at,
+      paste("Performed",local_time(e$occurred_at,zone,disambiguate=TRUE))),
+    div(class="plan-amount-summary",history_headline(e,e,zone)),
+    if (!blank(e$note)) div(class="plan-notes",e$note),
+    history_body(e,e,zone))
+  list(html=as.character(content),wide=e$kind %in% branch_kinds)
 }
 
 mount_plans <- function(input,session,db,zone,version,plan_revision,start_record) {
@@ -85,6 +105,7 @@ mount_plans <- function(input,session,db,zone,version,plan_revision,start_record
       if (!is_object(a) || !scalar_text(a$op)) invalid("schedule","Invalid request.")
       result <- switch(a$op,
         shift_preview=DBI::dbWithTransaction(db,plan_shift_preview(db,a,zone)),
+        view_record=DBI::dbWithTransaction(db,plan_performed_record(db,a,zone)),
         log=list(entries=plan_log(db,a$id)),
         candidates=list(events=plan_link_candidates(db,a$id)),
         observations={

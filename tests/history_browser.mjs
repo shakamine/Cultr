@@ -51,6 +51,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
 
   const modal = page.locator('#shiny-modal');
   const cancel = async () => {
+    await click('edit_record');
     await tap('.modal-footer [data-dismiss=modal]');
     await modal.waitFor({state:'detached'});
   };
@@ -65,6 +66,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await review.waitFor();
   assert.equal(await review.locator('.help-open').getAttribute('data-help'),'void');
   assert.match(await review.innerText(),/Note · Initial[\s\S]*Memo 51/);
+  assert.equal((await review.innerText()).match(/Memo 51/g).length,1);
   assert.doesNotMatch(await review.innerText(),/Unsaved draft/);
   assert.equal(await page.locator('#void_reason').inputValue(),'');
   await change('#void_reason','Void reason');
@@ -101,6 +103,15 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await tooltip.waitFor();
   assert.equal(await openVoid.getAttribute('aria-describedby'),'cultr_tooltip');
   await openVoid.press('Enter');
+  const blocked = modal.locator('#void_blocked');
+  assert.equal(await blocked.innerText(),await openVoid.getAttribute('aria-description'));
+  assert.equal(await openVoid.getAttribute('aria-expanded'),'true');
+  assert.ok(await blocked.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().bottom<=innerHeight));
+  // A tap still reaches the aria-disabled button, which has no Shiny action.
+  await openVoid.click({force:true});
+  assert.equal(await blocked.isVisible(),false);
+  await openVoid.click({force:true});
+  assert.equal(await blocked.isVisible(),true);
   assert.equal(await review.count(),0);
   await tap('#start_unknown');
   await change('#performed_day input','2026-12-02');
@@ -112,6 +123,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await tap('#details [data-event-kind=split_group] [data-correct-id]');
   await openVoid.click();
   await review.waitFor();
+  assert.match(await review.locator('.review-card').innerText(),/Initial → Child × 1/);
   assert.match(await review.innerText(),/Group removed/);
   await cancel();
   await tap('#details [data-source-id]');

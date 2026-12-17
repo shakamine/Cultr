@@ -179,6 +179,7 @@
 .pv-today-head .pv-link { margin-left: auto; }
 .pv-today-date, .pv-today-start { font-size: 14px; color: var(--muted); }
 .pv-today-start { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.pv-list-head .pv-today-start { margin-bottom: 0; font-size: 13px; }
 .pv-today [data-plan-record] { margin-right: 12px; color: var(--teal); font-weight: 600; }
 .pv-list .pv-open {
   display: grid; align-items: center; min-height: 44px; gap: 3px 14px;

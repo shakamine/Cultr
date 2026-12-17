@@ -104,6 +104,7 @@ app_page <- function(zone=display_zone()) {
                      "Show inline icons"),
           tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default"),
                      "Always show schedule time fields"),
+          tags$button(id="mobile_masters",type="button","Reference data",'aria-controls'="reference_page"),
           tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"),
           tags$small(class="app-version",paste("Cultr",cultr_version)))),
       help_button(id="help_open"))),
@@ -229,7 +230,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
   }
   if (kind %in% counter_kinds) {
     keys <- setdiff(keys,names(counter_fields))
-    op <- c(op,counter_values(input,passage=kind=="passage"))
+    op <- c(op,counter_values(input,passage=kind=="passage",original=f$target$detail$operation))
   }
   if (kind=="passage") {
     keys <- setdiff(keys,"freeze")
@@ -314,7 +315,13 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
   observeEvent(input$pick_group, selected_id(input$pick_group))
   inventory <- reactive(input$inventory %||% "active")
-  output$inventory_title <- renderUI(tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures")))
+  last_batch <- reactiveVal(NULL)
+  output$inventory_title <- renderUI({
+    title <- tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures"))
+    if (inventory()!="active" || is.null(last_batch())) return(title)
+    tagList(title,tags$button(type="button",id="review_batch",class="group-link",
+                              `aria-haspopup`="dialog","Last batch"))
+  })
   observeEvent(input$inventory, {page(0L); selected_id(NULL)}, ignoreInit = TRUE, priority=20)
   observeEvent(input$show_archived,page(0L),ignoreInit=TRUE,priority=20)
   mount_archive(input,session,db,zone,function() {
@@ -364,21 +371,45 @@ mount_workspace <- function(input, output, session, db, zone) {
   # group. The saved entry may be on another page or no longer active.
   receipt <- reactiveVal(NULL)
   dismiss_receipt <- function() {
-    if (!is.null(receipt())) removeNotification(receipt()$id)
+    if (!is.null(receipt()$id)) removeNotification(receipt()$id)
     receipt(NULL)
   }
   saved_notice <- function(results) {
-    entries <- saved_entries(db,results)
+    ids <- unlist(lapply(results,function(r) c(r$event_id,r$observation_event_id)),use.names=FALSE)
+    # Only a multi-group quick save replaces this session's batch. A single
+    # Feed can have two events of its own.
+    if (length(results)>1L) last_batch(ids)
+    entries <- saved_entries(db,ids)
     if (!length(entries)) return(info("Record saved."))
-    owners <- stats::setNames(vapply(entries,`[[`,"","group_id"),vapply(entries,`[[`,"","id"))
     children <- unlist(lapply(results,function(r) vapply(r$children,`[[`,"","group_id")),use.names=FALSE)
     id <- paste0("cultr-saved-",entries[[1]]$id)
-    receipt(list(id=id,owners=owners,children=children))
+    receipt(list(id=id,owners=saved_owners(entries),children=children))
     removeNotification("cultr-error")
-    showNotification(saved_notice_ui(entries,zone),id=id,closeButton=FALSE,
-                     duration=if (length(results)>1L || length(children)>1L) 30 else 12)
+    # Resolve reactive stock labels while the save observer is still active.
+    notice <- saved_notice_ui(entries,zone)
+    # Send inventory filter changes before View culture can select a successor
+    # that reuses the source label.
+    session$onFlushed(function() {
+      showNotification(notice,id=id,closeButton=FALSE,session=session,
+                       duration=if (length(results)>1L || length(children)>1L) 30 else 12)
+    },once=TRUE)
   }
   observeEvent(input$dismiss_saved,dismiss_receipt())
+  observeEvent(input$review_batch,{
+    req(inventory()=="active")
+    ids <- req(last_batch())
+    dismiss_receipt()
+    entries <- saved_entries(db,ids)
+    if (!length(entries)) {
+      last_batch(NULL)
+      return(info("All records in the last batch were voided."))
+    }
+    # Cancel closes the modal in the browser without clearing its server state.
+    form(NULL)
+    pending(NULL)
+    receipt(list(owners=saved_owners(entries)))
+    last_batch_dialog(entries,zone,length(ids)-length(entries))
+  })
   observeEvent(input$saved_culture, {
     id <- req(input$saved_culture)
     req(is.null(form()),is.null(pending()),id %in% receipt()$children)
@@ -434,12 +465,12 @@ mount_workspace <- function(input, output, session, db, zone) {
       rows <- head(stocks(),20L)
       if (!length(rows)) return(p(class="empty",if (blank(input$stock_search)) "No frozen stock on this page."
                                   else "No frozen stock matches this search."))
-      return(data_table(c("Stock / cell line", "Remaining / frozen", "Location", "Source culture", "Action"),
+      return(data_table(c("Stock label", "Remaining / frozen", "Location", "Source culture", "Action"),
         lapply(rows, function(s) tags$tr(
-          tags$td(stock_display(s$label,s$id), tags$small(s$cell_line)),
+          tags$td(stock_display(s$label,s$id)),
           tags$td(paste(s$remaining_vials, "/", s$initial_vials),tags$small(vial_description(s)),
                   freezing_description(s,tags$small)), tags$td(s$storage_location %||% "—"),
-          tags$td(stock_source(s,zone,s$pool_sources)),
+          tags$td(tags$small(s$cell_line), stock_source(s,zone,s$pool_sources)),
           tags$td(if (s$remaining_vials) tags$button(type="button", class="btn btn-default", `data-thaw-id`=s$id, "Thaw")
                   else "Exhausted")))))
     }
@@ -583,7 +614,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       performed_input(zone,registration=TRUE),
       record_notes(
         count_input("seed_live_per_unit",tagList("Initial live cells per ",unit_text(unit))),
-        medium_input(recent_media(db)),textInput("treatment","Initial treatment"),textInput("location","Location")))))
+        medium_input(media_by_line(db)),textInput("treatment","Initial treatment"),textInput("location","Location")))))
   }
   observeEvent(input$new_group,register_form())
   event_form <- function(kind, r=req(selected()),scheduled=NULL) {
@@ -652,7 +683,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   lifecycle_form <- function(kind,row=req(selected()),scheduled=NULL) {
     begin_form(kind, row)
     operation_modal(paste(title_for[[kind]], "·", row$label),
-                    lifecycle_inputs(kind,row,zone,preset_choices(),recent_freezing_media(db)),scheduled=scheduled)
+                    lifecycle_inputs(kind,row,zone,recent_freezing_media(db,row$cell_line_id)),scheduled=scheduled)
   }
   for (action in c("freeze","harvest_cells","harvest_supernatant","end")) local({
     kind <- action
@@ -675,11 +706,11 @@ mount_workspace <- function(input, output, session, db, zone) {
         numericInput("passage", "Passage on vial (optional)", NA, min=0, step=1)),
       quantity_input("vials",if (external) "Vials thawed" else "Vials to thaw",1L,stock$remaining_vials),
       thaw_label_input(stock$cells_per_vial),
-      counter_inputs(NULL,preset_choices()),
+      counter_inputs(),
       tags$section(class="vessel-scope inset-section wide-field", tags$h3("Seeding destination"),
         field_grid(group_label_input(title="New culture label",base=stock$source_label), vessel_picker("vessel_id",m$vessels,"Seed into"),
                    vessel_quantity("quantity",m$vessels[[1]]$unit))),
-      record_notes(medium_input(recent_media(db)),textInput("treatment","Initial treatment"),
+      record_notes(medium_input(if (external) media_by_line(db) else recent_media(db,stock$cell_line_id)),textInput("treatment","Initial treatment"),
                    textInput("location","Culture location")))
   }
   observeEvent(input$external_thaw, thaw_form())
@@ -689,13 +720,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     thaw_form(matches[[1]])
   })
   edit_context <- function(pick) {
-    if (isTRUE(pick$saved)) {
-      req(is.null(form()),is.null(pending()),pick$id %in% names(receipt()$owners))
-      id <- receipt()$owners[[pick$id]]
-      events <- history_events(db,list(group_id=id),inline=TRUE,ids=pick$id)
-      if (!length(events)) invalid("event_id","The saved record is no longer available.")
-      return(list(id=id,events=events))
-    }
     if (isTRUE(pick$compare)) return(group_context$compare(pick$id))
     if (!is.null(pick$lineage)) return(group_context$lineage(pick$lineage))
     source <- isTRUE(pick$source)
@@ -719,17 +743,26 @@ mount_workspace <- function(input, output, session, db, zone) {
   },cultr_error=edit_unavailable))
   observeEvent(input$pick_correction, tryCatch({
     pick <- input$pick_correction
-    current <- edit_context(pick)
-    matches <- Filter(function(e) e$id == pick$id && e$kind != "correct",current$events)
-    req(length(matches))
-    event <- matches[[1]]
-    row <- group_snapshot(db,event$group_id)
-    target <- edit_target(db,event$id,row)
+    req(scalar_text(pick$id))
+    if (isTRUE(pick$saved)) {
+      # A receipt identifies the owner directly, even if another group is selected.
+      owners <- receipt()$owners
+      req(is.null(form()),is.null(pending()),pick$id %in% names(owners))
+      view_id <- owner_id <- owners[[pick$id]]
+    } else {
+      current <- edit_context(pick)
+      matches <- Filter(function(e) e$id == pick$id && e$kind != "correct",current$events)
+      req(length(matches))
+      view_id <- current$id
+      owner_id <- matches[[1]]$group_id
+    }
+    row <- group_snapshot(db,owner_id)
+    target <- edit_target(db,pick$id,row)
     # A correction can reuse the original withdrawal plus what is still
     # available. Leave the checks on dependent records to the edit preview.
-    if (event$kind %in% c("freeze","harvest_cells","end"))
+    if (target$kind %in% c("freeze","harvest_cells","end"))
       target$max_quantity <- target$quantity+row$quantity
-    if (event$kind %in% c("register_group","thaw")) {
+    if (target$kind %in% c("register_group","thaw")) {
       target$group <- row
       target$masters <- all_masters()
       target$initial_treatment <- row$treatment
@@ -738,21 +771,23 @@ mount_workspace <- function(input, output, session, db, zone) {
         target$vial_limit <- target$vials+remaining$remaining_vials
       }
     }
-    if (current$id!=row$id || !event$kind %in% c("register_group","thaw"))
+    if (view_id!=row$id || !target$kind %in% c("register_group","thaw"))
       target$fields <- setdiff(target$fields,"passage")
-    if (event$kind %in% branch_kinds) {
-      moved <- if (event$kind=="passage") target$detail$operation$harvested else
+    if (target$kind %in% branch_kinds) {
+      moved <- if (target$kind=="passage") target$detail$operation$harvested else
         target$target_quantity-target$detail$changes$remaining
       row$max_quantity <- moved+row$quantity
       row$quantity <- target$target_quantity
       vessel <- query(db,"SELECT name,unit FROM vessels WHERE id=?",row$vessel_id)
       row$vessel <- vessel$name
       row$quantity_unit <- vessel$unit
-      branch_form(event$kind,row,target=target)
+      branch_form(target$kind,row,target=target)
     } else {
-      begin_form("correct",row,event_id=event$id,target=target,version=change_version(db))
-      record_modal(paste("Edit",title_for[[event$kind]],"·",row$label),topic="corrections",
-                   record_edit_inputs(target,zone,recent_media(db),preset_choices(),recent_freezing_media(db)),
+      begin_form("correct",row,event_id=target$id,target=target,version=change_version(db))
+      record_modal(paste("Edit",title_for[[target$kind]],"·",row$label),topic="corrections",
+                   record_edit_inputs(target,zone,
+                     if (!is.null(target$group) && is.null(target$detail$stock_id)) media_by_line(db)
+                     else recent_media(db,row$cell_line_id),recent_freezing_media(db,row$cell_line_id)),
                    void_action=void_button(db,form()))
     }
   },cultr_error=edit_unavailable))
@@ -773,6 +808,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch({
       shown <- selected()
       result <- commit_void(db,preview,edit_text(input$void_editor,"performed_by"),edit_text(input$void_reason,"reason",2000L))
+      if (result$id %in% last_batch() && !length(saved_entries(db,last_batch()))) last_batch(NULL)
       forget_removed_groups(result$removed_groups)
       refresh_versions()
       if (result$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
@@ -787,28 +823,6 @@ mount_workspace <- function(input, output, session, db, zone) {
   next_row <- reactiveVal(1L)
   pool_options <- reactiveVal(list())
   pool_ids <- reactiveVal(character())
-  preset_choices <- function() {
-    c("Choose a preset…"="", query(db,"SELECT name FROM counter_presets ORDER BY name")$name)
-  }
-  observeEvent(input$save_preset, {
-    require_current_session(session)
-    req((form()$target$kind %||% form()$kind) %in% counter_kinds, input$count_mode %in% c("live","total"))
-    tryCatch({
-      name <- save_counter_preset(db,input$preset_name,input$consumed_ul,input$uncorrected_dilution,input$instrument)
-      updateSelectInput(session,"counter_preset",choices=preset_choices(),selected=name)
-      updateTextInput(session,"preset_name",value="")
-      clear_record_error()
-      info("Counting preset saved.")
-    },cultr_error=record_error)
-  })
-  observeEvent(input$apply_preset, {
-    req((form()$target$kind %||% form()$kind) %in% counter_kinds, input$counter_preset)
-    preset <- records(query(db,"SELECT * FROM counter_presets WHERE name=?",input$counter_preset))
-    req(length(preset))
-    updateNumericInput(session,"consumed_ul",value=preset[[1]]$consumed_ul %||% NA_real_)
-    updateNumericInput(session,"uncorrected_dilution",value=preset[[1]]$uncorrected_dilution)
-    updateTextInput(session,"instrument",value=preset[[1]]$instrument %||% "")
-  })
   # Refresh suggestions after fields bind and after either ledger changes.
   # An updated suggestion never changes the field itself.
   stored_labels <- reactive({ version(); stored_group_labels(db) })
@@ -899,7 +913,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (editing) record_modal(title,...,edit_notes(target),topic="corrections",
                                 wide=wide,steps=steps,kind="branch_edit",saved_rows=length(destinations),
                                 void_action=void_button(db,form()))
-      else operation_modal(title,scheduled=scheduled,...,record_notes(draft=draft),wide=wide,steps=steps)
+      else operation_modal(title,scheduled=scheduled,...,
+        record_notes(draft=draft,options_title=if (kind=="passage") "Performed by" else "More options"),
+        wide=wide,steps=steps)
     }
     if (kind=="split_group") {
       modal(performed,split_inputs(row,destinations))
@@ -912,7 +928,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (editing) lapply(unname(pool_options()),function(s) harvest_quantity_input(s,TRUE,s$harvested)),
         if (!editing && is.null(row$passage)) extra_fields("Passage options",
           wide_field(numericInput("destination_passage","Passage number for new groups (optional)",NA,min=0,max=1000000,step=1))),
-        counter_inputs(op,preset_choices(),editing || !is.null(draft),passage=TRUE),
+        counter_inputs(op,passage=TRUE),
         if (!editing && length(pool_options())) extra_fields("Pool additional groups",
           wide_field(selectizeInput("extra_parents","Other groups collected into this suspension",
             choices=stats::setNames(names(pool_options()),vapply(pool_options(),`[[`,"","label")),multiple=TRUE)),
@@ -924,7 +940,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
       div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing,
-          recent_media(db),op$freeze,recent_freezing_media(db)))),
+          recent_media(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id)))),
       wide=TRUE,steps=TRUE)
   }
   observeEvent(input$freeze_to_passage,{
@@ -979,7 +995,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,added=editing))
     else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,
-                   use_conditions=copied,added=editing,media=recent_media(db)),select=select)
+                   use_conditions=copied,added=editing,media=recent_media(db,f$group$cell_line_id)),select=select)
     if (copied) session$onFlushed(function() session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
   }
   observeEvent(input$add_output,add_destination())
@@ -1047,8 +1063,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   ended_source_ids <- function(draft) {
     if (identical(draft$changes$status_after,"ended")) return(draft$operation$group_id)
     if (draft$operation$kind!="passage") return(character())
-    exhausted <- Filter(function(s) s$remaining==0L,draft$changes$sources)
-    vapply(exhausted,`[[`,"","group_id")
+    exhausted_source_ids(draft$changes$sources)
   }
   prepare_record <- function(preview) {
     require_current_session(session)
@@ -1115,17 +1130,17 @@ mount_workspace <- function(input, output, session, db, zone) {
         f <- req(form())
         result <- commit_edit(db,f,draft$edit,ctx,choices$routes)
         removed <- vapply(result$removed,`[[`,"","group_id")
+        ended <- ended_by_edit(result$impact)
         forget_removed_groups(removed)
+        clear_ended_filter(ended)
         refresh_versions()
         if (f$target$kind %in% c("observe","feed","treat")) {
           keep_observation_selection(shown)
-        } else if (!is.null(shown) && !shown$id %in% removed &&
+        } else if (!is.null(shown) && !shown$id %in% c(removed,ended) &&
             shown$id %in% c(f$group$id,f$destination_ids) &&
             identical(label_keys(input$search %||% ""),label_keys(shown$label))) {
           updated <- group_snapshot(db,shown$id)
-          if (shown$status=="active" && updated$status=="ended")
-            clear_ended_filter(updated$id)
-          else if (!identical(updated$label,shown$label))
+          if (!identical(updated$label,shown$label))
             show_saved_group(updated$id,updated$label,updated$status)
         }
         pending(NULL)
