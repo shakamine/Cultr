@@ -303,10 +303,22 @@ $(function () {
   view.unsubscribe = el => $(el).off('.cultureView');
   Shiny.inputBindings.register(view, 'cultr.cultureView');
 
+  const grouping = document.getElementById('group_by_lineage');
+  const groupKey = 'cultr.groupByLineage';
+  try { grouping.checked = localStorage.getItem(groupKey) === 'true'; }
+  catch { /* Start with the ordinary inventory. */ }
+  grouping.addEventListener('change', () => {
+    try { localStorage.setItem(groupKey, String(grouping.checked)); } catch { /* Session only. */ }
+  });
+
   const inventory = document.getElementById('current_table');
   inventory.addEventListener('click', event => {
     const button = event.target.closest('button') || event.target.closest('.culture-card')?.querySelector('[data-culture-id]');
-    if (button?.dataset.quickAction) {
+    if (button?.dataset.inventoryOrigin) {
+      // A heading near the bottom can narrow the list to just a few rows.
+      inventory.scrollTop = 0;
+      Shiny.setInputValue('inventory_origin', button.dataset.inventoryOrigin, {priority:'event'});
+    } else if (button?.dataset.quickAction) {
       Shiny.setInputValue('quick_action', {
         id:button.dataset.groupId, kind:button.dataset.quickAction
       }, {priority:'event'});
@@ -318,7 +330,7 @@ $(function () {
   let previous;
   new MutationObserver(() => {
     const grid = inventory.querySelector('.culture-grid');
-    const layout = grid ? 'grid' : 'list';
+    const layout = (grid ? 'grid' : 'list') + (inventory.querySelector('.inventory-lineage') ? '-grouped' : '');
     const selected = inventory.querySelector('.chosen');
     if (previous && previous !== layout && selected) {
       const box = inventory.getBoundingClientRect();

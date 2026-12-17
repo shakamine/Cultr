@@ -144,7 +144,8 @@ label_order <- function(labels) {
   order(key,tolower(labels),labels,method="radix")
 }
 
-list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
+list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
+                          group_by_lineage=FALSE, origin_id=NULL) {
   # Compare calendar days and precise durations in the same units as the UI.
   # Order the entire result before applying the page boundary.
   # Only the Ended cultures screen filters or marks archived labels.
@@ -185,7 +186,7 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
-  if (is.null(prior_ids) && sort!="label_asc" && is.null(a$search)) {
+  if (!group_by_lineage && is.null(prior_ids) && sort!="label_asc" && is.null(a$search)) {
     sql <- paste(fields,sorted,"LIMIT ? OFFSET ?")
     rows <- do.call(query,c(list(db,sql),args,list(limit,offset)))
     return(list(cultures=inventory_conditions(db,records(rows))))
@@ -202,16 +203,38 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   from <- if (sort=="label_asc") paste(base_joins,filters$sql) else sorted
   sql <- paste("SELECT g.id,g.label",search_text,from)
   rows <- do.call(query,c(list(db,sql),args))
+  if (group_by_lineage) {
+    origins <- inventory_origins(db,rows$id)
+    if (!is.null(a$search) && nrow(rows)) {
+      labels <- vapply(origins[rows$id],function(roots)
+        paste(vapply(roots,`[[`,"","label"),collapse="\n"),"")
+      rows$search_text <- paste(rows$search_text,labels,sep="\n")
+    }
+  }
   if (!is.null(a$search) && nrow(rows))
     rows <- rows[grepl(label_keys(a$search),label_keys(rows$search_text),fixed=TRUE),,drop=FALSE]
   matches <- if (sort=="label_asc") rows$id[label_order(rows$label)] else rows$id
   ids <- if (is.null(prior_ids)) matches else union(intersect(prior_ids,matches),matches)
+  if (group_by_lineage) {
+    # Keep the flat order for the next refresh. Each set of origins gets one
+    # section, ordered by its first match, before the page boundary is applied.
+    flat_order <- ids
+    if (!is.null(origin_id))
+      ids <- ids[vapply(origins[ids],function(roots) origin_id %in% names(roots),TRUE)]
+    keys <- vapply(origins[ids],function(roots) paste(names(roots),collapse="+"),"")
+    ids <- ids[order(match(keys,unique(keys)))]
+  }
   page_ids <- if (offset) tail(ids,-offset) else ids
   if (limit>=0L) page_ids <- head(page_ids,limit)
   rows <- query(db,paste(fields,joins,"JOIN json_each(?) page ON page.value=g.id ORDER BY page.key"),
                 json(as.list(page_ids)))
   result <- list(cultures=inventory_conditions(db,records(rows)))
   if (!is.null(prior_ids)) result$order <- ids
+  if (group_by_lineage) {
+    result$flat_order <- flat_order
+    result$origins <- origins[page_ids]
+    result$keys <- keys[page_ids]
+  }
   result
 }
 

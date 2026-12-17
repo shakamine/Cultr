@@ -186,6 +186,15 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 
 **5.0.2 · Lineage source labels.** Lineage and exported links count source groups to identify a pooled Passage, including links from a frozen stock to a later Thaw. Several vessels from one group remain a single source. Calculations still use the vessel count. See the [service checks](../../tests/test_lineage.R) and [browser scenario](../../tests/lineage.mjs).
 
+## M18 · Current cultures overview
+
+**Cultr 5.1.0.** Keep the default Active cultures view flat. **Group by lineage** works independently of Grid and List, with both preferences saved in the browser. Show origins only in section headings. Keep the search and sort controls when switching views.
+
+- Follow Passage and Regroup links to the most recent Thaw or registration on each branch. Use stable group IDs, including after a rename or label reuse. A managed Thaw starts a new lineage.
+- Show groups from several origins once under the combined set of origins. Selecting a heading origin includes all matching pools. In grouped mode, search also matches the original labels.
+- Apply the selected sort before forming sections. Order sections by their first match, then page the result. The group list beside History and the quick entry controls follow the same page order.
+- Check [origin lookup and paging](../../tests/test_inventory_origins.R) and [desktop and phone layouts](../../tests/inventory_lineage.mjs).
+
 ## Pending work
 
 ### Lineage readability (lower priority)
@@ -193,14 +202,6 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 - **Family tree.** Automatically highlight the selected group's ancestor paths, including each contributing parent. Keep siblings and unrelated paths neutral. Label the connectors between panels with the operation, such as Passage, so the direction is clear. Use operation icons for Freeze and other markers in place of generic squares.
 - **Timeline.** For several destinations from one Passage, draw one shared vertical branch with a separate horizontal arm into each destination. Do not imply that one sibling is the parent of the next. Gently highlight the selected group's direct ancestry and connecting lines.
 - **Since last Thaw.** Offer an optional range starting at the most recent Thaw, inclusive, in both views. Keep the selected group and event visibility when switching views. Check how to handle pooled paths with different Thaw dates and groups with no recorded Thaw.
-
-### Current cultures overview
-
-Explore ways to scan active cultures and reach a group's details or History with less scrolling. Keep a shared layout, information hierarchy and actions across desktop and phone. Favor responsive components to avoid maintaining two separate interfaces. Compare the following ideas before changing the default layout.
-
-- **Group by lineage.** Try related groups together in Grid, List or both. Check whether branches are easier to recognize and individual groups remain easy to select. Include pooled groups and reused labels in the examples.
-- **Sorting and space.** Compare the current **Last observation** order with other ways of arranging the overview, with and without grouping. Try a compact sort control and check how many cultures remain visible at a glance.
-- **Responsive layout.** Verify the [workspace navigation](#workspace-navigation) with short and long labels on both screen sizes. Check that History stays readable and going back restores the filters and scroll position.
 
 ### Finding past work
 

@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.1.0 · Current cultures by lineage
+
+- Group active cultures by their most recent Thaw or registration in Grid or List. The browser remembers grouping separately from layout. The default view keeps lineage details off the cards and rows.
+- Find a pooled group under any contributing origin. Each group appears once, including during quick entry. Existing databases need no migration.
+- Use overlapping speech bubbles for Chat history and a notebook for group links under Ask Cultr answers.
+
 ## 5.0.3 · Ask Cultr
 
 - Keep the conversation and unsent draft open when following a group link. View History alongside the chat on desktop or above it on a phone.

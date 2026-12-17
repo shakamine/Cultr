@@ -25,6 +25,38 @@ group_exit_sql <- "LEFT JOIN ordered_events z ON z.rowid=CASE WHEN g.status='end
       (e.kind IN ('passage','split_group') AND e.id IN (SELECT event_id FROM group_relations WHERE parent_id=g.id))
   ) END"
 
+# Reusing a label after Archive must leave the two origins distinguishable.
+lineage_labels <- function(ids,labels) {
+  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+  labels[repeated] <- paste(labels[repeated],substr(ids[repeated],1,8),sep=" · ")
+  stats::setNames(labels,ids)
+}
+
+# Each Thaw starts a new inventory origin, even for a vial from a known group.
+# UNION visits a shared ancestor only once per requested group. The first
+# rename or archive preserves the name at entry, including any corrections.
+inventory_origins <- function(db,ids) {
+  if (!length(ids)) return(list())
+  rows <- query(db,paste0("WITH RECURSIVE ancestors(group_id,id) AS (
+      SELECT value,value FROM json_each(?)
+      UNION
+      SELECT a.group_id,r.parent_id FROM ancestors a JOIN group_relations r ON r.child_id=a.id
+      WHERE r.relation IN ('passage','split')
+    ), label_changes(group_id,position,label) AS (
+      SELECT group_id,position,label FROM (",previous_labels_sql,")
+      UNION ALL SELECT group_id,position,original FROM (",archive_history_sql,")
+    )
+    SELECT a.group_id,g.id,coalesce((SELECT label FROM label_changes WHERE group_id=g.id
+      ORDER BY position LIMIT 1),g.label) AS label,e.kind,e.occurred_at
+    FROM ancestors a JOIN culture_groups g ON g.id=a.id
+    JOIN events e ON e.group_id=g.id AND e.kind IN ('register_group','thaw')
+    ORDER BY g.id"),json(as.list(ids)))
+  roots <- rows[!duplicated(rows$id),-1,drop=FALSE]
+  roots$display <- unname(lineage_labels(roots$id,roots$label))
+  catalog <- stats::setNames(records(roots),roots$id)
+  lapply(split(rows$id,factor(rows$group_id,levels=unique(ids))),function(keys) catalog[keys])
+}
+
 # Each transfer creates a new group. Following incoming links therefore includes
 # all contributors to a pool, even when several paths share an earlier source.
 # UNION visits each stable group ID once, including in the bidirectional view.

@@ -73,7 +73,11 @@ inventory_filters_ui <- function() {
         selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
       conditionalPanel("input.inventory === 'ended'",class="archive-visibility",
         checkboxInput("show_archived","Show archived",FALSE))),
-    conditionalPanel("input.inventory === 'active'",class="culture-switch",culture_view_control()))
+    conditionalPanel("input.inventory === 'active'",class="culture-switch",
+      tags$label(class="lineage-toggle",title="Group by lineage",
+        tags$input(type="checkbox",id="group_by_lineage",class="sr-only"),
+        tags$span(culture_icon("lineage"),tags$span("Group by lineage"))),
+      culture_view_control()))
 }
 
 # Include all contributors and the generated labels of unnamed stocks. Filter
@@ -213,8 +217,36 @@ ended_destination <- function(exit,zone) {
         "Stock · ",stock_display(exit$stock_label,exit$stock_id,exit$occurred_at,zone)))
 }
 
-culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL) {
-  if (grid) return(culture_grid(rows,selected_id,zone))
+# Headers use the same ID sets that determined the page order. A shared
+# section can start on a previous page, so repeat its heading here.
+lineage_sections <- function(rows,zone,groups,origin_id) {
+  ids <- vapply(rows,`[[`,"","id")
+  keys <- groups$keys[ids]
+  sections <- split(seq_along(rows),factor(keys,levels=unique(keys)))
+  origin_button <- function(root) {
+    active <- identical(origin_id,root$id)
+    kind <- if (root$kind=="thaw") "Thaw" else "Registered"
+    day <- date_with_weekday(local_day(root$occurred_at,zone))
+    tags$button(type="button",`data-inventory-origin`=root$id,
+      `aria-pressed`=if (active) "true" else "false",
+      title=if (active) "Show all lineages" else paste("Show only groups from",root$label),
+      tags$strong(root$display),tags$span(paste(kind,day)))
+  }
+  lapply(sections,function(indices) {
+    origins <- groups$origins[[indices[1L]]]
+    if (length(origins)>1L) origins <- origins[label_order(vapply(origins,`[[`,"","display"))]
+    heading <- tags$h3(class="inventory-lineage",culture_icon("lineage"),
+      if (length(origins)>1L) "Pooled",lapply(origins,origin_button))
+    list(heading=heading,indices=indices)
+  })
+}
+
+culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=NULL) {
+  if (grid) {
+    if (is.null(sections)) return(culture_grid(rows,selected_id,zone))
+    return(tagList(lapply(sections,function(s)
+      tags$section(s$heading,culture_grid(rows[s$indices],selected_id,zone)))))
+  }
   group_cell <- function(r) {
     tags$td(tags$button(type="button",class="group-link",`data-culture-id`=r$id,r$label),
       tags$span(class="card-passage",short_passage(r)),
@@ -238,5 +270,5 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL) {
     lapply(rows,function(r) tags$tr(class=if (identical(r$id,selected_id)) "chosen" else "",
       group_cell(r),tags$td(paste(r$quantity,"×",r$vessel),card_treatment(r,zone)),
       tags$td(card_observation(r,zone)),tags$td(inventory_time(r$last_feed_at,zone,TRUE)),
-      tags$td(card_actions(r)))))
+      tags$td(card_actions(r)))),sections=sections)
 }

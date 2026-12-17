@@ -103,9 +103,7 @@ lineage_detail_records <- function(data,id) {
 lineage_view <- function(data,id,zone,mode="timeline") {
   groups <- lineage_order(data$groups,data$edges)
   ids <- vapply(groups,`[[`,"","id")
-  labels <- stats::setNames(vapply(groups,`[[`,"","label"),ids)
-  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
-  labels[repeated] <- paste(labels[repeated],substr(ids[repeated],1,8),sep=" · ")
+  labels <- lineage_labels(ids,vapply(groups,`[[`,"","label"))
   stocks <- stats::setNames(lapply(data$stocks,function(s)
     stock_display(s$label,s$id,s$frozen_at,zone)),vapply(data$stocks,`[[`,"","id"))
   entries <- split(data$edges,vapply(data$edges,`[[`,"","child_id"))
@@ -122,7 +120,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
   groups <- lapply(seq_along(groups),function(i) {
     g <- groups[[i]]
     g$entry <- entry(g)
-    if (repeated[i]) g$short_id <- substr(g$id,1,8)
+    if (labels[[g$id]]!=g$label) g$short_id <- substr(g$id,1,8)
     note <- if (g$entry_kind=="register_group") paste("Start",lineage_start(g,zone)) else
       paste(g$entry,local_time(g$entry_at,zone))
     end <- if (g$truncated) "Transfer" else if (is.null(g$exit_at)) "Active" else "Ended"
