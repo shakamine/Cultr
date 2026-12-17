@@ -358,10 +358,13 @@ mount_workspace <- function(input, output, session, db, zone) {
   visible <- reactive(head(groups()$cultures, 20L))
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
   show_saved_group <- function(id,search,status="active") {
-    saved_group(list(id=id,search=search,status=status))
-    if (inventory()!=status || !identical(input$search,search) || !on_page(id)) page(0L)
+    change_search <- !identical(input$search,search)
+    # A successor that reuses its source's label can inherit an automatic filter.
+    automatic <- change_search || !is.null(auto_filter_id())
+    saved_group(list(id=id,search=search,status=status,automatic=automatic))
+    if (inventory()!=status || change_search || !on_page(id)) page(0L)
     if (inventory()!=status) updateSelectInput(session,"inventory",selected=status)
-    if (!identical(input$search,search)) updateTextInput(session,"search",value=search)
+    if (change_search) updateTextInput(session,"search",value=search)
   }
   # A quick entry may be for a different card than the open History.
   keep_observation_selection <- function(shown) {
@@ -448,7 +451,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       selected_id(target$id)
       # The search observer runs first. Only a saved group's own automatic
       # label filter should disappear when the last active vessel is gone.
-      if (target$status=="active") auto_filter_id(target$id)
+      if (target$status=="active" && target$automatic) auto_filter_id(target$id)
       saved_group(NULL)
     }
     matches <- Filter(function(r) identical(r$id, selected_id()), rows)
@@ -765,7 +768,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (target$kind %in% c("register_group","thaw")) {
       target$group <- row
       target$masters <- all_masters()
-      target$initial_treatment <- row$treatment
       if (!is.null(target$detail$stock_id)) {
         remaining <- query(db,"SELECT remaining_vials FROM frozen_stocks WHERE id=?",target$detail$stock_id)
         target$vial_limit <- target$vials+remaining$remaining_vials

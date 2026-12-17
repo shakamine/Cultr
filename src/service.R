@@ -9,6 +9,15 @@ membership_path <- function(root) paste0("WITH RECURSIVE roots(id) AS (SELECT ",
       JOIN events b ON b.id=r.event_id
   )")
 
+# The inventory and Void preview must agree on the reading inherited at each Split.
+last_observation_joins <- paste0("
+    LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
+      SELECT ev.id FROM path p JOIN ordered_events ev ON ev.group_id=p.gid
+      WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
+      ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)
+    LEFT JOIN culture_groups observed ON observed.id=last.group_id
+    LEFT JOIN effective_observations o ON o.event_id=last.id")
+
 # One bounded read for the inventory page. Keep repetitions separate by event ID.
 # The group stores the initial treatment. Dated entries stay in History.
 inventory_conditions <- function(db,rows) {
@@ -138,13 +147,7 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
       ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1) AS last_feed_at")
   base_joins <- "FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id"
-  joins <- paste0(base_joins,"
-    LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
-      SELECT ev.id FROM path p JOIN ordered_events ev ON ev.group_id=p.gid
-      WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
-      ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)
-    LEFT JOIN culture_groups observed ON observed.id=last.group_id
-    LEFT JOIN effective_observations o ON o.event_id=last.id")
+  joins <- paste0(base_joins,last_observation_joins)
   sorted <- paste(joins,filters$sql,"ORDER BY",metric,direction,"NULLS LAST, g.label, g.id")
   args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
   limit <- a$limit %||% 50L
@@ -417,13 +420,11 @@ history_voids <- function(db,id) {
       OR (p.cutoff IS NOT NULL AND v.group_id=p.gid AND v.position<p.cutoff AND
         json_extract(v.record_json,'$.kind') NOT IN ('split_group','passage','thaw'))")
   lapply(records(query(db,sql,id)),function(v) {
-    e <- decode(v$record_json)
+    e <- decode_voided_record(v)
     e$history_group_id <- v$gid
     e$history_group_label <- v$label
     e$event_order <- v$position
     e$sort_at <- v$sort_at
-    e$edits <- decode(v$changes_json)
-    e$voided <- c(list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason),e$voided)
     e
   })
 }

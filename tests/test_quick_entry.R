@@ -75,7 +75,59 @@ test_quick_entry <- function() {
                c(second,list(observe_link=another))))
   stopifnot(identical(count(),baseline),is.null(info(c1)$last_feed_at),
     plan_item(db,another)$status=="pending",!nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # Decide later leaves the source active after a partial split. Only the
+  # item confirmed with Keep on source should supply a badge, link or count.
+  pending <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="observe",group_id=c1,day=day,amounts=list(sampled_quantity=2L)),
+    list(kind="feed",group_id=c1,day=day),
+    list(kind="observe",group_id=c1,day=day,amounts=list(sampled_quantity=1L)))),zone)$ids
+  save("split_group",group_id=c1,occurred_at=day,outputs=list(list(label="D",quantity=1L)))
+  held_obs <- plan_item(db,pending[[1]])
+  held_feed <- plan_item(db,pending[[2]])
+  kept <- plan_item(db,pending[[3]])
+  stopifnot(held_obs$needs_review==1L,held_feed$needs_review==1L)
+  plan_write(db,list(op="keep",id=kept$id,revision=kept$revision),zone)
+  f <- quick_session(db,list(info(c1),info(a)))
+  choices <- decode(quick_data(f,zone))$items
+  stopifnot(length(choices)==1L,choices[[1]]$id==kept$id,choices[[1]]$count==1L)
+  reading <- list(id=c1,performed_day=day,performed_mode="day",confluence_pct=40)
+  feed <- list(id=c1,performed_day=day,performed_mode="day",quick_feed=TRUE,feed_link=held_feed$id)
+  baseline <- count()
+  reject(batch(c(reading,list(observe_link=held_obs$id))))
+  reject(batch(feed))
+  stopifnot(identical(count(),baseline))
+
+  # Record now admits exactly the requested held item, with its original revision.
+  direct <- function(i) quick_session(db,list(plan_record_group(db,i)),list(i))
+  f <- direct(held_feed)
+  stopifnot(setequal(names(f$items),c(held_feed$id,kept$id)))
+  plan_change(db,held_feed$id,held_feed$revision,list(notes="Revised"),"Edited")
+  reject(batch(feed))
+  stopifnot(count()[["events"]]==baseline[["events"]])
+  f <- direct(held_obs)
+  stopifnot(setequal(names(f$items),c(held_obs$id,kept$id)),f$items[[held_obs$id]]$amounts$sampled_quantity==2L)
+  recorded <- batch(reading)[[1]]
+  held_feed <- plan_item(db,held_feed$id)
+  stopifnot(identical(plan_item(db,held_obs$id)$event_id,recorded$event_id),held_feed$needs_review==1L)
+  f <- direct(held_feed)
+  recorded <- batch(feed)[[1]]
+  stopifnot(identical(plan_item(db,held_feed$id)$event_id,recorded$event_id),plan_item(db,kept$id)$status=="pending")
+
+  # All Record now forms for existing groups receive the same inventory row.
+  record_group <- function(kind,id=c1) plan_record_group(db,list(status="pending",kind=kind,group_id=id))
+  row <- info(c1)
+  for (kind in setdiff(names(plan_kinds),c("task","register_group","thaw")))
+    stopifnot(identical(record_group(kind),row))
+  for (kind in c("register_group","thaw")) {
+    stopifnot(is.null(record_group(kind,NULL)))
+    reject(record_group(kind))
+  }
+  save("end",group_id=c1,quantity=1L,occurred_at=day)
+  stopifnot(grepl("only one vessel",reject(record_group("split_group"))$message))
+  save("end",group_id=c1,quantity=1L,occurred_at=day)
+  stopifnot(grepl("active",reject(record_group("passage"))$message))
 }
 
 test_quick_entry()
-cat("PASS: atomic quick entries, plan links, exact readings, blank groups and rollback.\n")
+cat("PASS: atomic quick entries, plan links, review holds, scheduled groups and rollback.\n")

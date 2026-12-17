@@ -91,18 +91,20 @@ read_history_record <- function(db,id) {
   record
 }
 
+decode_voided_record <- function(v) {
+  record <- decode(v$record_json)
+  record$edits <- decode(v$changes_json)
+  record$voided <- c(list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason),record$voided)
+  record
+}
+
 # A registration or external thaw has no source to show its archive under.
 # The same can happen when a later cancellation withdraws the original group.
 orphaned_voids <- function(db) {
   rows <- records(query(db,"SELECT * FROM voided_records v WHERE NOT EXISTS (
     SELECT 1 FROM json_each(v.affected_json) a JOIN culture_groups g ON g.id=a.value)
     ORDER BY sort_at,position"))
-  lapply(rows,function(v) {
-    record <- decode(v$record_json)
-    record$edits <- decode(v$changes_json)
-    record$voided <- c(list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason),record$voided)
-    record
-  })
+  lapply(rows,decode_voided_record)
 }
 
 void_context <- function(db,id) {
@@ -188,7 +190,8 @@ apply_void <- function(db,context) {
     adjust_group_inventory(db,group_id,n,record$event_order,impact,allow_split_change=TRUE,record_later=record_later)
   }
   reopen_void_plan(db,context$linked,context$unassigned)
-  if (kind %in% c("observe","feed","treat","end_treatment"))
+  if (kind=="observe") before <- episode_observations(db,gid)
+  if (kind %in% c("feed","treat","end_treatment"))
     before <- void_condition(db,gid,kind)
   if (kind=="freeze" || !is.null(detail$operation$freeze)) {
     stock <- records(query(db,"SELECT * FROM frozen_stocks WHERE freeze_event_id=?",id))[[1]]
@@ -221,30 +224,39 @@ apply_void <- function(db,context) {
     impact(child,"Initial medium",child$previous,child$replacement)
     record_later(list(id=child$event_id,kind=child$kind,occurred_at=child$occurred_at),child)
   }
-  if (kind %in% c("observe","feed","treat","end_treatment")) {
+  if (kind=="observe") {
+    after <- episode_observations(db,gid)
+    reading <- function(r) if (!is.null(r$event_id)) paste0(r$effective_pct,"% · ",r$occurred_at)
+    for (i in seq_along(before)) {
+      if (!identical(before[[i]]$event_id,after[[i]]$event_id))
+        impact(before[[i]],"Last observation",reading(before[[i]]),reading(after[[i]]))
+    }
+  } else if (kind %in% c("feed","treat","end_treatment")) {
     after <- void_condition(db,gid,kind)
     if (!identical(before,after)) impact(group_snapshot(db,gid),
-      switch(kind,observe="Last observation",feed="Medium","Ongoing treatments"),before,after)
+      if (kind=="feed") "Medium" else "Ongoing treatments",before,after)
   }
-  changed <- setdiff(c(context$affected,vapply(impacts,`[[`,"","group_id")),context$removed_groups)
+  affected <- union(context$affected,vapply(impacts,`[[`,"","group_id"))
+  changed <- setdiff(affected,context$removed_groups)
   if (length(changed)) execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",changed)
   c(context[c("record","linked","unassigned","version")],
-    list(affected=as.list(context$affected),removed_groups=as.list(context$removed_groups),
+    list(affected=as.list(affected),removed_groups=as.list(context$removed_groups),
          impact=impacts,later=unname(later),changes=changes))
+}
+
+# An observation cannot change membership. The same episode rows appear in
+# the same order on both sides of the rollback-only preview and the commit.
+episode_observations <- function(db,gid) {
+  records(query(db,paste("SELECT g.id,g.label,last.id AS event_id,last.occurred_at,o.effective_pct
+    FROM culture_groups g",last_observation_joins,"
+    WHERE g.episode_id=(SELECT episode_id FROM culture_groups WHERE id=?) ORDER BY g.rowid"),gid))
 }
 
 void_condition <- function(db,gid,kind) {
   g <- group_snapshot(db,gid)
   if (kind=="feed") return(g$current_medium)
-  if (kind %in% c("treat","end_treatment")) {
-    active <- inventory_conditions(db,list(g))[[1]]$ongoing_treatments
-    return(if (length(active)) paste(vapply(active,`[[`,"","treatment"),collapse=", "))
-  }
-  reading <- records(query(db,paste0(membership_path("?"),"
-    SELECT e.occurred_at,o.effective_pct FROM path p JOIN ordered_events e ON e.group_id=p.gid
-    JOIN effective_observations o ON o.event_id=e.id WHERE p.cutoff IS NULL OR e.rowid<p.cutoff
-    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1"),gid))
-  if (length(reading)) paste0(reading[[1]]$effective_pct,"% · ",reading[[1]]$occurred_at)
+  active <- inventory_conditions(db,list(g))[[1]]$ongoing_treatments
+  if (length(active)) paste(vapply(active,`[[`,"","treatment"),collapse=", ")
 }
 
 preview_void <- function(db,id) {
@@ -282,10 +294,12 @@ save_void <- function(db,preview,editor,reason,ctx) {
   record <- context$record
   record$voided <- list(channel=ctx$channel)
   record$voided$client <- ctx$client
+  # Store direct owners only. Split descendants inherit this row through
+  # their membership path and would otherwise show the cancellation twice.
   execute(db,"INSERT INTO voided_records
     (id,group_id,record_json,changes_json,voided_at,editor,reason,position,sort_at,affected_json)
     VALUES (?,?,?,?,?,?,?,?,?,?)",id,record$group_id,json(record),json(actual$changes),utc_now(),editor,reason,
-    record$event_order,record$sort_at,json(actual$affected))
+    record$event_order,record$sort_at,json(as.list(context$affected)))
   list(id=id,group_id=record$group_id,kind=record$kind,removed_groups=context$removed_groups)
 }
 

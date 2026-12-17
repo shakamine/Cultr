@@ -36,7 +36,6 @@ record_edit_input <- function(db,f,op,draft_id) {
 
 plan_record_edit <- function(db,op,group,target,draft_id) {
   if (!is.null(op$replacement_at)) op$replacement_at <- performed_date(op$replacement_at,"replacement_at")
-  target$initial_treatment <- group$treatment
   f <- list(kind=target$kind,group=group,event_id=target$id,target=target,version=change_version(db))
   edit <- record_edit_input(db,f,op,draft_id)
   edit$values$editor <- op$performed_by

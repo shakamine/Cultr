@@ -253,9 +253,9 @@ apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=
 
   if (field=="washed")
     execute(db,"INSERT OR IGNORE INTO event_details VALUES (?,?)",id,json(list(operation=list(kind="feed"))))
-  row <- query(db,"SELECT detail_json FROM event_details WHERE event_id=?",id)
-  if (!nrow(row) || kind=="register_group") return(impact)
-  detail <- decode(row$detail_json)
+  if (kind=="register_group") return(impact)
+  detail <- read_detail(db,id)
+  if (is.null(detail)) return(impact)
   if (field=="vial_contents") {
     for (key in names(vial_fields)) {
       detail$operation[[key]] <- value[[key]]
@@ -274,6 +274,6 @@ apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=
     }
     if (field=="instrument") detail$changes$measurement$input$instrument <- value
   }
-  execute(db,"UPDATE event_details SET detail_json=? WHERE event_id=?",json(detail),id)
+  write_detail(db,id,detail)
   impact
 }

@@ -211,6 +211,29 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   await selected('Batch B');
   assert.equal(await search.inputValue(),'Batch');
 
+  // View culture selects the successor by ID even when the label stays the same.
+  const endSuccessor = async label => {
+    await startPassage(label);
+    await submit();
+    const view = notice.getByRole('button',{name:`View culture ${label}`});
+    const id = await view.getAttribute('data-saved-view');
+    await view.click();
+    await view.waitFor({state:'detached'});
+    await page.locator(`#details [data-group-id="${id}"]`).waitFor();
+    assert.equal(await search.inputValue(),label);
+    await click('action_end');
+    await submit();
+    await notice.getByRole('button',{name:`Edit End for ${label}`}).waitFor();
+  };
+  await set('#search','Batch B');
+  await endSuccessor('Batch B');
+  assert.equal(await search.inputValue(),'Batch B');
+  await page.locator('#current_table .empty').waitFor();
+
+  await register('Repeat','1','3');
+  await endSuccessor('Repeat');
+  await inventoryRestored();
+
   // The automatic filter belongs to the second source. It ends only on edit.
   await register('Pair A','2','4');
   await register('Pair','2','4');

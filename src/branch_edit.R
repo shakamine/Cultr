@@ -30,11 +30,14 @@ edit_frozen_destination <- function(db,event,stock_id,stock,source,impact) {
   if (is.null(stock)) {
     if (old$remaining_vials!=old$initial_vials)
       invalid("freeze",stock_removal_reason(db,event) %||% "Keep this stock. Some vials have already been thawed.")
-    linked <- query(db,"SELECT id,revision FROM plan_items WHERE event_id=? AND kind='freeze'",event)
-    if (nrow(linked)) {
-      plan_change(db,linked$id,linked$revision,list(status="pending",event_id=NULL,completed_at=NULL,needs_review=1L),
-                  "Frozen destination removed")
-      impact(source,"Linked Freeze item","Completed","Pending")
+    linked <- plan_records(query(db,paste(plan_select,"WHERE i.event_id=? AND i.kind='freeze'"),event))
+    if (length(linked)) {
+      item <- linked[[1]]
+      plan_change(db,item$id,item$revision,list(status="pending",event_id=NULL,completed_at=NULL,needs_review=1L),
+                  "Frozen destination removed",before=item)
+      # The linked item can belong to any pooled source.
+      impact(list(id=item$group_id,label=item$group_label),"Linked Freeze item","Completed","Pending",
+             plan_item_id=item$id)
     }
     impact(source,"Vials remaining",old$remaining_vials,0L)
     execute(db,"DELETE FROM frozen_stocks WHERE id=?",stock_id)
@@ -78,9 +81,9 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     if (json(old)!=json(new))
       fields[[length(fields)+1L]] <<- list(field=field,previous=old,replacement=new)
   }
-  impact <- function(g,metric,old,new) {
+  impact <- function(g,metric,old,new,...) {
     impacts[[length(impacts)+1L]] <<- list(group_id=g$id,label=g$label,metric=metric,
-                                          previous=old,replacement=new)
+                                          previous=old,replacement=new,...)
   }
   adjust <- function(id,delta)
     adjust_group_inventory(db,id,delta,target$pos,impact,allow_split_change=TRUE)

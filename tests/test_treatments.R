@@ -63,16 +63,21 @@ test_treatments <- function() {
   initial <- function(value) {
     g <- group_snapshot(db,id)
     target <- edit_target(db,registration,g)
-    target$initial_treatment <- g$treatment
+    target$group <- g
+    target$masters <- api("get_reference_data")
+    input <- htmltools::tagQuery(record_edit_inputs(target,"UTC"))$find("#edit_initial_treatment")
+    stopifnot(identical(input$selectedTags()[[1]]$attribs$value,g$treatment))
     form <- list(kind="correct",group=g,target=target,event_id=registration,version=change_version(db))
     updates <- list(birth=list(initial_treatment=value))
     before <- group_snapshot(db,child)
     proposal <- review_edit(db,form,updates)
-    stopifnot(proposal$required,proposal$impact[[1]]$group_id==child,
+    stopifnot(proposal$required,identical(proposal$fields[[1]]$previous,g$treatment),
+              proposal$impact[[1]]$group_id==child,
               identical(group_snapshot(db,child),before))
     commit_edit(db,form,updates,list(channel="shiny",client="Treatment test"))
     stopifnot(identical(row(id)$initial_treatment,value),identical(row(child)$initial_treatment,value),
-              row(child)$revision==before$revision+1L,identical(recent(child),c("Alpha","Revised")))
+              row(child)$revision==before$revision+1L,identical(recent(id),c("Parent only","Revised")),
+              identical(recent(child),c("Alpha","Revised")))
   }
   initial("Revised entry")
   initial(NULL)

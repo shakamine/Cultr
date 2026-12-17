@@ -54,7 +54,7 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       edit_notes(target,lapply(more,control),
         if (kind=="register_group") count_input("edit_initial",tagList("Initial live cells per ",unit_text(vessel$unit)),
                                                 target$detail$seed_live_per_unit),
-        textInput("edit_initial_treatment","Initial treatment",target$initial_treatment %||% "")))))
+        textInput("edit_initial_treatment","Initial treatment",birth$treatment %||% "")))))
   }
   tagList(if (!"occurred_at" %in% fields) wide_field(tags$small(local_time(target$occurred_at,zone))),
           lapply(union(intersect(order,main),main),control),
@@ -124,7 +124,8 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
       if (i$metric=="Live cells per unit") return(cell_count(x))
       x %||% "—"
     }
-    tags$tr(tags$td(i$label,if (show_ids) tags$small(substr(i$group_id,1,8))),tags$td(i$metric),
+    tags$tr(tags$td(i$label,if (show_ids) tags$small(substr(i$group_id,1,8))),
+            tags$td(i$metric,if (!is.null(i$plan_item_id)) tags$small(substr(i$plan_item_id,1,8))),
             tags$td(display(i$previous)),tags$td(display(i$replacement)))
   }))
 }

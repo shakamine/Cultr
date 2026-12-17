@@ -173,7 +173,6 @@ test_export_fields <- function() {
     g <- group_snapshot(db,record$entity_id)
     target <- edit_target(db,record$event_id,g)
     target["detail"] <- list(read_detail(db,record$event_id))
-    target$initial_treatment <- g$treatment
     list(group=g,event_id=record$event_id,target=target,version=change_version(db))
   }
   ctx <- list(channel="shiny",client="Entry edit test")
