@@ -43,6 +43,8 @@ local_time <- function(x, zone, compact = FALSE, disambiguate = FALSE) {
   labels
 }
 
+local_day <- function(x,zone=display_zone()) substr(local_time(x,zone),1,10)
+
 local_day_instants <- function(day,zone,step=60L) {
   noon <- as.POSIXct(paste(day,"12:00"),format="%Y-%m-%d %H:%M",tz=zone)
   if (is.na(noon)) return(noon[FALSE])
@@ -78,7 +80,7 @@ time_order_error <- function(field,kind,label,at,other,direction,stock=FALSE) {
   # A date-only transfer can follow a timed record on the same day. Give the
   # user the actual limit without attributing a clock time to the transfer.
   if (direction=="before" && day_only(other$occurred_at) && !day_only(at) &&
-      substr(local_time(at,zone),1,10)==other$occurred_at)
+      local_day(at,zone)==other$occurred_at)
     message <- paste0(message," Because of earlier work that day, choose ",
                       local_time(other$sort_at,zone,disambiguate=TRUE)," or later.")
   invalid(field,message)
@@ -208,9 +210,7 @@ revise_event_time <- function(db,changes) {
 refresh_day_order <- function(db,position,times,field,edited=NULL) {
   zone <- display_zone()
   moved <- character()
-  dates <- unique(vapply(times,function(x) {
-    if (day_only(x)) x else format(as.POSIXct(x,format="%Y-%m-%dT%H:%M:%SZ",tz="UTC"),"%Y-%m-%d",tz=zone)
-  },"",USE.NAMES=FALSE))
+  dates <- unique(local_day(times,zone))
   for (day in dates) {
     later <- records(query(db,"SELECT e.id,e.kind,d.sort_at FROM event_day_order d
       JOIN events e ON e.id=d.event_id WHERE e.occurred_at=?

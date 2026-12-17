@@ -136,7 +136,7 @@ For example, ask “Find the Thaw that started this group. Preview a change to i
 | --- | --- |
 | Register group | `culture_start` with `replacement_at` changes the culture start. Use `clear_value: true` to mark it unknown. The registration timestamp stays intact. |
 | Thaw, Observe, Feed, Treat, End treatment, Note | `occurred_at` with `replacement_at`. The Thaw date also updates the episode start. |
-| Register group and Thaw | `group_label` or `initial_treatment` with `replacement_text`. Use `replacement_id` for `vessel_id` or `cell_line_id`. Managed Thaws keep the stock's cell line. |
+| Register group and Thaw | `group_label`, `location` or `initial_treatment` with `replacement_text`. Use `replacement_id` for `vessel_id` or `cell_line_id`. Managed Thaws keep the stock's cell line. |
 | Register group or Thaw | `replacement_value` for `seed_live_per_unit` on registration or `cells_per_vial` on Thaw. Zero is a recorded value. |
 | Passage, Freeze, Thaw | `measurement` with the complete `replacement_measurement` object using the counter fields above. Omitted measurement fields are cleared. |
 | Passage | `freeze` with the complete `replacement_freeze` object to add or replace its stock. Include `vials` and all stock details to retain. |
@@ -144,7 +144,9 @@ For example, ask “Find the Thaw that started this group. Preview a change to i
 
 Split rows accept `label` and `quantity`. New Passage rows also require `vessel_id` and `mode`. Changing the mode of a row with a dose requires a new dose or `clear_dose` because the units change. Use `clear_dose`, `clear_medium`, `clear_location` or `clear_treatment` on an existing row to clear an optional value. Set the flag to true and omit the corresponding value. Existing sources and transfer dates stay fixed.
 
-To remove an optional initial treatment, initial count, Thaw label count, entire measurement or unused combined stock, supply `clear_value: true` instead of a replacement. Review the original record before replacing a whole object. Corrections preserve the same date order, dependent records and inventory checks as History. A changed preview may require a fresh review.
+Changing or clearing a location on registration, Thaw or a Passage destination also updates existing Split descendants in that episode. Review the affected groups in the preview. Other Passage destinations and later Passages keep their recorded locations.
+
+To remove a registration or Thaw location, initial treatment, initial count, Thaw label count, entire measurement or unused combined stock, supply `clear_value: true` instead of a replacement. Review the original record before replacing a whole object. Corrections preserve the same date order, dependent records and inventory checks as History. A changed preview may require a fresh review.
 
 For a duplicate or erroneous record, preview `kind: "void"` with its owning `group_id` and `event_id`. Review the original entry, balances, affected groups and any plan item that will reopen. **Void is permanent.** Obtain explicit approval before committing. The original record and its edits remain in the browser's void history. Backup, restore and database reset have no MCP operations.
 

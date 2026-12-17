@@ -243,12 +243,15 @@ test_branch_edits <- function() {
   save("treat",group_id=child,occurred_at=day,treatment="Dated")
   out$medium <- "Two"
   out$treatment <- "Revised"
+  out$location <- "Room 2"
+  revision <- group_snapshot(db,child)$revision
   f <- form(parent)
   revised <- values(f,1L,list(out))
   stopifnot(review_edit(db,f,revised)$required)
   commit_edit(db,f,revised,ctx)
   conditions <- inventory_conditions(db,list(group_snapshot(db,child)))[[1]]
-  stopifnot(conditions$medium=="Two",conditions$initial_treatment=="Revised",conditions$treatment=="Dated")
+  stopifnot(conditions$medium=="Two",conditions$initial_treatment=="Revised",conditions$treatment=="Dated",
+            conditions$location=="Room 2",conditions$revision==revision+1L)
   cat("PASS: combined branch corrections, dependency checks, immutable source history and pooled destinations.\n")
 }
 

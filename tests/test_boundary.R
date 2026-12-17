@@ -10,6 +10,23 @@ no_origin$HTTP_ORIGIN <- NULL
 stopifnot(ticket(no_origin)$status == 403L, ticket(modifyList(good, list(HTTP_ORIGIN = "null")))$status == 403L)
 stopifnot(ticket(modifyList(good, list(HTTP_HOST = "untrusted.invalid")))$status == 403L)
 stopifnot(ticket(modifyList(good, list(REQUEST_METHOD = "GET")))$status == 405L)
+
+test_live_origins <- function() {
+  previous <- Sys.getenv("CULTR_ORIGINS", unset = NA)
+  on.exit(if (is.na(previous)) Sys.unsetenv("CULTR_ORIGINS") else Sys.setenv(CULTR_ORIGINS = previous))
+  Sys.setenv(CULTR_ORIGINS = "http://Lab:80,https://App:443,http://other:443,https://alt:80")
+  live <- authority_settings()
+  status <- function(host, origin) {
+    req <- list(REQUEST_METHOD = "POST", HTTP_HOST = host, HTTP_ORIGIN = origin)
+    ticket_response(req, live, function() "test-ticket")$status
+  }
+  stopifnot(status("lab", "http://lab") == 200L, status("app", "https://app") == 200L,
+            status("other:443", "http://other:443") == 200L, status("alt:80", "https://alt:80") == 200L,
+            status("other", "http://other") == 403L, status("alt", "https://alt") == 403L,
+            status("app", "http://app") == 403L, status("lab", "https://app") == 403L)
+}
+test_live_origins()
+
 proxy <- list(HTTP_HOST = "127.0.0.1:55501", REMOTE_ADDR = "127.0.0.1", HTTP_SHINY_SHARED_SECRET = "fixture")
 stopifnot(trusted_socket(good, settings), trusted_socket(proxy, settings, "55501", "fixture"))
 stopifnot(!trusted_socket(proxy, settings, "55502", "fixture"), !trusted_socket(proxy, settings, "55501", "other"))

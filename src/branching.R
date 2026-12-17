@@ -329,13 +329,11 @@ apply_branch <- function(db,plan,ctx,now) {
   op <- plan$operation
   kind <- op$kind
   changes <- plan$changes
-  event <- new_id(db)
   suspension_id <- NULL
   template <- group_snapshot(db,op$group_id)
   sources <- changes$sources %||% list(list(group_id=template$id))
   source_id <- template$id
-  execute(db,"INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",event,source_id,kind,op$occurred_at,now,
-          "local_operator",ctx$channel,ctx$client,op$performed_by,template$quantity,plan$expected_revision,op$note,NULL)
+  event <- insert_event(db,source_id,op,template$quantity,plan$expected_revision,ctx,now)
   if (kind=="passage") {
     template$destination_passage <- op$destination_passage
     suspension_id <- new_id(db)

@@ -20,15 +20,17 @@ write_detail <- function(db,id,d) {
   execute(db,"UPDATE event_details SET detail_json=? WHERE event_id=?",json(d),id)
 }
 
-# A Split preserves the episode's initial treatment. Dated Treat records
-# belong to their original groups and are independent of this metadata.
-update_initial_treatment <- function(db,group_id,value) {
+# Only Split children share their parent's episode. Later Passages and
+# Thaws have their own locations and initial treatments.
+update_episode_condition <- function(db,group_id,field,value) {
+  field <- match.arg(field,c("location","treatment"))
+  metric <- if (field=="location") "Culture location" else "Initial treatment"
   episode <- query(db,"SELECT episode_id FROM culture_groups WHERE id=?",group_id)$episode_id
-  related <- records(query(db,"SELECT id,label,treatment FROM culture_groups
-    WHERE episode_id=? AND id!=? AND treatment IS NOT ? ORDER BY rowid",episode,group_id,value))
-  execute(db,"UPDATE culture_groups SET treatment=? WHERE episode_id=?",value,episode)
-  lapply(related,function(row) list(group_id=row$id,label=row$label,
-    metric="Initial treatment",previous=row$treatment,replacement=value))
+  related <- records(query(db,sprintf("SELECT id,label,%s AS previous FROM culture_groups
+    WHERE episode_id=? AND id!=? AND %s IS NOT ? ORDER BY rowid",field,field),episode,group_id,value))
+  execute(db,sprintf("UPDATE culture_groups SET %s=? WHERE episode_id=?",field),value,episode)
+  lapply(related,function(row) list(group_id=row$id,label=row$label,metric=metric,
+    previous=row$previous,replacement=value))
 }
 
 # Follow child IDs only. Split siblings share an episode and pooled parents
@@ -340,8 +342,5 @@ reconcile_inventory <- function(db,changes,group_id) {
     }
   }
   if (field=="passage") correct_passages(db,group_id,value,impact)
-  # apply_lifecycle already increments the edited group's revision once.
-  others <- setdiff(vapply(impacts,function(i) i$group_id,""),group_id)
-  for (other in others) execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",other)
   impacts
 }

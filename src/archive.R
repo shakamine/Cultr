@@ -40,7 +40,7 @@ archive_candidates <- function(db,zone=display_zone()) {
     JOIN cell_lines l ON l.id=ep.cell_line_id ",group_exit_sql,"
     WHERE g.status='ended' AND ",archive_original_sql," IS NULL
     ORDER BY z.sort_at,g.label,g.id"))
-  rows$ended <- substr(local_time(rows$ended,zone),1,10)
+  rows$ended <- local_day(rows$ended,zone)
   taken <- c(stored_group_labels(db)$label,planned_label_keys(db))
   rows$proposed <- archive_labels(rows$label,rows$id,taken)
   # A label becomes available only when every group using it is selected

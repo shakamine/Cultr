@@ -39,7 +39,7 @@ search_stock_rows <- function(db,group_id) {
     LEFT JOIN sources src ON src.event_id=e.id
     WHERE ?1 IS NULL OR e.group_id=?1 OR src.matches
     ORDER BY o.sort_at DESC,o.rowid DESC"),group_id)
-  rows$day <- substr(local_time(rows$frozen_at,display_zone()),1,10)
+  rows$day <- local_day(rows$frozen_at)
   rows
 }
 
@@ -52,7 +52,7 @@ search_sample_rows <- function(db,group_id) {
     JOIN group_episodes p ON p.group_id=g.id JOIN cell_lines l ON l.id=p.cell_line_id
     WHERE ?1 IS NULL OR e.group_id=?1
     ORDER BY o.sort_at DESC,o.rowid DESC",group_id)
-  rows$day <- substr(local_time(rows$occurred_at,display_zone()),1,10)
+  rows$day <- local_day(rows$occurred_at)
   rows
 }
 

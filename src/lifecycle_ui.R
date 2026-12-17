@@ -77,7 +77,7 @@ stock_pool_sources <- function(db,stocks) {
 }
 
 stock_source <- function(stock,zone,sources=NULL) {
-  day <- substr(local_time(stock$frozen_at,zone),1,10)
+  day <- local_day(stock$frozen_at,zone)
   link <- function(id,label) tags$button(type="button",class="group-link",`data-source-id`=id,label)
   # A correction to one parent can change the pool without changing the other parents.
   pooled <- length(sources)>1L

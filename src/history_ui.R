@@ -174,7 +174,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
 
 history_days <- function(events,group,zone,prefix,archive=FALSE) {
   # Use the same lab clock as the row, preserving date-only values unchanged.
-  dates <- substr(local_time(vapply(events,`[[`,"","occurred_at"),zone),1,10)
+  dates <- local_day(vapply(events,`[[`,"","occurred_at"),zone)
   days <- split(events,factor(dates,levels=unique(dates)))
   lapply(names(days),function(day) {
     rows <- days[[day]]

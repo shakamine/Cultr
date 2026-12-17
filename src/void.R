@@ -191,8 +191,8 @@ apply_void <- function(db,context) {
   }
   reopen_void_plan(db,context$linked,context$unassigned)
   if (kind=="observe") before <- episode_observations(db,gid)
-  if (kind %in% c("feed","treat","end_treatment"))
-    before <- void_condition(db,gid,kind)
+  if (kind=="feed") before <- group_snapshot(db,gid)$current_medium
+  if (kind %in% c("treat","end_treatment")) before <- episode_treatments(db,gid)
   if (kind=="freeze" || !is.null(detail$operation$freeze)) {
     stock <- records(query(db,"SELECT * FROM frozen_stocks WHERE freeze_event_id=?",id))[[1]]
     impact(group_snapshot(db,gid),"Vials remaining",stock$remaining_vials,0L)
@@ -231,10 +231,12 @@ apply_void <- function(db,context) {
       if (!identical(before[[i]]$event_id,after[[i]]$event_id))
         impact(before[[i]],"Last observation",reading(before[[i]]),reading(after[[i]]))
     }
-  } else if (kind %in% c("feed","treat","end_treatment")) {
-    after <- void_condition(db,gid,kind)
-    if (!identical(before,after)) impact(group_snapshot(db,gid),
-      if (kind=="feed") "Medium" else "Ongoing treatments",before,after)
+  } else if (kind=="feed") {
+    group <- group_snapshot(db,gid)
+    if (!identical(before,group$current_medium)) impact(group,"Medium",before,group$current_medium)
+  } else if (kind %in% c("treat","end_treatment")) {
+    ids <- if (kind=="treat") id else unlist(detail$operation$treatment_ids,use.names=FALSE)
+    impacts <- c(impacts,treatment_impacts(db,gid,before,ids))
   }
   affected <- union(context$affected,vapply(impacts,`[[`,"","group_id"))
   changed <- setdiff(affected,context$removed_groups)
@@ -252,21 +254,7 @@ episode_observations <- function(db,gid) {
     WHERE g.episode_id=(SELECT episode_id FROM culture_groups WHERE id=?) ORDER BY g.rowid"),gid))
 }
 
-void_condition <- function(db,gid,kind) {
-  g <- group_snapshot(db,gid)
-  if (kind=="feed") return(g$current_medium)
-  active <- inventory_conditions(db,list(g))[[1]]$ongoing_treatments
-  if (length(active)) paste(vapply(active,`[[`,"","treatment"),collapse=", ")
-}
-
-preview_void <- function(db,id) {
-  execute(db,"SAVEPOINT void_preview")
-  on.exit({
-    execute(db,"ROLLBACK TO void_preview")
-    execute(db,"RELEASE void_preview")
-  })
-  apply_void(db,void_context(db,id))
-}
+preview_void <- function(db,id) with_preview(db,apply_void(db,void_context(db,id)))
 
 plan_void <- function(db,op) {
   # A record can be visible on several branches. Only its owner can void it.

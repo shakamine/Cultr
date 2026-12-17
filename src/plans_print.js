@@ -106,9 +106,12 @@ window.cultrPlanPrint = function (root,data,options,api) {
     const check=text('span','',done?'pp-box pp-done':'pp-box');
     check.setAttribute('role','img');
     check.setAttribute('aria-label',done?'Completed':'Pending');
+    const assigned=text('span',group(i),'pp-group');
+    if (i.group_status==='ended') assigned.append(text('strong',' · Ended'));
+    if (i.needs_review && i.status==='pending') assigned.append(text('strong',' · Needs review'));
     const title=node('pp-title',text('strong',i.title));
     if (names.box.checked && i.plan_name) title.append(text('span',i.plan_name,'pp-name'));
-    const line=node('pp-row',check,text('span',i.time || '','pp-time'),text('span',group(i),'pp-group'),title);
+    const line=node('pp-row',check,text('span',i.time || '','pp-time'),assigned,title);
     line.dataset.id=i.id;
     if (i.amounts) line.append(text('span',window.cultrAmountText(i,data),'pp-note'));
     if (notes.box.checked && i.notes) line.append(text('span',i.notes,'pp-note'));

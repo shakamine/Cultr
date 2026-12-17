@@ -100,7 +100,7 @@ filtered_stocks <- function(db,search,labels,offset=0L) {
 # even if the operation has a precise time or the browser is in another zone.
 relative_time <- function(at,zone,days_only=FALSE,now=Sys.time()) {
   if (is.null(at)) return("—")
-  days <- as.integer(as.Date(now,tz=zone)-as.Date(substr(local_time(at,zone),1,10)))
+  days <- as.integer(as.Date(now,tz=zone)-as.Date(local_day(at,zone)))
   if (days<0L) return(local_time(at,zone,compact=TRUE))
   if (days==1L) return("Yesterday")
   if (days>1L) return(paste(days,"days ago"))
@@ -199,7 +199,7 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL) {
     return(data_table(c("Group / cell line","Ended","Operation","Destination / reason","View"),
       lapply(rows,function(r) {
         exit <- outcomes[[r$id]]
-        day <- substr(local_time(exit$occurred_at,zone),1,10)
+        day <- local_day(exit$occurred_at,zone)
         operation <- if (is.null(exit$kind)) "—" else if (exit$kind=="passage" && !is.null(exit$stock_id))
           "Freeze & Passage" else history_kind(exit$kind)
         tags$tr(class=if (r$id==selected_id) "chosen" else "",group_cell(r),

@@ -36,30 +36,34 @@ edit_conflict <- function(db,f) {
                             time_action(f$target$kind),f$group$label))
 }
 
+# An edit can touch the same Split child through several fields.
+bump_edit_revisions <- function(db,groups,impact) {
+  ids <- unique(c(groups,vapply(impact,`[[`,"","group_id")))
+  execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",ids)
+}
+
 # The caller advances change_state once per save, including a batch of groups.
 save_edit_fields <- function(db,f,changes,editor,reason,ctx,batch=new_id(db)) {
   now <- utc_now()
   owner <- group_snapshot(db,f$group$id)
   ids <- character()
   for (ch in changes$fields) {
-    id <- new_id(db)
+    op <- list(kind="correct",group_id=owner$id,event_id=f$event_id,field=ch$field,performed_by=editor,reason=reason)
+    id <- insert_event(db,owner$id,op,owner$quantity,owner$revision,ctx,now)
     ids <- c(ids,id)
     ch$target_event_id <- f$event_id
     ch$target_kind <- f$target$kind
     ch$target_at <- f$target$occurred_at
     ch$reason <- reason
-    execute(db,"INSERT INTO events VALUES (?,?,'correct',?,?,'local_operator',?,?,?,?,?,NULL,NULL)",
-            id,owner$id,utc_minute(now),now,ctx$channel,ctx$client,editor,owner$quantity,owner$revision)
     execute(db,"INSERT INTO event_corrections(correction_event_id,target_event_id,field,before_json,after_json,reason)
       VALUES(?,?,?,?,?,?)",id,f$event_id,ch$field,json(ch$previous),json(ch$replacement),reason)
     execute(db,"INSERT INTO edit_batches VALUES (?,?)",id,batch)
-    op <- list(kind="correct",group_id=owner$id,event_id=f$event_id,field=ch$field,performed_by=editor,reason=reason)
     execute(db,"INSERT INTO event_details VALUES (?,?)",id,json(list(operation=op,changes=ch)))
     if (length(ch$impact))
       execute(db,"INSERT OR IGNORE INTO correction_groups VALUES (?,?)",
               rep(id,length(ch$impact)),vapply(ch$impact,`[[`,"","group_id"))
   }
-  execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",unique(c(owner$id,changes$group_ids)))
+  bump_edit_revisions(db,c(owner$id,changes$group_ids),changes$impact)
   invisible(ids)
 }
 
@@ -152,7 +156,7 @@ edit_birth <- function(db,f,after) {
       detail <- detail %||% object()
       detail$seed_live_per_unit <- value
     } else if (field=="initial_treatment") {
-      fields[[i]]$impact <- update_initial_treatment(db,g$id,value)
+      fields[[i]]$impact <- update_episode_condition(db,g$id,"treatment",value)
       if (target$kind=="thaw") detail$operation$treatment <- value
     } else {
       if (nrow(first_child))
@@ -192,8 +196,7 @@ edit_birth <- function(db,f,after) {
   }
   if (!is.null(detail)) execute(db,"INSERT INTO event_details VALUES (?,?)
     ON CONFLICT(event_id) DO UPDATE SET detail_json=excluded.detail_json",f$event_id,json(detail))
-  list(fields=fields,required=nrow(first_child)>0 || any(vapply(fields,function(ch) ch$field=="occurred_at",TRUE)),impact=impact,
-       group_ids=vapply(impact,`[[`,"","group_id"))
+  list(fields=fields,required=nrow(first_child)>0 || any(vapply(fields,function(ch) ch$field=="occurred_at",TRUE)),impact=impact)
 }
 
 apply_edit_fields <- function(db,f,values) {
@@ -243,18 +246,15 @@ apply_edit_fields <- function(db,f,values) {
 
 review_edit <- function(db,f,values) {
   edit_conflict(db,f)
-  execute(db,"SAVEPOINT record_review")
-  on.exit({
-    execute(db,"ROLLBACK TO record_review")
-    execute(db,"RELEASE record_review")
+  with_preview(db,{
+    result <- apply_edit_fields(db,f,values)
+    for (ch in result$fields)
+      result$warnings <- c(result$warnings,correction_warnings(db,ch))
+    result$required <- isTRUE(result$required) || !is.null(result$shortfall) ||
+      length(result$removed)>0 || length(result$impact)>0
+    result$links <- edit_plan_preview(db,edit_plan_scope(db,f$event_id,result$impact))
+    result
   })
-  result <- apply_edit_fields(db,f,values)
-  for (ch in result$fields)
-    result$warnings <- c(result$warnings,correction_warnings(db,ch))
-  result$required <- isTRUE(result$required) || !is.null(result$shortfall) ||
-    length(result$removed)>0 || length(result$impact)>0
-  result$links <- edit_plan_preview(db,edit_plan_scope(db,f$event_id,result$impact))
-  result
 }
 
 save_record_edit <- function(db,f,result,values,ctx,routes=NULL) {

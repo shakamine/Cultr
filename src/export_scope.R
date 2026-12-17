@@ -67,9 +67,9 @@ export_scope_events <- function(db,paths) {
     ), grouped AS (
       SELECT id,json_group_array(root_id) AS applies_to FROM visible GROUP BY id
     )
-    SELECT e.*,d.detail_json,o.confluence_pct AS original_confluence_pct,o.effective_pct AS confluence_pct,
-      o.scope,o.sampled_quantity,o.value_basis,owner.label AS owner_label,v.applies_to
-    FROM grouped v JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
+    SELECT e.*,d.detail_json,o.effective_pct AS confluence_pct,
+      o.scope,o.sampled_quantity,o.value_basis,v.applies_to
+    FROM grouped v JOIN effective_events e ON e.id=v.id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     JOIN ordered_events ordered ON ordered.id=e.id
     ORDER BY ordered.sort_at,e.event_order",json(paths))

@@ -5,7 +5,7 @@ scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
                                                  na = "null", digits = NA))
 decode <- function(x) jsonlite::parse_json(x, simplifyVector = FALSE)
-cultr_version <- "4.1.0"
+cultr_version <- "4.1.1"
 mcp_version <- "2025-11-25"
 body_limit <- 65536L
 
@@ -15,6 +15,9 @@ authority_settings <- function() {
     paste0("http://", c("127.0.0.1", "localhost"), ":", port, collapse = ",")), ",", fixed = TRUE)[[1]]
   if (!length(origins) || any(!grepl("^https?://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$", origins)))
     stop("Configure exact HTTP or HTTPS origins without paths.")
+  # Browsers omit the scheme's default port from both Host and Origin.
+  origins <- sub("^(http://[^:]+):0*80$", "\\1", origins)
+  origins <- sub("^(https://[^:]+):0*443$", "\\1", origins)
   list(origins = tolower(origins), hosts = tolower(sub("^https?://", "", origins)))
 }
 

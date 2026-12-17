@@ -101,6 +101,48 @@ test_ongoing <- function() {
   void(a)
   stopifnot(identical(active(child),b))
 
+  # A stop recorded before a complete Split affects both branches. Preview
+  # must show the same ongoing entries as the inventory after the save.
+  owner <- add("Before split")
+  original <- treat(owner,2,ongoing=TRUE)
+  stopped <- end(owner,at(3),original)
+  branches <- save("split_group",group_id=owner,occurred_at=at(4),
+                   outputs=list(list(label="Left",quantity=2L),list(label="Right",quantity=2L)))$children
+  left <- branches[[1]]$group_id
+  right <- branches[[2]]$group_id
+  members <- c(owner,left,right)
+  revisions <- function() vapply(members,function(id) group_snapshot(db,id)$revision,0L)
+  affected <- function(preview) vapply(preview$impact,`[[`,"","group_id")
+  prior <- revisions()
+  removal <- preview_void(db,stopped)
+  stopifnot(identical(affected(removal),members),identical(revisions(),prior),
+            !length(active(left)),!length(active(right)))
+  commit_void(db,removal)
+  stopifnot(identical(revisions(),prior+1L),identical(active(left),original),identical(active(right),original))
+
+  # One branch has since stopped the treatment. Renaming the start affects
+  # its End treatment record and the other branch's ongoing entry.
+  proposed <- function() draft("correct",group_id=owner,event_id=original,
+                               field="treatment",replacement_text="Updated")
+  stale <- proposed()
+  ended_left <- end(left,at(5),original)
+  conflict <- tryCatch(api("commit_operation",draft_id=stale$draft_id,request_id=new_id(db)),
+                       cultr_error=identity)
+  stopifnot(inherits(conflict,"cultr_error"),conflict$code=="CONFLICT")
+  prior <- revisions()
+  group <- group_snapshot(db,owner)
+  form <- list(group=group,event_id=original,version=change_version(db),target=edit_target(db,original,group))
+  values <- list(fields=list(list(field="treatment",replacement_text="Updated")))
+  review <- review_edit(db,form,values)
+  stopifnot(review$required,identical(review$impact,proposed()$changes$impact),
+            setequal(affected(review),c(left,right)),identical(revisions(),prior),
+            startsWith(review$impact[[match(left,affected(review))]]$metric,"End treatment"),
+            row(right)$ongoing_treatments[[1]]$treatment=="Example treatment")
+  commit_edit(db,form,values,list(channel="shiny",client="Ongoing test"))
+  stopifnot(identical(revisions(),prior+1L),!length(active(left)),
+            read_history_record(db,ended_left)$details$changes$treatment=="Updated",
+            row(right)$ongoing_treatments[[1]]$treatment=="Updated")
+
   # End dates respect start dates. A same-day untimed end follows its start.
   start <- treat(other,4,ongoing=TRUE)
   finish <- end(other,at(6),start)
