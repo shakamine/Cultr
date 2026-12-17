@@ -4,16 +4,35 @@
   const key = 'cultr.reloaded.' + location.pathname;
   let disconnected = false, checking = false, timer;
   const overlay = () => document.getElementById('shiny-disconnected-overlay');
-  const ready = () => disconnected && !document.hidden && navigator.onLine && overlay() &&
-    !document.getElementById('shiny-reconnect-text');
-  // Selected items can belong to another calendar week or group's History.
-  const unfinished = () => document.querySelector('#shiny-modal, dialog[open], #backup_page:not([hidden])') ||
+  const retrying = () => document.getElementById('shiny-reconnect-text');
+  const retries = new MutationObserver(() => {
+    if (!retrying()) wake();
+  });
+  function ready() {
+    if (!disconnected || document.hidden || !navigator.onLine || !overlay()) return false;
+    if (!retrying()) return true;
+    // Shiny can remove its retry notice without firing another disconnect.
+    retries.observe(document.body,{childList:true,subtree:true});
+    return false;
+  }
+  // Closed panels and selections on other pages can still contain drafts.
+  const unfinished = () => document.querySelector(
+    '#shiny-modal, dialog[open], [data-unsaved], #backup_page:not([hidden]), #ask_work:not([hidden])'
+  ) || ['ask_prompt','backup_note'].some(id => document.getElementById(id)?.value.trim()) ||
     window.cultrPlanViews.hasSelection() || window.cultrHistoryPlan.hasSelection();
   function explain(message) {
     const banner = document.getElementById('connection-notice') || document.createElement('div');
     banner.id = 'connection-notice';
-    banner.setAttribute('role','alert');
-    banner.textContent = message;
+    const text = document.createElement('span');
+    text.setAttribute('role','alert');
+    text.textContent = message;
+    // On phones the notice covers the controls for reopening closed drafts.
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.setAttribute('aria-label','Dismiss connection notice');
+    dismiss.textContent = '×';
+    dismiss.onclick = () => banner.remove();
+    banner.replaceChildren(text,dismiss);
     const dialogs = document.querySelectorAll('dialog[open]');
     (dialogs[dialogs.length-1] || document.body).prepend(banner);
   }
@@ -46,11 +65,12 @@
   }
   function wake() {
     clearTimeout(timer);
+    retries.disconnect();
     if (disconnected && !document.hidden) timer = setTimeout(recover,1500);
   }
   $(document).on('shiny:connected',() => {
     disconnected = false;
-    clearTimeout(timer);
+    wake();
     document.getElementById('connection-notice')?.remove();
   }).on('shiny:disconnected',() => {
     disconnected = !!document.querySelector('#current_table > *');

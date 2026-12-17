@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 4.1.0 · Recording and navigation
+
+- Trace Thaw to the correct frozen stock in both Lineage views, including after a combined Freeze & Passage.
+- Recover after Shiny stops retrying in a visible tab. Keep unsaved work on screen and avoid repeated reloads.
+- Rank Medium suggestions by matching prefix from the fifth character. Use **Keep active** to keep a treatment visible until End treatment.
+- Check vessel and vial counts in Preview with icons alongside the exact quantities.
+- Find ended groups by their final operation and date. Open successor histories and frozen stock details or read the disposal reason in the list.
+
 ## 4.0.0 · Ask Cultr
 
 - Ask questions from a side panel or full screen. Follow group links to History, retry a question or compare another model's answer. Ask Cultr has read-only access.

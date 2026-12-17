@@ -14,7 +14,8 @@ test_medium_order <- function() {
   }
   line <- save("register_cell_line",name="Example")$entity_id
   vessel <- save("register_vessel",name="Fixture",unit="dish")$entity_id
-  stopifnot(identical(recent_media(db),character()))
+  media <- function(id=NULL) media_by_line(db,id)$default
+  stopifnot(identical(media(),character()))
   parent <- save("register_group",label="A",cell_line_id=line,vessel_id=vessel,quantity=2L,medium="Initial")$entity_id
 
   # Local times are 08:00, date only, 10:00 and 15:00. Feed X follows the
@@ -33,7 +34,7 @@ test_medium_order <- function() {
     comparison <- compare_data(db,child,zone)$groups
     export <- export_snapshot(db,child,zone=zone)
     feeds <- Filter(function(e) e$kind=="feed",export$records)
-    stopifnot(identical(recent_media(db),c("Y","X","Initial")),
+    stopifnot(identical(media(),c("Y","X","Initial")),
               identical(vapply(feeds,`[[`,"","medium"),feed_order),
               identical(find(inventory,parent)$medium,latest),
               identical(find(inventory,child)$medium,latest),
@@ -70,16 +71,16 @@ test_medium_order <- function() {
   thaw <- save("thaw",label="C",cell_line_id=line,vessel_id=vessel,quantity=1L,vials=1L,
                occurred_at="2025-01-02",medium="x")
   save("feed",group_id=thaw$entity_id,occurred_at="2025-01-03",medium="   ")
-  stopifnot(identical(recent_media(db),c("x","Y","Initial")))
+  stopifnot(identical(media(),c("x","Y","Initial")))
   save("correct",group_id=parent,event_id=feed$event_id,field="medium",replacement_text="Revised")
-  stopifnot(identical(recent_media(db),c("x","Revised","Initial")))
+  stopifnot(identical(media(),c("x","Revised","Initial")))
 
   dest <- function(label,medium) list(label=label,vessel_id=vessel,quantity=1L,mode="ratio",medium=medium)
   passage <- save("passage",group_id=child,occurred_at="2025-01-11",harvested=1L,
                   outputs=list(dest("D","First"),dest("E","Second"),dest("F","")))
-  stopifnot(identical(recent_media(db),c("Second","First","x")))
+  stopifnot(identical(media(),c("Second","First","x","Revised","Initial")))
   commit_void(db,preview_void(db,passage$event_id))
-  stopifnot(identical(recent_media(db),c("x","Revised","Initial")))
+  stopifnot(identical(media(),c("x","Revised","Initial")))
 
   # The two kinds of frozen stock share their own entry-ordered suggestions.
   source <- save("register_group",label="Stock source",cell_line_id=line,vessel_id=vessel,quantity=6L)$entity_id
@@ -99,12 +100,12 @@ test_medium_order <- function() {
   stopifnot(identical(recent_freezing_media(db),c("three","Four","Second")))
   save("correct",group_id=source,event_id=two$event_id,field="freezing_medium",clear_value=TRUE)
   stopifnot(identical(recent_freezing_media(db),c("three","Four","One")),
-            identical(recent_media(db),c("x","Revised","Initial")))
+            identical(media(),c("x","Revised","Initial")))
   commit_void(db,preview_void(db,earlier$event_id))
   stopifnot(identical(recent_freezing_media(db),c("Four","Three","One")))
 
-  # Prefer the selected line, fill unused slots from other lines, and keep
-  # the most recent spelling within each line when the same name is reused.
+  # Keep all names for ranking. A fixed line gets one ordered list, while
+  # a line picker combines the selected line's spellings with the fallback.
   other <- save("register_cell_line",name="Example",clone="B")$entity_id
   x <- save("register_group",label="Other",cell_line_id=other,vessel_id=vessel,
             quantity=3L,medium="Different")$entity_id
@@ -112,12 +113,12 @@ test_medium_order <- function() {
   save("freeze",group_id=x,occurred_at="2026-01-11",quantity=1L,vials=1L,
        freezing_medium="New frozen")
   choices <- media_by_line(db)
-  stopifnot(identical(recent_media(db,line),c("x","Revised","Initial")),
-            identical(recent_media(db,other),c("REVISED","Different","x")),
-            identical(recent_media(db,"unused"),recent_media(db)),
-            identical(choices$default,as.list(recent_media(db))),
-            identical(choices[[line]],as.list(recent_media(db,line))),
-            identical(choices[[other]],as.list(recent_media(db,other))),
+  stopifnot(identical(media(line),c("x","Revised","Initial","Different")),
+            identical(media(other),c("REVISED","Different","x","Initial")),
+            identical(media("unused"),media()),
+            identical(choices$default,c("REVISED","Different","x","Initial")),
+            identical(choices[[line]],c("x","Revised","Initial")),
+            identical(choices[[other]],c("REVISED","Different")),
             identical(recent_freezing_media(db,line),c("Four","Three","One")),
             identical(recent_freezing_media(db,other),c("New frozen","Four","Three")))
 }

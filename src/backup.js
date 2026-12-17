@@ -15,7 +15,7 @@ $(function () {
     if (cls) element.className = cls;
     return element;
   }
-  let previous, scroll, busy=false, previewKey, dirty=false, activeOp, refresh=false;
+  let previous, scroll, busy=false, previewKey, activeOp, refresh=false;
   function request(op, data={}) {
     Shiny.setInputValue('backup_request',{op,...data},{priority:'event'});
   }
@@ -68,7 +68,7 @@ $(function () {
     el('enabled_text').textContent=el('enabled').checked?'Enabled':'Disabled';
   };
   for (const id of ['enabled','interval','unit','keep']) el(id).addEventListener('input',()=>{
-    dirty=true;
+    page.setAttribute('data-unsaved','');
     enabled();
     message('');
   });
@@ -135,11 +135,11 @@ $(function () {
     el('last').textContent=data.last||'No backup yet';
     el('next').textContent=settings.enabled?(data.due||'First visit with data'):'Disabled';
     el('size').textContent=bytes(items.reduce((sum,item)=>sum+item.size,0));
-    if (!dirty || activeOp==='save') {
+    if (!page.hasAttribute('data-unsaved') || activeOp==='save') {
       el('enabled').checked=settings.enabled;
       for (const key of ['interval','unit','keep']) el(key).value=settings[key];
       enabled();
-      dirty=false;
+      page.removeAttribute('data-unsaved');
     }
     history(items);
   }

@@ -55,6 +55,6 @@ Chat storage is scoped to the browser profile, site and app path. Operator names
 
 The [setup guide](openai-compatible-api.md) covers server configuration, model choices, external access, fallback and troubleshooting. Cultr uses the same HTTP interface for a hosted API, a local model server or a separately managed gateway. Provider sign-in and process management stay outside Cultr.
 
-## M14-6 · Future work
+## Future work
 
-Review actual lookup usage before deciding whether to add recording or scheduling assistance. Keep the current assistant read-only.
+M14 closed with the read-only assistant in version 4.0.0. The [deferred ideas](roadmap.md#deferred-ideas) include the former M14-6 proposal to evaluate recording and scheduling assistance after observing actual usage.

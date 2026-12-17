@@ -35,6 +35,18 @@ browser_fixture <- function(path,scenario) {
     other$label <- "G02"
     other$cell_line_id <- save("register_cell_line",list(name="Second line"))$entity_id
     other$medium <- "Second medium"
+    # Older names beyond the three recent suggestions, including a spelling
+    # shared by both lines. Keep the active groups' histories unchanged.
+    previous <- function(row,media) {
+      row$label <- paste("Previous",row$label)
+      row$medium <- media[1L]
+      id <- save("register_group",row)$entity_id
+      for (name in media[-1L])
+        save("feed",list(group_id=id,occurred_at="2026-12-02",medium=name))
+      save("end",list(group_id=id,occurred_at="2026-12-03",quantity=row$quantity))
+    }
+    previous(group,c("DMEM + low","DMEM + high","DMEM basic"))
+    previous(other,c("dMEM + HIGH","DMEM + serum","DMEM plain"))
     second <- save("register_group",other)$entity_id
     group$label <- "G03"
     save("register_group",group)
@@ -83,16 +95,19 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="thaw-counts")
     plan_write(db,list(op="save",mode="new",rows=list(
       list(kind="passage",group_id=data$observation$group_id,destinations=list(list(planned_label="Reserved"))))))
-  if (scenario=="frozen-stock") {
-    save("freeze",list(group_id=data$observation$group_id,quantity=1L,occurred_at="2026-12-04",
+  if (scenario %in% c("frozen-stock","ended")) {
+    save("freeze",list(group_id=data$observation$group_id,quantity=if (scenario=="ended") group$quantity else 1L,occurred_at="2026-12-04",
                        label=strrep("AB1234",20L),vials=3L,storage_location="Box A",cells_per_vial=100L))
+    if (scenario=="ended") group$quantity <- 1L
     group$label <- "G02"
     group$passage <- 4L
     source <- save("register_group",group)$entity_id
     # Sunday in the lab, Monday in UTC. The destination will be P5.
-    save("passage",list(group_id=source,harvested=1L,occurred_at="2026-12-07T03:30Z",
+    entry <- save("passage",list(group_id=source,harvested=1L,occurred_at="2026-12-07T03:30Z",
       freeze=list(label="Lot B",vials=2L,storage_location="Box B",cells_per_vial=200L),
       outputs=list(list(label="G03",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
+    if (scenario=="ended")
+      save("end",list(group_id=entry$children[[1L]]$group_id,quantity=1L,occurred_at="2026-12-08",note="Project complete"))
     group$passage <- 3L
     group$label <- "G04"
     primary <- save("register_group",group)$entity_id

@@ -43,7 +43,7 @@ test_freeze_passage <- function() {
   child <- event$children[[1]]$group_id
   stopifnot(plan_item(db,item)$event_id==id,stock()$freeze_event_id==id,stock()$passage==4,
     identical(stock()$freezing_medium,"Frozen A"),isTRUE(stock()$volume_per_vial_ml==0.75),
-    identical(recent_freezing_media(db),"Frozen A"),!length(recent_media(db)),
+    identical(recent_freezing_media(db),"Frozen A"),!length(media_by_line(db)$default),
     group(child)$passage==5,group(parent)$quantity==1,stock()$remaining_vials==3,
     nrow(query(db,"SELECT * FROM events WHERE kind IN ('freeze','passage')"))==1,
     length(compare_data(db,parent,"UTC")$groups[[1]]$density)==1)

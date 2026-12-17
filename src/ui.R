@@ -85,6 +85,8 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
         if (source) Shiny.setInputValue('read_source', {
           id: source.dataset.sourceId, nested: !!source.closest('#source_records')
         }, {priority:'event'});
+        const destination = e.target.closest('[data-read-stock]');
+        if (destination) Shiny.setInputValue('read_stock',destination.dataset.readStock,{priority:'event'});
         const order = e.target.closest('[data-history-order]');
         if (order) Shiny.setInputValue('order_history', {
           order: order.dataset.historyOrder, source: !!order.closest('#source_records')
@@ -363,6 +365,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
     order <- inventory_order()
     result <- list_cultures(db,a,show_archived=isTRUE(input$show_archived),prior_ids=isolate(order()))
+    if (a$status=="ended")
+      result$outcomes <- ended_outcomes(db,vapply(head(result$cultures,20L),`[[`,"","id"))
     order(result$order)
     result
   })
@@ -488,12 +492,21 @@ mount_workspace <- function(input, output, session, db, zone) {
           tags$td(if (s$remaining_vials) tags$button(type="button", class="btn btn-default", `data-thaw-id`=s$id, "Thaw")
                   else "Exhausted")))))
     }
-    invalidateLater(60000, session)
+    if (inventory()=="active") invalidateLater(60000, session)
     rows <- visible()
     if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
-    culture_inventory(rows,selected()$id,zone,grid=inventory()=="active" && !identical(input$culture_view,"list"))
+    culture_inventory(rows,selected()$id,zone,grid=inventory()=="active" && !identical(input$culture_view,"list"),
+      outcomes=groups()$outcomes)
+  })
+  observeEvent(input$read_stock, {
+    rows <- records(query(db,paste(stock_select,"WHERE s.id=?"),input$read_stock))
+    if (!length(rows)) return(info("This stock is no longer available.",TRUE))
+    s <- rows[[1L]]
+    showModal(modalDialog(title="Frozen stock",easyClose=TRUE,fade=FALSE,
+      review_stock(s,s$frozen_at,zone),
+      footer=modalButton("Close")))
   })
   output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()$cultures) > 20L))
   output$voided_groups <- renderUI({
@@ -526,7 +539,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   # Order and Back navigation belong to the cursor. Only an ID change
   # needs a different source history.
   observe({source_id(source_cursor()$id)},priority=10)
-  open_history <- function(cursor,title="Source group history") {
+  open_history <- function(cursor,title="Group history") {
     source_cursor(cursor)
     topic <- if (is.null(cursor$reuse_target)) "history" else "plan-from-history"
     showModal(modalDialog(title=help_title(title,topic),uiOutput("source_records"),
@@ -539,7 +552,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     # A saved conversation can outlive a group and its label can be reused.
     if (!ai_context_id(id) || !nrow(query(db,"SELECT 1 FROM culture_groups WHERE id=?",id)))
       return(info("This group is no longer available.",TRUE))
-    open_history(list(id=id,order=history_order()),"Group history")
+    open_history(list(id=id,order=history_order()))
   })
   observeEvent(input$read_source, {
     target <- input$read_source
@@ -643,7 +656,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     begin_form(kind, r)
     operation_modal(paste(title_for[[kind]], "·", r$label),scheduled=scheduled,
       performed_input(zone),
-      if (kind=="treat") tagList(textInput("treatment","Treatment"),checkboxInput("ongoing","Ongoing")),
+      if (kind=="treat") tagList(textInput("treatment","Treatment"),ongoing_input()),
       if (kind!="note") confluence_slider("confluence_pct","Confluence",optional=TRUE),
       if (kind=="note") wide_field(textAreaInput("note","Note",rows=4,width="100%"))
       else record_notes())
@@ -732,7 +745,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       tags$section(class="vessel-scope inset-section wide-field", tags$h3("Seeding destination"),
         field_grid(group_label_input(title="New culture label",base=stock$source_label), vessel_picker("vessel_id",m$vessels,"Seed into"),
                    vessel_quantity("quantity",m$vessels[[1]]$unit))),
-      record_notes(medium_input(if (external) media_by_line(db) else recent_media(db,stock$cell_line_id)),textInput("treatment","Initial treatment"),
+      record_notes(medium_input(media_by_line(db,stock$cell_line_id)),textInput("treatment","Initial treatment"),
                    textInput("location","Culture location")))
   }
   observeEvent(input$external_thaw, thaw_form())
@@ -808,7 +821,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       record_modal(paste("Edit",title_for[[target$kind]],"·",row$label),topic="corrections",
                    record_edit_inputs(target,zone,
                      if (!is.null(target$group) && is.null(target$detail$stock_id)) media_by_line(db)
-                     else recent_media(db,row$cell_line_id),recent_freezing_media(db,row$cell_line_id)),
+                     else media_by_line(db,row$cell_line_id),recent_freezing_media(db,row$cell_line_id)),
                    void_action=void_button(db,form()))
     }
   },cultr_error=edit_unavailable))
@@ -961,7 +974,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
       div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing,
-          recent_media(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id)))),
+          media_by_line(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id)))),
       wide=TRUE,steps=TRUE)
   }
   observeEvent(input$freeze_to_passage,{
@@ -1016,7 +1029,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,added=editing))
     else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,
-                   use_conditions=copied,added=editing,media=recent_media(db,f$group$cell_line_id)),select=select)
+                   use_conditions=copied,added=editing,media=media_by_line(db,f$group$cell_line_id)),select=select)
     if (copied) session$onFlushed(function() session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
   }
   observeEvent(input$add_output,add_destination())

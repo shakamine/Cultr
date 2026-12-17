@@ -75,6 +75,21 @@
 .lineage-link.split::before { border-left-style: dashed; }
 .lineage-link.split::after { border-right-style: dashed; }
 .lineage-link.thaw, .lineage-key .thaw { color: var(--ice); }
+/* Leave the Freeze marker beside the simultaneous Passage line and turn
+   within the source lane, even when another group lies between the two. */
+.lineage-link.thaw { --turn: max(16px, 100%); }
+.lineage-link.thaw::before {
+  top: 7px; width: 18px; height: 21px; border: solid; border-width: 2px 2px 0 0;
+}
+.lineage-link.thaw::after {
+  left: 15px; top: 26px; width: calc(var(--turn) - 14px); height: calc(100% - 40px);
+}
+/* For coincident times, skirt the Passage icon by 16px, then return
+   to the Thaw time just above the child. Longer spans end vertically. */
+.lineage-link.thaw > span {
+  position: absolute; bottom: 0; left: calc(100% - 1px); height: 16px;
+  width: calc(var(--turn) - 100% + 2px); border-top: 2px solid; border-left: 2px solid;
+}
 .lineage-link.pool, .lineage-key .pool { color: var(--pool); }
 .lineage-point { position: absolute; z-index: 3; top: 50%; transform: translate(-50%,-50%); }
 .lineage-point, .lineage-event::before, .lineage-controls .checkbox span::before {
@@ -128,6 +143,8 @@
 .tree-passage { color: var(--teal); font-size: 12px; font-weight: 600; }
 .tree-operation { font-size: 13px; }
 .tree-meta { color: var(--muted); font-size: 12px; }
+.tree-stock { position: absolute; bottom: -1px; transform: translate(-50%,50%);
+  width: 10px; height: 10px; background: var(--ice); border-radius: 2px; }
 .tree-marks { display: flex; align-items: center; gap: 10px; padding-top: 2px; font-size: 12px; }
 .tree-mark::before { content: ""; display: inline-block; vertical-align: middle; margin-right: 4px;
   background: var(--ice); width: 9px; height: 9px; }

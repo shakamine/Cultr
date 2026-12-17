@@ -102,6 +102,9 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('dest_1_quantity','1');
   await openPreview();
   await until(contains('#record-review','4 of 5 remain in the source group'), 'split preview');
+  const vessels = page.locator('#record-review .review-card-head .review-quantity');
+  assert.equal(await vessels.innerText(),'1 × Example 10 cm dish');
+  assert.equal(await vessels.locator('svg').count(),1);
   await tap('#edit_record');
   await tap('.modal-footer [data-dismiss="modal"]');
 

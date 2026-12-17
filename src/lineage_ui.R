@@ -87,6 +87,12 @@ lineage_marker_groups <- function(e) {
   if (e$kind %in% c("observe","feed","freeze")) e$group_id else unlist(e$freeze_sources,use.names=FALSE)
 }
 
+# A stock keeps all contributors to a pooled suspension. Only the transfer
+# into a passage destination uses the Pool connector.
+lineage_connector <- function(e) {
+  if (e$relation=="passage" && e$pooled) "pool" else e$relation
+}
+
 # Restrict edits to records shown in the focused group's detail area. The
 # arrival and final transfer can belong to a different group.
 lineage_detail_records <- function(data,id) {
@@ -147,13 +153,13 @@ lineage_view <- function(data,id,zone,mode="timeline") {
   } else if (current$entry_kind=="thaw") {
     paste("External source ·",arrival$external_source %||% "Unknown")
   }
-  kinds <- unique(vapply(data$edges,`[[`,"","relation"))
+  kinds <- unique(vapply(data$edges,lineage_connector,""))
   tagList(
     if (mode=="tree") lineage_tree(groups,data$edges,id,zone) else lineage_timeline(groups,data$edges,id,zone),
     div(class="lineage-key",
-      if (any(vapply(data$edges,function(e) e$relation=="passage" && !e$pooled,TRUE))) tags$span(class="passage","Passage"),
+      if ("passage" %in% kinds) tags$span(class="passage","Passage"),
       if ("split" %in% kinds) tags$span(class="split","Split"),
-      if (any(vapply(data$edges,`[[`,TRUE,"pooled"))) tags$span(class="pool","Pool"),
+      if ("pool" %in% kinds) tags$span(class="pool","Pool"),
       if (length(stocks)) tags$span(class="thaw","Freeze / Thaw"),
       if (mode=="timeline" && any(vapply(groups,function(g) g$truncated,TRUE))) tags$small("Ancestor tracks stop at transfer.")),
     div(class="lineage-summary",`aria-live`="polite",`data-selected-id`=id,
@@ -184,10 +190,12 @@ lineage_timeline <- function(groups,edges,id,zone) {
     parent <- match(e$parent_id,ids)
     child <- match(e$child_id,ids)
     start <- scale$at(e$source_position)
-    width <- scale$at(e$sort_at)-start
-    div(class=paste("lineage-link",e$relation,if (e$pooled) "pool"),
-        style=sprintf("top:%.7f%%;height:%.7f%%;left:%.7f%%;width:%.7f%%",
-          100*(parent-.5)/length(ids),100*(child-parent)/length(ids),start,max(0,width)))
+    end <- scale$at(e$sort_at)
+    div(class=paste("lineage-link",lineage_connector(e)),
+        `data-parent-id`=e$parent_id,`data-child-id`=e$child_id,`data-stock-id`=e$stock_id,
+        style=sprintf("top:%.7f%%;height:%.7f%%;left:%.7f%%;right:%.7f%%",
+          100*(parent-.5)/length(ids),100*(child-parent)/length(ids),start,100-end),
+        if (e$relation=="thaw") tags$span())
   })
   lanes <- lapply(seq_along(groups),function(i) {
     g <- groups[[i]]
@@ -206,7 +214,7 @@ lineage_timeline <- function(groups,edges,id,zone) {
           label <- e$description
           pos <- scale$at(e$sort_at)
           tags$span(class=paste("lineage-point",e$marker_kind,if (pos>75) "near-end"),
-            `data-lineage-event`=e$marker_kind,style=sprintf("left:%.7f%%",pos),title=label,
+            `data-lineage-event`=e$marker_kind,`data-stock-id`=e$stock_id,style=sprintf("left:%.7f%%",pos),title=label,
             tags$span(class="sr-only",label),
             if (e$kind=="observe") tags$span(class="lineage-value",`aria-hidden`="true",paste0(e$confluence_pct,"%")))
         })))

@@ -14,6 +14,7 @@ culture_icon <- function(name, inline=FALSE) {
     clock = "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2",
     register_group = "M8 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 2h6q1 0 1 1v3q0 1-1 1H9q-1 0-1-1V3q0-1 1-1ZM9 14h6M12 11v6",
     thaw = "M3 3h9v4H3zM4 7v11a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3V7M4 14h7M18.5 18V6m-3.5 3.5L18.5 6 22 9.5",
+    vial = "M7 2h10v5H7zM8 7v12a3 3 0 0 0 3 3h2a3 3 0 0 0 3-3V7M8 14h8M11 4v1m2-1v1",
     observe = "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
     feed = "M12 2C10 5 5 10 5 14a7 7 0 0 0 14 0c0-4-5-9-7-12ZM8.5 14a3.5 3.5 0 0 0 3.5 3.5",
     passage = "M10 6a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22 18a4 4 0 1 1-8 0 4 4 0 1 1 8 0M13 6h3a2 2 0 0 1 2 2v3m-3-3 3 3 3-3",
@@ -135,7 +136,6 @@ card_observation <- function(r,zone) {
         tags$strong(pct),inventory_time(at,zone),
         if (r$last_observation_group_id!=r$id)
           tags$span(class="card-origin",paste("From",r$last_observation_group_label)))))
-  if (r$status!="active") return(div(class="card-observation",reading))
   quick_button(r,"observe",reading,class="card-observation",
     tags$span(class="observation-link",`aria-hidden`="true",culture_icon("observe"),tags$span("Observe")))
 }
@@ -176,16 +176,41 @@ culture_grid <- function(rows,selected_id,zone) {
   }))
 }
 
-culture_inventory <- function(rows,selected_id,zone,grid) {
+ended_destination <- function(exit,zone) {
+  if (!length(exit$children) && is.null(exit$stock_id))
+    return(exit$reason %||% exit$sample_label %||% "—")
+  div(class="ended-links",
+    lapply(exit$children,function(child)
+      tags$button(type="button",class="group-link",`data-source-id`=child$id,child$label)),
+    if (!is.null(exit$stock_id))
+      tags$button(type="button",class="group-link",`data-read-stock`=exit$stock_id,
+        "Stock · ",stock_display(exit$stock_label,exit$stock_id,exit$occurred_at,zone)))
+}
+
+culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL) {
   if (grid) return(culture_grid(rows,selected_id,zone))
-  active <- rows[[1L]]$status=="active"
-  data_table(c("Group / cell line","Vessels","Confluence","Last feed",if (active) "Record" else "View"),
+  group_cell <- function(r) {
+    tags$td(tags$button(type="button",class="group-link",`data-culture-id`=r$id,r$label),
+      tags$span(class="card-passage",short_passage(r)),
+      tags$small(paste(c(r$cell_line,r$clone),collapse=" / ")),
+      if (r$status=="ended") tags$small(if (isTRUE(r$archived==1L)) "Archived" else paste("Record",substr(r$id,1,8))))
+  }
+  if (!is.null(outcomes)) {
+    return(data_table(c("Group / cell line","Ended","Operation","Destination / reason","View"),
+      lapply(rows,function(r) {
+        exit <- outcomes[[r$id]]
+        day <- substr(local_time(exit$occurred_at,zone),1,10)
+        operation <- if (is.null(exit$kind)) "—" else if (exit$kind=="passage" && !is.null(exit$stock_id))
+          "Freeze & Passage" else history_kind(exit$kind)
+        tags$tr(class=if (r$id==selected_id) "chosen" else "",group_cell(r),
+          tags$td(if (!is.null(exit$occurred_at)) tags$time(datetime=day,date_with_weekday(day)) else "—"),
+          tags$td(if (!is.null(exit$kind)) culture_icon(exit$kind,inline=TRUE),operation),
+          tags$td(ended_destination(exit,zone)),tags$td(group_views(r)))
+      })))
+  }
+  data_table(c("Group / cell line","Vessels","Confluence","Last feed","Record"),
     lapply(rows,function(r) tags$tr(class=if (r$id==selected_id) "chosen" else "",
-      tags$td(tags$button(type="button",class="group-link",`data-culture-id`=r$id,r$label),
-        tags$span(class="card-passage",short_passage(r)),
-        tags$small(paste(c(r$cell_line,r$clone),collapse=" / ")),
-        if (!active) tags$small(if (isTRUE(r$archived==1L)) "Archived" else paste("Record",substr(r$id,1,8)))),
-      tags$td(paste(r$quantity,"×",r$vessel),if (active) card_treatment(r,zone)),
+      group_cell(r),tags$td(paste(r$quantity,"×",r$vessel),card_treatment(r,zone)),
       tags$td(card_observation(r,zone)),tags$td(inventory_time(r$last_feed_at,zone,TRUE)),
-      tags$td(if (active) card_actions(r) else group_views(r)))))
+      tags$td(card_actions(r)))))
 }

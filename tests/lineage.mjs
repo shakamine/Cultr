@@ -204,13 +204,21 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await fill('inventory','active');
   await fill('search','G01');
   await until(detailId + '===' + JSON.stringify(root), 'original group');
+  // Give both new branches a known passage so they can be pooled later.
+  await tap('#details [data-passage-group]');
+  await fill('edit_passage','3');
+  await save();
+  await page.locator('#details [data-passage-group]').filter({hasText:'P3'}).waitFor();
   await click('action_split_group');
   await fill('dest_1_label','G04');
+  await fill('dest_1_quantity','2');
   await click('add_output');
   await fill('dest_2_label','G05');
   await performAfterObservation(6);
   await save();
   await until(el('#details h2') + '?.textContent==="G04"', 'new branch');
+  // The two-destination receipt otherwise covers the narrow tree for 30s.
+  await tap('.saved-notice .dismiss-saved');
   const branch = await evaluate(detailId);
   await tap('#details ' + opener(branch));
   await checkMode('timeline', branch, 'ancestors', false, false);
@@ -230,4 +238,76 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     const node = viewport.querySelector('[aria-current=true]').getBoundingClientRect();
     return viewport.scrollLeft > 0 && node.left >= frame.left && node.right <= frame.right;
   }), 'rightmost selected group in view after switching back');
+
+  // The pooled passage and the thaw from its stock share both sources.
+  await viewport(1366,768);
+  await tap('#lineage_close');
+  await fill('search','G04');
+  await until(detailId + '===' + JSON.stringify(branch), 'first source');
+  // A nearby freeze on one parent merges with the joint stock on a phone.
+  await click('action_freeze');
+  await fill('label','Earlier stock');
+  const earlier = await performAfterObservation(7);
+  await save();
+  await tap('.saved-notice .dismiss-saved');
+  await click('action_passage');
+  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+  await page.locator('#extra_parents').evaluate(select => {
+    const picker = select.selectize;
+    picker.addItem(Object.values(picker.options).find(o => o.label === 'G05').value);
+  });
+  await page.locator('#pool_counts input').waitFor();
+  await fill('dest_1_label','Seeded');
+  await fill('dest_1_ratio','5');
+  await page.locator('#include_freeze').check();
+  await fill('label','Joint stock');
+  // Keep the freezes about 5% of the chart apart as the fixture ages.
+  // Using the same date without a time makes Freeze and Thaw coincide.
+  const span = Date.now()-Date.parse(fixture.group.started_on);
+  const day = new Date(Date.parse(earlier)+span*.05).toISOString().slice(0,10);
+  await set('#performed_day input',day);
+  await save();
+  await fill('inventory','frozen');
+  await page.locator('#current_table tr').filter({hasText:'Joint stock'}).locator('[data-thaw-id]').click();
+  await fill('label','From stock');
+  await set('#performed_day input',day);
+  await save();
+  await tap('.saved-notice [data-saved-view]');
+  await until(el('#details h2') + '?.textContent==="From stock"', 'thawed group');
+  const thaw = await evaluate(detailId);
+  await tap('#details ' + opener(thaw));
+  await checkMode('timeline', thaw, 'ancestors', false, false);
+  assert.equal(await page.locator('.lineage-key .pool').count(),0);
+  await tap('#lineage_scope label:has(input[value=family])');
+  await page.locator('.lineage-key .pool').waitFor();
+  for (const [mode,width] of [['timeline',390],['timeline',1366],['tree',1366]]) {
+    await viewport(width, width===390 ? 844 : 768);
+    if (mode==='tree') await switchMode(mode, thaw, 'family', false, false);
+    if (width===390) await page.locator(lane(thaw)).scrollIntoViewIfNeeded();
+    await checkFit((width===390 ? 'phone' : 'desktop')+'-lineage-stock-'+mode);
+    assert.equal(await page.locator('.lineage-point.freeze.merged').count(),width===390 ? 1 : 0);
+    const links = await page.locator('#lineage_view [data-parent-id]').evaluateAll((rows,id) => {
+      const key = kind => getComputedStyle(document.querySelector('.lineage-key .'+kind)).color;
+      const color = row => row.matches('path') ? getComputedStyle(row).stroke : getComputedStyle(row).color;
+      const pool = rows.filter(row => row.classList.contains('pool'));
+      const thaws = rows.filter(row => row.dataset.childId===id);
+      return pool.length===2 && thaws.length===2 && pool.every(row => color(row)===key('pool')) &&
+        thaws.every(row => {
+          const group = document.querySelector('[data-lineage-group="'+row.dataset.parentId+'"]');
+          const stock = group.querySelector('[data-stock-id="'+row.dataset.stockId+'"]');
+          const point = stock.classList.contains('merged') ? group.querySelector('.freeze[data-count]') : stock;
+          if (!point?.title.includes('Joint stock') || color(row)!==key('thaw')) return false;
+          if (!row.matches('path')) {
+            const end = row.querySelector('span').getBoundingClientRect();
+            const child = document.querySelector('[data-lineage-group="'+id+'"] .lineage-life').getBoundingClientRect();
+            if (Math.abs(end.x+1-child.x)>=1 || Math.abs(end.bottom-child.y-child.height/2)>=1) return false;
+          }
+          const box = point.getBoundingClientRect();
+          const start = row.matches('path') ? row.getPointAtLength(0).matrixTransform(row.getScreenCTM()) :
+            row.getBoundingClientRect();
+          return Math.abs(start.x-box.x-box.width/2)<1 && Math.abs(start.y-box.y-box.height/2)<1;
+        });
+    }, thaw);
+    assert.ok(links, mode+' keeps pooled passage links and starts both thaw links at the stock markers');
+  }
 }

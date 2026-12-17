@@ -50,13 +50,31 @@ test_lineage <- function() {
     if (mode=="tree") {
       paths <- find("path")
       paths <- paths[nzchar(attrs(paths,"data-parent-id"))]
-      parents <- attrs(paths,"data-parent-id")
-      children <- attrs(paths,"data-child-id")
-      stopifnot(length(find(".lineage-tree"))==1L,length(paths)==length(view$edges),
+      stopifnot(length(find(".lineage-tree"))==1L,
                 all(nzchar(attrs(paths,"d"))),!any(grepl("NaN|NA|Inf",attrs(paths,"d"))))
-      for (edge in view$edges)
-        stopifnot(sum(parents==edge$parent_id & children==edge$child_id)==1L)
-    } else stopifnot(length(find(".lineage-plot"))==1L)
+    } else {
+      stopifnot(length(find(".lineage-plot"))==1L)
+      paths <- find(".lineage-link")
+    }
+    parents <- attrs(paths,"data-parent-id")
+    children <- attrs(paths,"data-child-id")
+    stopifnot(length(paths)==length(view$edges))
+    for (edge in view$edges) {
+      link <- paths[parents==edge$parent_id & children==edge$child_id]
+      kind <- if (edge$relation=="passage" && edge$pooled) "pool" else edge$relation
+      stopifnot(length(link)==1L,identical(attrs(link,"class"),
+        if (mode=="tree") kind else paste("lineage-link",kind)))
+      if (edge$relation!="thaw") next
+      node <- nodes[[match(edge$parent_id,groups)]]
+      points <- htmltools::tagQuery(node)$find(if (mode=="tree") ".tree-stock" else ".lineage-point")$selectedTags()
+      mark <- points[attrs(points,"data-stock-id")==edge$stock_id]
+      stopifnot(length(mark)==1L,identical(attrs(mark,"data-lineage-event"),"freeze"),
+        identical(attrs(link,"data-stock-id"),edge$stock_id),
+        identical(one(view$stocks,edge$stock_id)$freeze_event_id,edge$source_event_id))
+      if (mode=="timeline") stopifnot(grepl(attrs(mark,"style"),attrs(link,"style"),fixed=TRUE))
+    }
+    stopifnot(length(find(".lineage-key .pool"))==any(vapply(view$edges,function(e)
+      e$relation=="passage" && e$pooled,TRUE)))
     as.character(result)
   }
   line <- save("register_cell_line",name="Test")$entity_id
@@ -249,6 +267,24 @@ test_lineage <- function() {
     stopifnot(grepl("Pooled from",html,fixed=TRUE),grepl("via Joint stock",html,fixed=TRUE),
       !grepl("Seeded",html,fixed=TRUE),
       grepl("Frozen stock · Joint stock",render(lineage_data(db,seeded),seeded,mode),fixed=TRUE))
+  }
+
+  # The same parent later supplies a different stock on its own. Family
+  # contains both stocks, both thaws and the actual pooled passage links.
+  single <- save("passage",group_id=a,occurred_at=at(17),harvested=1L,
+    freeze=list(label="Single stock",vials=1L),outputs=list(output("Single branch")))
+  thawed <- save("thaw",stock_id=single$stock_id,vials=1L,quantity=1L,vessel_id=dish,
+    label="From single stock",occurred_at=at(18))$entity_id
+  path <- lineage_data(db,thawed)
+  family <- lineage_data(db,thawed,"family")
+  stopifnot(identical(ids(path$groups),c(a,thawed)),length(path$edges)==1L,
+    !path$edges[[1]]$pooled,identical(path$edges[[1]]$stock_id,single$stock_id),
+    setequal(ids(family$stocks),c(combined$stock_id,single$stock_id)),
+    setequal(ids(family$groups),c(a,b,seeded,drawn,child(single),thawed)))
+  for (mode in c("timeline","tree")) {
+    html <- render(path,thawed,mode)
+    stopifnot(grepl("via Single stock",html,fixed=TRUE),!grepl("Single branch",html,fixed=TRUE))
+    render(family,thawed,mode)
   }
   cat("PASS: timeline and tree selection, scopes, event filters, corrections, pooled paths and stock links.\n")
 }

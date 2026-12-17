@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, tap}) => {
+await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, tap, screenshot}) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const find = selector => page.locator(selector);
@@ -37,9 +37,10 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
 
   // Opening a ready-to-save Feed is not an edit. A real change on a
   // different panel must still be protected when cancelling the batch.
-  const recent = () => find('.quick-feed-fields .recent-media button').allTextContents();
+  const recent = () => modal.locator('.recent-media button').allTextContents();
+  const usual = ['Second medium','DMEM plain','DMEM + serum'];
   await open('G02','feed');
-  assert.deepEqual(await recent(),['Second medium','Example medium']);
+  assert.deepEqual(await recent(),usual);
   assert.equal(await find('#save_record').isDisabled(),false);
   await click('quick_cancel');
   await modal.waitFor({state:'detached'});
@@ -52,10 +53,38 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await find('#washed').check();
   await click('quick_cancel');
   await click('quick_keep');
+  const medium = find('#medium');
+  await medium.fill('dmem');
+  assert.deepEqual(await recent(),usual);
+  await medium.press('Space');
+  assert.deepEqual(await recent(),['DMEM plain','DMEM + serum','dMEM + HIGH']);
+  await medium.press('Backspace');
+  assert.deepEqual(await recent(),usual);
+  await medium.fill('dmem +');
+  assert.deepEqual(await recent(),['DMEM + serum','dMEM + HIGH','DMEM + low']);
+  await medium.fill('dmem + l');
+  const closest = ['DMEM + low','DMEM + serum','dMEM + HIGH'];
+  assert.deepEqual(await recent(),closest);
   await click('quick_prev');
-  assert.deepEqual(await recent(),['Example medium','Second medium']);
+  assert.deepEqual(await recent(),['Example medium','DMEM basic','DMEM + high']);
+  await click('quick_next');
+  assert.equal(await medium.inputValue(),'dmem + l');
+  assert.deepEqual(await recent(),closest);
+  await tap('.recent-media button');
+  assert.equal(await medium.inputValue(),'DMEM + low');
   await click('quick_cancel');
   await tap('.quick-discard [data-dismiss=modal]');
+  await modal.waitFor({state:'detached'});
+
+  // Re-rank a typed draft on a line change without replacing the input.
+  await history('register_group').locator('[data-correct-id]').click();
+  await tap('.extra-fields:has(#edit_medium) > summary');
+  await find('#edit_medium').fill('DMEM +');
+  assert.deepEqual(await recent(),['DMEM + high','DMEM + low','DMEM + serum']);
+  await find('#edit_line').selectOption({label:'Second line'});
+  assert.deepEqual(await recent(),['DMEM + serum','dMEM + HIGH','DMEM + low']);
+  assert.equal(await find('#edit_medium').inputValue(),'DMEM +');
+  await tap('.modal-footer [data-dismiss=modal]');
   await modal.waitFor({state:'detached'});
 
   // An unselected group with no previous observation is still actionable.
@@ -156,6 +185,10 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await history('observe').locator('.history-note').count(),0);
   await history('feed').locator('[data-correct-id]').click();
   assert.equal(await find('#edit_washed').isChecked(),true);
+  await find('#edit_medium').fill('DMEM + l');
+  assert.deepEqual(await recent(),closest);
+  await find('#edit_medium').fill('');
+  assert.deepEqual(await recent(),usual);
   await find('#edit_washed').uncheck();
   await save();
   await page.waitForFunction(()=>!document.querySelector('#details [data-event-kind=feed] .history-headline').innerText.includes('Washed'));
@@ -218,6 +251,16 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   const treat = async (name,ongoing) => {
     await click('action_treat');
     await change('#treatment',name);
+    const keep = modal.getByRole('checkbox',{name:'Keep active',exact:true});
+    await keep.waitFor();
+    if (name==='Single') {
+      const center = box => box.y + box.height/2;
+      for (const width of [1280,360]) {
+        await page.setViewportSize({width,height:760});
+        assert.ok(Math.abs(center(await find('#treatment').boundingBox()) - center(await keep.boundingBox())) < 2);
+        await screenshot('treat-'+width);
+      }
+    }
     assert.equal(await find('#ongoing').isChecked(),false);
     if (ongoing) await find('#ongoing').check();
     await save();
@@ -225,6 +268,9 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   };
   await treat('Single',false);
   assert.equal(await find('.ongoing-strip').count(),0);
+  await history('treat').locator('[data-correct-id]').click();
+  await modal.getByRole('checkbox',{name:'Keep active',exact:true}).waitFor();
+  await tap('.modal-footer [data-dismiss=modal]');
   await treat('A',true);
   await treat('B',true);
   await find('.ongoing-strip > span').nth(1).waitFor();

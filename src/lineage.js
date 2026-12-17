@@ -7,6 +7,7 @@ $(function () {
     if (!width) return;
     for (const track of view.querySelectorAll('.lineage-track')) {
       const previous = new Map();
+      const freezes = new Map();
       for (const point of track.querySelectorAll('.lineage-point')) {
         const kind = point.dataset.lineageEvent;
         const x = parseFloat(point.style.left) * width / 100;
@@ -24,6 +25,15 @@ $(function () {
             point.classList.add('compact');
           }
           previous.set(kind, {x, point, count: 1});
+        }
+        if (kind === 'freeze') freezes.set(point.dataset.stockId, previous.get(kind).point.style.left);
+      }
+      // Merged stocks share the visible marker on this parent only. The
+      // right edge stays at the child's entry time as the chart resizes.
+      if (freezes.size) {
+        const id = track.closest('[data-lineage-group]').dataset.lineageGroup;
+        for (const link of view.querySelectorAll('.lineage-link.thaw[data-parent-id="' + id + '"]')) {
+          link.style.left = freezes.get(link.dataset.stockId);
         }
       }
     }
