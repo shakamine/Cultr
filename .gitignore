@@ -5,7 +5,11 @@
 .DS_Store
 .Renviron*
 .env*
+ai.env
+config/ai.json
+config/*.local.toml
 config/local.*
+*.bundle
 *.sqlite*
 *.db
 *.db-*
