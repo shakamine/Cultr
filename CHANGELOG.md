@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.0.3 · Ask Cultr
+
+- Keep the conversation and unsent draft open when following a group link. View History alongside the chat on desktop or above it on a phone.
+- Let each browser turn off confirmation for questions to external models and fallbacks in **AI settings**. Confirmation is on by default. Connection tests still ask separately.
+
 ## 5.0.2 · Lineage source labels
 
 - Show **Pooled passage** only when two or more source groups contributed. Lineage, Thaw origins and exported links now classify multiple vessels from one group as a single source. Existing records need no migration.

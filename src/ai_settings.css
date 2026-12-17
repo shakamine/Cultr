@@ -34,6 +34,8 @@
 .ai-profile { grid-template-columns: 1fr 1.3fr 1.3fr auto; }
 .ai-picker { grid-column: 1 / -1; }
 .ai-defaults { grid-template-columns: 1.5fr 1fr; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+#ai_body .ai-consent { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 600; }
+#ai_confirm_external { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--teal); }
 .ai-remove { color: var(--danger); background: transparent; border: 0; border-radius: 5px;
   font-weight: 600; font-size: 13px; min-height: 34px; }
 .ai-remove:hover { background: var(--danger-bg); }

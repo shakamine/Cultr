@@ -18,7 +18,7 @@ For “What is H01 called now?”, search current and former labels with `list_c
 
 Keep AI off until configured. Set endpoint URLs, local or external classification and credentials on the Shiny server. Store shared model names, editable profiles and fallback duration separately from culture data. Manage these shared settings in the web UI. Offer Quick, Standard and Deep, plus manual model selection. Remember the selection per browser.
 
-Each profile may name one fallback. Show where data may go, including the fallback. If a shared local-only profile changes to allow external requests, ask that browser for confirmation before sending externally. Never select an unconfigured alternative.
+Each profile may name one fallback. Show where data may go, including the fallback. By default, ask before the first question each session for each external model or profile, including when a shared profile gains an external fallback. Turning off **Confirm external questions each session** skips this prompt for the current browser and app address. This preference applies to new questions and retries. Connection tests have separate approval. Never select an unconfigured alternative.
 
 The default fallback interval is 15 minutes. On a transient connection failure, timeout, rate limit or service outage, use the fallback for that profile in this session. Retry the primary on the first request after expiry or on **Retry primary**. Skip fallback for cancellation, invalid configuration, authentication or oversized input. Test with a simulated clock.
 
@@ -42,7 +42,7 @@ Warnings remain visible if a later search succeeds on a different topic or the p
 
 Open **Ask Cultr** from the header. The [chat panel](../../src/ai_chat.js) appears on the right on desktop, with a full-screen toggle. Narrow screens start full screen. Selecting an example fills the question box. Send with the arrow or press Enter on desktop. Shift+Enter adds a line.
 
-Use a History button below an answer to open the original group. Cultr builds these buttons from verified query results. A group whose label was reused still opens by its original ID. A missing ID produces a notice. The conversation stays available after closing the panel or opening History.
+Use a History button below an answer to open the original group. Cultr builds these buttons from verified query results. A group whose label was reused still opens by its original ID. A missing ID produces a notice. On desktop, the chat stays beside History and follow-up questions use the open group's context. On a phone, the chat stays below History. **Expand chat** returns to the conversation and any unsent draft.
 
 **Retry** asks the same question again using the original page. **Try another model** does this with a one-time selection. Both keep earlier answers. **New chat** clears the active conversation. The [browser history](../../src/ai_history.js) stores the ten most recently updated conversations per app and supports individual and bulk deletion. History is on by default. Switching it off starts a fresh chat held only in the current tab. Switching it back on starts another fresh chat without saving the private exchanges. Previously saved chats remain available until deleted or evicted.
 

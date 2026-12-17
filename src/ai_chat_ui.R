@@ -12,6 +12,7 @@ ai_chat_panel <- function() {
       action("history","Chat history",help_icon("history"),`aria-expanded`="false",`aria-controls`="ask_library"),
       action("expand","Full screen",icon("M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"),
         icon("M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6")),
+      button("return","Expand chat"),
       action("close","Close Ask Cultr",icon("M6 6l12 12M6 18 18 6"))),
     div(id="ask_library",hidden="hidden",
       div(class="ask-inner",

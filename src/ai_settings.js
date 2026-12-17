@@ -2,6 +2,8 @@ $(function () {
   const el = name => document.getElementById('ai_' + name);
   const dialog = el('settings_dialog'), open = el('settings_open');
   const key = 'cultr.ai.selection.' + location.pathname;
+  const confirmKey = 'cultr.ai.confirm_external.' + location.pathname;
+  const confirmExternal = el('confirm_external');
   const find = (items,id) => items.find(item => item.id === id);
   const connection = model => find(settings.connections,model.connection);
   const selection = () => el('selection').value || settings.default;
@@ -9,8 +11,26 @@ $(function () {
   let settings, pending, token, listRow, lastTest, retryTimer;
   let preferred = '', dirty = false, stale = false;
   window.CultrAsk = cultrQuestionClient(() => ({
-    selection: el('selection').value, revision: settings?.revision
+    selection: el('selection').value, revision: settings?.revision,
+    // Only skip if both the checkbox and the stored preference agree.
+    confirm_external: confirmExternal.checked || readConfirmation()
   }));
+
+  function readConfirmation() {
+    try { return localStorage.getItem(confirmKey) !== 'false'; }
+    catch { return true; }
+  }
+  confirmExternal.checked = readConfirmation();
+  confirmExternal.addEventListener('change',() => {
+    try { localStorage.setItem(confirmKey,String(confirmExternal.checked)); }
+    catch {
+      confirmExternal.checked = true;
+      message('Could not save this preference. External questions still require confirmation.',true);
+    }
+  });
+  window.addEventListener('storage',event => {
+    if (event.key === confirmKey || event.key === null) confirmExternal.checked = readConfirmation();
+  });
 
   function message(text, error=false) {
     el('message').textContent = text;
@@ -21,6 +41,7 @@ $(function () {
     dialog.toggleAttribute('data-unsaved',dirty);
     el('body').hidden = !settings;
     el('shared').disabled = busy;
+    confirmExternal.disabled = busy;
     el('selection').disabled = busy || dirty || stale;
     el('test').disabled = !settings || el('selection').disabled || !usable(selection());
     el('retry').disabled = el('test').disabled;

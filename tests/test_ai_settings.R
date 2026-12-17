@@ -122,6 +122,28 @@ test_ai_settings <- function() {
   stopifnot(!is.null(result$confirm),identical(settings,read()))
   ask()
   stopifnot(!is.null(result$confirm))
+  client$cancel()
+
+  # Skipping confirmation on a question covers its fallback but grants no consent.
+  client <- ai_client(runtime,transport=mock)
+  calls <- character()
+  ask("m2",confirm_external=FALSE)
+  stopifnot(is.null(result),identical(calls,"two"))
+  ready(success)
+  ask(confirm_external=FALSE)
+  stopifnot(is.null(result),tail(calls,1)=="one")
+  ready(transient)
+  ready(success)
+  stopifnot(result$fallback,identical(calls,c("two","one","two")))
+  before <- calls
+  client$send(settings,"",NULL,receive,confirm_external=FALSE)
+  stopifnot(!is.null(result$confirm),grepl("connection tests",result$message),identical(calls,before))
+  client$cancel()
+  for (flag in list(NULL,TRUE,"false",0,NA,c(FALSE,FALSE))) {
+    ask(confirm_external=flag)
+    stopifnot(!is.null(result$confirm),identical(calls,before))
+    client$cancel()
+  }
   cat("PASS: AI configuration, shared preferences, external consent, fallback clock and cancellation.\n")
 }
 test_ai_settings()

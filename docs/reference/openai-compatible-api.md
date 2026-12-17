@@ -110,7 +110,9 @@ For the hosted example, put a line of the form `CULTR_AI_KEY=your-key-here` in t
 4. Click **Test connection**. For an external service, review the destination and choose **Allow external test**. Cultr sends only “Reply with OK.” as the prompt. Check for **Connected to** followed by the intended model label.
 5. In a fresh demo, select **H11** in **Current cultures**, then open **Ask Cultr**. Ask “When was this group last observed, and what was its confluence?” Expect **65%** and the day before the demo was generated. Open the **H11** link under the answer to check History. This step exercises actual record lookup.
 
-Testing a connection does not authorize sending records. Before the first question on a selection with an external primary or fallback, Cultr asks separately. Approval applies to that selection for this session. Editing shared settings requires fresh approval. A model may receive your question, page identifiers, recent conversation and records it requests, including notes. See [what can be sent and saved](ask-cultr.md#m14-3--context-and-search-loop).
+By default, Cultr asks once per session for each model or profile with an external primary or fallback. Editing shared settings requires fresh approval. To skip the question prompt, turn off **Confirm external questions each session** in **AI settings**. This applies immediately to this browser and app address. External connection tests still ask separately.
+
+A model may receive your question, page identifiers, recent conversation and records it requests, including notes. See [what can be sent and saved](ask-cultr.md#m14-3--context-and-search-loop).
 
 ## 4. Choose profiles and fallback
 
