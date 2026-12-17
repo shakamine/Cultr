@@ -76,7 +76,7 @@ body:has(#shiny-modal, dialog[open]) .shiny-notification:has(.saved-notice),
 }
 
 /* Let small grids fit in full and keep longer inventories within reach. */
-.inventory-filters:has(#inventory option[value=frozen]:checked) + #current_table { max-height: none; }
+.inventory-filters:has(#inventory option[value=frozen]:checked) ~ #current_table { max-height: none; }
 #current_table:has(> .culture-grid):not(:has(.culture-card:nth-child(5))) { max-height: none; }
 @media (min-width: 721px) {
   #current_table:has(> .table-scroll):not(:has(tbody tr:nth-child(5), .inventory-lineage)) { max-height: none; }
@@ -178,6 +178,10 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
 @media (max-width: 720px) {
   .inventory-filters { grid-template-columns: minmax(0,1fr) auto auto; gap: 7px; }
   .inventory-filters:not(:has(#inventory option[value=active]:checked)) { grid-template-columns: minmax(0,1fr) auto; }
+  .ended-switch { grid-column: 1/-1; }
+  .ended-switch .shiny-input-radiogroup { width: 100%; }
+  .ended-switch .shiny-options-group { display: flex; flex: 1; }
+  .ended-switch .radio-inline { flex: 1; text-align: center; }
   .inventory-filters #inventory-label { position: absolute; clip-path: inset(50%); }
   #inventory_more { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     padding: 0 10px; height: 42px; border-radius: 6px; border: 1px solid var(--button-border);

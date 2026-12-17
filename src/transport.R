@@ -5,7 +5,7 @@ scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
                                                  na = "null", digits = NA))
 decode <- function(x) jsonlite::parse_json(x, simplifyVector = FALSE)
-cultr_version <- "5.1.0"
+cultr_version <- "5.2.0"
 mcp_version <- "2025-11-25"
 body_limit <- 65536L
 

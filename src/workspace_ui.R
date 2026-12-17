@@ -92,6 +92,7 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
     if (!identical(id,focus())) {
       updateRadioButtons(session,"lineage_mode",selected="timeline")
       updateRadioButtons(session,"lineage_scope",selected="ancestors")
+      updateCheckboxInput(session,"lineage_since_thaw",value=FALSE)
       updateCheckboxInput(session,"lineage_observe",value=FALSE)
       updateCheckboxInput(session,"lineage_feed",value=FALSE)
     }
@@ -158,7 +159,8 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   data <- reactive({
     req(view()=="lineage",focus(),input$lineage_scope %in% c("ancestors","family"))
     version()
-    read_focus(lineage_data(db,focus(),input$lineage_scope,isTRUE(input$lineage_observe),isTRUE(input$lineage_feed)))
+    read_focus(lineage_data(db,focus(),input$lineage_scope,isTRUE(input$lineage_observe),
+                            isTRUE(input$lineage_feed),since_thaw=isTRUE(input$lineage_since_thaw)))
   })
   output$lineage_view <- renderUI({
     lineage_view(data(),focus(),zone,input$lineage_mode %||% "timeline")

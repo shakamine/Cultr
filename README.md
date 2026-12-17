@@ -15,7 +15,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 - **Cultures and History** — Group cultures by lineage in the grid or list. Log observations and feeds in batches or record a passage directly. Track treatment duration, vessel counts and frozen stock. Preview how corrections affect later entries.
 - **Group labels** — Use Regroup to rename or split a group. During a partial passage, give the backup a new label and keep the original name on the next passage. Search by former labels and release names by archiving ended groups.
-- **Lineage and Compare** — Trace a culture on a timeline or family tree. Compare up to three recent matches automatically. Plot confluence or cell density for adherent groups, and live cells/mL or total live cells for suspension groups.
+- **Lineage and Compare** — Trace ancestors on a timeline or family tree, optionally back to the last thaw. Find ended cultures by month. Compare up to three recent matches by confluence or cell density for adherent groups, and live cells/mL or total live cells for suspension groups.
 - **Plans** — Reuse records from History or Compare, shift dates from Day 0 and check the draft against your calendar. Print checklists and link planned work to results.
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.
 

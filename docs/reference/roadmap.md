@@ -195,17 +195,32 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 - Apply the selected sort before forming sections. Order sections by their first match, then page the result. The group list beside History and the quick entry controls follow the same page order.
 - Check [origin lookup and paging](../../tests/test_inventory_origins.R) and [desktop and phone layouts](../../tests/inventory_lineage.mjs).
 
-## Pending work
-
-### Lineage readability (lower priority)
+## M20 · Lineage readability
 
 - **Family tree.** Automatically highlight the selected group's ancestor paths, including each contributing parent. Keep siblings and unrelated paths neutral. Label the connectors between panels with the operation, such as Passage, so the direction is clear. Use operation icons for Freeze and other markers in place of generic squares.
 - **Timeline.** For several destinations from one Passage, draw one shared vertical branch with a separate horizontal arm into each destination. Do not imply that one sibling is the parent of the next. Gently highlight the selected group's direct ancestry and connecting lines.
-- **Since last Thaw.** Offer an optional range starting at the most recent Thaw, inclusive, in both views. Keep the selected group and event visibility when switching views. Check how to handle pooled paths with different Thaw dates and groups with no recorded Thaw.
+- **Since last Thaw.** Stop at each path's own Thaw or registration. Keep the selected group and event visibility when switching views. Show the stock name for a managed Thaw, even with the earlier source hidden.
+- Check [Thaw boundaries](../../tests/test_lineage_range.R), [pool and branch highlighting](../../tests/test_lineage.R) and [both layouts](../../tests/lineage.mjs).
 
-### Finding past work
+## M21 · Finding past work
 
-**Explore an Ended cultures Lineage view.** After trying the revised list, assess which groups are still hard to locate. Consider one-month and two-month views alongside the list, using the same end dates and links. Reuse the corrected Freeze / Thaw display.
+Keep List as the default for Ended cultures. Lineage shows groups by their local end dates in a selected calendar month or that month and the preceding month. Keep connected groups together, preserve search and archive filters, and offer direct links to History and the full Lineage. Check [date windows and transfers](../../tests/test_ended_lineage.R) and [desktop and phone navigation](../../tests/ended.mjs).
+
+## Pending work
+
+### Next minor release · Cell counts
+
+- **Suspension observations.** Add an optional **Viability (%)** field when recording an observation for a suspension culture. Preserve the distinction between an unrecorded reading and 0%.
+- **Suspension History.** Show total live cells alongside live cells/mL in the Observation summary without opening the details. Use the total for that observation, including corrections. Omit the total when it is unknown and show a measured zero.
+- **Passage summaries.** Use “Total source · 2.12E7 live cells” for the measured total in the harvested suspension before allocation. Keep this distinct from each destination's cells per vessel or target. Check both source and destination History, including pooled and combined Freeze & Passage records, and any corresponding summaries used by AI. Preserve the selected count format and existing calculations.
+
+### Preview edit
+
+Simplify the edit preview so the changes are easy to spot. Review which details can be removed or condensed while keeping the previous and proposed values clear.
+
+### Observation fields after further use
+
+Revisit **Observation scope**, **Vessels observed** and **Value basis** after more day-to-day use. Check whether these fields help when recording, reviewing or comparing observations before deciding which to keep, simplify or remove.
 
 ### Release checks
 

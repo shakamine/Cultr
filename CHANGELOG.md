@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.2.0 · Following lineages and finding ended cultures
+
+- Highlight the selected group's ancestors and their links. Read transfers between Family tree cards and follow separate Timeline arms for sibling groups.
+- Use **Since last Thaw** in either view to trace each branch to its own Thaw or registration.
+- Browse Ended cultures by local end date over one or two calendar months. Open History or the full Lineage without losing the search or date range. Existing databases need no migration.
+
 ## 5.1.0 · Current cultures by lineage
 
 - Group active cultures by their most recent Thaw or registration in Grid or List. The browser remembers grouping separately from layout. The default view keeps lineage details off the cards and rows.

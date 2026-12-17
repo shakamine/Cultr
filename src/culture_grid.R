@@ -69,10 +69,12 @@ inventory_filters_ui <- function() {
         search_control("stock_search","Find frozen stock","Stock, cell line, source or location")),
       conditionalPanel("input.inventory !== 'frozen'",class="culture-search group-search",
         search_control("search","Find a culture","Group, cell line, clone or location")),
-      conditionalPanel("input.inventory !== 'frozen'",class="culture-sort",
+      conditionalPanel("input.inventory === 'active' || (input.inventory === 'ended' && input.ended_view !== 'lineage')",class="culture-sort",
         selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
       conditionalPanel("input.inventory === 'ended'",class="archive-visibility",
         checkboxInput("show_archived","Show archived",FALSE))),
+    conditionalPanel("input.inventory === 'ended'",class="lineage-controls ended-switch",
+      radioButtons("ended_view",tags$span(class="sr-only","Ended view"),c(List="list",Lineage="lineage"),inline=TRUE)),
     conditionalPanel("input.inventory === 'active'",class="culture-switch",
       tags$label(class="lineage-toggle",title="Group by lineage",
         tags$input(type="checkbox",id="group_by_lineage",class="sr-only"),
@@ -206,6 +208,12 @@ culture_grid <- function(rows,selected_id,zone) {
   }))
 }
 
+ended_operation <- function(exit) {
+  if (is.null(exit$kind)) return("—")
+  if (exit$kind=="passage" && !is.null(exit$stock_id)) return("Freeze & Passage")
+  history_kind(exit$kind)
+}
+
 ended_destination <- function(exit,zone) {
   if (!length(exit$children) && is.null(exit$stock_id))
     return(exit$reason %||% exit$sample_label %||% "—")
@@ -258,11 +266,9 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=
       lapply(rows,function(r) {
         exit <- outcomes[[r$id]]
         day <- local_day(exit$occurred_at,zone)
-        operation <- if (is.null(exit$kind)) "—" else if (exit$kind=="passage" && !is.null(exit$stock_id))
-          "Freeze & Passage" else history_kind(exit$kind)
         tags$tr(class=if (identical(r$id,selected_id)) "chosen" else "",group_cell(r),
           tags$td(if (!is.null(exit$occurred_at)) tags$time(datetime=day,date_with_weekday(day)) else "—"),
-          tags$td(if (!is.null(exit$kind)) culture_icon(exit$kind,inline=TRUE),operation),
+          tags$td(if (!is.null(exit$kind)) culture_icon(exit$kind,inline=TRUE),ended_operation(exit)),
           tags$td(ended_destination(exit,zone)),tags$td(group_views(r)))
       })))
   }
