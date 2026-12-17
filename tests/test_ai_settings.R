@@ -1,0 +1,127 @@
+source("src/load.R")
+
+test_ai_settings <- function() {
+  directory <- tempfile("ai-")
+  dir.create(directory)
+  on.exit(unlink(directory,recursive=TRUE))
+  db <- file.path(directory,"records.sqlite")
+  config <- file.path(directory,"test.json")
+  name <- "CULTR_TEST_MODEL_KEY"
+  previous <- Sys.getenv(name,unset=NA)
+  on.exit(if (is.na(previous)) Sys.unsetenv(name) else Sys.setenv(CULTR_TEST_MODEL_KEY=previous),add=TRUE)
+  Sys.setenv(CULTR_TEST_MODEL_KEY="test-server-secret")
+  local <- list(id="local",label="Local",external=FALSE,base_url="http://127.0.0.1:1234/v1/")
+  cloud <- list(id="cloud",label="Remote",external=TRUE,base_url="https://test.invalid/v1",key_env=name)
+  configure <- function(...) writeLines(json(list(connections=list(...))),config)
+  stopifnot(is.null(ai_runtime("",db)))
+  configure(local,local)
+  stopifnot(is.null(suppressMessages(ai_runtime(config,db))))
+  configure(local,cloud)
+  runtime <- ai_runtime(config,db)
+  read <- function() ai_settings(runtime)
+  reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
+  s <- read()
+  stopifnot(!file.exists(db),s$revision==0L,s$minutes==15L,
+    identical(ai_values(s$profiles,"label"),c("Quick","Standard","Deep")),
+    identical(runtime$endpoints$local$base_url,"http://127.0.0.1:1234/v1"))
+  s$models <- list(list(id="m1",label="First",connection="local",model="one"),
+                   list(id="m2",label="Second",connection="cloud",model="two"))
+  s$profiles[[1]]$primary <- "m1"
+  s$profiles[[1]]$fallback <- "m2"
+  s$profiles[[2]]$primary <- "m1"
+  s$default <- "quick"
+  s$models[[1]]$base_url <- "https://untrusted.invalid"
+  settings <- ai_settings(runtime,s)
+  stopifnot(identical(read(),settings),settings$revision==1L,!file.exists(db),
+    is.null(settings$models[[1]]$base_url),
+    !grepl("127.0.0.1|test.invalid|secret|key_env|api_key",json(ai_public_settings(runtime,settings))))
+  reject(ai_settings(runtime,s))
+  reject(ai_settings(runtime,within(settings,{ minutes <- 0 })))
+  reject(ai_settings(runtime,within(settings,{ profiles[[1]]$primary <- "m2" })))
+  reject(ai_settings(runtime,within(settings,{ models[[1]]$connection <- "missing" })))
+  reject(ai_settings(runtime,within(settings,{ models[[2]]$label <- "first" })))
+  reject(ai_settings(runtime,within(settings,{ default <- "deep" })))
+  stopifnot(identical(settings,read()))
+
+  clock <- 1000
+  current <- TRUE
+  calls <- character()
+  ready <- NULL
+  stopped <- FALSE
+  result <- NULL
+  mock <- function(endpoint,model,messages,tools,done) {
+    calls <<- c(calls,model %||% "list")
+    ready <<- done
+    function() stopped <<- TRUE
+  }
+  client <- ai_client(runtime,function() current,mock,function() clock)
+  receive <- function(x) result <<- x
+  ask <- function(selection="",...) {
+    result <<- NULL
+    client$send(settings,selection,list(list(role="user",content="test")),receive,...)
+    invisible(NULL)
+  }
+  transient <- list(ok=FALSE,transient=TRUE)
+  success <- list(ok=TRUE)
+  reject(ask("deep"))
+  reject(ask("unknown"))
+  ask()
+  stopifnot(!is.null(result$confirm),!length(calls))
+  ask(confirm="wrong")
+  token <- result$confirm
+  stopifnot(!is.null(token),!length(calls))
+  ask(confirm=token)
+  ready(transient)
+  ready(success)
+  stopifnot(identical(calls,c("one","two")),result$fallback,result$remaining==15)
+  clock <- clock+800
+  ask()
+  ready(success)
+  stopifnot(tail(calls,1)=="two",result$remaining==2)
+  # A response arriving after expiry must not extend the original deadline.
+  ask()
+  clock <- clock+100
+  ready(success)
+  stopifnot(result$remaining==0L)
+  ask("standard")
+  ready(transient)
+  stopifnot(!result$ok,tail(calls,1)=="one",!result$fallback)
+  ask("m1")
+  ready(success)
+  stopifnot(!result$fallback)
+  ask()
+  ready(list(ok=FALSE,transient=FALSE))
+  stopifnot(!result$ok,tail(calls,1)=="one",!result$fallback)
+  ask()
+  ready(transient)
+  ready(success)
+  ask(retry=TRUE)
+  ready(success)
+  stopifnot(!result$fallback,result$remaining==0L,tail(calls,1)=="one")
+
+  ask()
+  previous_request <- ready
+  reject(ask("m1"))
+  client$cancel()
+  ask()
+  previous_request(transient)
+  stopifnot(stopped,is.null(result),tail(calls,1)=="one")
+  current <- FALSE
+  ready(transient)
+  stopifnot(is.null(result),tail(calls,1)=="one")
+  current <- TRUE
+  settings$profiles[[2]]$primary <- "m2"
+  settings <- ai_settings(runtime,settings)
+  client$send(settings,"standard",NULL,receive)
+  token <- result$confirm
+  stopifnot(!is.null(token),grepl("connection tests",result$message))
+  client$send(settings,"standard",NULL,receive,confirm=token)
+  ready(success)
+  stopifnot(result$ok)
+  ask("standard")
+  stopifnot(!is.null(result$confirm),identical(settings,read()))
+  ask()
+  stopifnot(!is.null(result$confirm))
+  cat("PASS: AI configuration, shared preferences, external consent, fallback clock and cancellation.\n")
+}
+test_ai_settings()

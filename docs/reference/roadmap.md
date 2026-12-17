@@ -61,7 +61,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 
 The [verification record](../verification.md) describes earlier local and shared deployments. The shared server requires separate validation with a fresh database before this version can be used there.
 
-**Future consideration for M9.** Revisit invoking AI directly from Cultr (option C) if routine use would justify maintaining the integration. The current plan covers file export and MCP review.
+**M9 scope.** M9 covers file export and MCP review. [Ask Cultr](ask-cultr.md) covers direct AI requests in M14.
 
 ## M13 · Faster routine entry
 
@@ -93,11 +93,32 @@ The [verification record](../verification.md) describes earlier local and shared
 
 **Treatment history.** Treat is a one-time record by default. Only Ongoing entries remain in the inventory. Show the latest and a count of others, with the full list in group details. End treatment references selected starts by ID and preserves both records. After Split, the end applies to the selected branch. See [record checks](../../tests/test_ongoing.R).
 
+## M14 · Ask Cultr
+
+The [implementation notes](ask-cultr.md) cover optional, read-only assistance inside Cultr. M14-1 through M14-5 are available locally in version 4.0.0. [Configure a model endpoint](openai-compatible-api.md) to enable the conversation panel. Existing MCP clients keep their current workflows. A client with a tool allowlist can add [`search_records`](mcp.md#search-records) to use the new search.
+
+| Stage | Work | Local acceptance check |
+| --- | --- | --- |
+| M14-1 | Share compact, read-only search and record retrieval between MCP and Ask Cultr. | [Performed dates and fields](../../tests/test_search_records.R), [edits and archived labels](../../tests/test_search_events.R), [unlinked plans and inventory](../../tests/test_search_inventory.R), [MCP parity](../../tests/review_acceptance.py). |
+| M14-2 | [Configure OpenAI-compatible connections](setup.md#optional-ai-connections), shared models, profiles and one optional fallback. | [Nonblocking Shiny and MCP](../../tests/ai_acceptance.py), [HTTP responses](../../tests/test_ai_http.R), [consent, fallback and recovery](../../tests/test_ai_settings.R). |
+| M14-3 | Run a bounded search loop with the system prompt, recent conversation and current page context. | [Follow two groups across pages](../../tests/ai_ask.mjs), [refresh corrections, handle clarification and reject writes](../../tests/test_ai_loop.R). |
+| M14-4 | Deliver the desktop panel, phone view, browser history and record links. Update Help and setup instructions. | [Chat, screen sizes and retry](../../tests/ai_chat.mjs), [History after label reuse](../../tests/test_ai_navigation.R), [browser storage and deletion](../../tests/ai_history.mjs). |
+| M14-5 | [Guide users through OpenAI-compatible API setup](openai-compatible-api.md) for hosted and local models. | Validate example files, server configuration, model discovery, a fixed prompt and a read-only lookup in a fresh demo. |
+| M14-6 | Evaluate future assistance with recording and scheduling separately. | Review actual lookup usage before proposing any write capability. |
+
 ## Pending work
 
+- **Medium suggestions while typing.** Keep the current three suggestions until the user enters five characters in **Medium**. From the fifth character onward, refresh the three suggestions on each edit, ranking previously used media by the length of the prefix they share with the input. Break ties using the current cell line and recency preferences. Restore the usual suggestions when the input drops below five characters.
+- **Lineage after Freeze & Passage.** Reported display bug when thawing stock created during a combined Freeze & Passage. The Thaw appears to descend from the Passage branch and the connector uses the purple Pool style. Trace it back to the Freeze marker for that stock and use the Freeze / Thaw color. Check Timeline and Tree with single-source and pooled suspensions, preserving genuine Pool links.
+- **Rename a culture group.** Consider a Rename action under **More actions**. Change the display label while preserving the group's stable ID, history and plan links. Review name conflicts, label reuse and how to show the earlier name alongside the partial Passage workflow below.
+- **Keep a backup dish during Passage.** Explore an optional remaining-group label in **Collection and count** when Harvested dishes is below Max. For example, passage one of two dishes, keep the original group label on the destination and rename the retained dish. Evaluate an integrated Split that preserves group identities, label uniqueness, quantities, history and plan links. Check Preview, corrections and Void before deciding on the workflow.
+- **Treatment duration control.** Revisit the alignment and wording of the Ongoing checkbox in Treat. Compare short labels that make it clear when a treatment stays visible until End treatment. Check the unchecked one-time option on desktop and phone before changing the form.
+- **Preview quantity icons.** Place dish or vial icons immediately to the left of the quantity in the upper-right corner of each applicable [Preview card](../../src/preview_ui.R). Keep the exact text, such as `2 × 10 cm`. Show individual units when they fit. On narrow cards, group units with a multiplier such as ×10 and show any remainder. Check counts of 1, 2, 10 and 12 on desktop and phone without clipping the label or double-counting units.
+- **Reconnect after a failed retry.** Investigate the reported transition from “Attempting to reconnect…” to “Disconnected from server” when a manual reload immediately restored access. Extend the [browser scenario](../../tests/recovery.mjs) to cover retries ending while the tab stays visible. Check whether [automatic recovery](../../src/recovery.js) runs again once retries stop. Preserve unsaved work, prevent reload loops and never replay a save.
 - **Confluence visualization · Candidate.** Explore an illustration of occupied area in a simulated field of view as an alternative to the inventory donut. Consider the same optional preview during observation entry to help readers interpret percentages consistently. Keep it collapsed by default and let users start with it expanded in Options. Evaluate visual distraction and consistency before adopting it. The illustration would represent the entered percentage, without measuring an image.
-- **M14 · Ask Cultr.** Plan a shared server-side interface for OpenAI-compatible endpoints and Codex CLI, starting with the former. Keep it optional and begin with read-only record lookup.
-- **Ended cultures · Minor enhancement after M14.** Explore a Lineage view alongside the existing list to help users find past groups by date and related cultures. Consider one-month and two-month views.
+- **Repository privacy review · Before public release.** Check tracked files, demo data, screenshots and their metadata, configuration examples, and Git history across branches and tags for personal details, lab identifiers, internal addresses, credentials and real research records. Review author and commit metadata separately from intentional public attribution. Report locations and proposed actions privately, then recheck the revision and history intended for publication.
+- **Ended cultures list.** Revisit the columns to help users recognize and compare past cultures. De-emphasize Vessels, Confluence and Last feed. Evaluate the end date, final passage number, how the culture ended, any recorded reason and links to successor groups or frozen stock. Decide which details belong in the list and which can stay in History.
+- **Ended cultures Lineage view after M14.** Explore a Lineage view alongside the existing list to help users find past groups by date and related cultures. Consider one-month and two-month views.
 - **Browser Back and Forward · Candidate.** Support the browser's history controls when navigating Cultr. Decide which page and group changes should create history entries, how to restore the previous selection and how to protect unsaved drafts.
 - **Multilingual interface · Deferred.** Revisit support for additional interface languages after the current UI work. No implementation is scheduled.
 

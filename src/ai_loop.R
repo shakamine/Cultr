@@ -1,0 +1,214 @@
+# Only this subset of an assistant message may be replayed to a model.
+ai_read_call <- function(call) {
+  malformed <- function() invalid("ai","The model returned an invalid search request. Try another model.")
+  if (!is_object(call) || !identical(call[["type"]],"function")) malformed()
+  id <- call[["id"]]
+  fn <- call[["function"]]
+  if (!scalar_text(id) || !nzchar(trimws(id)) || nchar(id)>200L ||
+      grepl("[[:cntrl:]]",id) || !is_object(fn)) malformed()
+  name <- fn[["name"]]
+  text <- fn[["arguments"]]
+  if (!scalar_text(name) || !name %in% names(read_catalog))
+    invalid("ai","Ask Cultr can only read logbook records. The requested action was blocked.")
+  if (!scalar_text(text) || nchar(text)>4096L) malformed()
+  args <- tryCatch(decode(text),error=function(e) malformed())
+  if (!is_object(args)) malformed()
+  # Compare parsed arguments, independent of whitespace and object key order.
+  ordered <- function(x) if (is_object(x)) x[order(names(x))] else x
+  args <- ordered(args)
+  if (is_object(args[["fields"]])) args$fields <- ordered(args$fields)
+  list(id=id,name=name,args=args,key=paste(name,json(args)),
+       wire=list(id=id,type="function",`function`=list(name=name,arguments=text)))
+}
+
+# Open only for one batch. No connection or read transaction spans an HTTP call.
+ai_read_batch <- function(path,calls,remaining) {
+  db <- DBI::dbConnect(RSQLite::SQLite(),path.expand(path),flags=RSQLite::SQLITE_RO)
+  on.exit(DBI::dbDisconnect(db))
+  check_database_format(db)
+  results <- vector("list",length(calls))
+  for (i in seq_along(calls)) {
+    call <- calls[[i]]
+    # Leave room for a valid error object for every outstanding tool call.
+    budget <- remaining-32L*(length(calls)-i)
+    results[[i]] <- ai_tool_result(db,call$name,call$args,min(8000L,budget))
+    remaining <- remaining-nchar(results[[i]]$content)
+  }
+  list(results=results,remaining=remaining)
+}
+
+# A later read may fix an invalid field or request a smaller page. It must
+# still cover the failed request, not just another group or another domain.
+ai_pending_reads <- function(pending,calls,results) {
+  failed <- vapply(results,`[[`,TRUE,"incomplete")
+  for (call in calls[!failed]) {
+    pending <- Filter(function(old) {
+      if (call$name!=old$name) return(TRUE)
+      keys <- setdiff(names(old$args),c("limit",old$field))
+      if (is.null(old$field) && !setequal(keys,setdiff(names(call$args),"limit"))) return(TRUE)
+      !identical(old$args[keys],call$args[keys])
+    },pending)
+  }
+  # A successful sibling in the same batch is not a retry.
+  for (i in which(failed)) {
+    pending[[length(pending)+1L]] <- list(name=calls[[i]]$name,args=calls[[i]]$args,field=results[[i]]$field)
+  }
+  pending
+}
+
+# A broad search may return many candidates for an answer about one group.
+# Narrow the verified references, never resolve a model-supplied label to an ID.
+ai_answer_references <- function(refs,answer) {
+  if (length(refs)<=1L) return(refs)
+  text <- paste0(" ",tolower(answer)," ")
+  labels <- tolower(ai_values(refs,"label"))
+  matches <- lapply(unique(labels),function(label) {
+    pos <- gregexpr(label,text,fixed=TRUE)[[1L]]
+    if (pos[1L]<0L) return(NULL)
+    after <- pos+nchar(label)
+    beside <- paste0(substring(text,pos-1L,pos-1L),substring(text,after,after))
+    ok <- !grepl("[a-z0-9_-]",beside)
+    if (any(ok)) data.frame(label=label,start=pos[ok],end=after[ok])
+  })
+  hits <- do.call(rbind,matches)
+  if (is.null(hits)) return(list())
+  # At the same start, consider "H11 [abcd1234]" before "H11". An occurrence
+  # contained in an earlier match adds no new label. Keep separate mentions.
+  hits <- hits[order(hits$start,-hits$end),]
+  distinct <- !duplicated(cummax(hits$end))
+  head(refs[labels %in% hits$label[distinct]],8L)
+}
+
+# One question per session. Only the final answer, its context and verified
+# group references leave this controller for the browser.
+ai_assistant <- function(client,settings,reply,path=database_path(),zone=display_zone(),
+                         current=function() TRUE,seconds=90,rounds=5L,calls=12L,chars=24000L) {
+  active <- NULL
+  busy <- function() !is.null(active)
+  cancel <- function() {
+    if (!busy()) return()
+    if (is.function(active$timer)) active$timer()
+    active <<- NULL
+    client$cancel()
+  }
+  emit <- function(type,...) if (current()) reply(list(type=type,...))
+  fail <- function(e) {
+    cancel()
+    emit("error",message=if (inherits(e,"cultr_error")) e$message else
+           "Could not finish the search. Check the connection and try again.")
+  }
+  ask <- function(a) {
+    s <- settings()
+    ai_check_revision(s$revision,a$revision)
+    page <- ai_context_page(a$page)
+    question <- a$question
+    messages <- ai_context(question,page,a$history,zone)
+    job <- new.env(parent=emptyenv())
+    active <<- job
+    seen <- character()
+    references <- list()
+    pending <- list()
+    remaining <- chars
+    steps <- 0L
+    problem <- NULL
+    final <- FALSE
+    tools <- ai_tools()
+    # Waiting for the user to approve external access costs no search time.
+    start <- function(token=NULL) {
+      job$timer <- later::later(function() {
+        if (identical(active,job)) {
+          cancel()
+          emit("error",message="Search timed out. Further matches were not checked. Try a narrower question.")
+        }
+      },seconds)
+      request(token)
+    }
+    request <- function(token=NULL) {
+      client$send(s,a$selection,messages,tools=if (!final) tools,confirm=token,done=function(r) {
+        if (identical(active,job)) tryCatch(receive(r),error=fail)
+      })
+    }
+    summarize <- function(reason) {
+      final <<- TRUE
+      problem <<- reason
+      messages <<- c(messages,list(list(role="user",content=paste(reason,
+        "Give a short answer from verified results only. Explain what remains unchecked."))))
+      request()
+    }
+    receive <- function(r) {
+      if (!is.null(r$confirm)) {
+        job$timer()
+        job$timer <- NULL
+        job$confirm <- function(token) {
+          if (!identical(token,r$confirm)) invalid("ai","The confirmation expired. Ask the question again.")
+          ai_check_revision(settings()$revision,s$revision)
+          job$confirm <- NULL
+          start(token)
+        }
+        return(emit("confirm",token=r$confirm,message=r$message))
+      }
+      if (!isTRUE(r$ok)) invalid("ai",r$error)
+      batch <- r$message$tool_calls
+      if (!length(batch)) {
+        answer <- r$message$content
+        if (!scalar_text(answer) || !nzchar(trimws(answer))) invalid("ai","The model returned no answer.")
+        warnings <- c(problem,
+          if (length(pending)) "Some requested records could not be checked.",
+          if (identical(r$finish_reason,"length")) "The model reached its output limit.",
+          if (identical(r$finish_reason,"content_filter")) "The provider filtered part of the answer.")
+        if (nchar(answer)>6000L) {
+          answer <- paste0(substr(answer,1L,5999L),"…")
+          warnings <- c(warnings,"The answer was shortened.")
+        }
+        partial <- length(warnings)>0L
+        cancel()
+        return(emit("answer",answer=answer,question=question,page=page,
+          references=ai_answer_references(references,answer),
+          partial=partial,message=if (partial) paste(warnings,collapse=" "),selection=r$selection,used=r$used,
+          fallback=r$fallback,remaining=r$remaining))
+      }
+      if (final) invalid("ai",problem)
+      if (length(seen)+length(batch)>calls)
+        return(summarize("Search limit reached. Additional queries were not run."))
+      if (remaining<32L*length(batch))
+        return(summarize("Result limit reached. Further records were not checked."))
+      batch <- lapply(batch,ai_read_call)
+      if (anyDuplicated(ai_values(batch,"id"))) invalid("ai","The model returned duplicate search IDs.")
+      keys <- ai_values(batch,"key")
+      if (anyDuplicated(c(seen,keys)))
+        return(summarize("The model repeated a search. No further queries were run."))
+      seen <<- c(seen,keys)
+      steps <<- steps+1L
+      read <- ai_read_batch(path,batch,remaining)
+      remaining <<- read$remaining
+      results <- read$results
+      pending <<- ai_pending_reads(pending,batch,results)
+      assistant <- list(role="assistant",content=NULL,tool_calls=lapply(batch,`[[`,"wire"))
+      replies <- Map(function(call,result) list(role="tool",tool_call_id=call$id,
+                                                content=result$content),batch,results)
+      messages <<- c(messages,list(assistant),replies)
+      for (result in results) {
+        refs <- c(result$references,references)
+        references <<- refs[!duplicated(ai_values(refs,"group_id"))]
+      }
+      if (remaining<256L) return(summarize("Result limit reached. Further records were not checked."))
+      if (steps>=rounds || length(seen)>=calls)
+        return(summarize("Search limit reached. Further matches were not checked."))
+      request()
+    }
+    start()
+  }
+  handle <- function(a) {
+    if (!is_object(a) || !scalar_text(a$op)) return(emit("error",message="Choose a question action."))
+    if (a$op=="cancel") {
+      cancel()
+      return(emit("canceled"))
+    }
+    if (a$op=="ask" && !busy() && !client$busy()) return(tryCatch(ask(a),error=fail))
+    if (a$op=="confirm" && is.function(active$confirm))
+      return(tryCatch(active$confirm(a$token),error=fail))
+    emit("error",message=if (busy() || client$busy()) "Wait for the current request or cancel it first."
+         else "The request expired. Ask the question again.")
+  }
+  list(handle=handle,cancel=cancel,busy=busy)
+}

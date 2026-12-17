@@ -4,6 +4,16 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 4.0.0 · Ask Cultr
+
+- Ask questions from a side panel or full screen. Follow group links to History, retry a question or compare another model's answer. Ask Cultr has read-only access.
+- Keep up to ten conversations per app in the browser, delete saved chats or switch off chat history.
+
+- Search performed work, planned items, stocks, samples, reference data, corrections and void history with the read-only MCP tool [`search_records`](docs/reference/mcp.md#search-records). Select fields, request note excerpts or count matches before loading details.
+- Use the optional `fields` list in `list_cultures` to return only the columns needed for a question.
+- [Set up an OpenAI-compatible API](docs/reference/openai-compatible-api.md) for local or hosted models. Share editable profiles with an optional fallback and remember each browser's choice.
+- Use the current page and recent conversation to [look up records](docs/reference/ask-cultr.md#m14-3--context-and-search-loop). Confirm external access before sending questions or records.
+
 ## 3.1.3 · Split history, schedule links and search
 
 - Show which groups lose or regain an inherited observation when previewing a Void. Update those groups on confirmation and show the voided entry once in each history.

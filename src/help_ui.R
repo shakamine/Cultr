@@ -21,6 +21,7 @@ help_icon <- function(id) {
     lineage="M9 3h6v5H9z M12 8v4 M5 16v-4h14v4 M2 16h6v5H2z M16 16h6v5h-6z",
     plans="M4 5h16v16H4z M4 10h16 M8 3v4m8-4v4 M8 15h2m4 0h2",
     compare="M3 3v17h18 M6 15l4-5 4 3 6-8 M6 9l3-3",
+    ask="M12 3H6a3 3 0 0 0-3 3v15l5-4h10a3 3 0 0 0 3-3v-2 M17 1l1.4 4.6L23 7l-4.6 1.4L17 13l-1.4-4.6L11 7l4.6-1.4Z",
     export="M5 15v5h14v-5 M12 16V3 M7 8l5-5 5 5",
     backup="M4 7a8 4 0 1 0 16 0 8 4 0 1 0-16 0 M4 7v10a8 4 0 0 0 16 0V7 M4 12a8 4 0 0 0 16 0",
     glossary="M6 3h14v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2 M4 19a2 2 0 0 1 2-2h14 M9 8h6m-6 4h4")

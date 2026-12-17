@@ -60,7 +60,7 @@ $(function () {
     action('view');
   });
   el('back').addEventListener('click',leave);
-  document.getElementById('mobile_masters').addEventListener('click',leave,true);
+  window.cultrLeaveBackup = leave;
   nav.addEventListener('click',event=>{
     if (event.target.closest('button')) leave();
   },true);

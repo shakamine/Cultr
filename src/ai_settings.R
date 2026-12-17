@@ -1,0 +1,126 @@
+# Only server configuration can supply a URL, a credential or a trust boundary.
+# Shared preferences contain IDs and labels and survive a culture DB restore.
+ai_text <- function(value,field,max=80L,optional=FALSE) {
+  if (optional && (is.null(value) || identical(value,""))) return("")
+  if (!scalar_text(value) || !nzchar(trimws(value)) || nchar(value)>max ||
+      grepl(single_line_separators,value))
+    invalid("ai",sprintf("Enter %s on one line (up to %d characters).",field,max))
+  trimws(value)
+}
+
+ai_id <- function(x) {
+  if (!scalar_text(x) || !grepl("^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$",x))
+    invalid("ai","Invalid AI settings ID. Reopen AI settings.")
+  x
+}
+
+ai_values <- function(rows,key) vapply(rows,`[[`,"",key,USE.NAMES=FALSE)
+
+ai_connections <- function(path) {
+  entries <- decode(paste(readLines(path,encoding="UTF-8",warn=FALSE),collapse="\n"))$connections
+  if (!is.list(entries) || !length(entries) || !is.null(names(entries)))
+    invalid("ai","Provide a list of AI connections.")
+  endpoints <- lapply(entries,function(x) {
+    if (!is_object(x) || length(setdiff(names(x),c("id","label","external","base_url","key_env"))) ||
+        !is.logical(x$external) || length(x$external)!=1L || is.na(x$external))
+      invalid("ai","Check the server connection fields.")
+    url <- sub("/+$","",ai_text(x$base_url,"a base URL",2048L))
+    if (!grepl("^https?://[^/?#@[:space:]]+(/[^?#[:space:]]*)?$",url))
+      invalid("ai","Use an HTTP or HTTPS base URL without credentials, query or fragment.")
+    key <- NULL
+    if (!is.null(x$key_env)) {
+      if (!scalar_text(x$key_env) || !grepl("^[a-zA-Z_][a-zA-Z0-9_]*$",x$key_env))
+        invalid("ai","Check the API key environment variable name.")
+      key <- Sys.getenv(x$key_env)
+      if (!nzchar(trimws(key)) || grepl("[[:cntrl:]]",key)) invalid("ai","Check the server API key.")
+    }
+    list(id=ai_id(x$id),label=ai_text(x$label,"a connection name"),external=x$external,
+         base_url=url,api_key=key)
+  })
+  names(endpoints) <- ai_values(endpoints,"id")
+  if (anyDuplicated(names(endpoints)) || anyDuplicated(tolower(ai_values(endpoints,"label"))))
+    invalid("ai","Use distinct connection IDs and names.")
+  endpoints
+}
+
+ai_runtime <- function(path=Sys.getenv("CULTR_AI_CONFIG"),db_path=database_path()) {
+  if (!nzchar(path)) return(NULL)
+  # A broken optional configuration must not take down the logbook or print secrets.
+  tryCatch({
+    endpoints <- ai_connections(path.expand(path))
+    list(endpoints=endpoints,path=paste0(path.expand(db_path),".ai.sqlite"))
+  },error=function(e) {
+    message("AI disabled. Check CULTR_AI_CONFIG, connection fields and API key environment variables.")
+    NULL
+  })
+}
+
+ai_defaults <- function() {
+  profiles <- lapply(c("Quick","Standard","Deep"),function(name)
+    list(id=tolower(name),label=name,primary="",fallback=""))
+  list(models=list(),profiles=profiles,default="",minutes=15L,revision=0L)
+}
+
+ai_validate_settings <- function(x,connections) {
+  if (!is.list(x$models) || !is.null(names(x$models)) ||
+      !is.list(x$profiles) || !is.null(names(x$profiles)))
+    invalid("ai","Reopen AI settings and check the model and profile lists.")
+  models <- lapply(x$models,function(m) {
+    if (!is_object(m) || !scalar_text(m$connection) || !m$connection %in% connections)
+      invalid("ai","Choose an available connection for each model.")
+    list(id=ai_id(m$id),label=ai_text(m$label,"a model name"),connection=m$connection,
+         model=ai_text(m$model,"a model ID",160L))
+  })
+  ids <- ai_values(models,"id")
+  profiles <- lapply(x$profiles,function(p) {
+    if (!is_object(p)) invalid("ai","Check the profile settings.")
+    primary <- ai_text(p$primary,"a primary model",optional=TRUE)
+    fallback <- ai_text(p$fallback,"a fallback model",optional=TRUE)
+    if (!all(c(primary,fallback) %in% c("",ids))) invalid("ai","Choose an available model.")
+    if (nzchar(fallback) && (!nzchar(primary) || fallback==primary))
+      invalid("ai","Choose a primary model and a different fallback.")
+    list(id=ai_id(p$id),label=ai_text(p$label,"a profile name"),primary=primary,fallback=fallback)
+  })
+  pids <- ai_values(profiles,"id")
+  if (anyDuplicated(c(ids,pids))) invalid("ai","Duplicate ID. Reopen AI settings.")
+  if (anyDuplicated(tolower(ai_values(models,"label"))) ||
+      anyDuplicated(tolower(ai_values(profiles,"label"))))
+    invalid("ai","Give each model and each profile a distinct name.")
+  default <- ai_text(x$default,"a default profile",optional=TRUE)
+  if (nzchar(default) && !default %in% pids[nzchar(ai_values(profiles,"primary"))])
+    invalid("ai","Select a configured default profile or leave it blank.")
+  minutes <- x$minutes
+  if (!is.numeric(minutes) || length(minutes)!=1L || !is.finite(minutes) ||
+      minutes!=floor(minutes) || minutes<1 || minutes>1440)
+    invalid("ai","Enter a whole number of minutes from 1 to 1440.")
+  list(models=models,profiles=profiles,default=default,minutes=as.integer(minutes))
+}
+
+ai_check_revision <- function(current,revision) {
+  if (!is.numeric(revision) || !isTRUE(revision==current))
+    invalid("ai","AI settings changed. Reopen AI settings before continuing.")
+}
+
+ai_settings <- function(runtime,save=NULL) {
+  db <- DBI::dbConnect(RSQLite::SQLite(),runtime$path)
+  on.exit(DBI::dbDisconnect(db))
+  execute(db,"CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+  read <- function() {
+    row <- query(db,"SELECT data FROM preferences WHERE id=1")
+    if (nrow(row)) decode(row$data) else ai_defaults()
+  }
+  if (is.null(save)) return(read())
+  value <- ai_validate_settings(save,names(runtime$endpoints))
+  write_transaction(db,{
+    current <- read()
+    ai_check_revision(current$revision,save$revision)
+    value$revision <- current$revision+1L
+    execute(db,"INSERT OR REPLACE INTO preferences VALUES (1,?)",json(value))
+    value
+  })
+}
+
+ai_public_settings <- function(runtime,settings) {
+  settings$connections <- unname(lapply(runtime$endpoints,`[`,c("id","label","external")))
+  settings
+}

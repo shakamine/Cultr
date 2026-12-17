@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import {setTimeout as delay} from 'node:timers/promises';
+import {runBrowser} from './browser_session.mjs';
+import {exerciseAsk} from './ai_ask.mjs';
+import {exerciseChat} from './ai_chat.mjs';
+
+const [base,fixture,key] = process.argv.slice(2);
+const log = async path => (await fetch(fixture + path)).json();
+
+async function inventory(tab,value,title) {
+  await tab.selectOption('#inventory',value);
+  await tab.locator('#inventory_title h1').filter({hasText:title}).waitFor();
+}
+
+async function readMcp() {
+  const reply = await fetch(base+'mcp',{
+    method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'list_cultures',arguments:{}}})
+  });
+  const {result} = await reply.json();
+  assert.ok(result.structuredContent.cultures.some(row => row.label === 'H11'));
+}
+
+async function settings(tab) {
+  await tab.locator('#inventory_title h1').waitFor();
+  await tab.click('.display-options > summary');
+  await tab.click('#ai_settings_open');
+  await tab.locator('#ai_body').waitFor();
+}
+
+async function save(tab) {
+  await tab.click('#ai_save');
+  await tab.locator('#ai_message').filter({hasText:'Shared settings saved.'}).waitFor();
+}
+
+await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
+  if (!fixture) {
+    await page.locator('#inventory_title h1').waitFor();
+    await page.click('.display-options > summary');
+    assert.ok(await page.locator('#ai_settings_open').isHidden());
+    assert.equal(await page.locator('#ask_open').count(),0);
+    assert.equal(await page.evaluate(() => typeof window.CultrAsk),'undefined');
+    console.log('PASS: AI settings disabled without server configuration.');
+    return;
+  }
+
+  // Inspect traffic as well as the rendered settings. The server owns both
+  // the connection URL and credentials, even during model discovery.
+  const errors = [];
+  const privateValues = [new URL(fixture).host,key,'CULTR_FIXTURE_KEY'];
+  const inspect = value => {
+    for (const secret of privateValues)
+      if (value.includes(secret)) errors.push('Server-only connection details reached the browser.');
+  };
+  page.on('pageerror',error => errors.push(error.message));
+  page.on('request',req => inspect(req.url()));
+  page.on('websocket',socket => socket.on('framereceived',event => inspect(event.payload)));
+  inspect(await (await page.reload()).text());
+  await settings(page);
+  const profiles = page.locator('#ai_profiles .ai-profile');
+  assert.deepEqual(await profiles.locator('.ai-label').evaluateAll(inputs => inputs.map(el => el.value)),
+                   ['Quick','Standard','Deep']);
+  assert.equal(await page.inputValue('#ai_minutes'),'15');
+  async function model(label,connection,id) {
+    await page.click('#ai_add_model');
+    const row = page.locator('#ai_models .ai-model').last();
+    await row.locator('.ai-label').fill(label);
+    await row.locator('.ai-connection').selectOption(connection);
+    if (id === 'slow') {
+      await row.locator('.ai-list').click();
+      await row.locator('.ai-picker').selectOption(id);
+      assert.equal(await row.locator('.ai-model-id').inputValue(),id);
+    } else await row.locator('.ai-model-id').fill(id);
+    return row.getAttribute('data-id');
+  }
+  const slow = await model('Delayed','local','slow');
+  const busy = await model('Busy','local','busy');
+  const good = await model('Remote','cloud','good');
+  const fast = await model('Local','local','fast');
+  const quick = await profiles.first().getAttribute('data-id');
+  await profiles.first().locator('.ai-primary').selectOption(slow);
+  await page.selectOption('#ai_default',quick);
+  await page.fill('#ai_minutes','8');
+  await save(page);
+  await page.selectOption('#ai_selection',slow);
+  await page.reload();
+  await settings(page);
+  assert.equal(await page.inputValue('#ai_selection'),slow);
+  assert.match(await page.innerText('#ai_route'),/Local fixture/);
+
+  // A fresh browser context shares the saved profile but not the manual selection.
+  const other = await page.context().browser().newPage();
+  await other.goto(base);
+  await settings(other);
+  assert.equal(await other.inputValue('#ai_selection'),'');
+  assert.equal(await other.inputValue('#ai_default'),quick);
+  assert.equal(await other.inputValue('#ai_minutes'),'8');
+  await other.click('#ai_close');
+  assert.deepEqual(await log('/requests'),[]);
+
+  await page.click('#ai_test');
+  const deadline = Date.now()+10000;
+  while (!await log('/pending')) {
+    assert.ok(Date.now()<deadline,'Delayed request never reached the fixture.');
+    await delay(50);
+  }
+  await page.click('#ai_close');
+  await Promise.all([inventory(page,'frozen','Frozen stock'),inventory(other,'ended','Ended cultures'),readMcp()]);
+  assert.ok(await log('/pending'),'Shiny and MCP must respond before the model finishes.');
+  await settings(page);
+  const status = text => page.locator('#ai_message').filter({hasText:text}).waitFor();
+  await status('Connected to Delayed.');
+  await page.selectOption('#ai_selection',quick);
+  await page.click('#ai_close');
+
+  // Another operator adds an external fallback to a previously local profile.
+  await settings(other);
+  const profile = other.locator('#ai_profiles .ai-profile').first();
+  await profile.locator('.ai-primary').selectOption(busy);
+  await profile.locator('.ai-fallback').selectOption(good);
+  await save(other);
+  await other.close();
+  await settings(page);
+  await page.locator('#ai_route').filter({hasText:'External fixture'}).waitFor();
+  assert.equal(await page.inputValue('#ai_selection'),quick);
+  await screenshot('ai-settings');
+  await page.setViewportSize({width:320,height:640});
+  const dialog = page.locator('#ai_settings_dialog');
+  assert.ok(await dialog.evaluate(el => el.scrollWidth<=el.clientWidth+1 && el.offsetWidth<=innerWidth));
+  await screenshot('ai-settings-phone');
+  await page.click('#ai_test');
+  await page.locator('#ai_message').filter({hasText:'External fixture'}).waitFor();
+  assert.ok(await page.locator('#ai_cancel:focus').isVisible());
+  await screenshot('ai-settings-confirm-phone');
+  await page.click('#ai_cancel');
+  await status('Canceled.');
+  assert.deepEqual(await log('/requests'),['slow']);
+  await page.click('#ai_test');
+  await page.click('#ai_confirm');
+  await status('Connected to Remote (fallback).');
+  assert.deepEqual(await log('/requests'),['slow','busy','good']);
+  await page.click('#ai_test');
+  await status('Connected to Remote (fallback).');
+  assert.deepEqual(await log('/requests'),['slow','busy','good','good']);
+  await page.click('#ai_retry');
+  await status('Connected to Remote (fallback).');
+  assert.deepEqual(await log('/requests'),['slow','busy','good','good','busy','good']);
+  await page.click('#ai_close');
+  await page.setViewportSize({width:1280,height:720});
+  await inventory(page,'active','Current cultures');
+  await exerciseAsk(page,log,quick,slow);
+  await exerciseChat(page,log,screenshot,fast,good);
+  await settings(page);
+  assert.equal(await page.inputValue('#ai_default'),quick);
+  assert.equal(await page.inputValue('#ai_selection'),fast);
+  await page.selectOption('#ai_selection',slow);
+  await page.click('#ai_test');
+  await page.click('#ai_cancel');
+  await status('Canceled.');
+
+  // A user can remove the last shared model and start over.
+  const remove = page.locator('#ai_models .ai-remove');
+  while (await remove.count()) await remove.first().click();
+  assert.equal(await page.inputValue('#ai_default'),'');
+  await save(page);
+  await page.reload();
+  await settings(page);
+  assert.equal(await remove.count(),0);
+  assert.ok(await page.isDisabled('#ai_test'));
+  await page.click('#ai_close');
+  await page.click('#ask_open');
+  await page.click('#ask_notice button');
+  await page.locator('#ai_settings_dialog[open]').waitFor();
+  inspect(await page.content());
+  assert.deepEqual(errors,[]);
+  console.log('PASS: shared AI settings, private browser choice, responsive Shiny and MCP, external consent and fallback.');
+});

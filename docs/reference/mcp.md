@@ -16,7 +16,7 @@ Cultr runs a Streamable HTTP Model Context Protocol (MCP) server alongside Shiny
 ```toml
 [mcp_servers.cultr]
 url = "http://127.0.0.1:4317/mcp"
-enabled_tools = ["list_cultures", "get_review_snapshot"]
+enabled_tools = ["list_cultures", "search_records", "get_review_snapshot"]
 ```
 
 **For full access**, including drafts and saves, register the endpoint with the Codex CLI instead.
@@ -25,7 +25,7 @@ enabled_tools = ["list_cultures", "get_review_snapshot"]
 codex mcp add cultr --url http://127.0.0.1:4317/mcp
 ```
 
-For an existing entry, remove the `enabled_tools` line to allow all seven tools. The [direct launch](../../config/codex.local.example.toml) and [hosted app](../../config/codex.server.example.toml) examples include startup timeouts.
+For an existing entry, remove the `enabled_tools` line to allow all tools. The [direct launch](../../config/codex.local.example.toml) and [hosted app](../../config/codex.server.example.toml) examples include startup timeouts.
 
 ## 3. Verify the connection
 
@@ -43,7 +43,7 @@ If the server appears in the list but tools fail, check that Codex can reach the
 
 ### Compare growth across past logs
 
-This advanced example uses only the two read-only tools. The four fictional groups share a cell line, passage number and vessel type. H11 is active, and H01–H03 have ended.
+This advanced example uses `list_cultures` and `get_review_snapshot`. The four fictional groups share a cell line, passage number and vessel type. H11 is active, and H01–H03 have ended.
 
 > In Cultr, find H11 and the ended groups H01, H02 and H03 for HEK999 (Demo). Use each group's own log. Compare recorded confluence on days 2, 4 and 6, counting the start date in the lab time zone as day 0. Make a table with one column per group. Leave missing observations blank. For each day, show the median of the available historical readings and H11 minus that median in percentage points. Exclude notes and treatment details. Leave the records unchanged.
 
@@ -65,6 +65,28 @@ The preview stores a draft for 15 minutes. It leaves the group's history unchang
 
 <details>
 <summary>MCP tool reference</summary>
+
+### Search records
+
+Use `search_records` to find work by performed day across active, ended and archived groups. For example, find November observations and return just the requested fields.
+
+```json
+{"domain":"events","kind":"observe","day_from":"2026-11-01","day_to":"2026-11-30","fields":["id","group_id","label","day","confluence_pct"]}
+```
+
+| Domain | Day in the lab time zone |
+| --- | --- |
+| `events` | Performed day, using corrected records. Each transfer appears once under its owner. Use `group_id` for a participant and History for inherited records. |
+| `plans` | Scheduled day. Includes unassigned tasks. Use `plan_id` for a whole schedule and `ids` for individual items. Filter `status` by `pending`, `completed` or `canceled`. |
+| `stocks`, `samples` | Freeze or collection day. Stock status is `available` or `exhausted`. |
+| `cell_lines`, `vessels` | No date filter. |
+| `corrections`, `voids` | Day of correction or cancellation. Use review snapshots for structured edits. |
+
+Combine inclusive day bounds with `search` for literal text, `group_id`, or an array of record `ids`. The `kind`, `status`, `cell_line` and `clone` filters match exactly, ignoring case, where available. In events, `kind="freeze"` also finds a combined Freeze & Passage, which retains its original `passage` kind.
+
+Set `summary_only` to true for the count and available fields. Request `excerpt` for part of a note, `note` for the full text or `amounts` for planned quantities. These details are omitted by default.
+
+The first page returns up to 20 rows. Use `limit` (1–100) and pass `next_offset` as `offset` while `has_more` is true. Each search sees the latest data. Use a review snapshot for consistent paging across edits. To select just the names of active groups, call `list_cultures` with `{"fields":["label"]}`.
 
 ### Read and write records
 

@@ -21,6 +21,12 @@ def exercise(c, db, group):
     tool = "get_review_snapshot"
     request = dict(group_ids=[group], fields=dict(notes=False, operator=True, storage=True))
     with unchanged(db):
+        match, = c.call("list_cultures", fields=["label"])["cultures"]
+        assert match == {"label": FIX["group"]["label"]}
+        search = dict(domain="events", search="visual", group_id=group,
+                      day_from="2026-12-03", day_to="2026-12-03", fields=["kind", "confluence_pct"])
+        hits = c.call("search_records", **search)
+        assert hits["total_records"] == 1 and hits["records"] == [{"kind": "observe", "confluence_pct": 60}]
         result = c.call(tool, **request, summary_only=True)
         summary = result["summary"]
         assert "records" not in result and "records" not in summary
@@ -68,6 +74,7 @@ def exercise(c, db, group):
         assert fresh["snapshot_id"] != page["snapshot_id"] and len(fresh["records"]) == 2
         updated, = [row for row in fresh["records"] if row["id"] == observation["id"]]
         assert updated["confluence_pct"] == 65
+        assert c.call("search_records", **search)["records"] == [{"kind": "observe", "confluence_pct": 65}]
 
 
 def run():

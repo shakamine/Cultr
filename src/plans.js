@@ -145,8 +145,18 @@ $(function () {
     window.scrollTo(0,0);
   }
   el('tab_plans').addEventListener('click',()=>switchPage(true));
-  el('mobile_masters').addEventListener('click',()=>{
+  // Leaving Backup restores its previous tab, which may be Plans.
+  function showCultures() {
+    window.cultrLeaveBackup();
     if (!panel.hidden) switchPage(false);
+  }
+  // Ask Cultr can open a group's History over any workspace.
+  document.addEventListener('click',event=>{
+    if (event.target.closest('#source_records [data-lineage-id], #source_records [data-compare-id]'))
+      showCultures();
+  });
+  el('mobile_masters').addEventListener('click',()=>{
+    showCultures();
     el('masters').click();
   });
   el('plans_count').addEventListener('click',()=>switchPage(true,true));

@@ -3,14 +3,16 @@ $(function () {
   const page = byId('help_page'), article = byId('help_article');
   const nav = byId('help_contents'), menu = byId('help_menu');
   const links = new Map(Array.from(nav.querySelectorAll('[data-help-go]'), b => [b.dataset.helpGo,b]));
-  let opener, fromHistory = false;
+  let opener;
+  const inventory = byId('inventory_page');
 
   // Inventory and History share a screen. The first group is automatically
   // selected, so the presence of a history list alone cannot tell them apart.
   function trackContext(event) {
     const node = event.target;
     if (node.closest('#inventory_page')) {
-      fromHistory = !!node.closest('#details, [data-culture-id], .culture-card');
+      inventory.toggleAttribute('data-history-focus',
+        !!node.closest('#details, [data-culture-id], .culture-card') && !node.closest('#back_to_cultures'));
     }
   }
   document.addEventListener('click',trackContext,true);
@@ -23,7 +25,7 @@ $(function () {
     if (byId('reference_page').getClientRects().length) return 'reference';
     if (byId('lineage_page').getClientRects().length) return 'lineage';
     if (byId('compare_page').getClientRects().length) return 'compare';
-    if (fromHistory && document.querySelector('#details .history-head')) return 'history';
+    if (inventory.hasAttribute('data-history-focus') && document.querySelector('#details .history-head')) return 'history';
     return 'cultures';
   }
 

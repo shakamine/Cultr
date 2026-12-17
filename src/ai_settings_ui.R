@@ -1,0 +1,53 @@
+ai_settings_dialog <- function() {
+  button <- function(id,label,primary=FALSE,...) tags$button(
+    type="button",id=paste0("ai_",id),class=if (primary) "btn btn-primary" else "btn btn-default",label,...)
+  field <- function(label,control) tags$label(tags$span(label),control)
+  name <- function(label) field(label,tags$input(type="text",class="form-control ai-label",
+    required=NA,maxlength=80,autocomplete="off"))
+  remove <- tags$button(type="button",class="ai-remove","Remove")
+
+  tags$dialog(id="ai_settings_dialog",'aria-labelledby'="ai_title",
+    tags$header(class="section-head",tags$h2(id="ai_title","AI settings"),button("close","Close")),
+    div(class="ai-body",hidden="hidden",id="ai_body",
+      tags$section(class="ai-browser",
+        div(class="actions",
+          field("Use in this browser",tags$select(id="ai_selection",class="form-control")),
+          button("test","Test connection",'aria-describedby'="ai_route ai_test_hint"),
+          button("retry","Retry primary",hidden="hidden",'aria-describedby'="ai_route ai_test_hint")),
+        div(id="ai_route",'aria-live'="polite"),
+        tags$p(id="ai_test_hint","Tests send a fixed prompt without logbook records.")),
+      tags$fieldset(id="ai_shared",
+        div(class="section-head",tags$h3("Shared models"),button("add_model","Add model")),
+        tags$p("Changes to models, profiles and defaults apply to everyone using this server."),
+        div(id="ai_models"),
+        tags$template(id="ai_model_template",
+          div(class="ai-model",role="group",
+            name("Model label"),
+            field("Connection",tags$select(class="form-control ai-connection",required=NA)),
+            field("Model ID",tags$input(type="text",class="form-control ai-model-id",
+              maxlength=160,required=NA,autocomplete="off",spellcheck="false")),
+            tags$button(type="button",class="btn btn-default ai-list","List models"),
+            remove,
+            tags$select(class="form-control ai-picker",'aria-label'="Available model IDs",hidden="hidden"))),
+        div(class="section-head",tags$h3("Profiles"),button("add_profile","Add profile")),
+        div(id="ai_profiles"),
+        tags$template(id="ai_profile_template",
+          div(class="ai-profile",role="group",
+            name("Profile name"),
+            field("Primary model",tags$select(class="form-control ai-primary")),
+            field("Fallback model",tags$select(class="form-control ai-fallback")),
+            remove)),
+        div(class="ai-defaults",
+          field("Shared default",tags$select(id="ai_default",class="form-control")),
+          field("Fallback duration (minutes)",tags$input(id="ai_minutes",type="number",class="form-control",
+            min=1,max=1440,step=1,required=NA))),
+        tags$p("After a temporary failure, this session uses the fallback for the selected interval.",
+               "The next request then retries the primary model."))),
+    div(id="ai_changed",role="alert",hidden="hidden",
+      "Shared settings changed elsewhere. Reload to see the changes and discard any unsaved edits."),
+    tags$footer(class="actions",
+      div(id="ai_message",role="status"),
+      button("cancel","Cancel",hidden="hidden"),
+      button("confirm","Allow external test",TRUE,hidden="hidden"),
+      button("discard","Discard changes",hidden="hidden"),button("save","Save settings",TRUE,disabled=NA)))
+}

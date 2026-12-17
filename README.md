@@ -4,7 +4,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 - **Lightweight and simple** — Log routine work in a few fields. Cultr runs in R Shiny and stores records in a single SQLite database.
 - **Desktop and mobile** — Check the same cultures, add observations and update plans in a browser on your PC or phone.
-- **AI integration** — [Connect Codex](#ai-integration) to the built-in MCP server and ask questions about your records without exporting files.
+- **AI integration** — [Ask Cultr](#ai-integration) about your records in the app or connect Codex to the built-in MCP server.
 
 <p>
   <img src="docs/demo/cultures.png" width="77%" align="top" alt="Current cultures on desktop with H11 selected, four demo groups in a row and History below">
@@ -55,7 +55,9 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 ## AI integration
 
-The Model Context Protocol (MCP) server starts with Shiny. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves. Try this with the [demo](#demo).
+**Ask Cultr** searches your records and links answers to group histories. [Set up an OpenAI-compatible API](docs/reference/openai-compatible-api.md) with a local or hosted model. External models can receive questions and retrieved records.
+
+The Model Context Protocol (MCP) server starts with Shiny independently. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves. Try either option with the [demo](#demo).
 
 > Which HEK999 (Demo) groups are active in Cultr? Trace H13 back to its original group. Leave the records unchanged.
 
