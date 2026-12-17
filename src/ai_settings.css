@@ -1,0 +1,67 @@
+#ai_settings_open {
+  background: transparent; color: var(--teal); margin: 14px 0 0; width: 100%; border: 0;
+  border-top: 1px solid var(--line); padding: 13px 0 0; text-align: left; font-weight: 600;
+}
+#ai_settings_open::after { content: "›"; float: right; font-size: 20px; line-height: 17px; }
+#ai_settings_open:hover { text-decoration: underline; }
+#ai_settings_dialog {
+  width: min(760px,100% - 24px); max-width: none; max-height: calc(100dvh - 24px); padding: 0;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 15px 40px var(--shadow); font-size: 14px; overflow-wrap: anywhere;
+}
+#ai_settings_dialog::backdrop { background: #12282080; }
+#ai_settings_dialog[open] { display: flex; flex-direction: column; }
+#ai_settings_dialog [hidden] { display: none !important; }
+#ai_settings_dialog :is(button,input,select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#ai_settings_dialog header, #ai_settings_dialog footer { padding: 11px 18px; }
+#ai_settings_dialog h2 { font-size: 20px; }
+#ai_settings_dialog h3 { margin: 0; }
+#ai_body { overflow-y: auto; overscroll-behavior: contain; padding: 0 18px 16px; }
+#ai_body p, #ai_message { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
+#ai_body label { display: block; margin: 0; min-width: 0; }
+#ai_body label span { display: block; color: var(--muted); font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+#ai_body .form-control { min-width: 0; font-weight: 400; }
+.ai-browser { padding: 13px 15px; border-radius: 8px; background: var(--tint); }
+.ai-browser .actions { align-items: end; }
+.ai-browser label { flex: 1; }
+#ai_route { margin-top: 8px; }
+#ai_route strong { display: inline-block; font-size: 12px; color: var(--teal); padding: 2px 5px; border-radius: 4px; }
+#ai_route .ai-external, #ai_changed, #ai_message.ai-warning { color: var(--warn); background: var(--warn-bg); }
+#ai_changed { padding: 10px 18px; }
+#ai_shared .section-head { margin-top: 14px; }
+.ai-model, .ai-profile, .ai-defaults { display: grid; align-items: end; gap: 8px; margin-top: 9px; }
+.ai-model { grid-template-columns: 1fr 1.35fr 1.3fr auto auto; }
+.ai-profile { grid-template-columns: 1fr 1.3fr 1.3fr auto; }
+.ai-picker { grid-column: 1 / -1; }
+.ai-defaults { grid-template-columns: 1.5fr 1fr; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ai-remove { color: var(--danger); background: transparent; border: 0; border-radius: 5px;
+  font-weight: 600; font-size: 13px; min-height: 34px; }
+.ai-remove:hover { background: var(--danger-bg); }
+#ai_settings_dialog footer { justify-content: end; border-top: 1px solid var(--line); background: var(--subtle); }
+#ai_message { flex: 1 1 150px; margin: 0; max-height: 26dvh; overflow: auto; }
+#ai_message.is-error { color: var(--danger); }
+#ai_message.ai-warning { padding: 8px 10px; border-radius: 5px; }
+@media (min-width: 691px) {
+  #ai_body :is(.ai-model,.ai-profile):not(:first-child) label span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+}
+@media (max-width: 690px) {
+  #ai_settings_dialog header, #ai_settings_dialog footer { padding: 9px 12px; }
+  #ai_body { padding: 0 12px 12px; }
+  #ai_body .form-control { font-size: 16px; height: 39px; }
+  #ai_settings_dialog button { min-height: 39px; }
+  .ai-browser { padding: 10px; }
+  .ai-browser label { flex-basis: 100%; }
+  .ai-model, .ai-profile { grid-template-columns: minmax(0,1fr) auto; }
+  .ai-remove { grid-area: 1 / 2; justify-self: end; }
+  .ai-model label:nth-child(2), .ai-profile label:not(:first-child) { grid-column: 1 / -1; }
+  .ai-model + .ai-model, .ai-profile + .ai-profile { border-top: 1px solid var(--line); padding-top: 9px; }
+  .ai-defaults { grid-template-columns: minmax(0,1fr); }
+  #ai_message:not(:empty) { flex-basis: 100%; }
+  #ai_message:empty { display: none; }
+}
+@media (max-width: 365px) {
+  #ai_settings_dialog { width: 100%; max-height: 100dvh; border-radius: 0; }
+  #ai_settings_dialog .btn { padding-inline: 7px; }
+}

@@ -566,6 +566,9 @@ window.cultrPlanViews = function (root, api) {
     const key = root.contains(focused) ? Object.keys(focused.dataset).find(k=>k.startsWith('plan')) : null;
     const scroll = Array.from(root.querySelectorAll('.pv-choices'),list=>list.scrollTop);
     filterItems();
+    // Keep the applied IDs available even after the filter menu closes.
+    root.dataset.planIds = todayOnly ? '' : [...plans.ids].join(' ');
+    root.dataset.groupIds = todayOnly ? '' : [...activeGroups.ids].join(' ');
     const fragment = document.createDocumentFragment();
     if (todayOnly) fragment.append(todayList());
     else {

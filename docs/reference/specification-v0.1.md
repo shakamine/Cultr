@@ -280,9 +280,9 @@ Use inclusive lower and upper bounds and allow either bound on its own. A group 
 
 **Page consistency.** Return a `snapshot_id` for the filtered selection in both the summary and the first page. The client may use the summary ID on the first page and must supply the ID on every continuation. Include each shared record once in stable order. On each call, compare the selected data and options with the supplied ID, excluding the export timestamp. On a mismatch, return `CONFLICT` without a page. The client discards previous pages and starts again. Updates outside the selection and changes confined to excluded fields allow the client to continue. This requires no server-side snapshot cache.
 
-#### Future integration
+#### Direct integration after M9
 
-**Future consideration (C).** Revisit direct AI invocation and display of results in Cultr separately. Possible integrations include the Codex CLI and local OpenAI-compatible endpoints. Before adopting one, assess credentials, where data is sent, background execution and result storage. No direct integration is scheduled.
+The [M14 plan](ask-cultr.md) covers direct requests from Cultr, including credentials, data destinations, background execution and conversation storage. M9 covers export and MCP access.
 
 ### M10 Backup and restore
 

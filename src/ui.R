@@ -13,6 +13,8 @@ source("src/lineage_ui.R", local=TRUE)
 source("src/compare_ui.R", local=TRUE)
 source("src/export_ui.R", local=TRUE)
 source("src/backup_ui.R", local=TRUE)
+source("src/ai_settings_ui.R", local=TRUE)
+source("src/ai_chat_ui.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
 source("src/saved_notice.R", local=TRUE)
 source("src/reference_ui.R", local=TRUE)
@@ -37,12 +39,16 @@ app_brand <- function() {
               tags$img(src=app_icon, alt="", width=32, height=32), "Cultr")
 }
 
-app_page <- function(zone=display_zone()) {
+app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
   styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
+  if (ai_enabled) {
+    styles <- c(styles,"ai_settings","ai_chat")
+    scripts <- c(scripts,"ai_ask","ai_history","ai_chat","ai_settings")
+  }
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       tags$link(rel="icon", type="image/png", href=app_icon),
@@ -89,6 +95,9 @@ app_page <- function(zone=display_zone()) {
       tags$button(type="button",id="operator_open",title="Edit operator name",
         `aria-haspopup`="dialog",`aria-controls`="operator_dialog",culture_icon("operator"),
         tags$span(id="operator_label","Unknown")),
+      if (ai_enabled) tags$button(type="button",id="ask_open",title="Ask Cultr",
+        `aria-label`="Ask Cultr",`aria-expanded`="false",`aria-controls`="ask_panel",
+        help_icon("ask"),tags$span("Ask Cultr")),
       tags$details(class="display-options", tags$summary("Options",
         tags$span(id="backup_warning",hidden="hidden",role="img",'aria-label'="Backup failed",title="Backup failed","!")),
         div(class="option-menu",
@@ -105,9 +114,11 @@ app_page <- function(zone=display_zone()) {
           tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default"),
                      "Always show schedule time fields"),
           tags$button(id="mobile_masters",type="button","Reference data",'aria-controls'="reference_page"),
+          if (ai_enabled) tags$button(id="ai_settings_open",type="button","AI settings",'aria-controls'="ai_settings_dialog"),
           tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"),
           tags$small(class="app-version",paste("Cultr",cultr_version)))),
       help_button(id="help_open"))),
+    if (ai_enabled) tagList(ai_settings_dialog(),ai_chat_panel()),
     tags$dialog(id="operator_dialog",`aria-labelledby`="operator_title",
       tags$form(method="dialog",tags$h2(id="operator_title","Operator name"),
         tags$input(id="operator_value",type="text",class="form-control",placeholder="Unknown",
@@ -522,6 +533,14 @@ mount_workspace <- function(input, output, session, db, zone) {
       footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
   }
   mount_history_plan(input,session,db,zone,selected,source_cursor,open_history)
+  if (isTRUE(session$userData$ai_enabled)) observeEvent(input$ai_history_id, {
+    require_current_session(session)
+    id <- input$ai_history_id
+    # A saved conversation can outlive a group and its label can be reused.
+    if (!ai_context_id(id) || !nrow(query(db,"SELECT 1 FROM culture_groups WHERE id=?",id)))
+      return(info("This group is no longer available.",TRUE))
+    open_history(list(id=id,order=history_order()),"Group history")
+  })
   observeEvent(input$read_source, {
     target <- input$read_source
     previous <- if (isTRUE(target$nested)) req(source_cursor())

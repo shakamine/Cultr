@@ -1,6 +1,6 @@
 # Starting Cultr
 
-Run the [setup command](../../README.md#setup) once from the checkout on the machine that runs R. Repeat it after changing R or [renv.lock](../../renv.lock). Setup needs CRAN access and may need build tools and development headers on Linux.
+Run the [setup command](../../README.md#setup) once from the checkout on the machine that runs R. Repeat it after changing R or [renv.lock](../../renv.lock). Setup needs CRAN access and may need build tools and development headers on Linux, including libcurl when building the R package `curl` from source.
 
 [Setup](../../scripts/setup.R) restores the pinned packages into `.local/library/<platform>/<R major.minor>`. To use a different library, set `CULTR_LIBRARY` to the same absolute path during setup and startup.
 
@@ -38,6 +38,10 @@ If the server runs apps under a shared account, ask the administrator to provisi
 
 - `CULTR_DB` selects a SQLite file. The default is `file.path(tools::R_user_dir("cultr", "data"), "cultr.sqlite")`. All sessions using the same file share the same records. The R process needs write access to the parent directory for SQLite journals and backups. Use persistent storage outside the checkout and avoid synchronized folders.
 - `CULTR_TZ` sets the lab's IANA time zone. The default is `America/New_York`.
+
+## Optional AI connections
+
+Follow the [OpenAI-compatible API setup guide](openai-compatible-api.md) to configure a local or hosted model, pass credentials to R and test record lookup with a separate demo. **Ask Cultr** and **AI settings** appear only with a valid `CULTR_AI_CONFIG`. MCP works independently.
 
 ## Demo database
 

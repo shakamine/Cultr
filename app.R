@@ -7,12 +7,14 @@ db <- open_database()
 shiny::onStop(function() DBI::dbDisconnect(db))
 tickets <- browser_tickets(db)
 backups <- backup_runtime()
-ui <- function(req) app_page(zone)
+ai <- ai_runtime()
+ui <- function(req) app_page(zone,ai_enabled=!is.null(ai))
 server <- function(input, output, session) {
   if (!trusted_socket(session$request, settings)) { session$close(); return() }
   observeEvent(input$page_key, {
     if (!tickets$consume(input$page_key)) { session$close(); return() }
     mount_backups(input, session, db, zone, backups)
+    if (!is.null(ai)) mount_ai(input,session,ai,backups)
     mount_workspace(input, output, session, db, zone)
   }, once = TRUE)
 }

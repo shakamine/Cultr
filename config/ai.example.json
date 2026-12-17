@@ -1,0 +1,11 @@
+{
+  "connections": [
+    {
+      "id": "hosted",
+      "label": "Hosted models",
+      "external": true,
+      "base_url": "https://models.example/v1",
+      "key_env": "CULTR_AI_KEY"
+    }
+  ]
+}

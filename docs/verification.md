@@ -413,3 +413,49 @@ Release `fdc1a94` passed all 44 R test files, both Node comparison suites and al
 Browser and MCP checks agreed on the generated demo inventory.
 
 Three concurrent browser checks on disposable server routes timed out while waiting for the initial fixture. Each passed when run sequentially after seeding and verifying its fixture through MCP. They exercised observation input validation, scheduled record links and Compare controls.
+
+## M14-1 shared search and separate gateway check on Windows
+
+All 57 R suites passed using temporary databases. The [search tests](../tests/test_search_records.R) compared direct and MCP dispatch under SQLite query-only mode. The [local MCP test](../tests/review_acceptance.py) checked discovery, field selection, corrections and read-only queries against Shiny. Chrome passed the Help scenario at desktop and phone widths on a rerun with the Windows default locale after an initial fixture timeout.
+
+The generated demo returned the same four active labels in 97 bytes of JSON with `fields: ["label"]` and 3,656 bytes with the complete rows. These measurements exclude the MCP envelope.
+
+A separately installed CLIProxyAPI 8.1.29 instance on loopback rejected an unauthenticated model listing and returned the model list with its local client key. A synthetic tool call through Chat Completions reached GPT-6 Luna and returned the expected answer after the client supplied a fictional result. This was an isolated HTTP check.
+
+## M14-2 model connections on Windows
+
+All 59 R suites passed. The [HTTP checks](../tests/test_ai_http.R) covered UTF-8, tool responses, redirection, timeout and cancellation. The [settings checks](../tests/test_ai_settings.R) used a simulated clock for fallback, expiry and manual recovery. Connection test approval is separate from permission to send questions and records.
+
+The [Chrome scenario](../tests/ai_acceptance.py) used temporary databases and a loopback API fixture. During a delayed reply, the same tab, another browser session and an MCP read all continued to work. It also covered disabled AI, shared profiles, browser-specific selection, phone layout, external fallback approval, cancellation and removing the last model. The server URL, credential and key variable name stayed out of the browser.
+
+Using temporary settings, the R client discovered 21 models through the separate loopback gateway and received “OK” from GPT-6 Luna for the fixed test prompt. No logbook records were sent.
+
+## M14-3 context and record search on Windows
+
+All 62 R suites passed on a full rerun. The first process exited unexpectedly during `test_mcp_edits.R` with Windows status `0xC0000005`. Three consecutive runs of the search loop and MCP edit tests also passed. The cause of the initial exit is unknown.
+
+The [scripted browser check](../tests/ai_ask.mjs) distinguished the initial inventory from an explicit History selection. It retained H11 while awaiting permission on H13, then followed the conversation to H13, Lineage, Compare and Plans. An applied plan filter remained in the question context after the menu closed. A draft request was rejected and SQLite reported no changes to the temporary logbook. The Help and Plans view regression scenarios also passed.
+
+The [server tests](../tests/test_ai_loop.R) read a corrected note on a subsequent question, rejected a write after reading an instruction in the note and checked search limits, expiry and cancellation. A separate live check used a new disposable database with two fictional groups and color names. GPT-6 Luna called `search_records` twice and returned the correct group and date for the requested color. No user records were sent.
+
+## M14-4 conversation panel on Windows
+
+All 63 R suites passed. The [navigation test](../tests/test_ai_navigation.R) reopened an archived group after two reuses of its label. A missing ID produced a notice and kept the current view intact. [Browser storage checks](../tests/ai_history.mjs) covered the ten-chat limit, app path separation, storage errors, deletion and saving turned off.
+
+The [visible chat scenario](../tests/ai_chat.mjs) used Chrome, a new demo database and a scripted loopback API. Checks covered Light and Dark, the desktop panel and full screen, phone widths, separate permission to try an external model, retrying after switching groups, following a History link, reopening chats and deleting them. A private exchange stayed out of browser storage through reload and re-enabling history. The culture database was unchanged. The existing Help and Plans view scenarios also passed.
+
+## M14-5 OpenAI-compatible API guide on Windows
+
+Cultr loaded both JSON examples from the [setup guide](reference/openai-compatible-api.md). The hosted example matched the distributed template and required its key. The local example worked without one. PowerShell, Bash and R startup snippets passed syntax checks. The Help, AI settings, HTTP and read tool tests passed.
+
+Chrome followed the Help links and exercised model discovery, the fixed test prompt and a record lookup using a loopback API and a disposable demo. The answer linked to H11 and showed 65% confluence. These checks used no live provider or deployed Shiny Server.
+
+## M14 search and conversation regression checks on Windows
+
+All 63 R suites and the three Node.js checks passed. The R run reported the Shiny mock session warning about simulated requests. Chrome also passed the Help, reference data, Plans views and backup scenarios.
+
+The [inventory search tests](../tests/test_search_inventory.R) verified confluence for standalone and combined freezes, including voids, without copying it to a Thaw. The [read tool tests](../tests/test_ai_tools.R) retrieved recent treatments only when requested. The local Codex MCP client checked filtered searches before and after a correction.
+
+The [conversation tests](../tests/test_ai_loop.R) distinguished archived names from reused labels and kept failed searches visible after unrelated results. A corrected request could clear its own warning. Longer Compare and Plans selections kept their counts through retries and browser storage.
+
+Chrome showed the output-limit warning again after reopening a saved answer. From Backup, History opened the selected group's Lineage or Compare view with Cultures selected, including when Backup had opened over Plans. The same Cancel button worked during external confirmation and a delayed connection test.

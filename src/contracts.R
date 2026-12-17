@@ -175,20 +175,48 @@ culture_sorts <- c("Last observation · newest first"="last_observation_desc",
                    "Time since start · longest first"="time_since_start_desc",
                    "Time since start · shortest first"="time_since_start_asc",
                    "Group label · A–Z"="label_asc")
-catalog <- list(
+
+# Each search domain returns its record ID and these columns by default.
+# Notes and audit values require an explicit field selection.
+search_defaults <- list(
+  events=c("group_id","label","cell_line","day","kind","linked_labels"),
+  plans=c("plan_name","label","group_id","day","kind","status"),
+  stocks=c("label","group_id","cell_line","day","remaining_vials"),
+  samples=c("label","group_id","cell_line","day","material"),
+  cell_lines=c("label","clone"), vessels=c("label","unit"),
+  corrections=c("group_id","label","day","target_event_id","field"),
+  voids=c("group_id","label","day","kind"))
+
+read_catalog <- list(
   list_cultures = define_tool("list_cultures", paste(
     "List active groups by default, newest observation first. All filters apply together before paging.",
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
     "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
     "recent_treatments shows the latest two Treat records. ongoing_treatments lists active entries by ID.",
-    "Use get_culture_history for all entries."),
+    "Use fields to return selected columns, e.g. label and passage. Use search_records for performed dates."),
     c(list(search = string_field(description = "Substring of the label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
            cell_line = string_field(), clone = string_field(),
            passage_min = int_field(0L), passage_max = int_field(0L),
            started_from = date_field, started_to = date_field,
+           fields=array_field(string_field(values=c("id","label","cell_line","clone","passage","status",
+             "vessel","quantity","quantity_unit","started_on","started_at","last_observed_at",
+             "last_confluence_pct","last_feed_at","medium","treatment","recent_treatments",
+             "ongoing_treatments","location"))),
            sort=string_field(values=unname(culture_sorts))), page_fields)),
+  search_records = define_tool("search_records", paste(
+    "Search one domain across all groups, including ended and archived groups. Use events for work performed,",
+    "plans for scheduled items, corrections or voids for changes. Date bounds are inclusive lab days.",
+    "Filter a schedule by plan_id. Status applies to plans (pending, completed, canceled) or stocks (available, exhausted).",
+    "Start with compact matches. summary_only returns the count and available field names.",
+    "Use ids and fields for details, including note or excerpt. Shared transfers appear once, under the owner."),
+    c(list(domain=string_field(values=names(search_defaults)),
+           search=string_field(240L,"Literal substring in names, notes and other text."),
+           group_id=id_field,plan_id=id_field,ids=array_field(id_field,max=100L),
+           day_from=date_field,day_to=date_field,kind=string_field(),status=string_field(),
+           cell_line=string_field(),clone=string_field(),fields=array_field(string_field(48L)),
+           summary_only=list(type="boolean")),page_fields),"domain"),
   get_culture_history = define_tool("get_culture_history", "Read this branch's events oldest first (order asc) or newest first (desc). Includes earlier history across splits. history_group_id marks the branch and group_id owns the event.",
     c(list(group_id = id_field,order=string_field(values=c("asc","desc"))), page_fields), "group_id"),
   get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stocks (including exhausted stocks), units and supported operations.",
@@ -204,14 +232,17 @@ catalog <- list(
            fields=schema_object(lapply(export_defaults(),function(flag) list(type="boolean",default=flag))),
            summary_only=list(type="boolean",default=FALSE),
            snapshot_id=string_field(64L,"Required after page one. Can also pin the first page to a summary.",
-                                    pattern="^[a-f0-9]{64}$")),page_fields),"group_ids"),
+                                    pattern="^[a-f0-9]{64}$")),page_fields),"group_ids")
+)
+
+catalog <- c(read_catalog,list(
   preview_operation = define_tool("preview_operation", "Validate a proposed operation and return a durable draft and changes.",
     list(operation = list(oneOf = unname(operation_schemas))), "operation"),
   commit_operation = define_tool("commit_operation", "Commit one preview. Reuse the request ID after an uncertain response.",
     list(draft_id = id_field, request_id = request_field), c("draft_id", "request_id")),
   get_operation_result = define_tool("get_operation_result", "Look up a durable receipt by request ID.",
     list(request_id = request_field), "request_id")
-)
+))
 
 invalid <- function(field, message) cultr_error("VALIDATION_ERROR", message, field)
 normalize_text <- function(x) {

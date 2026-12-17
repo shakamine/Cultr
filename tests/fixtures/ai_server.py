@@ -1,0 +1,99 @@
+"""Scripted loopback model for Ask Cultr checks. Run with a port number."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import sys
+import time
+
+
+def model_reply(request):
+    if not request.get("tools"):
+        return {"content": f"Synthetic reply from {request['model']}."}
+    tools = {entry["function"]["name"] for entry in request["tools"]}
+    assert tools == {"list_cultures", "search_records", "get_culture_history",
+                     "get_reference_data", "get_review_snapshot"}
+    messages = request["messages"]
+    current = next(m for m in reversed(messages) if m["role"] == "user")
+    context = json.loads(current["content"])
+    if context["question"] == "Which page is open?":
+        return {"content": context["page"]["name"]}
+    if context["question"] == "Show the full list.":
+        return {"content": "H11, H13 and", "finish_reason": "length"}
+    if context["question"] == "Private question":
+        return {"content": "Private reply"}
+    latest = context["question"] == "When was this group last observed?"
+    if messages[-1]["role"] == "tool":
+        assert messages[-1]["tool_call_id"] == "lookup"
+        groups = json.loads(messages[-1]["content"])["cultures"]
+        group = next(g for g in groups if g["id"] == context["page"]["group_id"])
+        if latest:
+            date = group["last_observed_at"][:10]
+            pct = group["last_confluence_pct"]
+            if request["model"] == "fast":
+                return {"content": f"{group['label']} was last observed on {date} at {pct}% confluence."}
+            return {"content": f"The latest observation for {group['label']} recorded {pct}% on {date}."}
+        previous = [m["content"] for m in messages if m["role"] == "assistant" and m.get("content")]
+        return {"content": " then ".join(previous + [group["label"]])}
+    if context["question"] == "Create a draft.":
+        name = "preview_operation"
+        args = {"operation": {"kind": "register_cell_line", "name": "Unwanted draft"}}
+    else:
+        name = "list_cultures"
+        args = {"search": "H1", "fields": ["id", "label"]}
+        if latest:
+            args["fields"] += ["last_observed_at", "last_confluence_pct"]
+    return {"content": None, "tool_calls": [{"id": "lookup", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+
+class ModelAPI(BaseHTTPRequestHandler):
+    models = ("good", "fast", "slow", "busy", "invalid", "denied")
+    requests = []
+    pending = set()
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, value, status=200):
+        body = json.dumps(value).encode()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except ConnectionError:
+            pass  # The client can cancel a delayed request.
+
+    def do_GET(self):
+        if self.path == "/v1/models":
+            self.reply({"object": "list", "data": [{"id": name} for name in self.models]})
+        elif self.path == "/requests":
+            self.reply(self.requests)
+        elif self.path == "/pending":
+            self.reply(bool(self.pending))
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if self.path != "/v1/chat/completions":
+            self.send_error(404)
+            return
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        model = request.get("model")
+        self.requests.append(model)
+        if model == "slow":
+            self.pending.add(self)
+            time.sleep(5)
+            self.pending.remove(self)
+        if model not in ("good", "fast", "slow") or not request.get("messages"):
+            status = {"busy": 429, "denied": 401}.get(model, 400)
+            self.reply({"error": {"message": "Synthetic provider error"}}, status)
+            return
+        message = {"role": "assistant", **model_reply(request)}
+        reason = message.pop("finish_reason", "tool_calls" if "tool_calls" in message else "stop")
+        self.reply({"choices": [{"index": 0, "message": message, "finish_reason": reason}]})
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), ModelAPI) as server:
+        server.serve_forever()

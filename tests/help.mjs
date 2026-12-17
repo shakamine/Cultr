@@ -38,6 +38,13 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.ok(await page.locator('header').getByRole('button',{name:'Help',exact:true}).isVisible());
   await click('help_open');
   await checkHelp('cultures');
+  await chapter('ask').click();
+  await chapter('ai-server').click();
+  await checkHelp('ask','ai-server');
+  assert.match(await help.locator('#help_article').innerText(),/CULTR_AI_CONFIG/);
+  assert.match(await help.locator('#help_article').innerText(),/CULTR_AI_KEY/);
+  await followLink('ask','models');
+  assert.match(await help.locator('#help_article').innerText(),/65%/);
   await chapter('export').click();
   await chapter('mcp').click();
   await checkHelp('export','mcp');
@@ -45,7 +52,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   const url = new URL('/mcp',page.url()).href;
   assert.equal(await config.textContent(),[
     '[mcp_servers.cultr]', 'url = "' + url + '"',
-    'enabled_tools = ["list_cultures", "get_review_snapshot"]'
+    'enabled_tools = ["list_cultures", "search_records", "get_review_snapshot"]'
   ].join('\n'));
   await screenshot('desktop-help-mcp');
   await config.click();

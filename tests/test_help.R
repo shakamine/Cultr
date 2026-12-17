@@ -4,7 +4,7 @@ source("src/ui.R")
 test_help <- function() {
   guide <- help_content()
   stopifnot(identical(names(guide), c("start","cultures","history","lineage","plans",
-                                    "compare","export","backup","glossary")))
+                                    "compare","ask","export","backup","glossary")))
   topics <- do.call(c, unname(lapply(guide, function(x) x$topics)))
   keys <- c(names(guide), names(topics))
   stopifnot(!anyDuplicated(keys), all(grepl("^[a-z][a-z-]*$", keys)))
@@ -12,6 +12,7 @@ test_help <- function() {
                   setdiff(lifecycle_kinds, "correct"))
   stopifnot(all(vapply(operations, operation_help, "") %in% names(guide$cultures$topics)))
   stopifnot(all(c("scope","entry") %in% names(guide$glossary$topics)),
+            all(c("ai-server","models","privacy") %in% names(guide$ask$topics)),
             all(c("corrections","passage-number") %in% names(guide$history$topics)))
   stopifnot(all(c("note","void","plan-from-history") %in% keys))
   html <- as.character(help_page())

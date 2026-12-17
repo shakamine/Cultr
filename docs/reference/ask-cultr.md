@@ -1,0 +1,60 @@
+# Ask Cultr
+
+Ask Cultr is an optional, read-only assistant for finding and comparing records. [Configure a model connection](openai-compatible-api.md) to open it from the header. The [M14 roadmap](roadmap.md#m14--ask-cultr) lists the delivery order and acceptance checks. The shared search is also available to [MCP clients](mcp.md#search-records).
+
+## M14-1 · Shared record lookup
+
+Start with “Which HEK groups did I work on last month?” Search by the performed date in the lab time zone, including ended and archived groups. A group started earlier can qualify. A scheduled task or a later correction alone does not count as work. Keep the existing culture start filters for questions about when a culture started.
+
+1. Extract a validated read-only subset of the [tool contracts](../../src/contracts.R) and [service](../../src/service.R). Call the same R functions directly from Shiny and through MCP. Preserve existing MCP defaults and write paths. Ask Cultr has no access to drafts, commits, receipts, backups, restore, reset, arbitrary SQL or server configuration.
+2. Return compact matches with stable IDs, labels, dates and the matching operation. Support selected fields, short text matches, counts and paging. Fetch details by ID only when relevant. Reuse [history and review](../../src/review.R), [Lineage](../../src/lineage.R) and [Compare](../../src/compare.R) rules for corrected values, shared ancestry and missing observations.
+3. Cover notes, treatments, reference data, stocks, samples and [plans](../../src/plans.R), including pending, canceled, unassigned and completed items. Make edits and void history available on request. Keep voided entries out of normal results.
+
+**First check.** Use a temporary database with an earlier start, a late entry, a reused label and a plan without a linked record. Compare MCP and direct R results under SQLite query-only mode. Check that omitted fields stay out of responses and that existing [review calls](../../tests/test_review.R) still work.
+
+## M14-2 · Connections and models
+
+Keep AI off until configured. Set endpoint URLs, local or external classification and credentials on the Shiny server. Store shared model names, editable profiles and fallback duration separately from culture data. Manage these shared settings in the web UI. Offer Quick, Standard and Deep, plus manual model selection. Remember the selection per browser.
+
+Each profile may name one fallback. Show where data may go, including the fallback. If a shared local-only profile changes to allow external requests, ask that browser for confirmation before sending externally. Never select an unconfigured alternative.
+
+The default fallback interval is 15 minutes. On a transient connection failure, timeout, rate limit or service outage, use the fallback for that profile in this session. Retry the primary on the first request after expiry or on **Retry primary**. Skip fallback for cancellation, invalid configuration, authentication or oversized input. Test with a simulated clock.
+
+Use a nonblocking server-side adapter for OpenAI-compatible endpoints. Start with one active question per session. Run short database reads between model calls and release the transaction before waiting. Check that another browser and MCP remain usable during a delayed response. Discard late replies after cancellation, reset, restore or disconnection.
+
+## M14-3 · Context and search loop
+
+The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, before any external confirmation. Navigation alone sends nothing. The [system prompt and context builder](../../src/ai_context.R) include the lab date and time zone, the current question (up to 4,000 characters), up to five complete recent exchanges (6,000 characters combined) and up to eight recent group IDs. Previous answers can be stale. The model should check current records by ID and clarify ambiguous questions. Automatic summarization is deferred.
+
+Compare selections and Plans filters include up to eight IDs per list. A longer list carries its total count so the model can report what was omitted. Retries and saved conversations preserve the counts.
+
+The [server](../../src/ai_loop.R) accepts only the five [read tools](../../src/ai_tools.R). Each batch uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. An external model may receive the question, recent conversation, page identifiers and retrieved records. A connection test never grants permission to send this information.
+
+Each question allows five search rounds, 12 tool calls and 90 seconds of processing. Results are limited to 8,000 characters per call and 24,000 in total. Oversized results return a suggestion to narrow the query. A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
+
+Warnings remain visible if a later search succeeds on a different topic or the provider cuts an answer short. Cultr skips interrupted tool requests, even if their arguments look complete.
+
+**Context check.** The [browser scenario](../../tests/ai_ask.mjs) asks about H11, navigates to H13 before approval and follows up from H13. The [loop tests](../../tests/test_ai_loop.R) re-read a corrected note, reject a requested write and check repeated queries, size limits, timeout and cancellation.
+
+## M14-4 · Conversation and navigation
+
+Open **Ask Cultr** from the header. The [chat panel](../../src/ai_chat.js) appears on the right on desktop, with a full-screen toggle. Narrow screens start full screen. Selecting an example fills the question box. Send with the arrow or press Enter on desktop. Shift+Enter adds a line.
+
+Use a History button below an answer to open the original group. Cultr builds these buttons from verified query results. A group whose label was reused still opens by its original ID. A missing ID produces a notice. The conversation stays available after closing the panel or opening History.
+
+**Retry** asks the same question again using the original page. **Try another model** does this with a one-time selection. Both keep earlier answers. **New chat** clears the active conversation. The [browser history](../../src/ai_history.js) stores the ten most recently updated conversations per app and supports individual and bulk deletion. History is on by default. Switching it off starts a fresh chat held only in the current tab. Switching it back on starts another fresh chat without saving the private exchanges. Previously saved chats remain available until deleted or evicted.
+
+Chat storage is scoped to the browser profile, site and app path. Operator names do not isolate conversations. Logbook backups, restores and resets leave browser history untouched. Review **Help → Ask Cultr** before sharing a browser or enabling an external model.
+
+## Development checks
+
+- Use synthetic records and a scripted loopback API server for [automated checks](checks.md). Simulate tool calls, errors, delays and fallback. Exercise cancellation, desktop and phone navigation, history on and off, retry, fallback consent and disabled AI without a live model.
+- Reserve live checks for model behavior and integration, including how a question selects tools, resolves an ambiguous group or cites results. Default to GPT-6 Luna (`gpt-6-luna`) for Codex CLI development checks. Report an unavailable model explicitly. This test preference leaves user profiles unchanged.
+
+## M14-5 · OpenAI-compatible API setup
+
+The [setup guide](openai-compatible-api.md) covers server configuration, model choices, external access, fallback and troubleshooting. Cultr uses the same HTTP interface for a hosted API, a local model server or a separately managed gateway. Provider sign-in and process management stay outside Cultr.
+
+## M14-6 · Future work
+
+Review actual lookup usage before deciding whether to add recording or scheduling assistance. Keep the current assistant read-only.

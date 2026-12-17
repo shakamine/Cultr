@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+
+// Use the same controls a reader sees, including the History link on a phone.
+export async function exerciseChat(page,log,screenshot,local,remote) {
+  const click = name => page.click('#ask_' + name);
+  const panel = page.locator('#ask_panel');
+  const answers = panel.locator('.ask-answer');
+  const saved = panel.locator('[data-ask-chat]');
+  const chats = () => page.evaluate(() => localStorage.getItem('cultr.ai.chats.'+location.pathname));
+  const model = () => page.inputValue('#ask_model');
+  const ask = async text => {
+    await page.fill('#ask_prompt',text);
+    await click('send');
+    await answers.first().waitFor();
+  };
+  const selectGroup = async label => {
+    const card = page.locator('#current_table [data-culture-id]').filter({hasText:label});
+    const id = await card.getAttribute('data-culture-id');
+    await card.click();
+    await page.locator(`#details [data-group-id="${id}"]`).waitFor();
+    return id;
+  };
+  const question = 'When was this group last observed?';
+  const id = await selectGroup('H11');
+  await click('open');
+  await page.selectOption('#ask_model',local);
+  await panel.locator('.help-open').click();
+  await page.locator('#help_page[open][data-chapter="ask"]').waitFor();
+  await page.click('#help_back');
+  await screenshot('chat-welcome');
+  await ask(question);
+  assert.match(await answers.first().innerText(),/H11 was last observed .*65%/);
+  assert.deepEqual(await panel.locator('[data-ask-group]').allTextContents(),['H11']);
+  assert.ok((await panel.boundingBox()).x>0);
+  await screenshot('chat-desktop');
+  await page.setViewportSize({width:375,height:667});
+  await screenshot('chat-phone-single');
+  await page.setViewportSize({width:1280,height:720});
+  await page.click('.display-options > summary');
+  await page.click('#theme_choice [data-mode="dark"]');
+  await page.click('.display-options > summary');
+  await screenshot('chat-dark');
+  await page.click('.display-options > summary');
+  await page.click('#theme_choice [data-mode="light"]');
+  await page.click('.display-options > summary');
+  await click('expand');
+  await page.locator('#ask_panel.is-full').waitFor();
+  await screenshot('chat-full');
+  await click('expand');
+  await page.locator('#ask_panel:not(.is-full)').waitFor();
+  await click('close');
+
+  // Trying another model reuses the original question and group, even after
+  // navigating to H13. Approval for a profile cannot authorize a direct model.
+  await selectGroup('H13');
+  await click('open');
+  const start = (await log('/requests')).length;
+  await click('alternate');
+  await page.selectOption('#ask_other',remote);
+  await click('try');
+  await page.locator('#ask_confirm').waitFor();
+  assert.equal((await log('/requests')).length,start);
+  await screenshot('chat-confirm');
+  await click('confirm');
+  await answers.nth(1).waitFor();
+  assert.match(await answers.nth(1).innerText(),/latest observation for H11 .*65%/);
+  await click('retry');
+  await answers.nth(2).waitFor();
+  assert.equal(await answers.nth(2).innerText(),await answers.nth(1).innerText());
+  assert.deepEqual((await log('/requests')).slice(start),Array(4).fill('good'));
+  assert.equal(await model(),local);
+  assert.match(await answers.first().innerText(),/H11 was last observed/);
+  assert.doesNotMatch(await chats(),/last_confluence_pct|last_observed_at|tool_calls/);
+
+  await page.setViewportSize({width:375,height:667});
+  assert.ok(await panel.evaluate(el => el.scrollWidth<=el.clientWidth+1 && el.offsetWidth===innerWidth));
+  await page.waitForFunction(()=>document.getElementById('ask_retry').getBoundingClientRect().bottom <=
+    document.getElementById('ask_composer').getBoundingClientRect().top);
+  await screenshot('chat-phone');
+  const openHistory = async () => {
+    await panel.locator(`[data-ask-group="${id}"]`).last().click();
+    await page.locator(`#source_records [data-history-id="${id}"]`).waitFor();
+    assert.ok(await panel.isHidden());
+  };
+  await openHistory();
+  await screenshot('chat-history-link');
+  await page.locator('#shiny-modal').getByRole('button',{name:'Close',exact:true}).last().click();
+  await page.locator('#shiny-modal').waitFor({state:'detached'});
+
+  // A History action must leave Backup even if Backup would return to Plans.
+  for (const [tab,view,attr] of [['cultures','lineage','data-selected-id'],['plans','compare','data-series']]) {
+    await page.click('#tab_'+tab);
+    await page.click('.display-options > summary');
+    await page.click('#backup_open');
+    await page.locator('#backup_page').waitFor();
+    await click('open');
+    await openHistory();
+    await page.click(`#source_records [data-${view}-id="${id}"]`);
+    await page.locator(`#${view}_page [${attr}="${id}"]`).waitFor();
+    assert.ok(await page.locator('#backup_page').isHidden());
+    assert.equal(await page.locator('.workspace-nav [aria-current=page]').getAttribute('id'),'tab_cultures');
+    await page.click('#'+view+'_close');
+    await page.locator('#inventory_page').waitFor();
+  }
+  await click('open');
+  await answers.nth(2).waitFor();
+  await click('new');
+  assert.equal(await answers.count(),0);
+  const truncated = 'Show the full list.';
+  const warning = panel.locator('.ask-warning').filter({hasText:'output limit'});
+  await ask(truncated);
+  await warning.waitFor();
+  await page.reload();
+  await page.locator('#inventory_title h1').waitFor();
+  await click('open');
+  await click('history');
+  await saved.nth(1).waitFor();
+  await screenshot('chat-saved-phone');
+  await saved.filter({hasText:truncated}).click();
+  await warning.waitFor();
+  await click('history');
+  await saved.filter({hasText:question}).click();
+  await answers.nth(2).waitFor();
+  assert.equal(await model(),local);
+
+  // Turning off history preserves older chats, but a private exchange must
+  // never enter browser storage, even after history is enabled again.
+  await click('history');
+  const original = await chats();
+  await page.uncheck('#ask_remember');
+  await click('back');
+  await ask('Private question');
+  assert.equal(await answers.first().innerText(),'Private reply');
+  await click('close');
+  await click('open');
+  assert.equal(await answers.first().innerText(),'Private reply');
+  assert.equal(await chats(),original);
+  await page.reload();
+  await page.locator('#inventory_title h1').waitFor();
+  await click('open');
+  assert.doesNotMatch(await panel.innerText(),/Private reply/);
+  await click('history');
+  assert.equal(await page.isChecked('#ask_remember'),false);
+  await page.check('#ask_remember');
+  assert.equal(await chats(),original);
+  page.once('dialog',d=>d.accept());
+  await panel.locator('[data-ask-delete]').first().click();
+  assert.equal(await saved.count(),1);
+  page.once('dialog',d=>d.accept());
+  await click('delete_all');
+  assert.equal(await saved.count(),0);
+  assert.equal(JSON.parse(await chats() || '[]').length,0);
+  await click('close');
+  await page.setViewportSize({width:320,height:640});
+  assert.ok(await page.locator('.mast-inner').evaluate(el=>el.getBoundingClientRect().right<=innerWidth &&
+    el.querySelector('#help_open').getBoundingClientRect().right<=innerWidth));
+  await page.setViewportSize({width:1280,height:720});
+  console.log('PASS: visible chat, model retry, History navigation, phone layout, private mode and chat deletion.');
+}

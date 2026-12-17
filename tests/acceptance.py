@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 from codex_client import codex_client, reap
 from probe import free_port, shiny_worker
 
-TOOLS = {"list_cultures", "get_reference_data", "get_culture_history", "get_review_snapshot",
+TOOLS = {"list_cultures", "search_records", "get_reference_data", "get_culture_history", "get_review_snapshot",
          "preview_operation", "commit_operation", "get_operation_result"}
 FIX = json.loads(Path("tests/fixtures/culture.json").read_text())
 

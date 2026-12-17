@@ -658,14 +658,28 @@ commit_draft <- function(db, draft_id, key, ctx) {
   }
 }
 
-dispatch_tool <- function(db, name, args, context) {
-  if (!name %in% names(catalog)) invalid("tool", "Unknown tool.")
-  a <- validate_fields(args, catalog[[name]]$inputSchema)
+# Ask Cultr only receives this entry point and the read catalog.
+dispatch_read_tool <- function(db, name, args=object()) {
+  if (!scalar_text(name) || !name %in% names(read_catalog)) invalid("tool","Unknown read tool.")
+  a <- validate_fields(args,read_catalog[[name]]$inputSchema)
   result <- switch(name,
-    list_cultures = list_cultures(db, a),
+    list_cultures = {
+      result <- list_cultures(db,a)
+      if (length(a$fields)) result$cultures <- lapply(result$cultures,`[`,unique(unlist(a$fields)))
+      result
+    },
+    search_records = search_records(db,a),
     get_culture_history = culture_history(db, a),
     get_reference_data = reference_data(db, a),
-    get_review_snapshot = review_snapshot(db, a),
+    get_review_snapshot = review_snapshot(db, a))
+  c(list(schema_version=1L),result)
+}
+
+dispatch_tool <- function(db, name, args, context) {
+  if (!scalar_text(name) || !name %in% names(catalog)) invalid("tool","Unknown tool.")
+  if (name %in% names(read_catalog)) return(dispatch_read_tool(db,name,args))
+  a <- validate_fields(args, catalog[[name]]$inputSchema)
+  result <- switch(name,
     preview_operation = preview_operation(db, a$operation),
     commit_operation = commit_operation(db, a$draft_id, a$request_id, context),
     get_operation_result = {
