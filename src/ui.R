@@ -141,6 +141,10 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
                 actionButton("new_group",tagList(culture_icon("register_group"),"Register group"),class="btn-primary")))),
       tags$section(class = "panel-box", `aria-label` = "Culture inventory",
         inventory_filters_ui(),
+        conditionalPanel("input.inventory === 'ended' && input.ended_view === 'lineage'",
+          class="lineage-controls ended-controls",
+          selectInput("ended_month","Through",choices=character(),selectize=FALSE),
+          radioButtons("ended_span",tags$span(class="sr-only","Range"),c("1 month"="1","2 months"="2"),inline=TRUE)),
         uiOutput("current_table"), uiOutput("culture_pages")),
       uiOutput("voided_groups")),
       conditionalPanel("output.group_view === 'reference'", id="reference_page", reference_page()),
@@ -364,6 +368,9 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
   inventory <- reactive(input$inventory %||% "active")
+  ended_chart <- reactive(inventory()=="ended" && identical(input$ended_view,"lineage"))
+  ended_months <- reactiveVal(NULL)
+  observeEvent(ended_chart(),page(0L),ignoreInit=TRUE,priority=20)
   grouped <- reactive(inventory()=="active" && isTRUE(input$group_by_lineage))
   origin_filter <- reactiveVal(NULL)
   observeEvent(grouped(),{
@@ -373,22 +380,18 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$inventory_origin,{
     req(grouped())
     id <- input$inventory_origin
-    for (roots in groups()$origins) {
-      if (!id %in% names(roots)) next
-      origin_filter(if (!identical(origin_filter()$id,id)) roots[[id]])
-      page(0L)
-      break
-    }
+    req(scalar_text(id),any(vapply(groups()$origins,function(roots) id %in% names(roots),TRUE)))
+    origin_filter(if (!identical(origin_filter(),id)) id)
+    page(0L)
   })
   observeEvent(input$clear_origin,{origin_filter(NULL); page(0L)})
   last_batch <- reactiveVal(NULL)
   output$inventory_title <- renderUI({
     title <- tags$h1(inventory_name(inventory()))
     if (inventory()!="active") return(title)
-    root <- origin_filter()
     tagList(title,
-      if (!is.null(root)) actionButton("clear_origin",class="origin-filter",
-        label=tagList(culture_icon("lineage"),root$display,"×"),title="Show all lineages"),
+      if (!is.null(origin_filter())) actionButton("clear_origin",class="origin-filter",
+        label=tagList(culture_icon("lineage"),groups()$origin_display %||% "Lineage","×"),title="Show all lineages"),
       if (!is.null(last_batch())) tags$button(type="button",id="review_batch",class="group-link",
         `aria-haspopup`="dialog","Last batch"))
   })
@@ -422,15 +425,27 @@ mount_workspace <- function(input, output, session, db, zone) {
     # A pasted spreadsheet row is a filter. Keep stored fields strictly validated.
     search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
+    if (ended_chart()) {
+      result <- ended_window(db,a$search,isTRUE(input$show_archived),input$ended_month,input$ended_span,zone)
+      ended_months(result$months)
+      result$cultures <- ended_order(result$cultures,result$edges)
+      result$order <- vapply(result$cultures,`[[`,"","id")
+      return(result)
+    }
     order <- inventory_order()
     result <- list_cultures(db,a,show_archived=isTRUE(input$show_archived),prior_ids=isolate(order()),
-      group_by_lineage=grouped(),origin_id=origin_filter()$id)
+      group_by_lineage=grouped(),origin_id=origin_filter())
     if (a$status=="ended")
       result$outcomes <- ended_outcomes(db,vapply(head(result$cultures,20L),`[[`,"","id"))
     order(result$flat_order %||% result$order)
     result
   })
-  visible <- reactive(head(groups()$cultures, 20L))
+  # Only replace choices when a search or record change affects the list.
+  # Echoing every selection can overwrite a newer keyboard selection.
+  observeEvent(ended_months(),{
+    updateSelectInput(session,"ended_month",choices=ended_months(),selected=groups()$month)
+  })
+  visible <- reactive(if (ended_chart()) groups()$cultures else head(groups()$cultures,20L))
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
   show_saved_group <- function(id,search,status="active") {
     if (!is.null(origin_filter()) && !id %in% groups()$order) origin_filter(NULL)
@@ -567,8 +582,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
+    if (ended_chart()) return(ended_timeline(groups(),selected_id(),zone))
     grid <- inventory()=="active" && !identical(input$culture_view,"list")
-    sections <- if (grouped()) lineage_sections(rows,zone,groups(),origin_filter()$id)
+    sections <- if (grouped()) lineage_sections(rows,zone,groups(),origin_filter())
     culture_inventory(rows,selected_id(),zone,grid,outcomes=groups()$outcomes,sections=sections)
   })
   observeEvent(input$read_stock, {
@@ -579,7 +595,10 @@ mount_workspace <- function(input, output, session, db, zone) {
       review_stock(s,s$frozen_at,zone),
       footer=modalButton("Close")))
   })
-  output$culture_pages <- renderUI(page_controls("groups", page(), length(if (inventory() == "frozen") stocks() else groups()$cultures) > 20L))
+  output$culture_pages <- renderUI({
+    if (!ended_chart())
+      page_controls("groups",page(),length(if (inventory()=="frozen") stocks() else groups()$cultures)>20L)
+  })
   output$voided_groups <- renderUI({
     if (inventory()!="ended") return(NULL)
     version()

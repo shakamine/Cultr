@@ -144,6 +144,50 @@ label_order <- function(labels) {
   order(key,tolower(labels),labels,method="radix")
 }
 
+# Match current and former names with the same case conversion as label
+# reservations. SQLite lower() handles ASCII only.
+inventory_search_column <- function(search) {
+  if (!is.null(search)) paste0(", g.label || ' ' || l.name || ' ' ||
+    coalesce(l.clone,'') || ' ' || coalesce(g.location,'') || ' ' ||
+    coalesce(",archive_original_sql,",'') || char(10) ||
+    coalesce((SELECT group_concat(p.label,char(10)) FROM (",previous_labels_sql,") p
+      WHERE p.group_id=g.id),'') AS search_text")
+}
+
+inventory_search_rows <- function(rows,search) {
+  if (!nrow(rows) || is.null(search)) return(rows)
+  rows[grepl(label_keys(search),label_keys(rows$search_text),fixed=TRUE),,drop=FALSE]
+}
+
+# Offer only months containing matching ends. Never split a branch at the
+# ordinary list's page boundary. A two-month view includes the preceding month.
+ended_window <- function(db,search,show_archived,month,span,zone) {
+  DBI::dbWithTransaction(db,{
+    filters <- inventory_filters(list(status="ended"),!show_archived)
+    sql <- paste("SELECT g.id,z.occurred_at",inventory_search_column(search),
+      "FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
+       JOIN cell_lines l ON l.id=e.cell_line_id",group_exit_sql,filters$sql)
+    matches <- do.call(query,c(list(db,sql),filters$params))
+    matches <- inventory_search_rows(matches,search)
+    days <- local_day(matches$occurred_at,zone)
+    months <- sort(unique(substr(days,1L,7L)),decreasing=TRUE)
+    if (!length(months)) {
+      list(months=character(),cultures=list(),order=character())
+    } else {
+      if (!isTRUE(month %in% months)) month <- months[1L]
+      first <- as.Date(paste0(month,"-01"))
+      from <- as.character(if (identical(span,"2")) seq(first,by="-1 month",length.out=2L)[2L] else first)
+      to <- as.character(seq(first,by="month",length.out=2L)[2L]-1L)
+      ids <- matches$id[days>=from & days<=to]
+      result <- ended_lineage_data(db,ids,from,to,zone)
+      result$months <- months
+      result$month <- month
+      result$window <- c(from,to)
+      result
+    }
+  })
+}
+
 list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
                           group_by_lineage=FALSE, origin_id=NULL) {
   # Compare calendar days and precise durations in the same units as the UI.
@@ -193,15 +237,8 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
   }
   # The inventory keeps only the order of matching IDs between saves. Append
   # newcomers after the survivors, then fetch fresh details for this page.
-  # SQLite lower() handles ASCII only. Match current and former names with
-  # the same case conversion as label reservations, before slicing the page.
-  search_text <- if (!is.null(a$search)) paste0(", g.label || ' ' || l.name || ' ' ||
-    coalesce(l.clone,'') || ' ' || coalesce(g.location,'') || ' ' ||
-    coalesce(",archive_original_sql,",'') || char(10) ||
-    coalesce((SELECT group_concat(p.label,char(10)) FROM (",previous_labels_sql,") p
-      WHERE p.group_id=g.id),'') AS search_text")
   from <- if (sort=="label_asc") paste(base_joins,filters$sql) else sorted
-  sql <- paste("SELECT g.id,g.label",search_text,from)
+  sql <- paste("SELECT g.id,g.label",inventory_search_column(a$search),from)
   rows <- do.call(query,c(list(db,sql),args))
   if (group_by_lineage) {
     origins <- inventory_origins(db,rows$id)
@@ -211,16 +248,18 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
       rows$search_text <- paste(rows$search_text,labels,sep="\n")
     }
   }
-  if (!is.null(a$search) && nrow(rows))
-    rows <- rows[grepl(label_keys(a$search),label_keys(rows$search_text),fixed=TRUE),,drop=FALSE]
+  rows <- inventory_search_rows(rows,a$search)
   matches <- if (sort=="label_asc") rows$id[label_order(rows$label)] else rows$id
   ids <- if (is.null(prior_ids)) matches else union(intersect(prior_ids,matches),matches)
   if (group_by_lineage) {
     # Keep the flat order for the next refresh. Each set of origins gets one
     # section, ordered by its first match, before the page boundary is applied.
     flat_order <- ids
-    if (!is.null(origin_id))
-      ids <- ids[vapply(origins[ids],function(roots) origin_id %in% names(roots),TRUE)]
+    if (!is.null(origin_id)) {
+      # Use the current origin name even when a search hides every match.
+      members <- names(origins)[vapply(origins,function(roots) origin_id %in% names(roots),TRUE)]
+      ids <- ids[ids %in% members]
+    }
     keys <- vapply(origins[ids],function(roots) paste(names(roots),collapse="+"),"")
     ids <- ids[order(match(keys,unique(keys)))]
   }
@@ -232,6 +271,8 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
   if (!is.null(prior_ids)) result$order <- ids
   if (group_by_lineage) {
     result$flat_order <- flat_order
+    if (!is.null(origin_id) && length(members))
+      result$origin_display <- origins[[members[1L]]][[origin_id]]$display
     result$origins <- origins[page_ids]
     result$keys <- keys[page_ids]
   }

@@ -92,6 +92,23 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   }
   await page.selectOption('#inventory','active');
   await sections.first().waitFor();
+  // Correcting an origin must refresh both the section and the clear button
+  // without dropping the pooled descendant from the selected lineage.
+  await page.setViewportSize({width:1280,height:850});
+  await origin('G04').click();
+  await ordered(['G04','G08','G06']);
+  await openGroup('G04');
+  await tap('#details [data-event-kind=register_group] [data-correct-id]');
+  await change('#edit_group_label','Corrected');
+  await click('save_record');
+  await click('commit');
+  await page.locator('#details h2').filter({hasText:'Corrected'}).waitFor();
+  await click('back_to_cultures');
+  await origin('Corrected').waitFor();
+  assert.match(await page.locator('#clear_origin').innerText(),/Corrected/);
+  await ordered(['Corrected','G08','G06']);
+  await click('clear_origin');
+  await sections.last().waitFor();
   await toggle.click();
   await page.reload();
   await table.locator('.culture-card').first().waitFor();

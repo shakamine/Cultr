@@ -71,6 +71,8 @@ test_inventory_origins <- function() {
   }
   first <- page(limit=1L)
   second <- page(offset=1L,limit=1L,prior=first$flat_order)
+  hidden <- page(search="absent",origin_id=external)
+  stopifnot(!length(hidden$cultures),identical(hidden$origin_display,paste("Vial ·",substr(external,1,8))))
   stopifnot(identical(first$order,c(branch,fresh,joint,next_group,root)),
     identical(first$flat_order,c(branch,joint,next_group,root,fresh)),
     identical(first$order,second$order),first$cultures[[1]]$id==branch,second$cultures[[1]]$id==fresh,

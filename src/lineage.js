@@ -9,11 +9,11 @@ $(function () {
     return Array.from(point.querySelectorAll('.sr-only'), ({textContent}) =>
       observation ? textContent.trim().replace(/\s+/g, ' ') : textContent).join('\n');
   }
-  function fitMarkers() {
-    for (const mark of view.querySelectorAll('.tree-mark')) mark.title = markerTitle(mark);
-    const width = view.querySelector('.lineage-track')?.clientWidth;
+  function fitMarkers(chart) {
+    for (const mark of chart.querySelectorAll('.tree-mark')) mark.title = markerTitle(mark);
+    const width = chart.querySelector('.lineage-track')?.clientWidth;
     if (!width) return;
-    for (const track of view.querySelectorAll('.lineage-track')) {
+    for (const track of chart.querySelectorAll('.lineage-track')) {
       const previous = new Map();
       const freezes = new Map();
       for (const point of track.querySelectorAll('.lineage-point')) {
@@ -44,15 +44,16 @@ $(function () {
       // Merged stocks share the visible marker on this parent only. The
       // right edge stays at the child's entry time as the chart resizes.
       if (freezes.size) {
-        const id = track.closest('[data-lineage-group]').dataset.lineageGroup;
-        for (const link of view.querySelectorAll('.lineage-link.thaw[data-parent-id="' + id + '"]')) {
+        const lane = track.closest('.lineage-lane').dataset;
+        const id = lane.lineageGroup || lane.endedId;
+        for (const link of chart.querySelectorAll('.lineage-link.thaw[data-parent-id="' + id + '"]')) {
           link.style.left = freezes.get(link.dataset.stockId);
         }
       }
     }
   }
   function fitView() {
-    fitMarkers();
+    fitMarkers(view);
     const viewport = view.querySelector('.tree-viewport');
     if (!viewport) return;
     const group = viewport.querySelector('[aria-current=true]');
@@ -63,10 +64,13 @@ $(function () {
   }
   new ResizeObserver(fitView).observe(view);
   new MutationObserver(fitView).observe(view, {childList: true});
-  document.addEventListener('cultr-count-format', fitMarkers);
+  document.addEventListener('cultr-count-format', () => fitMarkers(view));
 
   const inventory = document.getElementById('inventory_page');
   const table = document.getElementById('current_table');
+  const fitEnded = () => { if (table.querySelector('.ended-timeline')) fitMarkers(table); };
+  new ResizeObserver(fitEnded).observe(table);
+  new MutationObserver(fitEnded).observe(table,{childList:true});
   const rail = document.getElementById('group_rail');
   const send = (name,value) => Shiny.setInputValue(name,value,{priority:'event'});
   let listTop = 0, tableTop = 0, railTop = 0;

@@ -57,17 +57,9 @@ inventory_origins <- function(db,ids) {
   lapply(split(rows$id,factor(rows$group_id,levels=unique(ids))),function(keys) catalog[keys])
 }
 
-# Each transfer creates a new group. Following incoming links therefore includes
-# all contributors to a pool, even when several paths share an earlier source.
-# UNION visits each stable group ID once, including in the bidirectional view.
-lineage_groups <- function(db, group_id, family) {
-  downstream <- if (family) "UNION SELECT r.child_id FROM members m
-      JOIN group_relations r ON r.parent_id=m.id" else ""
-  query(db,paste0("WITH RECURSIVE members(id) AS (
-      SELECT ? UNION SELECT r.parent_id FROM members m
-      JOIN group_relations r ON r.child_id=m.id
-      ",downstream,"
-    ), ",group_entries_sql,"
+# Both timelines supply members(id). Entry order places every source before
+# its descendants, even when several transfers share a performed date.
+lineage_groups_sql <- paste0(group_entries_sql,"
     SELECT g.id,g.label,g.episode_id,g.quantity,g.status,v.name AS vessel,v.unit AS quantity_unit,
       l.name AS cell_line,l.clone,ep.passage,ep.started_at,ep.started_on,ep.start_precision,
       g.entry_event_id,g.entry_kind,g.entry_at,g.entry_position,g.entry_quantity,
@@ -82,24 +74,37 @@ lineage_groups <- function(db, group_id, family) {
     JOIN vessels v ON v.id=g.vessel_id
     ",group_exit_sql,"
     WHERE g.id IN (SELECT id FROM members)
-    ORDER BY g.entry_order,g.group_order"),group_id)
+    ORDER BY g.entry_order,g.group_order")
+
+# Each transfer creates a new group. Following incoming links therefore includes
+# all contributors to a pool, even when several paths share an earlier source.
+# UNION visits each stable group ID once, including in the bidirectional view.
+# Stop at each branch's own Thaw, even when pooled sources thawed on different days.
+lineage_groups <- function(db, group_id, family, since_thaw=FALSE) {
+  query(db,paste0("WITH RECURSIVE links AS (
+      SELECT parent_id,child_id FROM group_relations WHERE NOT ? OR relation!='thaw'
+    ), members(id) AS (
+      SELECT ?
+      UNION SELECT r.parent_id FROM members m JOIN links r ON r.child_id=m.id
+      UNION SELECT r.child_id FROM members m JOIN links r ON r.parent_id=m.id WHERE ?
+    ), ",lineage_groups_sql),since_thaw,group_id,family)
 }
 
 # A thaw can occur after the source group ends. Stop its history at the freeze.
 # Each suspension source is one group. The parents column counts vessels.
-lineage_edges <- function(db, ids) {
+lineage_edges <- function(db, ids, since_thaw=FALSE) {
   edges <- query(db,"SELECT r.parent_id,r.child_id,r.relation,r.event_id,e.kind,e.occurred_at,
       source.id AS source_event_id,source.occurred_at AS source_at,source.rowid AS source_order,
       source.sort_at AS source_position,e.sort_at,
-      t.stock_id,t.used_vials,s.id AS suspension_id,
+      t.stock_id,f.label AS stock_label,t.used_vials,s.id AS suspension_id,
       (SELECT count(*) FROM suspension_sources ss WHERE ss.suspension_id=s.id)>1 AS pooled
     FROM group_relations r JOIN ordered_events e ON e.id=r.event_id
     LEFT JOIN thaw_draws t ON t.event_id=r.event_id
     LEFT JOIN frozen_stocks f ON f.id=t.stock_id
     JOIN ordered_events source ON source.id=COALESCE(f.freeze_event_id,r.event_id)
     LEFT JOIN suspensions s ON s.event_id=source.id
-    WHERE r.child_id IN (SELECT value FROM json_each(?))
-    ORDER BY e.rowid,r.rowid",ids)
+    WHERE r.child_id IN (SELECT value FROM json_each(?)) AND (NOT ? OR r.relation!='thaw')
+    ORDER BY e.rowid,r.rowid",ids,since_thaw)
   edges$pooled <- as.logical(edges$pooled)
   edges
 }
@@ -148,15 +153,16 @@ lineage_events <- function(db, groups, edges, observe, feed) {
     ORDER BY e.sort_at,e.rowid",json(limits),json(as.list(ids[!is.na(ids)])),observe,feed)
 }
 
-lineage_data <- function(db, group_id, scope="ancestors", observe=FALSE, feed=FALSE) {
+lineage_data <- function(db, group_id, scope="ancestors", observe=FALSE, feed=FALSE, since_thaw=FALSE) {
   if (!scalar_text(scope) || !scope %in% c("ancestors","family"))
     invalid("scope","Choose Ancestors or Family.")
   family <- scope=="family"
+  since_thaw <- isTRUE(since_thaw)
   # Keep the branch, corrections and event filters on one SQLite snapshot.
   DBI::dbWithTransaction(db,{
-    groups <- lineage_groups(db,group_id,family)
+    groups <- lineage_groups(db,group_id,family,since_thaw)
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
-    edges <- lineage_edges(db,json(as.list(groups$id)))
+    edges <- lineage_edges(db,json(as.list(groups$id)),since_thaw)
     groups$cutoff <- NA_integer_
     groups$truncated <- FALSE
     if (!family && nrow(edges)) {
@@ -172,13 +178,14 @@ lineage_data <- function(db, group_id, scope="ancestors", observe=FALSE, feed=FA
       groups$exit_event_id[limited] <- groups$exit_kind[limited] <- NA_character_
     }
     events <- lineage_events(db,groups,edges,isTRUE(observe),isTRUE(feed))
-    freeze <- events$id[events$kind %in% c("freeze","passage") & !is.na(events$stock_id)]
+    # A managed Thaw still names its stock when the Freeze is outside the range.
+    stock_ids <- unique(events$stock_id[!is.na(events$stock_id)])
     stocks <- query(db,"SELECT s.id,s.label,s.freeze_event_id,e.group_id,e.occurred_at AS frozen_at,
         s.initial_vials,s.remaining_vials
       FROM frozen_stocks s JOIN ordered_events e ON e.id=s.freeze_event_id
-      WHERE s.freeze_event_id IN (SELECT value FROM json_each(?))
-      ORDER BY e.sort_at,e.rowid",json(as.list(freeze)))
-    groups$cutoff <- edges$source_order <- NULL
+      WHERE s.id IN (SELECT value FROM json_each(?))
+      ORDER BY e.sort_at,e.rowid",json(as.list(stock_ids)))
+    groups$cutoff <- edges$source_order <- edges$stock_label <- NULL
     events <- lapply(records(events),function(e) {
       if (!is.null(e$freeze_sources)) e$freeze_sources <- decode(e$freeze_sources)
       e

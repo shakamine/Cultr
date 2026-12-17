@@ -16,6 +16,45 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   for (const parent of ['G04','G05']) {
     assert.deepEqual(await row(parent).locator('.ended-links button').allInnerTexts(),['G06','Stock · Lot C']);
   }
+  const chart = list.locator('.ended-timeline');
+  const lane = name => chart.locator('.lineage-lane').filter({has:page.locator('[data-culture-id]').filter({hasText:name})});
+  await fill('ended_view','lineage');
+  await lane('G02').waitFor();
+  await page.locator('#ended_month option[value="2026-12"]').waitFor({state:'attached'});
+  assert.equal(await page.locator('#ended_month').inputValue(),'2026-12');
+  assert.equal(await lane('G02').locator('time').innerText(),'2026-12-06 Sun');
+  assert.equal(await chart.locator('.lineage-link.passage').count(),1);
+  assert.equal(await chart.locator('.lineage-link.thaw').count(),1);
+  assert.equal(await lane('Earlier').count(),0);
+  for (const width of [1280,390,320]) {
+    await page.setViewportSize({width,height:850});
+    assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+      document.documentElement.scrollWidth<=innerWidth+1),'lineage fits '+width);
+    await screenshot('ended-lineage-'+width);
+  }
+  await fill('ended_span','2');
+  await lane('Earlier').locator('.earlier').waitFor();
+  await lane('G02').locator('[data-lineage-id]').click();
+  await page.locator('#lineage_view .lineage-summary').waitFor();
+  await click('back_to_cultures');
+  await lane('Earlier').waitFor();
+  await page.setViewportSize({width:1280,height:850});
+  // A response to one month must not overwrite a newer selection.
+  const option = await page.locator('#ended_month option[value="2026-11"]').elementHandle();
+  await fill('ended_month','2026-11');
+  await lane('G02').waitFor({state:'detached'});
+  assert.ok(await option.evaluate(el=>el.isConnected),'unchanged month choices stay in place');
+  await lane('Earlier').waitFor();
+  await fill('search','G03');
+  await lane('G03').waitFor();
+  assert.equal(await chart.locator('.lineage-link').count(),0);
+  await lane('G03').locator('[data-culture-id]').click();
+  await page.locator('#details .history-list').filter({hasText:'Project complete'}).waitFor();
+  await click('back_to_cultures');
+  await chart.waitFor();
+  await fill('search','');
+  await fill('ended_view','list');
+  await row('G01').waitFor();
   for (const width of [1280,360]) {
     await page.setViewportSize({width,height:850});
     assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));

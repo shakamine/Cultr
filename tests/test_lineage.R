@@ -12,6 +12,13 @@ test_lineage <- function() {
   at <- function(day) sprintf("2026-01-%02dT12:00:00Z",day)
   child <- function(x,i=1L) x$children[[i]]$group_id
   ids <- function(rows,key="id") vapply(rows,`[[`,"",key)
+  # Two branches passaged on the same date must stay beside their own
+  # descendants, even if an unrelated pooled family shares the window.
+  same_day <- lapply(LETTERS[1:8],function(id) list(id=id,exit_position=at(20)))
+  links <- Map(function(parent,child)
+    list(parent_id=parent,child_id=child,source_position=at(12)),
+    c("A","A","B","C","F","G"),c("B","C","D","E","H","H"),USE.NAMES=FALSE)
+  stopifnot(identical(ids(ended_order(same_day,links)),c("A","B","D","C","E","F","G","H")))
   one <- function(rows,id) {
     found <- rows[ids(rows)==id]
     stopifnot(length(found)==1L)
@@ -26,6 +33,10 @@ test_lineage <- function() {
     nodes <- find("button")
     nodes <- nodes[nzchar(attrs(nodes,"data-lineage-group"))]
     groups <- attrs(nodes,"data-lineage-group")
+    passage <- find(if (mode=="tree") ".tree-passage" else ".lineage-passage")
+    numbers <- vapply(passage,function(tag) tag$children[[1L]],"",USE.NAMES=FALSE)
+    expected <- vapply(groups,function(key) one(view$groups,key)$passage %||% NA_integer_,0,USE.NAMES=FALSE)
+    stopifnot(identical(numbers,ifelse(is.na(expected),"P?",paste0("P",expected))))
     stopifnot(!anyDuplicated(groups),setequal(groups,ids(view$groups)),
               identical(groups[attrs(nodes,"aria-current")=="true"],id),
               identical(attrs(find(".lineage-summary"),"data-selected-id"),id))
@@ -62,8 +73,7 @@ test_lineage <- function() {
     for (edge in view$edges) {
       link <- paths[parents==edge$parent_id & children==edge$child_id]
       kind <- if (edge$relation=="passage" && edge$pooled) "pool" else edge$relation
-      stopifnot(length(link)==1L,identical(attrs(link,"class"),
-        if (mode=="tree") kind else paste("lineage-link",kind)))
+      stopifnot(length(link)==1L,kind %in% strsplit(attrs(link,"class")," ")[[1L]])
       if (edge$relation!="thaw") next
       node <- nodes[[match(edge$parent_id,groups)]]
       points <- htmltools::tagQuery(node)$find(if (mode=="tree") ".tree-stock" else ".lineage-point")$selectedTags()
@@ -147,6 +157,13 @@ test_lineage <- function() {
     }
   }
   family <- lineage_data(db,tracked,"family",TRUE,TRUE)
+  for (mode in c("timeline","tree")) {
+    chart <- htmltools::tagQuery(tags$div(lineage_view(family,tracked,"UTC",mode)))
+    highlighted <- chart$find(".is-ancestor")$selectedTags()
+    attr_ids <- function(key) unlist(lapply(highlighted,function(tag) tag$attribs[[key]]))
+    stopifnot(setequal(attr_ids("data-lineage-group"),c(root,left)),
+              setequal(attr_ids("data-child-id"),c(left,tracked)))
+  }
   stopifnot(setequal(ids(family$groups),c(root,child(sibling),left,right,tracked)),
             all(c(late$event_id,late_feed$event_id,sibling$event_id) %in% ids(family$events)),
             sum(ids(family$events)==early$event_id)==1L,identical(base,lineage_data(db,tracked)),
@@ -170,6 +187,12 @@ test_lineage <- function() {
                additional_pooled_sources=list(list(group_id=right,harvested=1L)),outputs=list(output("First"),output("More",2L)))
   post_pool <- reading(right,6,80)
   added <- child(pool,2L)
+  # Every source forks independently. Only the arms into the selected child light up.
+  pooled <- lineage_data(db,added,"family")
+  chart <- htmltools::tagQuery(tags$div(lineage_view(pooled,added,"UTC")))
+  stopifnot(length(chart$find(".lineage-stem.pool")$selectedTags())==2L,
+            length(chart$find(".lineage-link.pool.arm")$selectedTags())==4L,
+            length(chart$find(".lineage-link.pool.arm.is-ancestor")$selectedTags())==2L)
   stopifnot(is.null(one(cards(),added)$treatment),one(cards(),added)$treatment_count==0L)
   path <- lineage_data(db,added,observe=TRUE,feed=TRUE)
   inputs <- Filter(function(e) e$child_id==added,path$edges)

@@ -121,8 +121,17 @@ browser_fixture <- function(path,scenario) {
     entry <- save("passage",list(group_id=source,harvested=1L,occurred_at="2026-12-07T03:30Z",
       freeze=list(label="Lot B",vials=2L,storage_location="Box B",cells_per_vial=200L),
       outputs=list(list(label="G03",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
-    if (scenario=="ended")
+    if (scenario=="ended") {
       save("end",list(group_id=entry$children[[1L]]$group_id,quantity=1L,occurred_at="2026-12-08",note="Project complete"))
+      draw <- save("thaw",list(stock_id=entry$stock_id,label="From B",vials=1L,
+        vessel_id=group$vessel_id,quantity=1L,occurred_at="2026-12-10"))
+      save("end",list(group_id=draw$entity_id,quantity=1L,occurred_at="2026-12-14",note="Review complete"))
+      prior <- group
+      prior$label <- "Earlier"
+      prior$started_on <- "2026-10-30"
+      old <- save("register_group",prior)
+      save("end",list(group_id=old$entity_id,quantity=1L,occurred_at="2026-11-25"))
+    }
     group$passage <- 3L
     group$label <- "G04"
     primary <- save("register_group",group)$entity_id

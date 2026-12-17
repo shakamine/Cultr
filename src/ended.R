@@ -19,3 +19,23 @@ ended_outcomes <- function(db,ids) {
     row
   }),rows$id)
 }
+
+# ended_window selects these IDs by local end day in the same read transaction.
+ended_lineage_data <- function(db,ids,from,to,zone) {
+  groups <- query(db,paste0("WITH members(id) AS (SELECT value FROM json_each(?)), ",
+    lineage_groups_sql),json(as.list(ids)))
+  if (!nrow(groups)) return(list(cultures=list(),edges=list(),outcomes=list()))
+  groups$truncated <- FALSE
+
+  # A partial Freeze can predate the window even if the Thaw and both
+  # groups' final operations fall within it.
+  in_range <- function(at) {
+    day <- local_day(at,zone)
+    !is.na(day) & day>=from & day<=to
+  }
+  edges <- lineage_edges(db,json(as.list(groups$id)))
+  edges <- edges[edges$parent_id %in% groups$id & in_range(edges$source_at) &
+                   in_range(edges$occurred_at),]
+  edges$source_order <- NULL
+  list(cultures=records(groups),edges=records(edges),outcomes=ended_outcomes(db,groups$id))
+}

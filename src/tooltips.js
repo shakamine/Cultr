@@ -24,6 +24,9 @@
     stock_search: 'Filter by stock label, cell line, source group or storage location.',
     culture_sort: 'Choose the order of groups in both the list and grid.',
     group_by_lineage: 'Group active cultures by the most recent Thaw or registration.',
+    ended_view: 'See the full list or trace transfers between groups that ended in a calendar window.',
+    ended_month: 'Choose the last month. Only months with matching ended cultures appear.',
+    ended_span: 'Include the selected month alone or the previous month as well.',
     masters: 'Add or edit the cell lines and vessels shared by culture records.',
     new_group: 'Add an existing culture and its starting details to the active inventory.',
     external_thaw: 'Create a group from vials outside Cultr’s frozen stock.',
@@ -93,6 +96,7 @@
 
     lineage_mode: 'View events over time or trace connections between groups in the family tree.',
     lineage_scope: 'Ancestors follows the paths to this group. Family adds related branches and descendants.',
+    lineage_since_thaw: 'Start each branch at its latest Thaw or registration. Leave earlier stock sources out of the chart.',
     lineage_observe: 'Show or hide observation markers in this view.',
     lineage_feed: 'Show or hide medium change markers in this view.',
     previous_group: 'Return to the previous group in this view.',

@@ -130,7 +130,15 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await checkFit('desktop-lineage');
   await tap('#lineage_scope label:has(input[value=family])');
   await until(`document.querySelectorAll('${lanes}').length===4 && ` + selected(child),'sibling visible in Family');
+  assert.equal(await page.locator('.lineage-stem.split').count(),1);
+  assert.equal(await page.locator('.lineage-link.arm.split').count(),2);
+  assert.equal(await page.locator('.lineage-link.arm.split.is-ancestor').count(),1);
+  await checkFit('desktop-lineage-branches');
   await switchMode('tree', child, 'family', true, true);
+  assert.equal(await page.locator('.tree-group.is-ancestor').count(),2);
+  assert.equal(await page.locator('.lineage-tree path.is-ancestor').count(),2);
+  const labelBox = await page.locator(lane(child)+' .tree-operation').boundingBox();
+  assert.ok(labelBox.y+labelBox.height < (await page.locator(lane(child)).boundingBox()).y);
   await checkFit('desktop-lineage-tree');
   // The two G02 records have different owners. Editing a linked transfer
   // must not expose the passage number of the identically named parent.
@@ -334,4 +342,13 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     }, thaw);
     assert.ok(links, mode+' keeps pooled passage links and starts both thaw links at the stock markers');
   }
+  await click('lineage_since_thaw');
+  await until(`document.querySelectorAll('${lanes}').length===1 && ` + selected(thaw),'only this thaw');
+  assert.match(await page.locator('.lineage-summary').innerText(),/Frozen stock · Joint stock/);
+  await switchMode('timeline',thaw,'family',false,false);
+  assert.equal(await page.locator('#lineage_since_thaw').isChecked(),true);
+  await click('lineage_since_thaw');
+  await page.locator('.lineage-key .pool').waitFor();
+  assert.equal(await page.locator('.lineage-link.thaw.is-ancestor').count(),2);
+  assert.equal(await page.locator('.lineage-link.pool.is-ancestor').count(),0);
 }
