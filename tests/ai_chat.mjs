@@ -30,7 +30,12 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await screenshot('chat-welcome');
   await ask(question);
   assert.match(await answers.first().innerText(),/H11 was last observed .*65%/);
-  assert.deepEqual(await panel.locator('[data-ask-group]').allTextContents(),['H11']);
+  const chatHistory = panel.getByRole('button',{name:'Chat history',exact:true});
+  const groupHistory = panel.getByRole('button',{name:'H11',exact:true});
+  assert.equal(await panel.locator('[data-ask-group]').count(),1);
+  assert.equal(await groupHistory.getAttribute('data-ask-group'),id);
+  assert.ok(await chatHistory.locator('svg[aria-hidden="true"]').isVisible());
+  assert.ok(await groupHistory.locator('svg[aria-hidden="true"]').isVisible());
   assert.ok((await panel.boundingBox()).x>0);
   await screenshot('chat-desktop');
   await page.setViewportSize({width:375,height:667});

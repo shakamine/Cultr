@@ -196,15 +196,20 @@ reference_diff <- function(previous,replacement,render=function(label,before,aft
   changed <- Filter(function(key) json(previous[[key]])!=json(replacement[[key]]),names(previous))
   lapply(changed,function(key) render(gsub("_"," ",key),previous[[key]] %||% "(empty)",replacement[[key]] %||% "(empty)"))
 }
-data_table <- function(headers, rows) {
+data_table <- function(headers, rows, sections=NULL) {
   # Mobile cards repeat column names next to the corresponding cells.
   rows <- lapply(rows, function(row) {
     row$children <- Map(function(cell, name) htmltools::tagAppendAttributes(cell, `data-column`=name),
                         row$children, headers)
     row
   })
+  # A single set of column headers keeps the rows aligned across sections.
+  body <- if (is.null(sections)) tags$tbody(rows) else lapply(sections,function(section) {
+    tags$tbody(tags$tr(tags$th(scope="rowgroup",colspan=length(headers),section$heading)),
+      rows[section$indices])
+  })
   div(class="table-scroll", tags$table(class="record-table",
-    tags$thead(tags$tr(lapply(headers, function(h) tags$th(scope="col",h)))), tags$tbody(rows)))
+    tags$thead(tags$tr(lapply(headers, function(h) tags$th(scope="col",h)))), body))
 }
 page_controls <- function(prefix, offset, has_next) {
   if (!offset && !has_next) return(NULL)
@@ -359,12 +364,33 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
   inventory <- reactive(input$inventory %||% "active")
+  grouped <- reactive(inventory()=="active" && isTRUE(input$group_by_lineage))
+  origin_filter <- reactiveVal(NULL)
+  observeEvent(grouped(),{
+    origin_filter(NULL)
+    page(0L)
+  },ignoreInit=TRUE,priority=20)
+  observeEvent(input$inventory_origin,{
+    req(grouped())
+    id <- input$inventory_origin
+    for (roots in groups()$origins) {
+      if (!id %in% names(roots)) next
+      origin_filter(if (!identical(origin_filter()$id,id)) roots[[id]])
+      page(0L)
+      break
+    }
+  })
+  observeEvent(input$clear_origin,{origin_filter(NULL); page(0L)})
   last_batch <- reactiveVal(NULL)
   output$inventory_title <- renderUI({
     title <- tags$h1(inventory_name(inventory()))
-    if (inventory()!="active" || is.null(last_batch())) return(title)
-    tagList(title,tags$button(type="button",id="review_batch",class="group-link",
-                              `aria-haspopup`="dialog","Last batch"))
+    if (inventory()!="active") return(title)
+    root <- origin_filter()
+    tagList(title,
+      if (!is.null(root)) actionButton("clear_origin",class="origin-filter",
+        label=tagList(culture_icon("lineage"),root$display,"×"),title="Show all lineages"),
+      if (!is.null(last_batch())) tags$button(type="button",id="review_batch",class="group-link",
+        `aria-haspopup`="dialog","Last batch"))
   })
   observeEvent(input$inventory, {page(0L); selected_id(NULL)}, ignoreInit = TRUE, priority=20)
   observeEvent(input$show_archived,page(0L),ignoreInit=TRUE,priority=20)
@@ -381,7 +407,9 @@ mount_workspace <- function(input, output, session, db, zone) {
   # changes to the underlying records and switching grid/list keep the order.
   inventory_order <- reactive({
     inventory()
-    input$search
+    # Grouping also searches origin labels. Re-sort if switching changes
+    # the search domain so the additional matches land in the right place.
+    if (!blank(input$search)) grouped()
     input$culture_sort
     input$show_archived
     input$inventory_reopened
@@ -395,15 +423,17 @@ mount_workspace <- function(input, output, session, db, zone) {
     search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
     order <- inventory_order()
-    result <- list_cultures(db,a,show_archived=isTRUE(input$show_archived),prior_ids=isolate(order()))
+    result <- list_cultures(db,a,show_archived=isTRUE(input$show_archived),prior_ids=isolate(order()),
+      group_by_lineage=grouped(),origin_id=origin_filter()$id)
     if (a$status=="ended")
       result$outcomes <- ended_outcomes(db,vapply(head(result$cultures,20L),`[[`,"","id"))
-    order(result$order)
+    order(result$flat_order %||% result$order)
     result
   })
   visible <- reactive(head(groups()$cultures, 20L))
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
   show_saved_group <- function(id,search,status="active") {
+    if (!is.null(origin_filter()) && !id %in% groups()$order) origin_filter(NULL)
     change_search <- !identical(input$search,search)
     # A successor that reuses its source's label can inherit an automatic filter.
     automatic <- change_search || !is.null(auto_filter_id())
@@ -532,11 +562,14 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (inventory()=="active") invalidateLater(60000, session)
     rows <- visible()
-    if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
+    if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures."
+      else if (!is.null(origin_filter())) "No matches in this lineage. Clear the lineage filter to see other groups."
+      else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
-    culture_inventory(rows,selected_id(),zone,grid=inventory()=="active" && !identical(input$culture_view,"list"),
-      outcomes=groups()$outcomes)
+    grid <- inventory()=="active" && !identical(input$culture_view,"list")
+    sections <- if (grouped()) lineage_sections(rows,zone,groups(),origin_filter()$id)
+    culture_inventory(rows,selected_id(),zone,grid,outcomes=groups()$outcomes,sections=sections)
   })
   observeEvent(input$read_stock, {
     rows <- records(query(db,paste(stock_select,"WHERE s.id=?"),input$read_stock))

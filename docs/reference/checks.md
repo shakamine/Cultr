@@ -24,6 +24,8 @@ This runner starts a local Shiny worker and a fresh temporary database for each 
 
 For suspension cultures, run the individual scenarios `suspension-groups`, `suspension-entry` and `suspension-compare`. They exercise desktop and phone layouts.
 
+Run `grid` and `inventory-lineage` to check both layouts, stored preferences, origin searches, pooled groups and the order used for quick entry.
+
 Set `CULTR_TRACES` to a local directory to capture a failed scenario or `CULTR_SCREENSHOTS` for supported layout checks. Diagnostic files can contain page contents and requests. Use disposable data. To inspect a saved trace, run `pnpm --dir tests exec playwright show-trace ../.local/traces/history-plan.zip` with the path to your trace.
 
 ## Ask Cultr

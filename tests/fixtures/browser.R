@@ -110,7 +110,7 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="thaw-counts")
     plan_write(db,list(op="save",mode="new",rows=list(
       list(kind="passage",group_id=data$observation$group_id,destinations=list(list(planned_label="Reserved"))))))
-  if (scenario %in% c("frozen-stock","ended")) {
+  if (scenario %in% c("frozen-stock","ended","inventory-lineage")) {
     save("freeze",list(group_id=data$observation$group_id,quantity=if (scenario=="ended") group$quantity else 1L,occurred_at="2026-12-04",
                        label=strrep("AB1234",20L),vials=3L,storage_location="Box A",cells_per_vial=100L))
     if (scenario=="ended") group$quantity <- 1L
@@ -132,6 +132,10 @@ browser_fixture <- function(path,scenario) {
       additional_pooled_sources=list(list(group_id=secondary,harvested=1L)),
       freeze=list(label="Lot C",vials=2L,storage_location="Box C",cells_per_vial=200L),
       outputs=list(list(label="G06",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
+    if (scenario=="inventory-lineage") {
+      save("split_group",list(group_id=source,occurred_at="2026-12-09",outputs=list(list(label="G07",quantity=1L))))
+      save("split_group",list(group_id=primary,occurred_at="2026-12-09",outputs=list(list(label="G08",quantity=1L))))
+    }
   }
   execute(db,"VACUUM INTO ?",path)
 }

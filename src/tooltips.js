@@ -23,6 +23,7 @@
     search: 'Filter this inventory by group label, cell line, clone or location.',
     stock_search: 'Filter by stock label, cell line, source group or storage location.',
     culture_sort: 'Choose the order of groups in both the list and grid.',
+    group_by_lineage: 'Group active cultures by the most recent Thaw or registration.',
     masters: 'Add or edit the cell lines and vessels shared by culture records.',
     new_group: 'Add an existing culture and its starting details to the active inventory.',
     external_thaw: 'Create a group from vials outside Cultr’s frozen stock.',

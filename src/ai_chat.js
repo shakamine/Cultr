@@ -173,6 +173,7 @@ function cultrChat(client,models) {
         const same = turn.references.filter(r=>r.label===ref.label).length>1;
         const label = same ? ref.label+' · '+ref.group_id.slice(0,8) : ref.label;
         const link = button(label,()=>openHistory(link,ref.group_id));
+        link.prepend(el('group_icon').content.firstElementChild.cloneNode(true));
         link.dataset.askGroup = ref.group_id;
         link.title = 'Open History for '+ref.label;
         links.append(link);
