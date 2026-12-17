@@ -239,6 +239,13 @@ treatment_impacts <- function(db,gid,before,ids,include_owner=TRUE) {
   effects
 }
 
+end_treatment_impacts <- function(db,id,previous,replacement) {
+  lapply(records(treatment_ends(db,id)),function(end)
+    list(group_id=end$group_id,label=end$label,
+         metric=paste("End treatment",local_time(end$occurred_at,display_zone()),sep=" · "),
+         previous=previous,replacement=replacement))
+}
+
 # Update the current values and their read models in the same transaction as the audit entry.
 # Saved request payloads and all earlier correction entries remain immutable.
 apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
@@ -304,11 +311,7 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   if (treatment) {
     impact <- c(impact,treatment_impacts(db,group_id,before,id,include_owner=FALSE))
     display <- function(x) if (field=="occurred_at") local_time(x,display_zone(),disambiguate=TRUE) else x
-    for (end in records(treatment_ends(db,id))) {
-      impact[[length(impact)+1L]] <- list(group_id=end$group_id,label=end$label,
-        metric=paste("End treatment",local_time(end$occurred_at,display_zone()),sep=" · "),
-        previous=display(changes$previous),replacement=display(value))
-    }
+    impact <- c(impact,end_treatment_impacts(db,id,display(changes$previous),display(value)))
   }
   impact
 }

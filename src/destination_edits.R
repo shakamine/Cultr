@@ -72,6 +72,7 @@ destination_edit <- function(db,f,changes,draft_id) {
       row[names(change)] <- change
     }
     row[clear] <- NULL
+    if ("treatment" %in% clear && is.null(change$ongoing)) row$ongoing <- NULL
     if (!new && json(row)==json(op$outputs[[pos]]))
       invalid("destination_changes",sprintf('No changes to destination "%s".',row$label))
     op$outputs[[pos]] <- row

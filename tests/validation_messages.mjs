@@ -96,11 +96,13 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
   await fill('dest_1_medium','');
   await fill('dest_1_location','Room A');
   await fill('dest_1_treatment','Example');
+  await click('dest_1_ongoing');
   await click('duplicate_output');
   await page.locator('#dest_3_label:focus').waitFor();
   for (const [key,value] of Object.entries({label:'',quantity:'2',medium:'',location:'Room A',treatment:'Example',ratio:''}))
     assert.equal(await page.locator('#dest_3_'+key).inputValue(),value,key);
   assert.equal(await page.locator('input[name=dest_3_mode]:checked').inputValue(),'live_cells');
+  assert.ok(await page.locator('#dest_3_ongoing').isChecked());
   assert.equal(await page.locator('#dest_3_cells').inputValue(),await page.locator('#dest_1_cells').inputValue());
   assert.equal(await page.locator('#dest_1_ratio').inputValue(),'2');
   assert.equal(await page.locator('#dest_2_label').inputValue(),'South');

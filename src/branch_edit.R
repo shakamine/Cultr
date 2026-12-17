@@ -102,6 +102,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     detail$changes$rename$recipient_id <- recipient
   }
   changed <- is.na(index)
+  active_before <- list()
   for (i in which(!is.na(index))) {
     old <- before[[index[i]]]
     out <- op$outputs[[i]]
@@ -110,6 +111,12 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     # that depends on the previous identity or vessel type.
     if (changed[i] || !identical(old$vessel_id,out$vessel_id))
       check_destination_removal(db,ids[i],event,retained=TRUE)
+    if (isTRUE(old$ongoing)!=isTRUE(out$ongoing)) {
+      if (isTRUE(old$ongoing)) with_input_row(check_treatment_removal(db,ids[i],"treatment"),destination=i)
+      active_before[[ids[i]]] <- episode_treatments(db,ids[i])
+    } else if (isTRUE(old$ongoing) && !identical(old$treatment,out$treatment)) {
+      impacts <- c(impacts,end_treatment_impacts(db,ids[i],old$treatment,out$treatment))
+    }
   }
   # A Split template needs the first original child, which may be removed.
   if (length(additions)) template <- branch_edit_template(db,detail)
@@ -202,6 +209,8 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })
   write_detail(db,event,detail)
+  for (id in names(active_before))
+    impacts <- c(impacts,treatment_impacts(db,id,active_before[[id]],id))
   if (length(impacts)) fields[[1]]$impact <- impacts
   list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
        measurement=ch$measurement,allocations=ch$allocations,

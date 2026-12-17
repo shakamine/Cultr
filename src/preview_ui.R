@@ -94,9 +94,9 @@ review_branch <- function(kind,ch,group) {
     div(class="review-section",tags$strong("Destinations"),
         if (!is.null(ch$destination_passage)) tags$span(paste("Destination passage ·",ch$destination_passage))),
     review_grid(lapply(ch$allocations,function(a) {
-      conditions <- c(a$medium,a$treatment,a$location)
+      conditions <- destination_conditions(a)
       review_card(a$label,review_vessels(a$quantity,a$unit,a$vessel),
-        if (length(conditions)) tags$small(paste(conditions,collapse=" · ")),
+        if (nzchar(conditions)) tags$small(conditions),
         review_metrics(allocation_values(a)))
     })))
 }

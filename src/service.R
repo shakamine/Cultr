@@ -18,8 +18,8 @@ last_observation_joins <- paste0("
     LEFT JOIN culture_groups observed ON observed.id=last.group_id
     LEFT JOIN effective_observations o ON o.event_id=last.id")
 
-# One bounded read for the inventory page. Keep repetitions separate by event ID.
-# The group stores the initial treatment. Dated entries stay in History.
+# Each Passage destination has its own initial treatment. Use the original
+# child ID as its start ID, even after a split or an edit to other destinations.
 inventory_conditions <- function(db,rows) {
   if (!length(rows)) return(rows)
   sql <- paste0(membership_path("value FROM json_each(?)"),", entries AS (
@@ -33,6 +33,14 @@ inventory_conditions <- function(db,rows) {
     LEFT JOIN event_details d ON d.event_id=e.id AND e.kind='treat'
     WHERE (e.kind='treat' OR (e.kind='feed' AND e.medium IS NOT NULL))
       AND (p.cutoff IS NULL OR e.rowid<p.cutoff)
+    UNION ALL
+    SELECT p.root_id,a.child_id,'initial_treatment',e.occurred_at,g.treatment,1,NULL,e.sort_at,e.rowid
+    FROM path p JOIN allocations a ON a.child_id=p.gid
+    JOIN culture_groups g ON g.id=a.child_id
+    JOIN ordered_events e ON e.id=a.event_id
+    JOIN event_details d ON d.event_id=e.id
+    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id
+    WHERE json_extract(d.detail_json,'$.operation.outputs[' || child.key || '].ongoing')=1
   ), ranked AS (
     SELECT *,count(*) OVER (PARTITION BY root_id,kind) AS total,
       row_number() OVER (PARTITION BY root_id,kind ORDER BY sort_at DESC,entry_order DESC) AS position,
@@ -41,8 +49,8 @@ inventory_conditions <- function(db,rows) {
         WHERE stop.root_id=entries.root_id AND ids.value=entries.id
       ) AS active
     FROM entries WHERE ended IS NULL
-  ) SELECT * FROM ranked WHERE position=1 OR (kind='treat' AND position=2) OR active
-    ORDER BY root_id,kind,position")
+  ) SELECT * FROM ranked WHERE (kind='feed' AND position=1) OR (kind='treat' AND position<=2) OR active
+    ORDER BY root_id,sort_at DESC,entry_order DESC")
   ids <- vapply(rows,`[[`,"","id")
   rows <- lapply(rows,function(r) {
     r["initial_treatment"] <- list(r$treatment)
@@ -57,12 +65,12 @@ inventory_conditions <- function(db,rows) {
       if (identical(rows[[i]]$medium,event$value)) rows[[i]]$medium_at <- event$occurred_at
       next
     }
-    if (event$position==1L) {
+    if (event$kind=="treat" && event$position==1L) {
       rows[[i]]$treatment <- event$value
       rows[[i]]$treatment_at <- event$occurred_at
       rows[[i]]$treatment_count <- event$total
     }
-    if (event$position<=2L) rows[[i]]$recent_treatments[[event$position]] <- list(
+    if (event$kind=="treat" && event$position<=2L) rows[[i]]$recent_treatments[[event$position]] <- list(
       event_id=event$id,treatment=event$value,occurred_at=event$occurred_at)
     if (isTRUE(event$active==1L))
       rows[[i]]$ongoing_treatments <- c(rows[[i]]$ongoing_treatments,
@@ -256,10 +264,13 @@ require_group <- function(db, id) {
 # A treatment end is a Treat event whose operation points to one or more
 # starts. Match IDs, even when multiple entries have the same name and time.
 treatment_starts <- function(db,ids) {
-  query(db,"SELECT e.id,e.kind,e.occurred_at,e.sort_at,g.label,
-      json_extract(d.detail_json,'$.operation.treatment') AS treatment
-    FROM json_each(?) ids JOIN ordered_events e ON e.id=ids.value
-    JOIN culture_groups g ON g.id=e.group_id JOIN event_details d ON d.event_id=e.id
+  query(db,"SELECT ids.value AS id,e.kind,e.occurred_at,e.sort_at,g.label,
+      CASE WHEN a.child_id IS NULL THEN json_extract(d.detail_json,'$.operation.treatment')
+        ELSE g.treatment END AS treatment
+    FROM json_each(?) ids LEFT JOIN allocations a ON a.child_id=ids.value
+    JOIN ordered_events e ON e.id=coalesce(a.event_id,ids.value)
+    JOIN culture_groups g ON g.id=coalesce(a.child_id,e.group_id)
+    JOIN event_details d ON d.event_id=e.id
     ORDER BY ids.key",json(ids))
 }
 

@@ -124,7 +124,9 @@ A `feed` or `treat` with `confluence_pct` also saves an observation. For `feed`,
 
 A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`.
 
-The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unless `ongoing` is true. Use `list_cultures` to read `last_feed_at` and `ongoing_treatments`. To end selected entries, pass their IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. The original entries remain in History.
+The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unless `ongoing` is true. For `passage`, supply `treatment` and optional `ongoing: true` on each applicable output. Each destination starts with no treatment unless supplied. Use `destination_changes` to correct either field. Clearing the treatment also clears its active flag. Void a linked End treatment before removing the start.
+
+Use `list_cultures` to read `last_feed_at` and `ongoing_treatments`. To end selected entries, pass their returned IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. The original entries remain in History.
 
 `passage`, `freeze` and `thaw` accept the same optional counter fields. Use `count_mode` (`live` or `total`) with the recorded `concentration` in cells/mL and any known `volume_ml`, `viability_pct`, `consumed_ml`, `uncorrected_dilution` and `instrument`. For a vial label, supply `cells_per_vial` separately. A measured count covers the entire suspension. Review calculated shortfall warnings before committing a Passage.
 
