@@ -1,7 +1,7 @@
 // Run on the private synthetic G01 fixture via tests/browser.mjs.
 import assert from 'node:assert/strict';
 
-export async function exerciseGrid({page, click, fill, set, change, until, evaluate, save, tap, screenshot}) {
+export async function exerciseGrid({page, click, fill, set, change, until, evaluate, save, tap, screenshot, openGroup}) {
   const el = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const visible = selector => '!!' + el(selector) + '?.getClientRects().length';
   const cards = '#current_table .culture-grid .culture-card';
@@ -10,8 +10,11 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   const heading = el('#details .detail-head') + '.innerText';
   const ids = `Array.from(document.querySelectorAll('#current_table [data-culture-id]'), b=>b.dataset.cultureId)`;
   const ordered = expected => ids + '.join() === ' + JSON.stringify(expected.join());
-  const selected = id => detail + '===' + JSON.stringify(id) + ' && ' +
-    visible(cards + '.chosen [data-culture-id="' + id + '"]');
+  const selected = id => visible('#current_table .chosen [data-culture-id="' + id + '"]');
+  async function back() {
+    await tap('#back_to_cultures');
+    await page.locator('#current_table').waitFor();
+  }
   async function view(mode) {
     await tap('#culture_view button[data-view=' + mode + ']');
     await until(pressed(mode) + ' && ' + visible(mode === 'grid' ? cards : '#current_table tbody tr'),
@@ -55,7 +58,17 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
       await until('!document.querySelector(".shiny-notification")','save notifications cleared');
       await screenshot(name);
     }
-    await evaluate(el('#details')+'.scrollIntoView({block:"start"})');
+    await openGroup('G03');
+    assert.ok(await page.locator('#inventory_page').isHidden());
+    assert.equal(await page.locator('#group_rail').isVisible(),width>=1024);
+    assert.match(await page.locator('#observe').innerText(),/60%\s*Confluence/);
+    await page.locator('#group_history[aria-current=page]').waitFor();
+    const borders = await page.locator('.group-header :is(#feed, #action_passage, #action_note, .more-actions > summary)')
+      .evaluateAll(buttons => buttons.map(button => getComputedStyle(button).borderTop));
+    assert.equal(borders.length,4);
+    assert.ok(borders.every(border => border === borders[0] && border.startsWith('1px solid rgb(')),
+      name + ' all four group actions have matching visible borders');
+    if (width===390 || width===1366) await screenshot(name+'-details');
     await tap('.more-actions > summary');
     await until(visible('#action_end'),'last menu item visible');
     const clipped = await page.locator('.culture-actions .btn').evaluateAll(buttons => buttons.flatMap(b=>{
@@ -65,10 +78,15 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     }));
     assert.deepEqual(clipped,[],name+' action labels and menu fit');
     if (width===320 || width===1366) await screenshot(name+'-actions');
+    // The sticky History date must stay behind the expanded menu.
+    await page.locator('#action_end').click({trial:true});
     await tap('.more-actions > summary');
+    await back();
   }
 
-  await until(pressed('grid') + ' && ' + visible(cards) + ' && ' + detail,'default grid');
+  await until(pressed('grid') + ' && ' + visible(cards),'default grid');
+  assert.ok(await page.locator('#group_page').isHidden());
+  const g01 = await openGroup('G01');
   const historyIcon = page.locator('#details .history-kind .operation-icon').first();
   const tabIcons = page.locator('#tab_cultures .operation-icon:visible, #tab_plans .operation-icon:visible');
   assert.equal(await tabIcons.count(),2);
@@ -79,9 +97,11 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.equal(await tabIcons.count(),0);
   assert.ok(!await historyIcon.isVisible());
   await tap('.display-options > summary');
+  await back();
   await view('list');
   await page.reload();
-  await until(pressed('list') + ' && ' + visible('#current_table tbody tr') + ' && ' + detail,'saved list preference');
+  await until(pressed('list') + ' && ' + visible('#current_table tbody tr'),'saved list preference');
+  assert.equal(await openGroup('G01'),g01);
   assert.ok(!await page.locator('#inline_icons').isChecked());
   assert.ok(!await historyIcon.isVisible());
   assert.ok(await page.locator('#action_passage svg').isVisible(),'action buttons keep their icons');
@@ -93,7 +113,6 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   const searchFill = 'getComputedStyle(document.getElementById("search")).backgroundColor';
   const idleFill = await evaluate(searchFill);
   const highlighted = searchFill + '!==' + JSON.stringify(idleFill);
-  const g01 = await evaluate(detail);
   assert.match(await evaluate(heading),/P\?/);
   // Use the same local day as the fixture's observation. A feed without
   // a medium still moves Last feed. Only ongoing treatments stay visible.
@@ -123,8 +142,11 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
       await until(headlines+'.length==='+recorded.length,'independent treatment entries');
       assert.deepEqual(await evaluate(headlines),recorded,'one treatment per history headline');
     }
-    await page.locator('#current_table time[datetime="'+c.at+'"]').waitFor();
+    await page.locator('#group_header time[datetime="'+c.at+'"]').waitFor();
   }
+  const ages = await page.locator('#group_header .treatment-age').allInnerTexts();
+  assert.equal(ages.length,2);
+  assert.match(ages[0],/^Active · \d+ days?$|^Starts /);
   await tap('.more-actions > summary');
   await until(visible('#action_split_group'),'expanded More actions');
   for (const [id,label] of Object.entries({
@@ -132,14 +154,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     action_freeze:'Freeze',action_harvest_cells:'Harvest cells',action_harvest_supernatant:'Collect supernatant',
     action_note:'Note',action_end:'End'
   })) {
-    const selector='.culture-actions #'+id;
+    const selector=id==='observe' ? '#observe .observation-link' : '.culture-actions #'+id;
     assert.equal((await page.locator(selector).innerText()).trim(),label);
     assert.ok(await page.locator(selector+' svg[aria-hidden=true]').isVisible(),label+' has a decorative icon');
   }
   // Hit the menu padding rather than activating the button at its centre.
   await page.locator('.more-actions > .actions').click({position:{x:4,y:4}});
   assert.equal(await evaluate(el('.more-actions')+'.open'),true);
-  await tap('#inventory_title');
+  await tap('#details h2');
   assert.equal(await evaluate(el('.more-actions')+'.open'),false);
   await tap('.more-actions > summary');
   await page.locator('#action_split_group').press('Escape');
@@ -156,6 +178,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await click('observe');
   await fill('confluence_pct','75');
   await saveDirect();
+  await back();
   await until(el('#current_table') + '.innerText.includes("75%")','new observation in inventory');
   await click('new_group');
   await fill('label','G04');
@@ -167,6 +190,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   const g04 = await evaluate(detail);
   assert.match(await evaluate(heading),/\bP8\b/);
   assert.match(await evaluate(heading),/2 × Example 10 cm dish/);
+  await back();
   await until(highlighted,'highlight the filter applied by registration');
   await click('clear-search');
   await until(ids + '.length===4','all cultures after clearing registration search');
@@ -191,15 +215,18 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     assert.equal(await feed.locator('time').getAttribute('datetime'),conditions[0].at);
     assert.match(await treatment.innerText(),/Fixture beta\s*\+1/);
     assert.equal(await treatment.locator('time').getAttribute('datetime'),conditions[2].at);
+    assert.equal(await treatment.locator('.treatment-age').innerText(),ages[0]);
   }
-  await tap(cards + ' [data-culture-id="' + g03 + '"]');
+  assert.equal(await openGroup('G03'),g03);
+  await back();
   await until(selected(g03),'select a different card');
   await until(el(cards + '.chosen') + '.innerText.includes("60%")','inherited observation on card');
   await fill('culture_sort','last_observation_asc');
   const oldest = [g01,g03,g02,g04];
   await until(ordered(oldest) + ' && ' + selected(g03),'grid sorts without losing selection');
   await view('list');
-  await until(ordered(oldest) + ' && ' + detail + '===' + JSON.stringify(g03),'list keeps sort and selection');
+  await until(ordered(oldest) + ' && ' + selected(g03),'list keeps sort and selection');
+  assert.equal(await page.locator('#current_table .chosen .treatment-age').innerText(),ages[0]);
   assert.equal(await page.locator('#current_table [data-quick-action=observe]').count(),4);
   assert.equal(await page.locator('#current_table td[data-column="Last feed"]').count(),4);
   await view('grid');
@@ -210,9 +237,12 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await checkLayout(320,640,'small-phone-grid');
   // Use a real pointer in the body of the last card, outside its label.
   await page.locator(cards+':last-child .card-facts').click({position:{x:15,y:6}});
-  await until(selected(g04),'click the card body');
+  await until(detail+'==='+JSON.stringify(g04)+' && '+visible('#action_note'),'click the card body');
   await until('document.querySelector("#action_note").getBoundingClientRect().bottom <= innerHeight','phone record buttons');
-  await tap('#back_to_cultures');
+  await tap('#group_lineage');
+  await until('document.activeElement.id==="group_lineage" && document.activeElement.getBoundingClientRect().bottom < innerHeight / 2',
+    'phone keeps the new tab in focus with room for its content');
+  await back();
   await until('document.activeElement.dataset.cultureId === '+JSON.stringify(g04),'back to selected card');
   for (const mode of ['list','grid']) {
     await view(mode);
@@ -231,7 +261,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
         assert.ok(top > 0);
         await button.click();
         await until(detail+'==='+JSON.stringify(id),'picked scrolled row');
-        await tap('#back_to_cultures');
+        await back();
         assert.equal(await panel.evaluate(el=>el.scrollTop),top);
       };
       await pick(g02);
@@ -241,11 +271,12 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.ok(await page.locator('#search').isHidden());
   await click('inventory_more');
   await set('#search','G02');
-  await until(ordered([g02]) + ' && ' + selected(g02),'filter cards');
+  await until(ordered([g02]),'filter cards');
   assert.ok(await evaluate(highlighted),'highlight a typed filter');
-  await tap('#details .history-head [data-lineage-id="' + g02 + '"]');
+  await openGroup('G02');
+  await click('group_lineage');
   await until(visible('#lineage_view [data-lineage-group="' + g02 + '"][aria-current=true]'),'Lineage from selected group');
-  await click('lineage_close');
+  await back();
   await until(pressed('grid') + ' && ' + selected(g02) + ' && ' + ordered([g02]),'return to filtered grid');
   assert.ok(await evaluate(highlighted),'retain the highlight after leaving Lineage');
   await fill('search','   ');
@@ -267,6 +298,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   // Date-only treatments stay on the lab calendar date, even when the
   // browser uses a different time zone. Correct the same event in place.
   assert.equal(await evaluate('Intl.DateTimeFormat().resolvedOptions().timeZone'),'Asia/Tokyo');
+  await openGroup('G01');
   await click('action_treat');
   await page.locator('#ongoing').check();
   await fill('treatment','Date fixture');
@@ -281,8 +313,10 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   const recordedTime = datedItem + `?.querySelector('.history-time').textContent`;
   await until(recordedTime + '==="2026-12-28"','date-only treatment history');
   const latest = el(cards + '.chosen [data-condition=treat] time');
+  await back();
   await until(latest + '?.dateTime==="2026-12-28"','date-only card');
   const editTime = async () => {
+    await openGroup('G01');
     await tap('#details .history-item:has(.history-headline:text-is("Date fixture · Started")) [data-correct-id]');
     await timeToggle.waitFor();
     assert.equal(await page.locator('#performed_day input').inputValue(),'2026-12-28');
@@ -295,6 +329,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.equal(await clock.inputValue(),'09:38');
   await saveDirect();
   await until(recordedTime + '==="2026-12-28 09:38"','corrected clock time');
+  await back();
   await until(latest + '?.title==="2026-12-28 09:38"','corrected card clock');
   await editTime();
   assert.equal(await timeToggle.innerText(),'Remove time');
@@ -304,5 +339,6 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await clock.waitFor({state:'hidden'});
   await saveDirect();
   await until(recordedTime + '==="2026-12-28"','removed time without losing the date');
+  await back();
   await until(latest + '?.dateTime==="2026-12-28"','removed time from card');
 }

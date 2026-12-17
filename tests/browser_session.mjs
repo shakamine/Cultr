@@ -30,6 +30,18 @@ async function openTab(context, url) {
   const visible = selector => page.locator(selector).filter({visible:true}).first();
   const tap = selector => visible(selector).click();
   const press = (scope, name) => page.locator(scope).getByRole('button', {name, exact:true}).first().click();
+  async function openGroup(label) {
+    if (await page.locator('#group_page').isVisible()) await tap('#back_to_cultures');
+    const inventory = page.locator('#current_table');
+    await inventory.waitFor();
+    const groups = inventory.locator('[data-culture-id]');
+    const button = label ? groups.and(page.getByRole('button',{name:label,exact:true})).first() : groups.first();
+    const id = await button.getAttribute('data-culture-id');
+    await button.click();
+    await page.locator(`#details .detail[data-group-id="${id}"]`).waitFor();
+    await page.locator(`#history_page [data-history-id="${id}"]`).waitFor();
+    return id;
+  }
   async function click(id) {
     const button = page.locator('#' + id);
     await button.evaluate(el => {
@@ -37,6 +49,7 @@ async function openTab(context, url) {
         menu.open = true;
     });
     await button.click();
+    if (id === 'back_to_cultures') await page.locator('#group_page').waitFor({state:'hidden'});
   }
   async function change(selector, value) {
     const field = visible(selector);
@@ -71,7 +84,7 @@ async function openTab(context, url) {
     if (process.env.CULTR_SCREENSHOTS)
       await page.screenshot({path:join(process.env.CULTR_SCREENSHOTS, name + '.png')});
   }
-  return {page, openTab:() => openTab(context, url), evaluate, until, tap, press, click, change, set, fill, save, screenshot};
+  return {page, openTab:() => openTab(context, url), openGroup, evaluate, until, tap, press, click, change, set, fill, save, screenshot};
 }
 
 export async function runBrowser(url, mode, exercise) {

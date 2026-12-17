@@ -30,7 +30,7 @@ test_culture_search <- function() {
     for (separator in c("\t","\u2028","\u2029","\x01")) {
       session$setInputs(search=paste0("Group",separator,"B"))
       stopifnot(!session$isClosed(),table_has("Group B"),!table_has("Group A"),
-                grepl("Group B",output$details$html,fixed=TRUE))
+                is.null(output$group_header),output$group_view=="inventory")
     }
     session$setInputs(search=paste0(strrep(" ",120),"Group A"))
     stopifnot(table_has("Group A"),!table_has("Group B"))
@@ -78,7 +78,7 @@ test_culture_search <- function() {
     stopifnot(length(id)==1L)
     session$setInputs(search="target")
     session$setInputs(inventory="active")
-    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$details$html,fixed=TRUE))
+    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE))
     session$setInputs(groups_prev=1)
     stopifnot(grepl("A01-target",output$current_table$html,fixed=TRUE))
   })
@@ -94,7 +94,7 @@ test_culture_search <- function() {
     session$setInputs(groups_next=1)
     session$setInputs(pick_group=target)
     check_page <- function(reading) {
-      stopifnot(grepl(paste0('data-group-id="',target,'"'),output$details$html,fixed=TRUE),
+      stopifnot(grepl(paste0('data-group-id="',target,'"'),output$group_header$html,fixed=TRUE),
                 !grepl("A01-target",output$current_table$html,fixed=TRUE),
                 grepl(reading,output$current_table$html,fixed=TRUE),
                 !any(c("search","inventory","culture_sort") %in% updates))
@@ -133,6 +133,7 @@ test_culture_search <- function() {
     updates <- list()
     session$sendInputMessage <- function(name,message) updates[[name]] <<- message$value
     session$setInputs(inventory="ended",search="Prior")
+    session$setInputs(pick_group=id)
     session$setInputs(pick_correction=list(id=birth,source=FALSE))
     session$setInputs(edit_group_label="Reopened",edit_quantity=2L,edit_line=line,edit_vessel=vessel,
                       start_unknown=TRUE)
@@ -140,7 +141,7 @@ test_culture_search <- function() {
     session$setInputs(commit=1)
     stopifnot(identical(updates$inventory,"active"),identical(updates$search,"Reopened"))
     session$setInputs(inventory=updates$inventory,search=updates$search)
-    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$details$html,fixed=TRUE))
+    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE))
   })
   # A stock on the next page must match by its visible label or location.
   source <- add("register_group",label="Stock source",cell_line_id=line,vessel_id=vessel,quantity=22L)

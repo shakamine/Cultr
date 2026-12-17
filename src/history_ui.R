@@ -228,19 +228,38 @@ passage_link <- function(group) {
 history_identity <- function(group,parents,source=FALSE) {
   labels <- vapply(parents,`[[`,"","label")
   repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+  conditions <- c(group$medium,group$location,if (!is.null(group$initial_treatment))
+    paste("Initial treatment",group$initial_treatment))
   div(class="history-identity",
+    if (!source) card_vessel(group),
     div(class="history-group",
       if (source) tags$h3(group$label) else tags$h2(group$label,tabindex="-1"),
       passage_link(group),
+      if (!source && group$status=="ended") tags$span(class="card-passage","Ended"),
+      if (!source) tags$span(class="group-line",paste(c(group$cell_line,group$clone),collapse=" / ")),
       if (length(parents)) tags$span(class="history-parents","Parent(s):",
         lapply(seq_along(parents),function(i) {
           parent <- parents[[i]]
           label <- if (repeated[i]) paste(parent$label,"·",substr(parent$id,1,8)) else parent$label
           tags$button(type="button",class="group-link",`data-source-id`=parent$id,label)
         }))),
-    if (!source) p(paste(c(group$cell_line,group$clone,paste(group$quantity,"×",group$vessel),
-      group$medium,group$location,if (!is.null(group$initial_treatment))
-        paste("Initial treatment",group$initial_treatment)),collapse=" · ")))
+    if (!source) tags$span(class="group-vessels",if (group$status=="active")
+      paste(group$quantity,"×",group$vessel) else group$vessel),
+    if (!source && length(conditions)) p(paste(conditions,collapse=" · ")))
+}
+
+group_header <- function(r,parents,zone) {
+  active <- r$status=="active"
+  div(class="detail-head group-header",
+    div(class="group-summary",history_identity(r,parents),
+      if (active) div(class="group-reading",card_observation(r,zone,detail=TRUE),card_feed(r,zone))),
+    if (active) tagList(ongoing_treatments_ui(r,zone),
+      div(class="actions culture-actions",
+        culture_action("feed","Feed"),culture_action("passage"),culture_action("note"),
+        tags$details(class="more-actions",
+          tags$summary(class="btn btn-default","More actions"),
+          div(class="actions",culture_action("split_group"),
+              lapply(c("treat","freeze","harvest_cells","harvest_supernatant","end"),culture_action))))))
 }
 
 history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list(),reuse_target=NULL) {
@@ -255,12 +274,10 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
     tags$button(type="button",class="history-jump",`data-history-jump`=target,
       `aria-label`=label,hidden=NA,culture_icon(direction))
   }
-  div(class="history-browser",`data-history-key`=paste(prefix,group$id),`data-history-id`=group$id,`data-order`=order,
-    `data-reuse-target`=reuse_target,
-    div(class="history-head",
-      if (source) history_identity(group,parents,source=TRUE) else tags$h3("History"),
-      group_views(group),history_plan_controls(),export_button(group)),
-    div(class="history-tools",
+  actions <- div(class="history-head",
+    if (source) history_identity(group,parents,source=TRUE),
+    if (source) group_views(group),history_plan_controls(),export_button(group))
+  tools <- div(class="history-tools",
     tags$button(type="button",class="group-link",`data-history-order`=if (oldest) "desc" else "asc",
       title=if (oldest) "Show newest first" else "Show oldest first",
       if (oldest) "↑ Oldest first" else "↓ Newest first"),
@@ -270,7 +287,10 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
       tags$label(tags$input(type="checkbox",class="history-show-voided"),"Show voided"),
       tags$button(type="button",class="history-filter",title="Filter history",`aria-label`="Filter history",
         `aria-controls`=filter_id,`aria-expanded`="false",icon("filter")),
-      tags$button(type="button",class="group-link history-clear",hidden=NA,"Clear filters"))),
+      tags$button(type="button",class="group-link history-clear",hidden=NA,"Clear filters")))
+  div(class="history-browser",`data-history-key`=paste(prefix,group$id),`data-history-id`=group$id,`data-order`=order,
+    `data-reuse-target`=reuse_target,
+    if (source) tagList(actions,tools) else div(class="history-bar",tools,actions),
     div(class="history-filters",id=filter_id,hidden=NA,
       tags$label("Operation type",tags$select(class="form-control",tags$option(value="","All operations"),
         lapply(kinds,function(kind) tags$option(value=kind,history_kind(kind))))),

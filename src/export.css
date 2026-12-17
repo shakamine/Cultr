@@ -89,11 +89,9 @@ body:has(#export-dialog[open]) { overflow: hidden; }
   #export-dialog .btn { padding: 6px 10px; }
   #export-dialog #export-message:not(:empty) { flex-basis: 100%; }
   #export-dialog footer { flex-wrap: wrap; }
-  #compare_page .actions button { padding-inline: 6px; }
   #compare_export svg { display: none; }
 }
 @media (max-width: 385px) {
-  #compare_page .actions { display: grid; grid-template-columns: 1fr 1fr; }
   #export-dialog #export-depth { flex-basis: auto; }
   .ex-scope { flex-wrap: wrap; }
   .ex-scope label { flex-basis: 100%; }

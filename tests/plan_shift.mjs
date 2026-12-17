@@ -1,7 +1,7 @@
 // All test items are free-text tasks. The displayed week begins on Sunday.
 import assert from 'node:assert/strict';
 
-export async function exercisePlanShift({page,click,fill,until,tap,press,set,screenshot}) {
+export async function exercisePlanShift({page,click,fill,until,tap,press,set,screenshot,openGroup}) {
   const dialog = page.locator('#plan_dialog');
   const previewRows = page.locator('.plan-shift-row');
   const action = label => press('.plan-actions',label);
@@ -43,6 +43,7 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   }
 
   await until('document.querySelectorAll("[data-plan-day]").length===14','calendar');
+  await openGroup('G01');
   const dates=await page.locator('[data-plan-day]').evaluateAll(days=>days.map(n=>n.dataset.planDay));
   const history=await page.locator('#details .history-list').innerText();
   const tasks=[
@@ -100,5 +101,7 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   assert.ok(log.includes(stamp(4)) && log.includes(stamp(6)),'previous and new schedule in history');
   await tap('.plan-head button');
   await click('tab_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
   assert.equal(await page.locator('#details .history-list').innerText(),history);
 }

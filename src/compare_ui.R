@@ -8,12 +8,8 @@ group_views <- function(group) {
 compare_page <- function() {
   tagList(
     div(class="toolbar",
-      div(class="cm-heading",tags$h1("Compare"),tags$strong(id="cm-name"),tags$span(id="cm-identity")),
-      div(class="actions",
-        export_button(),
-        actionButton("compare_close","Cultures"),
-        actionButton("compare_lineage",tagList(culture_icon("lineage",inline=TRUE),"Lineage")),
-        actionButton("compare_history","History",class="btn-primary"))),
+      div(class="cm-heading",tags$strong(id="cm-name"),tags$span(id="cm-identity")),
+      export_button()),
     div(id="cm-work", `aria-label`="Culture comparison"))
 }
 

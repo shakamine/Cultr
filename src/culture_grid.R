@@ -97,11 +97,21 @@ filtered_stocks <- function(db,search,labels,offset=0L) {
   head(if (offset) tail(matches,-offset) else matches,21L)
 }
 
-# Never infer a clock time for a date-only record. Feed age uses the lab day
-# even if the operation has a precise time or the browser is in another zone.
+# Feed and treatment ages follow the lab calendar, including date-only entries.
+elapsed_days <- function(at,zone,now) {
+  as.integer(as.Date(now,tz=zone)-as.Date(local_day(at,zone)))
+}
+
+treatment_age <- function(at,zone,now=Sys.time()) {
+  days <- elapsed_days(at,zone,now)
+  if (days<0L) return(paste("Starts",local_time(at,zone,compact=TRUE)))
+  paste("Active ·",days,ngettext(days,"day","days"))
+}
+
+# Never infer a clock time for a date-only record.
 relative_time <- function(at,zone,days_only=FALSE,now=Sys.time()) {
   if (is.null(at)) return("—")
-  days <- as.integer(as.Date(now,tz=zone)-as.Date(local_day(at,zone)))
+  days <- elapsed_days(at,zone,now)
   if (days<0L) return(local_time(at,zone,compact=TRUE))
   if (days==1L) return("Yesterday")
   if (days>1L) return(paste(days,"days ago"))
@@ -127,18 +137,25 @@ quick_button <- function(r,kind,...,class=NULL) {
               culture_icon("plan"),tags$span(class="sr-only","Scheduled today")))
 }
 
-card_observation <- function(r,zone) {
+card_observation <- function(r,zone,detail=FALSE) {
   at <- r$last_observed_at
   pct <- if (!is.null(at)) paste0(r$last_confluence_pct,"%")
   reading <- tagList(
     tags$span(class="card-ring",style=if (!is.null(pct)) paste0("--observed:",pct),`aria-hidden`="true"),
     tags$span(class="card-reading",
       if (is.null(at)) "No observation" else tagList(
-        tags$strong(pct),inventory_time(at,zone),
+        tags$strong(pct),if (detail) "Confluence",inventory_time(at,zone),
         if (r$last_observation_group_id!=r$id)
           tags$span(class="card-origin",paste("From",r$last_observation_group_label)))))
-  quick_button(r,"observe",reading,class="card-observation",
-    tags$span(class="observation-link",`aria-hidden`="true",culture_icon("observe"),tags$span("Observe")))
+  link <- tags$span(class="observation-link",`aria-hidden`=if (!detail) "true",
+                    culture_icon("observe"),tags$span("Observe"))
+  if (detail) return(actionButton("observe",tagList(reading,link),class="card-observation"))
+  quick_button(r,"observe",reading,link,class="card-observation")
+}
+
+card_feed <- function(r,zone) {
+  div(class="card-condition",`data-condition`="feed",culture_icon("feed"),tags$span("Last feed"),
+      inventory_time(r$last_feed_at,zone,TRUE))
 }
 
 card_treatment <- function(r,zone) {
@@ -148,7 +165,12 @@ card_treatment <- function(r,zone) {
   div(class="card-condition",`data-condition`="treat",
     culture_icon("treat"),tags$span(class="card-treatment",title=entry$treatment,entry$treatment),
     if (n>1L) tags$span(class="card-passage",title="More ongoing treatments",paste0("+",n-1L)),
-    inventory_time(entry$occurred_at,zone))
+    tags$time(class="treatment-age",datetime=entry$occurred_at,title=local_time(entry$occurred_at,zone),
+              treatment_age(entry$occurred_at,zone)))
+}
+
+card_vessel <- function(r) {
+  tags$span(class="card-vessel",title=r$quantity_unit,culture_icon(r$quantity_unit))
 }
 
 card_actions <- function(r) {
@@ -163,16 +185,13 @@ culture_grid <- function(rows,selected_id,zone) {
     tags$article(class=if (chosen) "culture-card chosen" else "culture-card",
       div(
         div(class="card-identity",
-          tags$span(class="card-vessel",title=r$quantity_unit,culture_icon(r$quantity_unit)),
+          card_vessel(r),
           div(class="card-name",
             tags$button(type="button",`data-culture-id`=r$id,`aria-pressed`=if (chosen) "true" else "false",r$label),
             tags$span(paste(c(r$cell_line,r$clone),collapse=" / "))),
           tags$span(class="card-passage",title=paste("Passage",r$passage %||% "unknown"),short_passage(r))),
         div(class="card-facts",paste(r$quantity,"×",r$vessel))),
-      div(card_observation(r,zone),
-        div(class="card-condition",`data-condition`="feed",culture_icon("feed"),tags$span("Last feed"),
-          inventory_time(r$last_feed_at,zone,TRUE)),
-        card_treatment(r,zone)),
+      div(card_observation(r,zone),card_feed(r,zone),card_treatment(r,zone)),
       card_actions(r))
   }))
 }
@@ -203,14 +222,14 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL) {
         day <- local_day(exit$occurred_at,zone)
         operation <- if (is.null(exit$kind)) "—" else if (exit$kind=="passage" && !is.null(exit$stock_id))
           "Freeze & Passage" else history_kind(exit$kind)
-        tags$tr(class=if (r$id==selected_id) "chosen" else "",group_cell(r),
+        tags$tr(class=if (identical(r$id,selected_id)) "chosen" else "",group_cell(r),
           tags$td(if (!is.null(exit$occurred_at)) tags$time(datetime=day,date_with_weekday(day)) else "—"),
           tags$td(if (!is.null(exit$kind)) culture_icon(exit$kind,inline=TRUE),operation),
           tags$td(ended_destination(exit,zone)),tags$td(group_views(r)))
       })))
   }
   data_table(c("Group / cell line","Vessels","Confluence","Last feed","Record"),
-    lapply(rows,function(r) tags$tr(class=if (r$id==selected_id) "chosen" else "",
+    lapply(rows,function(r) tags$tr(class=if (identical(r$id,selected_id)) "chosen" else "",
       group_cell(r),tags$td(paste(r$quantity,"×",r$vessel),card_treatment(r,zone)),
       tags$td(card_observation(r,zone)),tags$td(inventory_time(r$last_feed_at,zone,TRUE)),
       tags$td(card_actions(r)))))

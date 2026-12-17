@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseCompare({page, click, fill, save, tap, screenshot}) {
+export async function exerciseCompare({page, click, fill, save, tap, screenshot, openGroup}) {
   // G02 shares the original reading with G01. Editing it must target its owner.
+  await openGroup('G01');
   await click('action_split_group');
   await click('add_output');
   await fill('dest_1_label','G02');
@@ -9,7 +10,7 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await fill('dest_2_label','G03');
   await save();
   await page.locator('#details h2').filter({hasText:/^G02$/}).waitFor();
-  const open = () => tap('#details .history-head [data-compare-id]');
+  const open = () => tap('#group_compare');
   await open();
   const compare = page.locator('#compare_page');
   const candidate = compare.getByRole('checkbox',{name:'Compare G01'});
@@ -62,7 +63,7 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await compare.locator('.cm-legend').scrollIntoViewIfNeeded();
   await opacity.selectOption({label:'25%'});
   assert.equal(await sharedOpacity(),'0.25');
-  if (process.env.CULTR_SCREENSHOTS) await page.locator('.shiny-notification').first().waitFor({state:'hidden'});
+  if (process.env.CULTR_SCREENSHOTS) await page.locator('.shiny-notification').first().waitFor({state:'hidden',timeout:35000});
   await screenshot('compare-phone');
   const plotY = percent => point(percent).evaluate(mark => mark.getCTM().f);
   const before = await plotY(60);
@@ -80,7 +81,7 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   assert.ok(await plotY(65) < before, 'The corrected point moves up on the chart');
   assert.equal(await point(60).count(),0);
 
-  await click('compare_history');
+  await click('group_history');
   await page.locator('#details .history-item').filter({hasText:'Earlier · G01'})
     .filter({hasText:'65% confluence'}).waitFor();
   await open();
@@ -101,7 +102,7 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot}
   await save();
   await page.locator('#inventory_title h1').waitFor();
   await fill('search','G03');
-  await page.locator('#details h2').filter({hasText:/^G03$/}).waitFor();
+  await openGroup('G03');
   await open();
   await compare.locator('#cm-name').filter({hasText:/^G03$/}).waitFor();
   assert.equal(await page.locator('.shiny-output-error').count(),0);

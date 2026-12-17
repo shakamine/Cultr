@@ -134,40 +134,67 @@ $(function () {
   Shiny.addCustomMessageHandler('cultr-plan-from-history',rows=>{
     openEditor({mode:'history',rows});
   });
-  function switchPage(plans,today=false) {
+  // Going back from a group keeps the open schedule, including Today and its filters.
+  let planScroll=0;
+  function switchPage(plans,{today=false,restore=false}={}) {
+    if (!plans && !panel.hidden) planScroll=window.scrollY;
     notice.hidden=true;
     panel.hidden=!plans;
     cultures.hidden=plans;
     el(plans?'tab_cultures':'tab_plans').removeAttribute('aria-current');
     el(plans?'tab_plans':'tab_cultures').setAttribute('aria-current','page');
-    views.showToday(plans && today);
+    if (plans && !restore) views.showToday(today);
     if (!plans) $(cultures).trigger('shown');
-    window.scrollTo(0,0);
+    window.scrollTo(0,restore?planScroll:0);
   }
+  // Back links and contextual Help should agree on the visible destination.
+  window.cultrWorkspace=()=>{
+    if (!el('backup_page').hidden) return {topic:'backup',name:'Backup & restore'};
+    if (!panel.hidden) return {topic:'plans',name:'Plans'};
+    for (const [topic,name] of Object.entries({reference:'Reference data',lineage:'Lineage',compare:'Compare',history:'History'}))
+      if (el(topic+'_page').getClientRects().length) return {topic,name};
+    return {topic:'cultures',name:el('inventory_title').querySelector('h1')?.textContent || 'Current cultures'};
+  };
   el('tab_plans').addEventListener('click',()=>switchPage(true));
   // Leaving Backup restores its previous tab, which may be Plans.
-  function showCultures() {
+  window.cultrShowCultures=()=>{
     window.cultrLeaveBackup();
     if (!panel.hidden) switchPage(false);
-  }
+  };
+  window.cultrShowPlans=()=>{
+    window.cultrLeaveBackup();
+    switchPage(true,{restore:true});
+  };
   // Ask Cultr can open a group's History over any workspace.
   document.addEventListener('click',event=>{
     if (event.target.closest('#source_records [data-lineage-id], #source_records [data-compare-id]'))
-      showCultures();
+      window.cultrShowCultures();
   });
-  el('mobile_masters').addEventListener('click',()=>{
-    showCultures();
-    el('masters').click();
+  const reference=el('mobile_masters');
+  const options=reference.closest('details');
+  options.addEventListener('toggle',()=>{
+    if (options.open) reference.hidden=!!(el('masters').getClientRects().length || el('reference_page').getClientRects().length);
   });
-  el('plans_count').addEventListener('click',()=>switchPage(true,true));
+  el('masters').addEventListener('click',()=>{
+    el('reference_close').textContent=window.cultrWorkspace().name;
+  });
+  reference.addEventListener('click',()=>{
+    options.open=false;
+    const fromPlans=!panel.hidden;
+    window.cultrShowCultures();
+    if (fromPlans) {
+      el('reference_close').textContent='Plans';
+      Shiny.setInputValue('reference_from_plans',true,{priority:'event'});
+    } else if (!el('reference_page').getClientRects().length) el('masters').click();
+  });
+  el('plans_count').addEventListener('click',()=>switchPage(true,{today:true}));
   el('tab_cultures').addEventListener('click',()=>{
     switchPage(false);
-    if (el('lineage_page').getClientRects().length) el('lineage_close').click();
-    if (el('reference_page').getClientRects().length) el('reference_close').click();
+    if (!el('inventory_page').getClientRects().length)
+      Shiny.setInputValue('group_home',true,{priority:'event'});
   });
   document.querySelector('.mast .brand').addEventListener('click',()=>{
     el('tab_cultures').click();
-    if (el('compare_page').getClientRects().length) el('compare_close').click();
     if (el('inventory').value!=='active') $(el('inventory')).val('active').trigger('change');
   });
   const ref = i=>({id:i.id,revision:i.revision});
@@ -396,7 +423,16 @@ $(function () {
     if (!i) return;
     const {content,footer}=section(i.title,{allowBackdrop:true,item:i});
     const status = i.status==='pending' && i.overdue ? 'Overdue' : i.status;
-    content.append(text('div',group(i)+' · '+when(i),'plan-focus'));
+    const focus=text('div','','plan-group-line');
+    focus.append(text('span',group(i)+' · '+when(i),'plan-focus'));
+    if (i.group_id && !panel.hidden) {
+      focus.append(button('Group history',()=>{
+        close();
+        window.cultrShowCultures();
+        Shiny.setInputValue('plan_group',i.group_id,{priority:'event'});
+      },'group-link plan-group-history'));
+    }
+    content.append(focus);
     if (i.plan_name) content.append(text('div',i.plan_name,'plan-muted'));
     if (i.amounts) content.append(text('div',amountText(i),'plan-amount-summary'));
     if (i.notes) content.append(text('div',i.notes,'plan-notes'));
@@ -472,7 +508,7 @@ $(function () {
     const b=e.target.closest('[data-schedule]');
     if (b && data) openEditor({mode:'new',group_id:b.dataset.schedule});
   });
-  new MutationObserver(refreshNext).observe(el('details'),{childList:true});
+  new MutationObserver(refreshNext).observe(el('group_header'),{childList:true});
   // Plans and the current inventory page can refresh independently.
   function markToday() {
     if (!data) return;

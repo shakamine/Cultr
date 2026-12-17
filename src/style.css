@@ -123,7 +123,6 @@ h1 { margin: 0; font-size: clamp(26px, 3vw, 34px); }
 h2 { margin: 0; font-size: 22px; }
 h3 { margin: 12px 0 8px; font-size: 17px; }
 .panel-box { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; }
-.detail { margin-top: 14px; }
 .search-row, .detail-head, .detail > h3, .empty, .pager-bar { padding: 10px 15px; }
 .search-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
 .search-row .form-group { margin: 0; }
@@ -169,7 +168,6 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 .detail-head p { margin: 2px 0 0; }
 .detail-head { border-bottom: 1px solid var(--line); }
 .detail-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
-#back_to_cultures { display: none; }
 .detail > h3 { margin: 0; }
 .form-control, .selectize-input { border-color: var(--border); border-radius: 5px; }
 .btn { padding: 6px 11px; border-radius: 5px; font-weight: 600; }
@@ -189,7 +187,7 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 .more-actions button:hover, .more-actions button:focus { background: var(--tint); border-color: transparent; }
 .table-scroll { min-width: 0; max-width: 100%; overflow: auto; }
 /* Shiny replaces the table on selection. Keep scrolling on its stable parent. */
-#current_table { max-height: max(180px, 33vh); overflow: auto; }
+#current_table { max-height: max(280px, calc(100dvh - 230px)); overflow: auto; }
 #current_table > .table-scroll { overflow: visible; }
 @media (min-width: 721px) and (max-width: 920px) {
   #current_table .record-table :is(th, td) { padding-inline: 7px; }
@@ -327,8 +325,6 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   .record-table td { display: block; min-width: 0; padding: 0; border: 0; }
   .record-table td::before { content: attr(data-column); display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
   .history-body td[data-column="Destination"], .modal-body td[data-column="Destination"] { grid-column: 1 / -1; }
-  #current_table { max-height: max(210px, 40dvh); }
-  #back_to_cultures { display: block; padding-block: 6px; font-size: 13px; }
   .detail-head > :first-child { flex: 1 1 50%; }
   .detail-head .culture-actions { width: 100%; }
   .modal-dialog, .modal-dialog.modal-lg { width: calc(100% - 12px); margin: 6px auto; }

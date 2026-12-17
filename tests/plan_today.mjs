@@ -25,6 +25,23 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
     assert.ok(await rows.evaluateAll(items=>items.every(i=>i.scrollWidth<=i.clientWidth+1)));
   }
   await screenshot('plans-today-phone');
+  // Only an assigned group has History. Returning from any group tab
+  // restores Today's list at the same position.
+  await rows.locator('.pv-open').filter({hasText:'Future group'}).click();
+  assert.equal(await find('.plan-group-history').count(),0);
+  await press('#plan_dialog','Close');
+  const linked=rows.locator('.pv-open').filter({hasText:'G02'}).first();
+  await linked.click();
+  const position=await page.evaluate(()=>scrollY);
+  await tap('.plan-group-history');
+  await find('#group_header h2').filter({hasText:'G02'}).waitFor();
+  assert.match(await find('#back_to_cultures').innerText(),/Plans/);
+  assert.equal(await find('#plan_dialog').isVisible(),false);
+  await click('group_lineage');
+  await find('#lineage_page').waitFor();
+  await click('back_to_cultures');
+  await linked.waitFor();
+  assert.equal(await page.evaluate(()=>scrollY),position);
   // Tasks stay separate from records. Clicking Record skips the item dialog.
   await tap('.pv-today [data-plan-task]');
   await badge(6);

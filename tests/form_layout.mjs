@@ -1,7 +1,7 @@
 // Run on the private synthetic G01 fixture via tests/browser.mjs.
 import assert from 'node:assert/strict';
 
-export async function exerciseForms({page, click, fill, until, evaluate, save, tap, screenshot}) {
+export async function exerciseForms({page, click, fill, until, evaluate, save, tap, screenshot, openGroup}) {
   const inputValue = id => page.locator('#' + id).inputValue();
   const visible = selector => `!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`;
   const contains = (selector, text) => `document.querySelector(${JSON.stringify(selector)})?.textContent.replace(/\\s+/g," ").includes(${JSON.stringify(text)})`;
@@ -50,7 +50,6 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('.mast-zone','Time zone:'),'configured time zone');
   assert.equal(await page.locator('.mast-zone').getAttribute('title'), 'America/New_York');
   assert.match(await page.locator('.mast-zone').textContent(), /^Time zone: E[SD]T$/);
-  assert.ok((await page.locator('.history-time').allTextContents()).includes('2026-12-03 10:00'));
   await click('new_group');
   assert.equal(await inputValue('quantity'),'');
   await fill('quantity','1');
@@ -79,6 +78,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('#clear-search');
   await until(contains('#current_table','G01'), 'cleared inventory');
   assert.equal(await evaluate('document.activeElement.id'), 'search');
+  await openGroup('G01');
+  assert.ok((await page.locator('.history-time').allTextContents()).includes('2026-12-03 10:00'));
   await click('action_split_group');
   const retained = page.locator('#retained_label');
   const available = page.locator('#retained_quantity');
@@ -330,7 +331,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
     && !headline.includes('Second dish'),headline);
   for (const [width, height] of [[1366,768], [782,768], [320,568], [390,844]]) {
     await viewport(width,height);
-    const item = '.detail .history-event';
+    const item = '#details .history-event';
     const summarySize = await page.locator(item).first().evaluate(event => {
       return {width:innerWidth,open:event.open,height:event.offsetHeight,headline:event.querySelector('.history-headline').offsetHeight,
         text:event.querySelector('.history-text').offsetHeight};
@@ -340,7 +341,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
     await until(visible(item+'[open] .history-body table'),'full-width details');
     await tap(item + ' .extra-fields > summary');
     await until(visible(item+' .extra-fields table'),'count details by measure');
-    const fit = await page.locator('.detail .history-item').first().evaluate(row => {
+    const fit = await page.locator('#details .history-item').first().evaluate(row => {
       const summary=row.querySelector('.history-event > summary');
       const edit=row.querySelector('button').getBoundingClientRect();
       const time=row.querySelector('time').getBoundingClientRect();
@@ -390,6 +391,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await inputValue(pooled),'1');
   await tap('.modal-footer [data-dismiss="modal"]');
 
+  await click('back_to_cultures');
   await fill('inventory','frozen');
   await until(contains('#current_table','No frozen stock'), 'empty managed stock');
   await tap('#external_thaw');
@@ -406,10 +408,11 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await checkFit('phone-external-thaw-time','#preview',false);
   await save();
   await tap('.saved-notice [data-saved-view]');
-  await until(contains('.detail','External vials · Incoming lot A'), 'readable external history');
+  await until(contains('#details .history-list','External vials · Incoming lot A'), 'readable external history');
   await until(contains('[data-event-kind=thaw] .history-time','09:37'), 'external thaw time');
   await checkFreezeLabel('Flasks harvested for freezing');
   assert.equal(await evaluate('document.documentElement.scrollWidth'), 390);
+  await click('back_to_cultures');
   await click('new_group');
   await fill('quantity','7');
   for (const [name,unit,plural] of [
@@ -437,7 +440,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await page.locator('#current_table').waitFor();
 
   await fill('search','Second dish');
-  await until(contains('.detail h2','Second dish'),'single-dish source');
+  await openGroup('Second dish');
   const sourceId = await evaluate('document.querySelector(".detail").dataset.groupId');
   await click('action_passage');
   await tap('.step-next');
@@ -455,8 +458,9 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
   await until(contains('#record-review','9.09E3'), 'rounded density');
   await tap('#commit');
+  await tap('.saved-notice [data-saved-view]');
   await until('document.querySelector(".detail")?.dataset.groupId !== ' + JSON.stringify(sourceId)
-    + ' && ' + contains('.detail','9.09E3'),'same-label child history');
+    + ' && ' + contains('#details .history-list','9.09E3'),'same-label child history');
 
   await click('action_passage');
   await fill('count_mode','total');
@@ -506,8 +510,9 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.ok(!await page.locator('#dest_1_label').isEditable());
   await tap('.modal-footer [data-dismiss="modal"]');
 
+  await click('back_to_cultures');
   await fill('search','G01');
-  await until(contains('#details h2','G01'),'original culture for regroup');
+  await openGroup('G01');
   await click('action_split_group');
   await fill('retained_label','Main dish');
   await click('add_output');

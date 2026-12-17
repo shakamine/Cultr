@@ -23,7 +23,6 @@
     --cm-active: #61d69a;
   }
 }
-#compare_page h1:focus { outline: none; }
 .cm-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; min-width: 0; }
 #cm-name { color: var(--teal); font-size: 21px; letter-spacing: -.5px; overflow-wrap: anywhere; }
 #cm-identity { font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
@@ -168,8 +167,6 @@
 @media (max-width: 640px) {
   .cm-heading { gap: 0 9px; }
   #cm-identity { flex-basis: 100%; font-size: 13px; }
-  #compare_page .actions { flex: 1 0 100%; }
-  #compare_page .actions button { flex: 1; padding: 5px 9px; font-size: 13px; }
   .cm-tools { padding: 7px 10px 10px; }
   .cm-tools-right { display: grid; grid-template-columns: 1fr 1fr; }
   .cm-tools-right > * { width: 100%; padding-inline: 5px; }

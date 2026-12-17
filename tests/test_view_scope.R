@@ -50,7 +50,7 @@ test_view_scope <- function() {
     session$setInputs(open_compare=list(id=root$entity_id))
     stopifnot(output$group_view=="compare")
     commit_void(db,preview_void(db,root$event_id))
-    session$setInputs(compare_history=1)
+    session$setInputs(group_tab="history")
     stopifnot(!session$isClosed(),output$group_view=="inventory")
   })
 
@@ -65,7 +65,7 @@ test_view_scope <- function() {
     session$setInputs(performed_mode="day",performed_day=day,note="Just saved",save_record=1)
     note <- query(db,"SELECT id FROM events WHERE group_id=? AND kind='note'",race$entity_id)$id
     note_edit <- paste0('data-correct-id="',note,'"')
-    stopifnot(grepl(note_edit,output$details$html,fixed=TRUE))
+    stopifnot(grepl(note_edit,output$group_records$html,fixed=TRUE))
     # A receipt cannot open a different event, even one visible in History.
     opened <- FALSE
     session$sendModal <- function(type,message) if (type=="show") opened <<- TRUE
@@ -73,16 +73,16 @@ test_view_scope <- function() {
     stopifnot(!opened)
     commit_void(db,preview_void(db,note))
     session$setInputs(pick_correction=list(id=note,saved=TRUE))
-    stopifnot(!session$isClosed(),!opened,!grepl(note_edit,output$details$html,fixed=TRUE))
+    stopifnot(!session$isClosed(),!opened,!grepl(note_edit,output$group_records$html,fixed=TRUE))
 
     edit <- paste0('data-correct-id="',obs$event_id,'"')
-    stopifnot(grepl(edit,output$details$html,fixed=TRUE))
+    stopifnot(grepl(edit,output$group_records$html,fixed=TRUE))
     commit_void(db,preview_void(db,obs$event_id))
     session$setInputs(pick_correction=list(id=obs$event_id,source=FALSE))
-    stopifnot(!session$isClosed(),!grepl(edit,output$details$html,fixed=TRUE))
+    stopifnot(!session$isClosed(),!grepl(edit,output$group_records$html,fixed=TRUE))
     commit_void(db,preview_void(db,race$event_id))
     session$setInputs(pick_passage=list(id=race$entity_id,source=FALSE))
-    stopifnot(!session$isClosed(),is.null(output$details))
+    stopifnot(!session$isClosed(),is.null(output$group_records))
   })
 
   # A passage edit uses the shared creation event but belongs to one branch.

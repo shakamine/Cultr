@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap,set,fill,save,screenshot}) => {
+await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab,click,tap,set,fill,save,screenshot}) => {
   const notice = page.locator('.saved-notice');
   const modal = page.locator('#shiny-modal');
   const batch = modal.locator('.saved-batch');
@@ -17,6 +17,11 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
     await tap('.modal-footer [data-dismiss=modal]');
     await modal.waitFor({state:'detached'});
   };
+  const back = async () => {
+    if (await page.locator('#group_page').isVisible()) await click('back_to_cultures');
+    await page.locator('#inventory_page').waitFor();
+  };
+  const listed = name => page.locator('#current_table').getByRole('button',{name,exact:true}).waitFor();
   const selected = name => page.locator('#details').getByRole('heading',{name,exact:true}).waitFor();
   const card = label => page.locator('.culture-card').filter({hasText:label});
   const order = () => page.locator('#current_table [data-culture-id]').allTextContents();
@@ -25,10 +30,10 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
     await modal.waitFor({state:'detached'});
   };
 
-  await selected('G01');
+  await listed('G01');
   assert.equal(await page.locator('#review_batch').count(),0);
   await click('groups_next');
-  await selected('G21');
+  await listed('G21');
   assert.deepEqual(await order(),['G21','G22']);
   await page.setViewportSize({width:360,height:740});
   await card('G21').locator('[data-quick-action=feed]').click();
@@ -38,7 +43,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   await click('quick_next');
   await page.locator('#confluence_pct').press('End');
   await submit();
-  await selected('G22');
+  await listed('G22');
   await notice.locator('summary').click();
   assert.match(await notice.innerText(),/Saved 2 groups/);
   assert.match(await notice.innerText(),/G21[\s\S]+2026-12-08[\s\S]+Washed[\s\S]+0%/);
@@ -62,7 +67,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   await set('#performed_day input','2026-12-09');
   await submit();
   await card('G21').getByText('35%',{exact:true}).waitFor();
-  await selected('G22');
+  await listed('G22');
   assert.deepEqual(await order(),['G21','G22']);
   assert.deepEqual(await reviewBatch(),ids);
   assert.deepEqual(await batch.locator('time').allTextContents(),['2026-12-08','2026-12-09','2026-12-08']);
@@ -96,12 +101,12 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   assert.deepEqual(await reviewBatch(),ids.slice(1));
   assert.match(await modal.innerText(),/1 voided record omitted/);
   await cancel();
-  await selected('G22');
+  await listed('G22');
   await tap('#culture_view [data-view=list]');
   await page.locator('#current_table tbody tr').first().waitFor();
   assert.deepEqual(await order(),['G21','G22']);
   await click('groups_prev');
-  await selected('G01');
+  await listed('G01');
   assert.equal((await order()).at(-1),'G20');
 
   // Reopen to reapply the chosen sort across the page boundary.
@@ -116,7 +121,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   await set('#performed_day input','2026-12-10');
   await page.locator('#confluence_pct').press('End');
   await submit();
-  await selected('G20');
+  await listed('G20');
   assert.deepEqual(await order(),['G21','G22','G20']);
   await notice.locator('.dismiss-saved').click();
   await notice.waitFor({state:'detached'});
@@ -128,7 +133,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   assert.deepEqual(await order(),['G20','G21','G22']);
 
   // The receipt links to this save even when a later record is on the card.
-  await click('observe');
+  await tap('#current_table tr:has-text("G20") [data-quick-action=observe]');
   await set('#performed_day input','2026-12-05');
   await page.locator('#confluence_pct').press('Home');
   await submit();
@@ -140,10 +145,13 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   await modal.waitFor({state:'detached'});
 
   // An End takes its owner off the page. Its receipt still opens that record.
+  await openGroup('G20');
   await click('action_end');
   await click('quantity-limit');
   await submit();
-  await selected('G21');
+  await back();
+  await page.locator('#current_table tr').filter({hasText:'G20'}).waitFor({state:'detached'});
+  await listed('G21');
   assert.deepEqual(await order(),['G21','G22']);
   await notice.getByRole('button',{name:'Edit End for G20'}).click();
   await modal.locator('.modal-title').filter({hasText:'G20'}).waitFor();
@@ -153,6 +161,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
 
   const search = page.locator('#search');
   const register = async (label,quantity,passage) => {
+    await back();
     await click('new_group');
     await fill('label',label);
     await fill('quantity',quantity);
@@ -176,6 +185,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
     await page.locator('#pool_counts input').waitFor();
   };
   const inventoryRestored = async () => {
+    await back();
     await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).waitFor();
     assert.equal(await search.inputValue(),'');
   };
@@ -193,7 +203,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
 
   // The automatic filter belongs to the pooled source. The primary stays active.
   await register('Batch','1','4');
-  await page.locator('#current_table').getByRole('button',{name:'Batch A',exact:true}).click();
+  await openGroup('Batch A');
   await selected('Batch A');
   await startPassage('Combined');
   await pool('Batch');
@@ -205,10 +215,10 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   // The same text entered by the operator survives a full Passage.
   await set('#search','Batch');
   await page.waitForFunction(()=>document.querySelectorAll('#current_table [data-culture-id]').length===1);
-  await selected('Batch A');
+  await openGroup('Batch A');
   await startPassage('Batch B');
   await submit();
-  await selected('Batch B');
+  await openGroup('Batch B');
   assert.equal(await search.inputValue(),'Batch');
 
   // View culture selects the successor by ID even when the label stays the same.
@@ -224,8 +234,11 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
     await click('action_end');
     await submit();
     await notice.getByRole('button',{name:`Edit End for ${label}`}).waitFor();
+    await back();
   };
+  await back();
   await set('#search','Batch B');
+  await openGroup('Batch B');
   await endSuccessor('Batch B');
   assert.equal(await search.inputValue(),'Batch B');
   await page.locator('#current_table .empty').waitFor();
@@ -237,7 +250,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   // The automatic filter belongs to the second source. It ends only on edit.
   await register('Pair A','2','4');
   await register('Pair','2','4');
-  await page.locator('#current_table').getByRole('button',{name:'Pair A',exact:true}).click();
+  await openGroup('Pair A');
   await selected('Pair A');
   await startPassage('Pooled');
   await pool('Pair');
@@ -252,7 +265,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openTab,click,tap
   // A new batch replaces the first one, survives notification expiry and
   // belongs only to this tab's Shiny session.
   await page.clock.install();
-  await click('observe');
+  await tap('#current_table [data-quick-action=observe]');
   await page.locator('#confluence_pct').press('Home');
   await click('quick_next');
   await page.locator('#confluence_pct').press('End');

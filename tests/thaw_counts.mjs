@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set, save, tap}) => {
+await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set, save, tap, openGroup}) => {
   const selected = name => page.locator('#details').getByRole('heading', {name, exact:true}).waitFor();
   const label = page.getByLabel('Cells per vial (label)');
   const mode = page.locator('input[name=count_mode]:checked');
@@ -12,7 +12,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
     await modal.getByRole('button',{name:'Cancel'}).click();
     await modal.waitFor({state:'detached'});
   }
-  await selected('G01');
+  await openGroup('G01');
   await fill('cell_format','grouped');
 
   // The Freeze reading and the label must survive independently.
@@ -36,6 +36,8 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await cancelEdit();
 
   // A managed thaw starts with a copy of the stock label only.
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('inventory','frozen');
   await set('#stock_search','Fixture');
   await tap('#current_table [data-thaw-id]');
@@ -85,6 +87,8 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await click('commit');
   await modal.waitFor({state:'detached'});
   await thaw.locator('.history-time').filter({hasText:'2026-12-05 09:17'}).waitFor();
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('inventory','frozen');
   const stock = page.locator('#current_table tr').filter({hasText:'Fixture stock'});
   await stock.filter({hasText:'1 / 3'}).waitFor();
@@ -119,7 +123,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await tap('.saved-notice [data-saved-view]');
   await selected('External');
   assert.equal(await thaw.locator('.history-time').innerText(),'2026-12-09');
-  await tap('#details .history-head [data-compare-id]');
+  await tap('#group_compare');
   const compare = page.locator('#compare_page');
   const reference = compare.locator('.cm-reference');
   await reference.filter({hasText:'165 / dish'}).waitFor();

@@ -17,7 +17,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
     const card = page.locator('#current_table [data-culture-id]').filter({hasText:label});
     const id = await card.getAttribute('data-culture-id');
     await card.click();
-    await page.locator(`#details [data-group-id="${id}"]`).waitFor();
+    await page.locator(`#details .detail[data-group-id="${id}"]`).waitFor();
     return id;
   };
   const question = 'When was this group last observed?';
@@ -52,6 +52,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
 
   // Trying another model reuses the original question and group, even after
   // navigating to H13. Approval for a profile cannot authorize a direct model.
+  await page.click('#back_to_cultures');
   await selectGroup('H13');
   await click('open');
   const start = (await log('/requests')).length;
@@ -99,7 +100,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
     await page.locator(`#${view}_page [${attr}="${id}"]`).waitFor();
     assert.ok(await page.locator('#backup_page').isHidden());
     assert.equal(await page.locator('.workspace-nav [aria-current=page]').getAttribute('id'),'tab_cultures');
-    await page.click('#'+view+'_close');
+    await page.click('#back_to_cultures');
     await page.locator('#inventory_page').waitFor();
   }
   await click('open');

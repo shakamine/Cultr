@@ -28,7 +28,7 @@ test_ai_navigation <- function() {
   }
   testServer(server,{
     session$setInputs(inventory="active",search="H11")
-    previously <- output$details$html
+    previously <- output$current_table$html
     stopifnot(grepl(current,previously,fixed=TRUE))
     opened <- FALSE
     session$sendModal <- function(type,message) if (type=="show") opened <<- TRUE
@@ -43,7 +43,7 @@ test_ai_navigation <- function() {
               all(grepl("no longer available",notices,fixed=TRUE)))
     session$setInputs(ai_history_id=archived)
     stopifnot(opened,grepl(paste0('data-history-id="',archived,'"'),output$source_records$html,fixed=TRUE),
-              identical(output$details$html,previously),output$group_view=="inventory")
+              identical(output$current_table$html,previously),output$group_view=="inventory")
     session$setInputs(source_back=1L)
     session$setInputs(open_compare=list(id=current))
     session$setInputs(ai_history_id=archived)

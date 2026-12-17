@@ -7,13 +7,13 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 - **AI integration** — [Ask Cultr](#ai-integration) about your records in the app or connect Codex to the built-in MCP server.
 
 <p>
-  <img src="docs/demo/cultures.png" width="77%" align="top" alt="Current cultures on desktop with H11 selected, four demo groups in a row and History below">
-  <img src="docs/demo/phone.png" width="21%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
+  <img src="docs/demo/cultures.png" width="81%" align="top" alt="Four demo groups in Current cultures with readings, last feed and active treatment duration">
+  <img src="docs/demo/phone.png" width="16%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
 </p>
 
 ## From records to plans
 
-- **Cultures and History** — Save observations and feeds for several groups together, or record a passage from the grid or list. Track ongoing treatments, vessel counts and frozen stock. Preview how corrections affect later entries.
+- **Cultures and History** — Save observations and feeds for several groups together, or record a passage from the grid or list. Track treatment duration, vessel counts and frozen stock. Preview how corrections affect later entries.
 - **Group labels** — Use Regroup to rename or split a group. During a partial passage, give the backup a new label and keep the original name on the next passage. Search by former labels and release names by archiving ended groups.
 - **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare opens with up to three matches. Plot confluence or live cell density over time.
 - **Plans** — Reuse records from History or Compare, shift dates from Day 0 and check the draft against your calendar. Print checklists and link planned work to results.
@@ -21,6 +21,12 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 <details>
 <summary>More screenshots · Desktop and phone</summary>
+
+**Group details**
+<p>
+  <img src="docs/demo/history.png" width="77%" align="top" alt="H13 with the current groups on the left, one active treatment and its history on the right">
+  <img src="docs/demo/history-phone.png" width="20%" align="top" alt="H13 on a phone with recording actions and a link back to Current cultures">
+</p>
 
 **Lineage timeline**
 <p>
@@ -31,13 +37,13 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 **Family tree**
 <p>
   <img src="docs/demo/tree.png" width="78%" align="top" alt="Family tree showing H13, its ancestors and related branches">
-  <img src="docs/demo/tree-phone.png" width="19%" align="top" alt="H13 and its ancestors on a phone">
+  <img src="docs/demo/tree-phone.png" width="19%" align="top" alt="H13 in Family tree on a phone">
 </p>
 
 **Compare**
 <p>
   <img src="docs/demo/compare.png" width="77%" align="top" alt="Confluence for H11 and three past groups aligned by days since start">
-  <img src="docs/demo/compare-phone.png" width="20%" align="top" alt="The same comparison and candidate list on a phone">
+  <img src="docs/demo/compare-phone.png" width="20%" align="top" alt="The same confluence comparison on a phone">
 </p>
 
 **New schedule**

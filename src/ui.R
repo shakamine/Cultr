@@ -11,6 +11,7 @@ source("src/history_ui.R", local=TRUE)
 source("src/history_plan_ui.R", local=TRUE)
 source("src/lineage_ui.R", local=TRUE)
 source("src/compare_ui.R", local=TRUE)
+source("src/workspace_ui.R", local=TRUE)
 source("src/export_ui.R", local=TRUE)
 source("src/backup_ui.R", local=TRUE)
 source("src/ai_settings_ui.R", local=TRUE)
@@ -41,7 +42,7 @@ app_brand <- function() {
 
 app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
   styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
-              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry")
+              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
@@ -141,11 +142,18 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
       tags$section(class = "panel-box", `aria-label` = "Culture inventory",
         inventory_filters_ui(),
         uiOutput("current_table"), uiOutput("culture_pages")),
-      uiOutput("voided_groups"),
-      uiOutput("details")),
+      uiOutput("voided_groups")),
       conditionalPanel("output.group_view === 'reference'", id="reference_page", reference_page()),
-      conditionalPanel("output.group_view === 'lineage'", id="lineage_page", lineage_page()),
-      conditionalPanel("output.group_view === 'compare'", id="compare_page", compare_page())),
+      conditionalPanel("['history','lineage','compare'].includes(output.group_view)",id="group_page",
+        uiOutput("group_nav"),
+        div(class="group-layout",
+          uiOutput("group_rail"),
+          div(id="details",
+            uiOutput("group_header"),
+            uiOutput("group_tabs"),
+            conditionalPanel("output.group_view === 'history'",id="history_page",uiOutput("group_records")),
+            conditionalPanel("output.group_view === 'lineage'",id="lineage_page",lineage_page()),
+            conditionalPanel("output.group_view === 'compare'",id="compare_page",compare_page()))))),
       plans_page(), export_dialog(), backup_page()),
     help_page()
   )
@@ -334,11 +342,10 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$culture_sort, page(0L), ignoreInit = TRUE)
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
-  observeEvent(input$pick_group, selected_id(input$pick_group))
   inventory <- reactive(input$inventory %||% "active")
   last_batch <- reactiveVal(NULL)
   output$inventory_title <- renderUI({
-    title <- tags$h1(switch(inventory(), frozen = "Frozen stock", ended = "Ended cultures", "Current cultures"))
+    title <- tags$h1(inventory_name(inventory()))
     if (inventory()!="active" || is.null(last_batch())) return(title)
     tagList(title,tags$button(type="button",id="review_batch",class="group-link",
                               `aria-haspopup`="dialog","Last batch"))
@@ -443,7 +450,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch({
       row <- group_snapshot(db,id)
       show_saved_group(id,row$label,row$status)
-      session$sendCustomMessage("cultr-lineage-nav",list(to="history",id=id,back=FALSE))
+      group_context$open(id)
     },cultr_error=edit_unavailable)
   })
   clear_ended_filter <- function(ids) {
@@ -453,9 +460,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (isTRUE(selected_id() %in% ids)) selected_id(NULL)
     clear_ended_filter(ids)
   }
-  # Filtering the inventory can leave the selected row unchanged, including
-  # when a newly saved group's label arrives in the search box a moment later.
-  selected <- reactiveVal(NULL)
   observe({
     rows <- visible()
     if (!length(rows) && page()>0L && inventory()!="frozen") {
@@ -477,9 +481,19 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (target$status=="active" && target$automatic) auto_filter_id(target$id)
       saved_group(NULL)
     }
-    matches <- Filter(function(r) identical(r$id, selected_id()), rows)
-    selected(if (length(matches)) matches[[1L]] else if (length(rows)) rows[[1L]])
   },priority=10)
+  selected <- reactive({
+    id <- group_context$focus()
+    if (is.null(id)) return(NULL)
+    # Resolving the exact ID also keeps an expanded record open while an
+    # automatic inventory filter catches up after a save.
+    version()
+    matches <- list_cultures(db,list(status="all",group_id=id),show_archived=TRUE)$cultures
+    if (length(matches)) matches[[1L]]
+  })
+  observe({
+    if (!is.null(group_context$focus()) && is.null(selected())) group_context$removed()
+  },priority=9)
   history <- reactive({
     row <- selected()
     if (is.null(row)) return(list(events=list(),parents=list()))
@@ -505,7 +519,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures." else if (blank(input$search))
       "No active cultures. Add a cell line and vessel under Reference data, then register a group."
       else "No cultures match this search."))
-    culture_inventory(rows,selected()$id,zone,grid=inventory()=="active" && !identical(input$culture_view,"list"),
+    culture_inventory(rows,selected_id(),zone,grid=inventory()=="active" && !identical(input$culture_view,"list"),
       outcomes=groups()$outcomes)
   })
   observeEvent(input$read_stock, {
@@ -522,22 +536,18 @@ mount_workspace <- function(input, output, session, db, zone) {
     version()
     orphaned_history(orphaned_voids(db),zone)
   })
-  output$details <- renderUI({
+  output$group_header <- renderUI({
     r <- selected()
     if (is.null(r)) return(NULL)
-    events <- history()$events
+    if (r$status=="active") invalidateLater(60000,session)
     tags$section(class = "panel-box detail",`data-group-id`=r$id,
-      div(class = "detail-head", history_identity(r,history()$parents),
-          tags$button(type="button",id="back_to_cultures",class="group-link","↑ Cultures"),
-          if (r$status == "active") div(class = "actions culture-actions",
-            culture_action("observe","Observe",class="btn-primary"), culture_action("feed","Feed"),
-            culture_action("passage"),culture_action("note"),
-            tags$details(class="more-actions", tags$summary(class="btn btn-default",`aria-label`="More actions","More actions"),
-              div(class="actions",
-                culture_action("split_group"),
-                lapply(c("treat","freeze","harvest_cells","harvest_supernatant","end"),culture_action))))),
-      if (r$status=="active") tagList(ongoing_treatments_ui(r,zone),plan_next(r$id)),
-      history_list(events,r,zone,order=history_order()))
+      group_header(r,history()$parents,zone),
+      if (r$status=="active") plan_next(r$id))
+  })
+  output$group_records <- renderUI({
+    r <- selected()
+    if (is.null(r)) return(NULL)
+    history_list(history()$events,r,zone,order=history_order())
   })
 
   # Each source link opens a new level. Keep the previous group's ID
@@ -564,10 +574,9 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   observeEvent(input$read_source, {
     target <- input$read_source
-    previous <- if (isTRUE(target$nested)) req(source_cursor())
-    cursor <- list(id=target$id,order=previous$order %||% history_order(),previous=previous,
-                   reuse_target=previous$reuse_target)
-    if (is.null(previous)) open_history(cursor) else source_cursor(cursor)
+    if (!isTRUE(target$nested)) return(group_context$follow(target$id))
+    previous <- req(source_cursor())
+    source_cursor(list(id=target$id,order=previous$order,previous=previous,reuse_target=previous$reuse_target))
   })
   observeEvent(input$source_back, {
     previous <- req(source_cursor())$previous
@@ -601,7 +610,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
 
   group_context <- mount_group_views(input,output,session,db,zone,version,visible,selected_id,
-                                   history_order,source_cursor,open_history)
+                                   source_cursor,open_history,inventory,history_order)
 
   all_masters <- function() {
     list(cell_lines = reference_cell_lines(db), vessels = reference_vessels(db))
@@ -1220,7 +1229,10 @@ mount_workspace <- function(input, output, session, db, zone) {
       clear_ended_filter(draft$ended_ids)
       if (!is.null(draft$day)) session$userData$last_record_day <- draft$day
       if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
-      if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)
+      if (saved$kind == "register_group") {
+        show_saved_group(saved$entity_id,draft$label)
+        if (is.null(form()$plan_item)) group_context$open(saved$entity_id)
+      }
       if (saved$kind=="passage" && !is.null(saved$retained_label) && identical(shown$id,saved$entity_id)) {
         # Keep the selected source by ID, even if a new group took its old
         # label. Keep the operator's filter when it still includes the source.
@@ -1231,6 +1243,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       } else if (saved$kind=="split_group" && length(saved$children)) {
         first <- saved$children[[1]]
         show_saved_group(first$group_id,first$label)
+        if (is.null(form()$plan_item)) group_context$open(first$group_id)
       }
       pending(NULL)
       form(NULL)

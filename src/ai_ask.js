@@ -20,9 +20,7 @@ function cultrQuestionClient(current) {
       return {name:'compare',group_id:ids[0],group_ids:ids};
     }
     const group = visible('#details .detail[data-group-id]');
-    if (group && (group.closest('[data-history-focus]') ||
-        (scrollY > 0 && group.getBoundingClientRect().top < innerHeight/3)))
-      return {name:'history',group_id:group.dataset.groupId};
+    if (group) return {name:'history',group_id:group.dataset.groupId};
     return {name:document.getElementById('inventory').value};
   }
   function send(action) {

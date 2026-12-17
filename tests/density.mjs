@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseDensity({page, tap, fill, click, screenshot}) {
+export async function exerciseDensity({page, tap, fill, click, screenshot, openGroup}) {
   await fill('cell_format','grouped');
-  await tap('#details .history-head [data-compare-id]');
+  await openGroup('G01');
+  await tap('#group_compare');
   const compare = page.locator('#compare_page');
   const button = name => compare.getByRole('button',{name,exact:true});
   const candidate = name => compare.getByRole('checkbox',{name:'Compare '+name,exact:true});
@@ -92,7 +93,19 @@ export async function exerciseDensity({page, tap, fill, click, screenshot}) {
   assert.equal(await button('Calendar').getAttribute('aria-pressed'),'true');
   assert.equal(await segment.evaluate(line=>getComputedStyle(line).opacity),'0.5');
 
+  // Switching in the desktop list preserves the tab. The original group
+  // keeps its comparison settings and selected series on return.
+  for (const label of ['G03','G01']) {
+    await page.locator('#group_rail [data-rail-id]').filter({hasText:label}).click();
+    await compare.locator('#cm-name').filter({hasText:label}).waitFor();
+    assert.equal(await page.locator('#group_header h2').innerText(),label);
+    assert.ok(await page.locator('#previous_group').isHidden());
+  }
+  assert.equal(await button('Cell density').getAttribute('aria-pressed'),'true');
+  assert.equal(await opacity.inputValue(),'0.5');
+  assert.ok(await candidate('G02').isChecked() && await candidate('G03').isChecked());
   await page.setViewportSize({width:320,height:568});
+  assert.ok(await page.locator('#group_rail').isHidden());
   await page.waitForFunction(()=>{
     const chart = document.querySelector('.cm-chart');
     return chart.querySelector('svg')?.width.baseVal.value === chart.clientWidth;

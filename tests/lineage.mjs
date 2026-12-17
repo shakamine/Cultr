@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-export async function exerciseLineage({page, click, fill, set, until, evaluate, save, tap, screenshot}) {
+export async function exerciseLineage({page, click, fill, set, until, evaluate, save, tap, screenshot, openGroup}) {
   const el = s => 'document.querySelector(' + JSON.stringify(s) + ')';
   const visible = s => '!!' + el(s) + '?.getClientRects().length';
   const lanes = '#lineage_view [data-lineage-group]';
@@ -16,7 +16,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     await until('document.documentElement.clientWidth === ' + width, 'viewport resize');
   }
   async function checkFit(name) {
-    await until(visible('#lineage_history') + ' && !document.querySelector("#lineage_view.recalculating")',
+    await until(visible('#group_history') + ' && !document.querySelector("#lineage_view.recalculating")',
       'Lineage controls and chart ready');
     if (process.env.CULTR_SCREENSHOTS) {
       await until('!document.querySelector(".shiny-notification")', 'save notifications cleared');
@@ -25,7 +25,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     const overflow = await page.evaluate(() => {
       const doc = document.documentElement;
-      const actions = document.querySelectorAll('#lineage_page button, #lineage_page label');
+      const actions = document.querySelectorAll('#lineage_page button, #lineage_page label, #group_lineage, #group_history, #group_compare');
       return doc.scrollWidth > doc.clientWidth + 1 || Array.from(actions).some(action => {
         if (action.closest('.tree-viewport')) return false;
         const r = action.getBoundingClientRect();
@@ -76,6 +76,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     assert.deepEqual((await groupIds()).sort(), before.sort(), 'same groups after switching to ' + mode);
   }
   await viewport(1366,768);
+  await openGroup('G01');
   await until(visible('#details .history-head'), 'initial history');
   const root = await evaluate(detailId);
   await click('feed');
@@ -104,11 +105,11 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await save();
   await tap('.saved-notice [data-saved-view]');
   await until(el('#details h2') + '?.textContent==="G02" && ' + detailId + '!==' + JSON.stringify(parent)
-    + ' && ' + visible('#details .history-head [data-lineage-id]'), 'new G02 with a distinct ID');
+    + ' && ' + visible('#group_lineage'), 'new G02 with a distinct ID');
   const child = await evaluate(detailId);
-  await tap('#details .history-head ' + opener(child));
+  await tap('#group_lineage' + opener(child));
   await until(visible('#lineage_page') + ' && !' + visible('#inventory_page') + ' && ' + selected(child),
-    'dedicated Lineage page from selected group');
+    'Lineage tab for the selected group');
   await checkMode('timeline', child, 'ancestors', false, false);
   assert.deepEqual(await groupIds(),[root,parent,child]);
   await switchMode('tree', child, 'ancestors', false, false);
@@ -153,7 +154,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await until(el('.lineage-summary .feed') + '?.textContent.includes("Revised fixture")',
     'edited medium visible in the focused group');
   await checkMode('timeline', root, 'family', true, true);
-  await tap('#lineage_back');
+  await tap('#previous_group');
   await until(selected(child),'previous selection restored');
   await checkFit('phone-lineage');
   await tap('#lineage_scope label:has(input[value=ancestors])');
@@ -171,39 +172,49 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await save();
   await until(el('.lineage-number') + '?.textContent.includes("P7")','edited passage in the summary');
   await checkMode('tree', parent, 'ancestors', true, true);
-  await tap('#lineage_history');
-  const sourceLink = '#source_records ' + opener(parent);
-  await until(visible(sourceLink) + ' && !' + visible('#lineage_page'),'History of the ended G02');
-  await until(el('#source_records') + '?.textContent.includes("Checked in Lineage") && ' +
-    el('#source_records .history-edited') + ' !== null', 'correction audit accessible through History');
+  await tap('#group_history');
+  const sourceLink = '#group_lineage' + opener(parent);
+  await until(visible(sourceLink) + ' && ' + visible('#history_page') + ' && !' + visible('#lineage_page'),
+    'History of the ended G02');
+  assert.equal(await evaluate(detailId),parent);
+  assert.ok(await page.locator('#shiny-modal').isHidden());
+  await until(el('#details .history-browser') + '?.textContent.includes("Checked in Lineage") && ' +
+    el('#details .history-edited') + ' !== null', 'correction audit accessible through History');
   await tap(sourceLink);
   await until(selected(parent) + ' && !' + visible('#shiny-modal'),'same parent from source History');
   await checkMode('tree', parent, 'ancestors', true, true);
-  await tap('#lineage_back');
+  await tap('#previous_group');
   await until(selected(child),'previous group retained across History');
   await switchMode('timeline', child, 'ancestors', true, true);
-  await tap('#lineage_close');
+  await tap('#back_to_cultures');
   await until(visible('#inventory_page') + ' && !' + visible('#lineage_page'),'return to filtered inventory');
   assert.equal(await page.locator('#search').inputValue(),'G02');
-  await tap('#details .history-head ' + opener(child));
+  await openGroup('G02');
+  await tap('#group_lineage' + opener(child));
   await until(selected(child),'active G02 from History');
   await checkEvents(false,false);
-  await tap('#lineage_history');
-  await until(visible('#details .history-head ' + opener(child)) + ' && !' + visible('#shiny-modal'),
+  await tap('#group_history');
+  await until(visible('#details .history-head') + ' && !' + visible('#shiny-modal'),
     'same active G02 back in History');
   assert.equal(await evaluate(detailId),child);
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('inventory','ended');
   await tap('#current_table ' + opener(parent));
   await until(selected(parent),'Lineage from ended cultures');
-  await tap('#lineage_history');
-  await until(visible('#details .history-head ' + opener(parent)) + ' && !' + visible('#shiny-modal'),
-    'ended G02 in its own inventory');
+  await tap('#group_history');
+  await until(visible('#details .history-head') + ' && !' + visible('#shiny-modal'),
+    'ended G02 in its own History');
   assert.equal(await evaluate(detailId),parent);
 
   // Selecting a far branch should scroll only the chart, including after
   // switching away and back. G01 still has three of its five dishes.
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
+  assert.equal(await page.locator('#inventory').inputValue(),'ended');
   await fill('inventory','active');
   await fill('search','G01');
+  await openGroup('G01');
   await until(detailId + '===' + JSON.stringify(root), 'original group');
   // Give both new branches a known passage so they can be pooled later.
   await tap('#details [data-passage-group]');
@@ -222,7 +233,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   // The two-destination receipt otherwise covers the narrow tree for 30s.
   await tap('.saved-notice .dismiss-saved');
   const branch = await evaluate(detailId);
-  await tap('#details ' + opener(branch));
+  await tap('#group_lineage' + opener(branch));
   await checkMode('timeline', branch, 'ancestors', false, false);
   await tap('#lineage_scope label:has(input[value=family])');
   await until(`document.querySelectorAll('${lanes}').length===6`, 'wider family');
@@ -243,8 +254,10 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
 
   // The pooled passage and the thaw from its stock share both sources.
   await viewport(1366,768);
-  await tap('#lineage_close');
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('search','G04');
+  await openGroup('G04');
   await until(detailId + '===' + JSON.stringify(branch), 'first source');
   // A nearby freeze on one parent merges with the joint stock on a phone.
   await click('action_freeze');
@@ -269,6 +282,8 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   const day = new Date(Date.parse(earlier)+span*.05).toISOString().slice(0,10);
   await set('#performed_day input',day);
   await save();
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('inventory','frozen');
   await page.locator('#current_table tr').filter({hasText:'Joint stock'}).locator('[data-thaw-id]').click();
   await fill('label','From stock');
@@ -277,7 +292,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await tap('.saved-notice [data-saved-view]');
   await until(el('#details h2') + '?.textContent==="From stock"', 'thawed group');
   const thaw = await evaluate(detailId);
-  await tap('#details ' + opener(thaw));
+  await tap('#group_lineage' + opener(thaw));
   await checkMode('timeline', thaw, 'ancestors', false, false);
   assert.equal(await page.locator('.lineage-key .pool').count(),0);
   await tap('#lineage_scope label:has(input[value=family])');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'theme', async ({page,openTab,tap,click,screenshot}) => {
+await runBrowser(process.argv[2], 'theme', async ({page,openTab,openGroup,tap,click,screenshot}) => {
   const menu = page.locator('.display-options');
   const choose = async name => {
     if (!await menu.evaluate(el=>el.open)) await tap('.display-options > summary');
@@ -30,11 +30,13 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,tap,click,screen
     assert.equal(await page.locator('#tab_cultures').getAttribute('aria-current'),'page');
   };
   await page.locator('#search').fill('G01');
-  await tap('#details [data-lineage-id]');
-  await page.locator('#lineage_page h1').waitFor();
+  await openGroup('G01');
+  await click('group_lineage');
+  await page.locator('#lineage_page').waitFor();
   await home('.mast .brand img');
-  await tap('#details [data-compare-id]');
-  await page.locator('#compare_page h1').waitFor();
+  await openGroup('G01');
+  await click('group_compare');
+  await page.locator('#compare_page').waitFor();
   await click('tab_plans');
   await page.locator('#plans_view').waitFor();
   await home();
@@ -71,7 +73,7 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,tap,click,screen
   await page.reload();
   await expectTheme(page,'dark','dark');
   assert.equal(await background(page,'body'),dark);
-  await page.locator('#details .history-head').waitFor();
+  await page.locator('#current_table [data-culture-id]').first().waitFor();
   await page.setViewportSize({width:320,height:568});
   await tap('.display-options > summary');
   const box = await menu.locator('.option-menu').boundingBox();

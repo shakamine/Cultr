@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, screenshot}) => {
+await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, screenshot, openGroup}) => {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(7500);
@@ -26,7 +26,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.equal(await page.locator('#history_plan_notes').isChecked(),false);
   }
   try {
-    await page.locator('[data-culture-id]').filter({hasText:/^Group$/}).first().click();
+    await openGroup('Group');
     await kind('feed').waitFor();
     const actions=kind('feed').locator('[data-correct-id]:visible');
     assert.equal(await actions.count(),1);
@@ -176,25 +176,28 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await screenshot('history-move-first-date-phone');
     await click('pe-save');
     await page.locator('#plan_dialog').waitFor({state:'hidden'});
+    const reference=await panel.getAttribute('data-history-id');
+    const parent=await page.locator('#details .history-parents [data-source-id]').getAttribute('data-source-id');
     await tap('#details [data-source-id]');
-    await tap('#source_records .history-plan-toggle');
-    await tap('#source_records [data-event-kind=passage] .history-select');
-    await tap('#source_records .history-show-selected');
+    await page.locator('#details [data-history-id="'+parent+'"]').waitFor();
+    await tap('#details .history-plan-toggle');
+    await pick(kind('passage'));
+    await review.click();
     await screenshot('source-history-review-phone');
-    await tap('#source_records .history-create-schedule');
+    await tap('#details .history-create-schedule');
     await defaults();
     assert.equal(await settings.locator('.history-plan-branch').count(),0);
     assert.equal(await settings.locator('optgroup[label="Planned groups"] option').count(),1);
     await click('history_plan_cancel');
-    await page.locator('#source_records .history-planning').waitFor();
-    assert.equal(await page.locator('#source_records .history-item:not([hidden])').count(),1);
-    await tap('#source_records .history-plan-close');
-    assert.ok(await page.locator('#source_records .history-filter').isVisible());
-    assert.ok(await page.locator('#source_records [data-event-kind=passage] [data-correct-id]').isVisible());
-    await click('source_back');
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
+    assert.equal(await visible.count(),1);
+    await tap('#details .history-plan-close');
+    assert.ok(await panel.locator('.history-filter').isVisible());
+    assert.ok(await kind('passage').locator('[data-correct-id]').isVisible());
+    await click('previous_group');
+    await page.locator('#details [data-history-id="'+reference+'"]').waitFor();
     await page.setViewportSize({width:1360,height:840});
-    const reference=await page.locator('#details .detail').getAttribute('data-group-id');
-    await tap('#details [data-compare-id]');
+    await tap('#group_compare');
     await tap('.cm-table tr:has-text("New") .cm-reuse');
     await tap('#source_records [data-event-kind=freeze] .history-select');
     await tap('#source_records .history-create-schedule');

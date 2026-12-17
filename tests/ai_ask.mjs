@@ -15,26 +15,23 @@ async function send(page,action,payload) {
 export async function exerciseAsk(page,log,quick,slow) {
   const ask = (question,history=[]) => send(page,'ask',{question,history,selection:quick});
   const where = 'Which page is open?';
-  const open = async label => {
-    const card = page.locator('#current_table [data-culture-id]').filter({hasText:label});
-    const id = await card.getAttribute('data-culture-id');
-    await card.click();
-    await page.locator(`#details .detail[data-group-id="${id}"]`).waitFor();
-    return id;
-  };
-
-  // The first card's automatically rendered details are not an explicit selection.
-  await page.locator('#details .detail[data-group-id]').waitFor();
+  // No group is selected until the operator opens one from the overview.
+  await page.locator('#current_table [data-culture-id]').first().waitFor();
+  assert.ok(await page.locator('#group_page').isHidden());
   const initial = await send(page,'ask',{selection:slow,question:where});
   assert.equal(initial.answer,'active');
   assert.ok(!initial.page.group_id);
 
   // Testing an external fallback did not grant permission to share records.
   const before = await log('/requests');
-  const h11 = await open('H11');
+  await page.locator('#current_table [data-culture-id]').filter({hasText:'H11'}).click();
+  const h11 = await page.locator('#details .detail').getAttribute('data-group-id');
   const consent = await ask('Which group is this?');
   assert.equal(consent.type,'confirm');
-  const h13 = await open('H13');
+  const row = page.locator('#group_rail [data-rail-id]').filter({hasText:'H13'});
+  const h13 = await row.getAttribute('data-rail-id');
+  await row.click();
+  await page.locator(`#details .detail[data-group-id="${h13}"]`).waitFor();
   assert.deepEqual(await log('/requests'),before);
   const first = await send(page,'confirm',consent.token);
   assert.equal(first.type,'answer',first.message);
@@ -47,18 +44,18 @@ export async function exerciseAsk(page,log,quick,slow) {
   const next = await ask('And this group?',[first]);
   assert.equal(next.page.group_id,h13);
   assert.equal(next.answer,'H11 then H13');
-  await page.click('#details [data-lineage-id]');
+  await page.click('#group_lineage');
   await page.locator(`#lineage_view [data-selected-id="${h13}"]`).waitFor();
   const lineage = await ask(where);
   assert.equal(lineage.answer,'lineage');
   assert.equal(lineage.page.group_id,h13);
-  await page.click('#lineage_compare');
+  await page.click('#group_compare');
   await page.locator(`#compare_page [data-series="${h13}"]`).waitFor();
   const compare = await ask(where);
   assert.equal(compare.answer,'compare');
   assert.equal(compare.page.group_id,h13);
   assert.ok(compare.page.group_ids.includes(h13));
-  await page.click('#compare_close');
+  await page.click('#back_to_cultures');
   await page.locator('#inventory_page').waitFor();
   await page.click('#tab_plans');
   const plans = await ask(where);

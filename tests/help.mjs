@@ -1,7 +1,7 @@
 // The same seeded G01 group is used throughout. Nothing should be saved.
 import assert from 'node:assert/strict';
 
-export async function exerciseHelp({page, click, tap, fill, set, until, screenshot}) {
+export async function exerciseHelp({page, click, tap, fill, set, until, screenshot, openGroup}) {
   const help = page.locator('#help_page[open]');
   const contents = page.locator('#help_contents');
   const tooltip = page.locator('#cultr_tooltip');
@@ -38,6 +38,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.ok(await page.locator('header').getByRole('button',{name:'Help',exact:true}).isVisible());
   await click('help_open');
   await checkHelp('cultures');
+  assert.equal(await page.locator('#help_back').innerText(),'Current cultures');
   await chapter('ask').click();
   await chapter('ai-server').click();
   await checkHelp('ask','ai-server');
@@ -103,6 +104,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.setViewportSize({width:1280,height:520});
   await set('#search','G01');
+  await openGroup('G01');
   await tap('#details [data-history-order]');
   await page.locator('#details [data-history-order="asc"]').waitFor();
   const group = await page.locator('#details .detail').getAttribute('data-group-id');
@@ -129,6 +131,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.ok(scroll>0);
   await page.locator('#help_open').evaluate(el => { el.focus({preventScroll:true}); el.click(); });
   await checkHelp('history');
+  assert.equal(await page.locator('#help_back').innerText(),'History');
   assert.ok(await contents.isVisible());
   assert.equal(await help.locator('input').count(),0);
   await screenshot('desktop-help-history');
@@ -253,7 +256,9 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
 
   // Compare already shows its own record details, immediately on pointer entry.
   await click('tab_cultures');
-  await tap('#details .history-head [data-compare-id]');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
+  await click('group_compare');
   await page.locator('#compare_page .cp-mark[data-kind=observe]').hover();
   const detail = page.locator('#compare_page .cp-tooltip');
   assert.ok(await detail.isVisible());
@@ -268,16 +273,20 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   await checkHelp('export','download');
   await back();
   await click('export-close');
-  await click('compare_lineage');
+  await click('group_lineage');
   await page.locator('#lineage_page').waitFor();
   await click('help_open');
   await checkHelp('lineage');
   await back();
   await tap('.display-options > summary');
   await click('backup_open');
+  assert.equal(await page.locator('#backup_back').innerText(),'Lineage');
   await click('help_open');
   await checkHelp('backup');
   await followLink('backup','manual');
   await back();
   assert.ok(await page.locator('#backup_page').isVisible());
+  await click('backup_back');
+  await page.locator('#lineage_page').waitFor();
+  assert.equal(await page.locator('#details .detail').getAttribute('data-group-id'),group);
 }

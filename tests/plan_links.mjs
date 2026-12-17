@@ -1,7 +1,7 @@
 // Synthetic G01 fixture. Test actual Shiny dialogs as well as the client-side planner.
 import assert from 'node:assert/strict';
 
-export async function exercisePlanLinks({page,click,fill,tap,press,change,screenshot}) {
+export async function exercisePlanLinks({page,click,fill,tap,press,change,screenshot,openGroup}) {
   const upcoming = '#details .plan-upcoming button';
   const history = page.locator('#details .history-item');
   const feedLink = page.locator('.quick-link[data-kind="feed"] input');
@@ -39,10 +39,12 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
     await page.locator('#shiny-modal').waitFor({state:'detached'});
   }
 
+  await openGroup('G01');
   await empty();
   await history.nth(1).waitFor({state:'attached'});
   const before = await history.count();
   await schedule('feed');
+  await click('back_to_cultures');
   const marker = kind => page.locator('[data-quick-action='+kind+'] .scheduled-today');
   await marker('feed').waitFor();
   assert.ok(await marker('observe').isHidden());
@@ -58,6 +60,8 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await click('tab_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
   await history.nth(before).waitFor({state:'attached'});
   assert.equal(await history.count(),before+1);
   await page.locator(upcoming).filter({hasText:/Medium change/}).waitFor();
@@ -73,8 +77,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await empty();
   await history.nth(before+1).waitFor({state:'attached'});
-  await marker('feed').waitFor({state:'hidden'});
   assert.equal(await history.count(),before+2);
+  await click('back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await marker('feed').waitFor({state:'hidden'});
+  await openGroup('G01');
 
   await schedule('feed');
   await tap(upcoming);
@@ -89,7 +96,9 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   // Cultures highlights today's match but leaves the choice to the user.
   await schedule('observe');
+  await click('back_to_cultures');
   await marker('observe').waitFor();
+  await openGroup('G01');
   await click('observe');
   await fill('confluence_pct','55');
   const observationLink=page.locator('.quick-link[data-kind=observe]');
@@ -120,6 +129,8 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await click('tab_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
   await empty();
   await history.filter({hasText:'65% confluence'}).waitFor({state:'attached'});
 
@@ -170,8 +181,8 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   // The completed proposal must not reserve its actual successor's name.
   await click('tab_cultures');
-  await page.locator('#details h2').filter({hasText:/^Planned child$/}).waitFor();
-  const previous = await page.locator('#details [data-group-id]').getAttribute('data-group-id');
+  await page.locator('#inventory_page').waitFor();
+  const previous = await openGroup('Planned child');
   await click('action_passage');
   await tap('[data-reuse-label="Planned child"]');
   assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
@@ -190,9 +201,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
     .filter({hasText:/^Planned child$/}).waitFor();
 
   // A correction to an earlier End can close a group with outstanding work.
+  await click('back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('search','G01');
-  await page.locator('#current_table .chosen [data-culture-id]').filter({hasText:/^G01$/}).waitFor();
-  await page.locator('#details h2').filter({hasText:/^G01$/}).waitFor();
+  await openGroup('G01');
+  assert.equal(await page.locator('#current_table .chosen [data-culture-id]').textContent(),'G01');
   await tap('#details .more-actions summary');
   await tap('#action_end');
   const available = await page.locator('#quantity').inputValue();

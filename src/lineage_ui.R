@@ -6,21 +6,13 @@ lineage_button <- function(group) {
 }
 
 lineage_page <- function() {
-  tagList(
-    div(class="toolbar",
-      tags$h1("Lineage",textOutput("lineage_title",inline=TRUE)),
-      div(class="actions",
-        actionButton("lineage_close","Cultures"),
-        actionButton("lineage_back","← Back",disabled="disabled"),
-        actionButton("lineage_compare",tagList(culture_icon("compare",inline=TRUE),"Compare")),
-        actionButton("lineage_history","History",class="btn-primary"))),
-    tags$section(class="panel-box",`aria-label`="Lineage",
+  tags$section(`aria-label`="Lineage",
       div(class="lineage-controls",
         radioButtons("lineage_mode","View",c(Timeline="timeline","Family tree"="tree"),inline=TRUE),
         radioButtons("lineage_scope","Scope",c(Ancestors="ancestors",Family="family"),inline=TRUE),
         checkboxInput("lineage_observe","Observation"),
         checkboxInput("lineage_feed","Medium change")),
-      uiOutput("lineage_view")))
+      uiOutput("lineage_view"))
 }
 
 lineage_kind <- function(kind) switch(kind,
@@ -224,120 +216,4 @@ lineage_timeline <- function(groups,edges,id,zone) {
       div(lapply(seq_along(scale$ticks),function(i) tags$span(title=scale$dates[i],
         scale$ticks[i],if (grepl(":",scale$ticks[i])) tags$small(scale$dates[i]))))),
     div(class="lineage-plot",lanes,div(class="lineage-joins",`aria-hidden`="true",joins)))
-}
-
-# The inventory is paged and filtered. A timeline selection can refer to a
-# different page, a closed group with a reused label, or a source dialog.
-mount_group_views <- function(input,output,session,db,zone,version,visible,selected_id,
-                          history_order,source_cursor,open_history) {
-  view <- reactiveVal("inventory")
-  active <- reactive(view()=="lineage")
-  focus <- reactiveVal(NULL)
-  trail <- reactiveVal(character())
-  origin <- reactiveVal(NULL)
-  output$group_view <- renderText(view())
-  outputOptions(output,"group_view",suspendWhenHidden=FALSE)
-  in_list <- function(id) any(vapply(visible(),function(row) identical(row$id,id),TRUE))
-  navigate <- function(to) {
-    session$sendCustomMessage("cultr-lineage-nav",list(to=to,id=focus(),back=length(trail())>0))
-  }
-  mount_reference(input,output,db,version,view,navigate)
-  go_inventory <- function(removed=FALSE) {
-    if (removed) {
-      if (identical(selected_id(),focus())) selected_id(NULL)
-    } else if (in_list(focus())) selected_id(focus())
-    view("inventory")
-    focus(NULL)
-    origin(NULL)
-    trail(character())
-    navigate("inventory")
-  }
-  # A destination may disappear in this tab's edit or between two refreshes.
-  # Use the actual read result, since an existing group can be off the page.
-  read_focus <- function(expr) {
-    tryCatch(expr,cultr_error=function(e) {
-      if (!identical(e$code,"NOT_FOUND") || !identical(e$field,"group_id")) stop(e)
-      go_inventory(removed=TRUE)
-      info("This group was removed. Returned to Cultures.")
-      req(FALSE)
-    })
-  }
-  open_view <- function(pick,to) {
-    req(is.list(pick),scalar_text(pick$id))
-    if (isTRUE(pick$source)) {
-      req(identical(source_cursor()$id,pick$id))
-      origin(source_cursor())
-      removeModal()
-    } else {
-      req(in_list(pick$id))
-      selected_id(pick$id)
-      origin(NULL)
-    }
-    if (!identical(pick$id,focus())) {
-      trail(character())
-      updateRadioButtons(session,"lineage_mode",selected="timeline")
-      updateRadioButtons(session,"lineage_scope",selected="ancestors")
-      updateCheckboxInput(session,"lineage_observe",value=FALSE)
-      updateCheckboxInput(session,"lineage_feed",value=FALSE)
-    }
-    focus(pick$id)
-    view(to)
-    navigate(to)
-  }
-  observeEvent(input$open_lineage,open_view(input$open_lineage,"lineage"))
-  observeEvent(input$open_compare,open_view(input$open_compare,"compare"))
-  observeEvent(input$lineage_compare,{req(active()); view("compare"); navigate("compare")})
-  observeEvent(input$compare_lineage,{req(view()=="compare"); view("lineage"); navigate("lineage")})
-  compare_context <- mount_compare(input,session,db,zone,version,view,focus,read_focus,
-    reuse=function(id,target) {
-      open_history(list(id=id,order="asc",reuse_target=target),"Reuse in Plans")
-    })
-  data <- reactive({
-    req(active(),focus(),input$lineage_scope %in% c("ancestors","family"))
-    version()
-    read_focus(lineage_data(db,focus(),input$lineage_scope,isTRUE(input$lineage_observe),isTRUE(input$lineage_feed)))
-  })
-  ids <- reactive(vapply(data()$groups,`[[`,"","id"))
-  output$lineage_title <- renderText({
-    req(active())
-    paste(" ·",data()$groups[[match(focus(),ids())]]$label)
-  })
-  output$lineage_view <- renderUI({
-    req(active())
-    lineage_view(data(),focus(),zone,input$lineage_mode %||% "timeline")
-  })
-  observeEvent(input$lineage_pick,{
-    id <- input$lineage_pick
-    req(active(),scalar_text(id),id %in% ids(),id!=focus())
-    trail(tail(c(trail(),focus()),100L))
-    focus(id)
-    navigate("row")
-  })
-  observeEvent(input$lineage_back,{
-    req(active(),length(trail())>0)
-    focus(tail(trail(),1L))
-    trail(head(trail(),-1L))
-    navigate("row")
-  })
-  go_history <- function() {
-    id <- focus()
-    read_focus(require_group(db,id))
-    view("inventory")
-    if (identical(origin()$id,id)) {
-      open_history(origin(),"Group history")
-    } else if (in_list(id)) {
-      selected_id(id)
-      navigate("history")
-    } else {
-      open_history(list(id=id,order=history_order(),previous=NULL),"Group history")
-    }
-  }
-  observeEvent(input$lineage_history,{req(active()); go_history()})
-  observeEvent(input$compare_history,{req(view()=="compare"); go_history()})
-  observeEvent(input$lineage_close,{req(active()); go_inventory()})
-  observeEvent(input$compare_close,{req(view()=="compare"); go_inventory()})
-  list(compare=compare_context,lineage=function(id) {
-    req(active(),identical(id,focus()))
-    list(id=id,events=lineage_detail_records(data(),id))
-  })
 }

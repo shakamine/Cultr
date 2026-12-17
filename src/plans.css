@@ -30,7 +30,9 @@
 .plan-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; padding: 16px 18px; }
 .plan-body h3 { margin: 0; }
 .plan-body .history-body { padding: 0; }
+.plan-group-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; }
 .plan-focus { font-weight: 600; }
+.plan-group-history { font-size: 14px; }
 .plan-muted, .plan-before { color: var(--muted); }
 .plan-notes { white-space: pre-wrap; }
 .plan-status { color: var(--teal); font-size: 14px; }

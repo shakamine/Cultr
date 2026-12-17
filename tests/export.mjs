@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { text } from 'node:stream/consumers';
 
-export async function exerciseExport({page, click, fill, save, tap, screenshot}) {
+export async function exerciseExport({page, click, fill, save, tap, screenshot, openGroup}) {
   // Give the reference a shared observation and an unselected sibling.
+  await openGroup('G01');
   const details = page.locator('#details .detail');
   const source = await details.getAttribute('data-group-id');
   await click('action_split_group');
@@ -16,7 +17,7 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   const selected = details.locator('h2').filter({hasText:/^G02$/});
   await selected.waitFor();
   const reference = await details.getAttribute('data-group-id');
-  const history = details.locator('.history-list');
+  const history = page.locator('#details .history-list');
   const original = await history.textContent();
   const ids = await history.locator('[data-correct-id]').evaluateAll(rows=>rows.map(r=>r.dataset.correctId).sort());
   const days = (await history.locator('.history-time').allInnerTexts()).map(t=>t.slice(0,10)).sort();
@@ -93,12 +94,14 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   assert.ok(await button('Preview').isDisabled());
   await close('Cancel');
 
-  // Export the group in the nested History window, keeping the reference intact.
+  // Export the parent, then restore the original reference with Previous.
   await tap('#details [data-source-id]');
-  await open('#source_records .history-head [data-export-id]',['G01']);
+  await details.locator('h2').filter({hasText:/^G01$/}).waitFor();
+  await open(fromHistory,['G01']);
   await close('Cancel');
-  await click('source_back');
-  await page.locator('#shiny-modal').waitFor({state:'detached'});
+  await click('previous_group');
+  await selected.waitFor();
+  assert.equal(await details.getAttribute('data-group-id'),reference);
 
   await open(fromHistory,['G02']);
   await scope.selectOption('ancestors');
@@ -125,7 +128,7 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   await close('Cancel');
 
   // Removing a filtered group in the export dialog must not change Compare.
-  await tap('#details .history-head [data-compare-id]');
+  await tap('#group_compare');
   const compare = page.locator('#compare_page');
   const candidate = compare.getByRole('checkbox',{name:'Compare G01'});
   const search = compare.getByRole('searchbox');

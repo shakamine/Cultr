@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2],'recovery', async ({page,tap}) => {
+await runBrowser(process.argv[2],'recovery', async ({page,tap,openGroup}) => {
   // Use a live worker. Drop just the WebSocket, as when a suspended tab wakes.
   let socket;
   await page.routeWebSocket('**/*', route => {
     socket = route;
     route.connectToServer();
   });
-  const inventory = page.locator('#details h2');
+  const inventory = page.locator('#current_table [data-culture-id]').first();
   const notice = page.locator('#connection-notice');
   let loads = 0;
   page.on('framenavigated', frame => { if (frame===page.mainFrame()) loads++; });
@@ -20,6 +20,7 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap}) => {
   };
   const wake = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
   // Empty selection modes are idle after the user clears the last item.
+  await openGroup('G01');
   await tap('#details .history-plan-toggle');
   const reading = page.locator('#details [data-event-kind=observe] .history-select');
   await reading.check();
@@ -58,6 +59,7 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap}) => {
   // A record and a schedule both survive a disconnect without resubmission.
   for (const form of ['record','schedule']) {
     await freshPage();
+    await openGroup('G01');
     let field;
     if (form==='record') {
       await tap('#details #action_note');
@@ -125,10 +127,13 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap}) => {
 
   // The earlier group's selection survives a change of History panel.
   await freshPage();
+  await openGroup('G01');
   await tap('#details .history-plan-toggle');
   await tap('#details [data-event-kind=observe] .history-select');
-  await tap('[data-culture-id]:text-is("G02")');
-  await inventory.filter({hasText:'G02'}).waitFor();
+  const nextGroup = page.locator('#group_rail [data-rail-id]').filter({hasText:'G02'});
+  const id = await nextGroup.getAttribute('data-rail-id');
+  await nextGroup.click();
+  await page.locator('#details [data-history-id="'+id+'"]').waitFor();
   assert.equal(await page.locator('.history-select:checked').count(),0);
   await expectProtected();
   console.log('PASS: recover once after Shiny stops retrying, protect drafts and offscreen plan and history selections.');

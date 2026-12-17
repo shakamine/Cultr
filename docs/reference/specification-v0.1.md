@@ -120,7 +120,7 @@ Local default is 127.0.0.1. Limit server access to the trusted intranet or manag
 
 Generate both views from typed relations. A graph database is unnecessary for the current list.
 
-- **Navigation.** Each active or ended culture row and each History heading, including source history, opens a dedicated Lineage page for that exact group ID. Select a different group in either view to make it the target of History. Preserve the selection, view settings and navigation trail on a round trip. When a group falls outside the current inventory page, open its history in a dialog and keep the inventory filters intact.
+- **Navigation.** Open a group from the inventory to see its records. History, Lineage and Compare share the selected group ID. On wide screens, the list beside the details changes the group within the current tab. On phones, return to the inventory to select another group. Following a parent or branch can take the reader outside the current filter. Preserve the inventory, view settings and navigation trail. **Previous** retraces related groups. The named return link leads to the inventory or Plans.
 - **Corrections.** Both views offer the History editor beside each visible record in the selected group's details. Linked edits target the original event. The passage number editor targets the selected group. Preserve the selection, view, scope, event filters and Back history after saving.
 - **Ancestors** is the initial scope. Include the selected group and every recorded path to its sources, including all contributors to a pool. Follow stable IDs even when a child reuses its parent's label. Omit transfers to other branches and later events on a source that continued after the relevant transfer.
 - **Family** expands either view to include related branches and descendants. Changing scope keeps the selected group and its event filters.
@@ -204,7 +204,7 @@ Apply the choices only when the record saves successfully. Record changes in sch
 
 Compare displays confluence and live cell density and opens the original records for review or correction. It reads existing history without adding a separate copy of the data.
 
-**Navigation and layout.** Open Compare from History or either culture layout. Keep the reference group and comparison selections when moving between History, Lineage and Compare. Show the chart above a collapsible table of candidates. Keep it visible while scrolling the table. Retain the axis and event controls in the expanded chart.
+**Navigation and layout.** Open the Compare tab in group details or use the shortcut in Ended cultures. Keep the reference group and comparison selections when moving between History, Lineage and Compare. Show the chart above a collapsible table of candidates. Keep it visible while scrolling the table. Retain the axis and event controls in the expanded chart.
 
 **Candidates.** Start with active and ended groups of the same cell line and clone. Show group, status, start, passage, vessel, medium, treatment, initial quantity and observation count. Highlight differences. Support search, filters and sorting, with closest matches first. Select overlays manually. Changing the results must preserve selections.
 
@@ -436,6 +436,8 @@ Handle a missed destination through [History and corrections](#m12-2-history-and
 **Passage destination conditions.** Group **Medium**, **Location** and **Initial treatment** under **Conditions** for each destination. Default **Medium** and **Location** to the source group's current values. For pooled sources, keep using the group from which Passage was opened. Show the inherited values when expanded and allow independent overrides per destination. Leave missing source values blank.
 
 Start **Initial treatment** blank and optional. Offer distinct initial treatment names from the selected sources, even if they have later Treat records. Choosing a name fills only the text. **Keep active** starts unchecked and requires a treatment name. Each checked entry starts at Passage and can be ended independently with **End treatment**. Duplicate copies both fields. A subsequent Passage makes a fresh choice for each destination. A split preserves the start on both branches and an end on one branch leaves the other unchanged.
+
+Show elapsed calendar days for each active treatment in the group header. Grid and List show the latest active treatment, its age and the number of others. The start date is day zero in the app's time zone. A date-only entry stays on its recorded date. Show a future start date in place of a negative duration.
 
 **Passage group labels.** Show the suggested names beside each **Group label** field as buttons, for example **H01 · Keep label** and **H04 · New label**. A label covers the whole destination group regardless of vessel count. Let the operator choose which branch continues a name or type any valid label. Start with the planned destination name when supplied. Otherwise leave the field blank. Only an explicit selection or edit changes the field. Refreshing suggestions must preserve planned and typed names.
 
