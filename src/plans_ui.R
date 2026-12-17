@@ -26,23 +26,17 @@ plan_record_group <- function(db,item) {
   if (item$kind=="task") invalid("schedule","Use Complete task in Plans to finish this task.")
   if (!is.null(item$planned_id))
     invalid("schedule","Link this planned group to an active group before recording the operation.")
-  if (item$kind %in% c("thaw","register_group") && !is.null(item$group_id))
-    invalid("schedule","Link an existing record or clear the group before recording a new group.")
-  if (item$kind %in% c("thaw","register_group")) return(NULL)
-  if (is.null(item$group_id)) invalid("schedule","This item is unassigned. Choose Assign group in Plans to select an active group.")
-  if (item$kind %in% c("observe","feed")) {
-    active <- list_cultures(db,list(group_id=plan_id_value(item$group_id)))$cultures
-    if (!length(active)) invalid("schedule","Check that the scheduled group is still active.")
-    return(active[[1]])
+  if (item$kind %in% c("thaw","register_group")) {
+    if (!is.null(item$group_id))
+      invalid("schedule","Link an existing record or clear the group before recording a new group.")
+    return(NULL)
   }
-  plan_group(db,item$group_id)
-  g <- group_snapshot(db,item$group_id)
+  if (is.null(item$group_id)) invalid("schedule","This item is unassigned. Choose Assign group in Plans to select an active group.")
+  active <- list_cultures(db,list(group_id=plan_id_value(item$group_id)))$cultures
+  if (!length(active)) invalid("schedule","Check that the scheduled group is still active.")
+  g <- active[[1]]
   if (item$kind=="split_group" && g$quantity<2L)
     invalid("schedule",sprintf("“%s” has only one vessel. Choose a group with at least two vessels to split.",g$label))
-  v <- query(db,"SELECT name,unit FROM vessels WHERE id=?",g$vessel_id)
-  g$vessel <- v$name
-  g$quantity_unit <- v$unit
-  g$medium <- g$current_medium
   g
 }
 

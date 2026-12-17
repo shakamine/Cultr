@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 3.1.3 · Split history, schedule links and search
+
+- Show which groups lose or regain an inherited observation when previewing a Void. Update those groups on confirmation and show the voided entry once in each history.
+- Exclude items marked **Needs review** from routine Observe and Feed suggestions. Operators can still open a specific item from Plans.
+- Show the assigned group and item ID when removing a pooled frozen stock reopens a Freeze item.
+- Keep manual searches when opening a successor with the same label from **View culture**. Clear automatic searches when the selected group ends.
+
 ## 3.1.2 · Routine entry, Passage and schedule follow-up
 
 - Enter confluence directly beside the slider. Select a planned observation and its quantity together. Keep manual corrections while moving between drafts and show dates when they differ.

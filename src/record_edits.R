@@ -97,7 +97,7 @@ edit_birth <- function(db,f,after) {
   g <- f$group
   target <- f$target
   before <- list(group_label=g$label,vessel_id=g$vessel_id,cell_line_id=g$cell_line_id,
-                 initial_treatment=target$initial_treatment,seed_live_per_unit=target$detail$seed_live_per_unit,
+                 initial_treatment=g$treatment,seed_live_per_unit=target$detail$seed_live_per_unit,
                  culture_start=utc_minute(g$started_at %||% g$started_on))
   if (is.null(g$started_at %||% g$started_on)) before$culture_start <- NULL
   if (target$kind=="thaw") {

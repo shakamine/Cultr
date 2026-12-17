@@ -397,6 +397,32 @@ test_plan_links <- function() {
   stopifnot(grepl("Freeze &amp; Passage",actual,fixed=TRUE),
             grepl("Pool primary + Pool secondary",actual,fixed=TRUE),
             grepl("Combined child",actual),grepl("Joint &lt;stock&gt;",actual,fixed=TRUE))
+
+  # Removing unused stock reopens the secondary source's plan. The vial
+  # balance still belongs to the primary source that owns the passage.
+  f <- edit_form(combined)
+  edits <- list(branch=f$target$detail$operation,dest_ids=1L)
+  edits$branch$freeze <- NULL
+  review <- review_edit(db,f,edits)
+  reopened <- Filter(function(i) i$metric=="Linked Freeze item",review$impact)
+  vials <- Filter(function(i) i$metric=="Vials remaining",review$impact)
+  stopifnot(length(reopened)==1L,identical(reopened[[1]]$group_id,secondary),
+            identical(reopened[[1]]$label,"Pool secondary"),identical(reopened[[1]]$plan_item_id,freeze),
+            reopened[[1]]$previous=="Completed",reopened[[1]]$replacement=="Pending",
+            length(vials)==1L,identical(vials[[1]]$group_id,pool),
+            grepl(substr(freeze,1,8),as.character(review_edit_ui(review,"UTC")),fixed=TRUE))
+  mcp <- list(channel="mcp",client="Plan link test")
+  clear <- list(kind="correct",group_id=pool,event_id=combined$event_id,field="freeze",clear_value=TRUE)
+  preview <- dispatch_tool(db,"preview_operation",object(operation=clear),mcp)
+  stopifnot(identical(preview$changes$impact,review$impact),item(freeze)$status=="completed",
+            identical(read_detail(db,combined$event_id)$stock_id,combined$stock_id))
+  saved <- dispatch_tool(db,"commit_operation",object(draft_id=preview$draft_id,request_id=new_id(db)),mcp)
+  groups <- query(db,"SELECT group_id FROM correction_groups WHERE event_id=?",saved$event_id)$group_id
+  reopened <- item(freeze)
+  stopifnot(setequal(groups,c(pool,secondary)),identical(read_detail(db,saved$event_id)$changes$impact,review$impact),
+            reopened$status=="pending",reopened$needs_review==1L,
+            identical(reopened$group_id,secondary),is.null(reopened$event_id),
+            is.null(read_detail(db,combined$event_id)$stock_id))
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

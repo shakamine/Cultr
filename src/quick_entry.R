@@ -15,8 +15,11 @@ observation_fields <- function(r) {
 # Keep the page order and plan revisions from the time the form opened.
 quick_session <- function(db,groups,scheduled=list()) {
   ids <- vapply(groups,`[[`,"","id")
-  items <- Filter(function(i) i$kind %in% c("observe","feed"),
-                  pending_for_groups(db,ids,c("observe","feed")))
+  kinds <- c("observe","feed")
+  # A held item is eligible only when opened explicitly from Plans.
+  selected <- vapply(scheduled,`[[`,"","id")
+  items <- Filter(function(i) i$kind %in% kinds && (!i$needs_review || i$id %in% selected),
+                  pending_for_groups(db,ids,kinds))
   list(kind="quick",token=new_id(db),groups=stats::setNames(groups,ids),
        items=stats::setNames(items,vapply(items,`[[`,"","id")),
        scheduled=stats::setNames(scheduled,vapply(scheduled,`[[`,"","group_id")))

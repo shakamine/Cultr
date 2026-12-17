@@ -63,6 +63,41 @@ test_mcp_void <- function() {
   removed <- commit(void(split))
   stopifnot(identical(removed$removed_groups,list(child)),require_group(db,gid)$quantity==3L)
 
+  # A newer reading on the source masks a change that is still visible on
+  # split descendants. Entry order separates these events on the same day.
+  source <- save("register_group",label="A",quantity=6L,cell_line_id=line,vessel_id=vessel)$entity_id
+  fork <- function(id,label,n=1L) save("split_group",group_id=id,occurred_at=day,
+    outputs=list(list(label=label,quantity=n)))$children[[1]]$group_id
+  read_group <- function(id) list_cultures(db,list(group_id=id))$cultures[[1]]
+  earlier <- fork(source,"Earlier")
+  old <- save("observe",group_id=source,occurred_at=day,confluence_pct=60)
+  save("correct",group_id=source,event_id=old$event_id,field="confluence_pct",replacement_pct=67)
+  branch <- fork(source,"B",3L)
+  nested <- fork(branch,"C")
+  own <- fork(branch,"D")
+  save("observe",group_id=own,occurred_at=day,confluence_pct=55)
+  save("observe",group_id=source,occurred_at=day,confluence_pct=89)
+  groups <- c(source,earlier,branch,nested,own)
+  revisions <- function() vapply(groups,function(id) require_group(db,id)$revision,0L,USE.NAMES=FALSE)
+  before <- revisions()
+  preview <- void(old)
+  effects <- preview$changes$impact
+  stopifnot(setequal(unlist(preview$changes$affected),c(source,branch,nested)),
+            identical(vapply(effects,`[[`,"","group_id"),c(branch,nested)),
+            all(vapply(effects,function(i) i$metric=="Last observation" &&
+              i$previous==paste0("67% · ",day) && is.null(i$replacement),TRUE)),
+            read_group(branch)$last_confluence_pct==67,identical(before,revisions()))
+  commit(preview)
+  stopifnot(identical(revisions()-before,c(1L,0L,1L,1L,0L)),
+            is.null(read_group(branch)$last_confluence_pct),is.null(read_group(nested)$last_observed_at),
+            read_group(source)$last_confluence_pct==89,read_group(own)$last_confluence_pct==55,
+            !length(history_voids(db,earlier)))
+  for (id in c(source,branch,nested,own)) {
+    rows <- history_voids(db,id)
+    stopifnot(length(rows)==1L,rows[[1]]$id==old$event_id,rows[[1]]$history_group_id==source,
+              rows[[1]]$voided$channel=="mcp",length(rows[[1]]$edits)==1L)
+  }
+
   # A schedule link can change without any group revision advancing.
   target <- register("Withdrawn")
   item_id <- plan_insert(db,list(plan_id=new_plan(db,"Work"),kind="register_group",day=day))
