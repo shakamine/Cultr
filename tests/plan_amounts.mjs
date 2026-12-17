@@ -1,7 +1,7 @@
 // Only the disposable G01 fixture. Distinct dummy values make field swaps visible.
 import assert from 'node:assert/strict';
 
-export async function exercisePlanAmounts({page,click,fill,tap,press,change,screenshot}) {
+export async function exercisePlanAmounts({page,click,fill,tap,press,change,screenshot,openGroup}) {
   const value = selector => page.locator(selector).inputValue();
   const waitValue = (selector,v) => page.waitForFunction(
     ([s,expected]) => document.querySelector(s)?.value===expected, [selector,v]);
@@ -47,6 +47,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
     await screenshot(name);
   }
 
+  await openGroup('G01');
   await waitText(header,'5 ×');
   await page.locator('[data-plan-day][aria-current=date]').waitFor({state:'attached'});
   await start('freeze');
@@ -136,6 +137,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitText('#plan_content','5,600');
   await dialogButton('Close');
   await click('tab_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
   await waitText(header,'4 ×');
   await waitText('#details .history-list','7,800');
 
@@ -191,6 +194,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
 
   // Wait for Shiny to acknowledge the edited label before applying the plan.
   await click('tab_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
   await click('action_passage');
   await page.locator('#use_planned').waitFor();
   await tap('#rename_remaining > summary');

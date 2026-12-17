@@ -128,6 +128,12 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 
 **Passage conditions.** Suggest the selected sources' initial treatments without preselecting one. Each destination can keep its own entry active until End treatment. See [branch and correction checks](../../tests/test_passage_treatment.R).
 
+### Workspace navigation
+
+Cultr 4.4.0 starts with the inventory and opens group details on demand. Keep quick entry on the overview and display active treatments with elapsed calendar days. History, Lineage and Compare share the group header and actions. The desktop list changes groups within a tab. A named return link restores the inventory or Plans. A separate **Previous** link retraces related groups.
+
+Check [desktop and phone navigation](../../tests/grid.mjs), [group details and treatment dates](../../tests/test_group_header.R), [parent navigation](../../tests/lineage.mjs), [planned work](../../tests/plan_today.mjs) and [filter isolation](../../tests/test_view_scope.R).
+
 ## Pending work
 
 ### Suspension cultures (high priority)
@@ -136,14 +142,6 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 - For suspension groups, replace confluence with a cell count in Observe, including quick entry, combined Feed or Treat and corrections. Decide whether to record live cells/mL, total live cells, or both with optional volume. Keep units explicit and missing values distinct from zero.
 - Review registration, external Thaw, pooled sources with different modes, mixed-mode destinations, combined Freeze & Passage, and corrections to the mode after observations exist. Check that older databases and backups still open without reinterpreting past observations.
 - Review Grid, List, History, Lineage, Compare, Plans, search, exports, MCP, AI and Help together. Compare like units and avoid area-based density for suspension cultures. Try a value with units first. Add a suspension mark only if it helps people identify the mode, especially before the first reading.
-
-### Workspace navigation
-
-Start from **Current cultures**. Keep quick entry on the overview. Open the selected group's details with History, Lineage and Compare tabs. Keep a compact list alongside the details on wide screens. On phones, return to the same list to change groups. Review paths from Plans and returns from Reference data, Backup & restore and Help.
-
-- Reuse the overview card's identity, vessel count, passage, labeled reading, observation age and last feed in the detail header. Keep Observe, Feed, Passage, Note and More actions easy to reach. Test access to End treatment when applicable.
-- Distinguish returning to the list from revisiting a previous group. Try a left-aligned return link naming the list and a separate previous-group link naming its target. Preserve the selected group, filters, page, scroll position and applicable view settings. Check paths through Plans and auxiliary screens as well as direct visits. Keep the logo as a shortcut to Current cultures.
-- Check the inconsistent Cultures tab behavior when leaving Compare. Include reused labels, sources outside the current filter and unsaved drafts. Coordinate this work with browser Back and Forward.
 
 ### Lineage readability (lower priority)
 

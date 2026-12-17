@@ -5,7 +5,7 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   const list = page.locator('#current_table');
   const row = name => list.locator('tbody tr').filter({has:page.locator('[data-culture-id]').filter({hasText:name})});
   const modal = page.locator('#shiny-modal');
-  await page.locator('#details .history-head').waitFor();
+  await list.locator('[data-culture-id]').first().waitFor();
   await fill('inventory','ended');
   await list.locator('td[data-column="Ended"]').first().waitFor();
   assert.deepEqual(await list.locator('th').allTextContents(),
@@ -28,9 +28,11 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   await modal.locator('.modal-footer button').click();
   await modal.waitFor({state:'detached'});
   await row('G02').locator('[data-source-id]').click();
-  await modal.locator('#source_records').filter({hasText:'Project complete'}).waitFor();
-  await click('source_back');
-  await modal.waitFor({state:'detached'});
+  await page.locator('#details .history-list').filter({hasText:'Project complete'}).waitFor();
+  assert.equal(await page.locator('#group_header h2').innerText(),'G03');
+  await click('back_to_cultures');
+  await list.waitFor();
+  assert.equal(await page.locator('#inventory').inputValue(),'ended');
   await row('G05').locator('[data-read-stock]').click();
   await modal.locator('.review-card').filter({hasText:'Lot C'}).waitFor();
   assert.match(await modal.innerText(),/2 remaining[\s\S]*Box C/);

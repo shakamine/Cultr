@@ -141,7 +141,8 @@ ongoing_treatments_ui <- function(r,zone) {
   if (!length(entries)) return(NULL)
   div(class="ongoing-strip",
     lapply(entries,function(t) tags$span(culture_icon("treat",inline=TRUE),t$treatment,
-                                         tags$time(datetime=t$occurred_at,local_time(t$occurred_at,zone)))),
+      tags$span(class="treatment-age",treatment_age(t$occurred_at,zone)),
+      tags$time(datetime=t$occurred_at,local_time(t$occurred_at,zone)))),
     culture_action("end_treatment","End treatment",class="group-link"))
 }
 

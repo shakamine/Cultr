@@ -51,10 +51,10 @@ $(function () {
     if (!page.hidden) return;
     previous=nav.querySelector('[aria-current]');
     scroll=window.scrollY;
+    el('back').textContent=window.cultrWorkspace().name;
     previous.removeAttribute('aria-current');
     document.body.classList.add('backup-active');
     page.hidden=false;
-    el('back').textContent='Back to '+(previous.id==='tab_plans'?'Plans':'Cultures');
     el('title').focus();
     window.scrollTo(0,0);
     action('view');

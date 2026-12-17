@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 
-export async function exercisePlanPrint({page,click,fill,tap,press,set,screenshot}) {
+export async function exercisePlanPrint({page,click,fill,tap,press,set,screenshot,openGroup}) {
   const row = (n,key) => '.pe-row:nth-child('+n+') [name="'+key+'"]';
   const card = title => '.pv-open[title*="'+title+'"]';
   const value = selector => page.locator(selector).inputValue();
@@ -63,6 +63,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
     await closed();
     await waitCount('[data-plan-item]',total);
   }
+  await openGroup('G01');
   await task(1,'Any time review');
   await task(2,title,today,'09:15');
   await set(row(2,'notes'),notes);

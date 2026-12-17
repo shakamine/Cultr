@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) => {
+await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, openGroup}) => {
+  await openGroup('Child');
   const panel = page.locator('#details .history-browser');
   await panel.waitFor().catch(async error => {
     console.error((await page.locator('body').innerText()).slice(-420));
@@ -80,12 +81,17 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   assert.equal(await memo.count(),1);
   assert.equal(await memo.locator('.history-edited').count(),0);
 
+  const child = await panel.getAttribute('data-history-id');
+  const parent = await page.locator('#details .history-parents [data-source-id]').getAttribute('data-source-id');
+  const historyOf = id => page.locator('#details [data-history-id="'+id+'"]').waitFor();
   await tap('#details [data-source-id]');
-  await tap('#source_records .history-filter');
-  await change('#source_records .history-filters input', 'Memo 51');
-  assert.equal(await page.locator('#source_records .history-item:not([hidden])').count(), 1);
+  await historyOf(parent);
+  await tap('#details .history-filter');
+  await change('#details .history-filters input', 'Memo 51');
+  assert.equal(await visible.count(), 1);
   await page.setViewportSize({width: 320,height: 618});
-  await tap('#source_back');
+  await tap('#previous_group');
+  await historyOf(child);
   assert.equal(await visible.count(), 55);
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await panel.locator('[data-event-kind=register_group] [data-correct-id]').click();
@@ -127,7 +133,9 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   assert.match(await review.innerText(),/Group removed/);
   await cancel();
   await tap('#details [data-source-id]');
-  await tap('#source_records [data-correct-id]');
+  await historyOf(parent);
+  assert.equal(await visible.count(),1);
+  await memo.locator('[data-correct-id]').click();
   await openVoid.click();
   await review.waitFor();
   assert.match(await review.innerText(),/Memo 51/);
@@ -135,11 +143,15 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   await change('#void_reason','Mistake');
   await click('confirm_void');
   await modal.waitFor({state:'detached'});
+  await tap('#previous_group');
+  await historyOf(child);
   await memo.locator('.history-edited').click();
   assert.match(await memo.locator('.history-changes').innerText(),/Voided by Reviewer[\s\S]*Mistake/);
 
+  await tap('#back_to_cultures');
   await tap('#inventory_more');
   await change('#search','Vessel review');
+  await openGroup('Vessel review');
   await panel.locator('.history-headline').filter({hasText:'4 × T25'}).waitFor();
   await panel.locator('.history-show-voided').check();
   const end = panel.locator('.history-voided[data-event-kind=end]');
@@ -149,6 +161,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click}) 
   const freeze = panel.locator('.history-voided[data-event-kind=freeze]');
   await freeze.locator('summary').click();
   assert.match(await freeze.locator('.history-body').innerText(),/2 dishes harvested for freezing/);
+  await tap('#back_to_cultures');
   await change('#inventory','ended');
   await tap('.history-archive > summary');
   await tap('.history-archive .history-edited');

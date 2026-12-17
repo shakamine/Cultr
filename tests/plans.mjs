@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 
 export async function exercisePlans(controls) {
-  const {page,click,fill,until,tap,set,press,screenshot,openTab}=controls;
+  const {page,click,fill,until,tap,set,press,screenshot,openTab,openGroup}=controls;
   const value=s=>page.locator(s).inputValue();
   const dialog=page.locator('#plan_dialog');
   const planDays=()=>page.locator('[data-plan-day]').evaluateAll(days=>days.map(n=>n.dataset.planDay));
@@ -46,6 +46,7 @@ export async function exercisePlans(controls) {
   }
 
   await until('document.querySelectorAll("[data-plan-day]").length===14','two-week plan');
+  await openGroup('G01');
   const schedule=page.locator('#details [data-schedule]');
   await schedule.waitFor();
   const g01=await schedule.getAttribute('data-schedule');
@@ -210,8 +211,8 @@ export async function exercisePlans(controls) {
   await layout(1366,840,'desktop-plans-four-weeks');
   await list('date');
   await page.reload();
-  await schedule.waitFor();
   await until(count(7),'reload starts on Cultures');
+  await openGroup('G01');
   assert.equal(await page.locator('#details .history-list').innerText(),history);
   await click('tab_plans');
   await page.locator(view('list')+'[aria-pressed=true]').waitFor();
@@ -355,7 +356,7 @@ export async function exercisePlans(controls) {
   // Renaming the plan revises both siblings, including the completed task.
   // Wait for the background view to refresh while its original dialog stays open.
   const second=await openTab();
-  await second.page.locator('#details [data-schedule]').waitFor();
+  await second.page.locator('#inventory_page').waitFor();
   await second.click('tab_plans');
   for (const [id,action,where,status] of [[other,'Complete task','.plan-actions','pending'],
       [first,'Reopen task','.plan-actions','completed']]) {
@@ -401,6 +402,8 @@ export async function exercisePlans(controls) {
   await page.setViewportSize({width:360,height:560});
   async function scheduleTask(title,date) {
     await click('tab_cultures');
+    await page.locator('#inventory_page').waitFor();
+    await openGroup('G01');
     await tap('#details [data-schedule]');
     await set(row(1,'kind'),'task');
     await set(row(1,'title'),title);
@@ -429,7 +432,10 @@ export async function exercisePlans(controls) {
 
   // The former label must be flagged as soon as it is typed, before blur or save.
   await click('tab_cultures');
-  await click('action_split_group');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
+  await tap('#group_header .more-actions summary');
+  await tap('#action_split_group');
   await fill('retained_label','G02');
   await click('save_record');
   await page.locator('#details').getByRole('heading',{name:'G02',exact:true}).waitFor();

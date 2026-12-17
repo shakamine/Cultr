@@ -6,7 +6,7 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 
 ## Database upgrades
 
-Cultr 4.1.1 through 4.3.0 use SQLite application ID `0x43554C54` and format version 1. Regroup, partial Passage and active initial treatments add optional fields to existing event details. Opening a 4.1.1 database requires no migration or rewrite. Keep a pre-upgrade backup for rollback. An older application may open the same format without understanding the newer operations.
+Cultr 4.1.1 through 4.4.0 use SQLite application ID `0x43554C54` and format version 1. Regroup, partial Passage and active initial treatments add optional fields to existing event details. Opening a 4.1.1 database requires no migration or rewrite. Keep a pre-upgrade backup for rollback. An older application may open the same format without understanding the newer operations.
 
 For future format changes, ship the migration in the final minor release of the outgoing major version. Back up first, run the migration there and verify the result before starting the next major version. The next major version can require the prepared format and remove the previous upgrade code. Reject an unprepared database with instructions for the required intermediate release. Test upgrading a populated database and restoring a backup before release.
 

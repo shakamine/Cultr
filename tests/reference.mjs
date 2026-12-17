@@ -1,24 +1,27 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,save,screenshot}) => {
+await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,save,screenshot,openGroup}) => {
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   const ref=page.locator('#reference_page');
   const tab=key=>tap('#reference_tabs [data-value='+key+']');
   const count=range=>ref.locator('.pager-bar:visible [role=status]').filter({hasText:range}).waitFor();
   const rows=ref.locator('.reference-row:visible');
-  const selected=page.locator('#details h2').filter({hasText:'G02'});
+  const selected=page.locator('#group_header h2').filter({hasText:'G02'});
+  const overview=page.locator('#inventory_page');
   await change('#search','G0');
-  await tap('#current_table [data-culture-id]:text("G02")');
-  await selected.waitFor();
-  await click('masters');
+  await openGroup('G02');
+  await tap('.display-options summary');
+  await click('mobile_masters');
   await count('1–20 of 22');
+  assert.equal(await page.locator('#reference_close').innerText(),'History');
   assert.equal(await rows.count(),20);
   assert.ok(await page.locator('#inventory_page').isHidden());
   assert.equal(await page.locator('#shiny-modal').count(),0);
   await click('help_open');
   await page.locator('#help_page[open][data-topic=reference]').waitFor();
+  assert.equal(await page.locator('#help_back').innerText(),'Reference data');
   await click('help_back');
   await screenshot('reference-lines');
 
@@ -65,6 +68,8 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
   await count('1–20 of 22');
   await click('reference_close');
   await selected.waitFor();
+  await click('back_to_cultures');
+  await overview.waitFor();
   assert.equal(await page.locator('#search').inputValue(),'G0');
   assert.ok(await page.locator('#masters').isHidden());
   const title = await page.locator('#inventory_title h1').boundingBox();
@@ -75,7 +80,7 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
   await ref.waitFor();
   assert.ok(await page.locator('#mobile_masters').isHidden());
   await tap('.mast .brand');
-  await selected.waitFor();
+  await overview.waitFor();
   // Reference data is also accessible from Options while Backups covers the workspace.
   for (const tabId of ['tab_cultures','tab_plans']) {
     await click(tabId);
@@ -87,8 +92,10 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
     await ref.waitFor();
     assert.ok(await page.locator('#backup_page').isHidden());
     assert.equal(await page.locator('.workspace-nav [aria-current=page]').getAttribute('id'),'tab_cultures');
+    const plans=tabId==='tab_plans';
+    assert.equal(await page.locator('#reference_close').innerText(),plans?'Plans':'Current cultures');
     await click('reference_close');
-    await selected.waitFor();
+    await (plans?page.locator('#plans_view'):overview).waitFor();
   }
   assert.deepEqual(errors,[]);
   console.log('PASS: reference tabs, search across pages, editing, phone layout and retained inventory.');

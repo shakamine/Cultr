@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 4.4.0 · Group views and treatment duration
+
+- Start in Current cultures. Open a group to switch between History, Lineage and Compare. On wider screens, select another group from the list on the left. On phones, return to the same place in the inventory.
+- Open a linked group from Plans and return to the schedule. Follow parents and use **Previous** to retrace the groups you visited.
+- See elapsed calendar days for active treatments in Grid, List and group details. The start date counts as day zero. The database format is unchanged.
+
 ## 4.3.0 · Initial treatments at Passage
 
 - Pick an initial treatment from the source groups or enter a new name under **Conditions**. Choose **Keep active** independently for each destination to show it until **End treatment**.

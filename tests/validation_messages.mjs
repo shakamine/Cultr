@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,fill,set,screenshot}) => {
+await runBrowser(process.argv[2], 'validation-messages', async ({page,openGroup,click,tap,fill,set,screenshot}) => {
   const modal=page.locator('#shiny-modal');
   const error=page.locator('.shiny-notification-error');
   const focused = id => page.locator('#'+id+':focus.record-error-field').waitFor();
@@ -22,7 +22,7 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
     await modal.getByRole('button',{name:'Cancel',exact:true}).click();
     await modal.waitFor({state:'detached'});
   };
-  await page.locator('#details .history-head').waitFor();
+  await openGroup('G01');
   await click('observe');
   await page.locator('#confluence_pct').waitFor();
   assert.equal(await page.locator('#save_record').isDisabled(),true);

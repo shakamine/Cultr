@@ -295,39 +295,16 @@ $(function () {
   view.unsubscribe = el => $(el).off('.cultureView');
   Shiny.inputBindings.register(view, 'cultr.cultureView');
 
-  // Keep a selection further down the page in sight after changing layouts.
-  // Scroll only the inventory, and leave routine time updates alone.
   const inventory = document.getElementById('current_table');
-  const details = document.getElementById('details');
-  let requestedGroup;
-  // Only a deliberate phone selection moves focus. Background updates and
-  // the initial automatic selection must leave the reader in place.
-  function showSelection() {
-    if (!requestedGroup || details.querySelector('.detail')?.dataset.groupId !== requestedGroup) return;
-    requestedGroup = null;
-    details.querySelector('h2').focus({preventScroll:true});
-    details.scrollIntoView({block:'start'});
-  }
-  new MutationObserver(showSelection).observe(details, {childList:true});
   inventory.addEventListener('click', event => {
     const button = event.target.closest('button') || event.target.closest('.culture-card')?.querySelector('[data-culture-id]');
     if (button?.dataset.quickAction) {
-      requestedGroup = null;
       Shiny.setInputValue('quick_action', {
         id:button.dataset.groupId, kind:button.dataset.quickAction
       }, {priority:'event'});
-      return;
+    } else if (button?.dataset.cultureId) {
+      Shiny.setInputValue('pick_group', button.dataset.cultureId, {priority:'event'});
     }
-    const id = button?.dataset.cultureId;
-    if (!id) return;
-    requestedGroup = matchMedia('(max-width: 720px)').matches ? id : null;
-    Shiny.setInputValue('pick_group', id, {priority:'event'});
-    showSelection();
-  });
-  details.addEventListener('click', event => {
-    if (!event.target.closest('#back_to_cultures')) return;
-    inventory.querySelector('.chosen [data-culture-id]')?.focus({preventScroll:true});
-    inventory.closest('.panel-box').scrollIntoView({block:'start'});
   });
 
   let previous;

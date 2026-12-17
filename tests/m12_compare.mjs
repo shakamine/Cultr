@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot})=>{
+await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot,openGroup})=>{
   page.setDefaultTimeout(7500);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -28,7 +28,8 @@ await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot})=>{
   const publish=data=>page.evaluate(value=>Shiny.shinyapp.dispatchMessage(JSON.stringify({
     custom:{'cultr-compare':value}})),data);
   async function load() {
-    await tap('#details .history-head [data-compare-id]');
+    await openGroup('G01');
+    await tap('#group_compare');
     await compare.locator('#cm-name').filter({hasText:'G01'}).waitFor();
     await publish(snapshot);
     await score('Beta').waitFor();

@@ -7,7 +7,8 @@ reference_page <- function() {
       uiOutput(paste0(key,"_results")))
   }
   tagList(
-    div(class="toolbar",tags$h1("Reference data"),actionButton("reference_close","Cultures")),
+    actionButton("reference_close","Current cultures",class="group-link"),
+    div(class="toolbar",tags$h1("Reference data")),
     tags$section(class="panel-box",`aria-label`="Reference data",
       tabsetPanel(id="reference_tabs",
         tab("lines","Cell lines","Find a cell line","Name, clone or source","add_line","Register cell line"),
@@ -25,13 +26,18 @@ reference_row_ui <- function(row,kind) {
 }
 
 mount_reference <- function(input,output,db,version,view,navigate) {
-  observeEvent(input$masters, {
+  previous <- reactiveVal("inventory")
+  open <- function(from) {
+    previous(from)
     view("reference")
     navigate("reference")
-  })
+  }
+  observeEvent(input$masters,open(view()))
+  observeEvent(input$reference_from_plans,open("plans"))
   observeEvent(input$reference_close, {
-    view("inventory")
-    navigate("inventory")
+    target <- previous()
+    if (target!="plans") view(target)
+    navigate(target)
   })
 
   # Each tab keeps its search and page across edits. Only render the visible

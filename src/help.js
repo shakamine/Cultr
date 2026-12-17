@@ -4,30 +4,6 @@ $(function () {
   const nav = byId('help_contents'), menu = byId('help_menu');
   const links = new Map(Array.from(nav.querySelectorAll('[data-help-go]'), b => [b.dataset.helpGo,b]));
   let opener;
-  const inventory = byId('inventory_page');
-
-  // Inventory and History share a screen. The first group is automatically
-  // selected, so the presence of a history list alone cannot tell them apart.
-  function trackContext(event) {
-    const node = event.target;
-    if (node.closest('#inventory_page')) {
-      inventory.toggleAttribute('data-history-focus',
-        !!node.closest('#details, [data-culture-id], .culture-card') && !node.closest('#back_to_cultures'));
-    }
-  }
-  document.addEventListener('click',trackContext,true);
-  document.addEventListener('focusin',trackContext);
-  function destination(button) {
-    const key = button.dataset.help;
-    if (key) return key;
-    if (!byId('backup_page').hidden) return 'backup';
-    if (!byId('plans_view').hidden) return 'plans';
-    if (byId('reference_page').getClientRects().length) return 'reference';
-    if (byId('lineage_page').getClientRects().length) return 'lineage';
-    if (byId('compare_page').getClientRects().length) return 'compare';
-    if (inventory.hasAttribute('data-history-focus') && document.querySelector('#details .history-head')) return 'history';
-    return 'cultures';
-  }
 
   const expand = value => menu.setAttribute('aria-expanded',String(value));
   function show(key) {
@@ -60,12 +36,14 @@ $(function () {
     const button = event.target.closest('.help-open');
     if (!button || page.open) return;
     opener=button;
-    const key=destination(button);
+    const {topic,name}=window.cultrWorkspace();
     // A second native modal leaves the original Shiny or Plans form mounted.
     // Its values and scroll containers never have to be serialized or rebuilt.
-    page.querySelector('.brand').disabled=!!button.closest('.modal,dialog');
+    const fromDialog=!!button.closest('.modal,dialog');
+    page.querySelector('.brand').disabled=fromDialog;
+    byId('help_back').textContent=fromDialog?'Back':name;
     page.showModal();
-    show(key);
+    show(button.dataset.help || topic);
   });
   page.addEventListener('click',event=>{
     const link = event.target.closest('[data-help-go]');

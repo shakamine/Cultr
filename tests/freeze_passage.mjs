@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,tap,save,screenshot}) => {
+await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,tap,save,screenshot,openGroup}) => {
   const selected = name => page.locator('#details').getByRole('heading',{name,exact:true}).waitFor();
   const modal = page.locator('#shiny-modal');
   const review = page.locator('#record-review');
@@ -11,7 +11,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
     await tap('#performed_mode > summary');
     await set('#performed_clock',time);
   }
-  await selected('G01');
+  await openGroup('G01');
   await fill('cell_format','grouped');
   await click('action_freeze');
   await set('#quantity','2');
@@ -105,6 +105,8 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await tap('.modal-footer #save_record, .modal-footer #preview');
   await click('commit');
   await modal.waitFor({state:'detached'});
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('inventory','frozen');
   const stock=page.locator('#current_table tr').filter({hasText:'Revised stock'});
   await stock.filter({hasText:'2 / 2'}).waitFor();
@@ -128,17 +130,19 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   assert.doesNotMatch(await problem.innerText(),/occurred_at/);
   await tap('.modal-footer [data-dismiss=modal]');
   await modal.waitFor({state:'detached'});
-  await tap('#details [data-lineage-id]');
+  await tap('#group_lineage');
   const point=page.locator('#lineage_view [data-lineage-event="freeze"]');
   await point.waitFor();
   assert.match(await point.getAttribute('title'),/Freeze & Passage.*Revised stock/);
   await tap('#lineage_mode label:has(input[value=tree])');
   await page.locator('#lineage_view .lineage-tree').waitFor();
   assert.match(await page.locator('#lineage_view').innerText(),/Revised stock/);
-  await click('lineage_history');
-  await selected('After thaw');
+  await click('group_history');
+  await page.locator('#details [data-event-kind=thaw]').waitFor();
+  await tap('#back_to_cultures');
+  await page.locator('#inventory_page').waitFor();
   await fill('search','G01');
-  await selected('G01 backup');
+  await openGroup('G01 backup');
   assert.match(await page.locator('#details .detail-head').innerText(),/3 × Example 10 cm dish/);
   assert.equal(await entry.count(),1);
   assert.equal(await page.locator('#details [data-event-kind=freeze]').count(),0);

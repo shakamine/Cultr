@@ -50,42 +50,82 @@ $(function () {
   new ResizeObserver(fitView).observe(view);
   new MutationObserver(fitView).observe(view, {childList: true});
 
+  const inventory = document.getElementById('inventory_page');
+  const table = document.getElementById('current_table');
+  const rail = document.getElementById('group_rail');
+  const send = (name,value) => Shiny.setInputValue(name,value,{priority:'event'});
+  let listTop = 0, tableTop = 0, railTop = 0;
+  // Capture while the list still has dimensions. The window may already
+  // have lost its scroll position by the time the server replies.
+  inventory.addEventListener('click', () => {
+    listTop = window.scrollY;
+    tableTop = table.scrollTop;
+    railTop = 0;
+  }, true);
+  rail.addEventListener('scroll', e => {railTop = e.target.scrollTop;}, true);
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-lineage-id]');
-    if (button) Shiny.setInputValue('open_lineage', {
-      id: button.dataset.lineageId, source: !!button.closest('#source_records')
-    }, {priority: 'event'});
-    const compare = event.target.closest('[data-compare-id]');
-    if (compare) Shiny.setInputValue('open_compare', {
-      id: compare.dataset.compareId, source: !!compare.closest('#source_records')
-    }, {priority: 'event'});
-    const row = event.target.closest('[data-lineage-group]');
-    if (row) Shiny.setInputValue('lineage_pick', row.dataset.lineageGroup, {priority: 'event'});
+    const button = event.target.closest('button');
+    if (!button) return;
+    const d = button.dataset;
+    if (button.id === 'back_to_cultures') send('group_return',true);
+    else if (button.id === 'previous_group') send('previous_group',true);
+    else if (d.groupTab) send('group_tab',d.groupTab);
+    else if (d.railId) send('rail_pick',d.railId);
+    else if (d.lineageGroup) send('lineage_pick',d.lineageGroup);
+    else if (d.lineageId || d.compareId) {
+      send(d.lineageId ? 'open_lineage' : 'open_compare', {
+        id:d.lineageId || d.compareId, source:!!button.closest('#source_records')
+      });
+    }
   });
 
-  // Wait for the requested group, since a formerly hidden Shiny output
-  // can still contain the previous group's markup during the page change.
+  // Shiny replaces the rail on a change of selection or record update.
+  new MutationObserver(() => {
+    const rows = rail.querySelector('.rail-rows');
+    if (!rows) return;
+    rows.scrollTop = railTop;
+    const selected = rows.querySelector('[aria-current]');
+    if (selected) {
+      const rect = selected.getBoundingClientRect(), box = rows.getBoundingClientRect();
+      if (rect.top < box.top || rect.bottom > box.bottom)
+        rows.scrollTop += rect.top - box.top - (box.height - rect.height) / 2;
+    }
+  }).observe(rail,{childList:true});
+
   let pending;
-  Shiny.addCustomMessageHandler('cultr-lineage-nav', ({to, id, back}) => {
-    document.getElementById('lineage_back').disabled = !back;
+  Shiny.addCustomMessageHandler('cultr-lineage-nav', ({to,id,tab}) => {
     cancelAnimationFrame(pending);
-    const target = {
-      inventory: '#inventory_page h1',
-      reference: '#reference_page h1',
-      history: '#details [data-group-id="' + id + '"] .history-head [data-lineage-id]',
-      lineage: '#lineage_page h1',
-      compare: '#compare_page h1',
-      row: '#lineage_view [data-lineage-group="' + id + '"][aria-current=true]'
-    }[to];
+    if (to === 'plans') return window.cultrShowPlans();
+    const target = tab ? '#group_' + to + '[aria-current]' : {
+      inventory:'#inventory_page h1',
+      reference:'#reference_page h1',
+      row:'#lineage_view [data-lineage-group="' + id + '"][aria-current=true]'
+    }[to] || '#group_header [data-group-id="' + id + '"] h2';
+    // Hidden Shiny outputs can arrive after the tabs. Scrolling before
+    // their first render leaves most of the new panel below the fold.
+    const content = tab && {history:'#group_records .history-browser',
+      lineage:'#lineage_view .lineage-summary',compare:'#cm-work .cm-chart'}[to];
     let frames = 120;
     function focusTarget() {
       const el = document.querySelector(target);
-      if (el?.getClientRects().length) {
-        if (el.tagName === 'H1') el.tabIndex = -1;
-        el.focus({preventScroll: true});
-        if (to === 'row' || to === 'history') el.scrollIntoView({block: 'nearest'});
-        else window.scrollTo(0, 0);
-      } else if (--frames > 0) pending = requestAnimationFrame(focusTarget);
+      if (!el?.getClientRects().length || (content && !document.querySelector(content)?.getClientRects().length)) {
+        if (--frames > 0) pending = requestAnimationFrame(focusTarget);
+        return;
+      }
+      if (to === 'inventory') {
+        table.scrollTop = tableTop;
+        window.scrollTo(0,listTop);
+        const chosen = table.querySelector('.chosen [data-culture-id]');
+        if (chosen) return chosen.focus({preventScroll:true});
+      } else if (to === 'row') el.scrollIntoView({block:'nearest'});
+      else if (tab) {
+        // Leave the selected tab and its content in view on a short screen.
+        if (el.getBoundingClientRect().bottom > innerHeight / 2)
+          el.closest('nav').scrollIntoView({block:'start'});
+      }
+      else window.scrollTo(0,0);
+      if (el.tagName === 'H1') el.tabIndex = -1;
+      el.focus({preventScroll:true});
     }
     pending = requestAnimationFrame(focusTarget);
   });

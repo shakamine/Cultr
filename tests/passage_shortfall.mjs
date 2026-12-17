@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'passage-shortfall', async ({page, click, fill, set}) => {
+await runBrowser(process.argv[2], 'passage-shortfall', async ({page, openGroup, click, fill, set}) => {
   const selected = name => page.locator('#details').getByRole('heading',{name,exact:true}).waitFor();
   const review = page.locator('#record-review');
   const warning = review.locator('.record-warning').filter({hasText:/exceed|insufficient/i}).first();
@@ -12,7 +12,7 @@ await runBrowser(process.argv[2], 'passage-shortfall', async ({page, click, fill
     await page.locator('#shiny-modal').waitFor({state:'detached'});
   }
 
-  await selected('G01');
+  await openGroup('G01');
   await fill('cell_format','grouped');
   await click('action_passage');
   await set('#volume_ml','1');
@@ -53,8 +53,9 @@ await runBrowser(process.argv[2], 'passage-shortfall', async ({page, click, fill
   await click('save_record');
   await confirmWarning();
   await passage.locator('.history-headline').filter({hasText:'11 live cells/dish (target)'}).waitFor();
+  await click('back_to_cultures');
   await fill('search','G01');
-  await selected('G01');
+  await openGroup('G01');
   assert.match(await page.locator('#details .detail-head').innerText(),/4 × Example 10 cm dish/);
   assert.equal(await passage.count(),1);
   console.log('PASS: Passage warnings on Save, Preview and edit, with source inventory enforced.');

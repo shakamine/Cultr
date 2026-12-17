@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screenshot}) => {
+await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screenshot,openGroup}) => {
   const modal=page.locator('#shiny-modal');
   const rows=modal.locator('tbody tr');
   const checks=modal.locator('tbody input[type=checkbox]');
@@ -13,7 +13,7 @@ await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screensh
     await modal.getByRole('button',{name:'Cancel'}).click();
     await modal.waitFor({state:'detached'});
   };
-  await page.locator('#details .history-head').waitFor();
+  await labels.first().waitFor();
   assert.ok(await page.locator('#archive_open').isHidden());
   await set('#inventory','ended');
   await labels.nth(4).waitFor();
@@ -68,17 +68,20 @@ await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screensh
   await labels.nth(2).waitFor({state:'detached'});
   assert.equal(await labels.count(),2);
   await page.locator('#show_archived').check();
-  await labels.filter({hasText:proposed}).click();
+  await labels.filter({hasText:proposed}).waitFor();
   assert.equal(await page.locator('#current_table small').filter({hasText:/^Archived$/}).count(),3);
-  await page.locator('#details h2').filter({hasText:proposed}).waitFor();
+  const archived = await openGroup(proposed);
   await tap('#details [title="Change history"]');
   await page.locator('#details .history-change').filter({hasText:'Archived group label'}).waitFor();
-  await tap('#details .history-head [data-compare-id]');
+  await tap('#group_compare');
   await page.locator('#cm-name').filter({hasText:proposed}).waitFor();
-  await tap('#compare_lineage');
+  await tap('#group_lineage');
   await page.locator('#lineage_view').filter({hasText:proposed}).waitFor();
-  await tap('#lineage_history');
-  await page.locator('#details h2').filter({hasText:proposed}).waitFor();
+  await tap('#group_history');
+  await page.locator('#details .history-head').waitFor();
+  assert.equal(await page.locator('#group_header h2').innerText(),proposed);
+  await tap('#back_to_cultures');
+  await labels.first().waitFor();
   await set('#search','H01');
   await labels.nth(2).waitFor({state:'detached'});
   assert.equal(await labels.count(),2);
@@ -97,17 +100,18 @@ await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screensh
   await page.locator('#details h2').filter({hasText:/^H01$/}).waitFor();
 
   // The voided End belongs to the archived group even after its name is reused.
+  await tap('#back_to_cultures');
   await set('#inventory','ended');
   await page.locator('#show_archived').check();
-  await labels.filter({hasText:proposed}).click();
-  await page.locator('#details h2').filter({hasText:proposed}).waitFor();
+  assert.equal(await openGroup(proposed),archived);
   await tap('#details [data-event-kind=end] [data-correct-id]');
   await click('pick_void');
   await click('confirm_void');
   await modal.waitFor({state:'detached'});
+  await tap('#back_to_cultures');
   await set('#inventory','active');
-  await page.locator('#current_table .culture-card [data-culture-id]').filter({hasText:proposed}).click();
-  await page.locator('#details h2').filter({hasText:proposed}).waitFor();
+  await page.locator('#current_table .culture-card [data-culture-id]').filter({hasText:proposed}).waitFor();
+  assert.equal(await openGroup(proposed),archived);
   const voided = page.locator('#details .history-voided[data-event-kind=end]');
   await voided.waitFor({state:'attached'});
   await page.locator('#details .history-show-voided').check();

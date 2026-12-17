@@ -54,12 +54,14 @@ if (mode.startsWith('backup') && (url !== process.env.CULTR_BACKUP_FIXTURE || ne
 async function raceTwoTabs(first) {
   // Feed saves directly. Open the same saved entry for editing in both tabs
   // so both drafts share a revision and only one of them can commit.
+  await first.openGroup('G01');
   await first.click('feed');
   await first.fill('medium','Shared entry');
   await first.click('save_record');
   await first.page.locator('#shiny-modal').waitFor({state:'detached'});
   const tabs = [first, await first.openTab()];
   for (const [index, tab] of tabs.entries()) {
+    if (index) await tab.openGroup('G01');
     await tab.page.locator('#details [data-event-kind=feed] [data-correct-id]').click();
     await tab.fill('edit_medium', 'Tab medium ' + (index + 1));
     await tab.page.locator('#save_record').waitFor();
@@ -87,7 +89,7 @@ async function raceTwoTabs(first) {
 }
 
 await runBrowser(url, mode, async controls => {
-  const {page, click, fill, until, evaluate, save, tap} = controls;
+  const {page, click, fill, until, evaluate, save, tap, openGroup} = controls;
   const selected = name => page.locator('#details').getByRole('heading',{name,exact:true}).waitFor();
   const history = (kind, root='#details') => page.locator(root+' [data-event-kind='+kind+']');
   const closeRecord = async id => {
@@ -125,8 +127,10 @@ await runBrowser(url, mode, async controls => {
     await page.locator('#details .history-list').filter({hasText:'Browser feed'}).waitFor();
   }
   if (mode === 'live') {
+    await openGroup('G01');
     process.stdout.write('READY\n');
     await until(text('External feed fixture'), 'MCP write to appear without refreshing');
+    await click('back_to_cultures');
     await click('masters'); await click('add_line'); await fill('line_name', 'Browser line'); await direct();
     await tap('#reference_tabs [data-value=vessels]');
     await click('add_vessel'); await fill('vessel_name', 'Browser dish'); await direct();
@@ -172,6 +176,7 @@ await runBrowser(url, mode, async controls => {
     await save();
     await click('reference_close');
     await until(text('Revised dish'), 'revised vessel name in inventory');
+    await openGroup('G01');
     async function correct(kind, field, value) {
       await openEdit(kind);
       await fill(field,value);
@@ -225,6 +230,7 @@ await runBrowser(url, mode, async controls => {
       if (n===1) assert.ok(!await evaluate('/Unlabeled 2026-12-10 10:15 · [a-f0-9]{8}/.test(document.body.innerText)'));
     }
     await correct('freeze','edit_vials','3');
+    await click('back_to_cultures');
     await fill('inventory','frozen');
     await until(text('3 / 3'), 'new frozen balance');
     const names = await evaluate('Array.from(document.querySelectorAll("#current_table tbody tr"), tr=>tr.cells[0].firstChild.textContent.trim())');
@@ -233,7 +239,7 @@ await runBrowser(url, mode, async controls => {
     await fill('cell_format','grouped');
     await until(text('500,000 cells per vial'), 'comma display');
     await fill('inventory','active');
-    await selected('G01');
+    await openGroup('G01');
     await click('action_passage');
     await fill('dest_1_label','New group');
     await click('add_output');
@@ -265,6 +271,7 @@ await runBrowser(url, mode, async controls => {
     assert.ok(await evaluate('!/(Sibling group|G01)/.test(document.getElementById("record-review").innerText)'));
     await closeRecord('commit');
     assert.match(await changes('passage'),/Passage number\s*4\s*→\s*7/);
+    await click('back_to_cultures');
     await fill('search','');
     await until('document.querySelectorAll("#current_table tbody tr").length===3','both siblings and source');
     const passages = await page.locator('#current_table tbody tr').evaluateAll(rows=>Object.fromEntries(
@@ -272,6 +279,7 @@ await runBrowser(url, mode, async controls => {
     assert.equal(passages['New group'],'P7');
     assert.equal(passages['Sibling group'],'P4');
     assert.equal(passages.G01,'P3');
+    await openGroup('New group');
     await correct('passage','dest_1_quantity','2');
     await until(text('2 × Revised dish'), 'corrected destination quantity');
     assert.match(await history('passage').locator('.history-headline').innerText(),/2 dishes/);
@@ -280,6 +288,7 @@ await runBrowser(url, mode, async controls => {
     await until('document.getElementById("cell_format")?.value === "grouped"','display preference after reload');
   }
   if (mode === 'edits') {
+    await openGroup('G01');
     await openEdit('observe');
     await fill('note','Reviewed reading');
     await fill('edit_value_basis','measured');
@@ -339,13 +348,15 @@ await runBrowser(url, mode, async controls => {
     await fill('cell_format','compact');
     await until(text('4.5K cells per vial'), 'compact display in history');
     await page.reload();
+    await openGroup('G01');
     await until('document.getElementById("cell_format")?.value === "compact" && '+text('4.5K cells per vial'),
       'compact display preference after reload');
     await fill('cell_format','grouped');
+    await click('back_to_cultures');
     await fill('inventory','frozen');
     await until(text('Lot A') + ' && ' + text('4,500 cells per vial'), 'revised lot in frozen inventory');
     await fill('inventory','active');
-    await selected('G01');
+    await openGroup('G01');
     await openEdit('freeze');
     await fill('cells_per_vial','');
     await click('save_record');
@@ -369,7 +380,8 @@ await runBrowser(url, mode, async controls => {
     await history('passage').filter({hasText:'Linked revision'}).waitFor();
     assert.match(await changes('passage'),/Checked shared history/);
     await tap('.detail [data-source-id]');
-    assert.match(await changes('passage','#source_records'),/Checked shared history/);
+    await selected('G01');
+    assert.match(await changes('passage'),/Checked shared history/);
   }
   if (mode === 'split-sort') {
     await tap('#culture_view [data-view=list]');
@@ -382,16 +394,18 @@ await runBrowser(url, mode, async controls => {
       await until('!document.getElementById("shiny-modal")','commit completed');
     };
     assert.equal(await evaluate('document.getElementById("culture_sort").value'),'last_observation_desc');
+    await openGroup('G01');
     await click('action_split_group');
     await click('add_output');
     await fill('dest_1_label','A01'); await fill('dest_1_quantity','2');
     assert.equal(await page.locator('#retained_quantity').innerText(),'3');
     await review('3 of 5 remain in the source group');
     await until('document.querySelector(".detail h2")?.textContent==="A01" && '+text('Earlier · G01'),'inherited observation');
+    await click('back_to_cultures');
     await fill('search','');
     await until(order+'==="A01,G01" && '+text('3 ×')+' && document.querySelector("#current_table tbody tr").innerText.includes("From G01")',
       'inherited observation and source have the same timestamp');
-    await click('observe');
+    await tap('#current_table tr:has-text("A01") [data-quick-action=observe]');
     await page.locator('.quick-reading small').filter({hasText:'From G01'}).waitFor();
     await fill('confluence_pct','70'); await direct();
     await until(order+'==="A01,G01" && document.querySelector("#current_table tbody tr").innerText.includes("70%")','latest observation first');
@@ -401,6 +415,7 @@ await runBrowser(url, mode, async controls => {
     await until(order+'==="A01,G01"','group label order');
     await fill('culture_sort','last_observation_asc');
     await until(order+'==="G01,A01"','restore observation order');
+    await openGroup('A01');
     await click('action_passage');
     await until('!!document.getElementById("destination_passage")','destination number when source unknown');
     assert.equal(await evaluate('document.getElementById("destination_passage").closest("details").open'),false);
@@ -410,11 +425,13 @@ await runBrowser(url, mode, async controls => {
     await review('Destination passage · 8');
     await tap('.saved-notice [data-saved-view]');
     await until('document.querySelector("#details .history-number")?.textContent==="P8"','reported destination number');
+    await click('back_to_cultures');
     await fill('search','');
     await fill('culture_sort','time_since_start_asc');
     await until(order+'==="Z01,A01,G01"','shortest duration first with label tie-break');
     await fill('culture_sort','time_since_start_desc');
     await until(order+'==="A01,G01,Z01"','longest duration first');
+    await openGroup('Z01');
     await click('action_passage');
     await until('!!document.getElementById("dest_1_label")','passage with a known source number');
     assert.equal(await evaluate('!!document.getElementById("destination_passage")'),false);
@@ -425,38 +442,40 @@ await runBrowser(url, mode, async controls => {
     await fill('dest_1_label','Tracked'); await direct();
     await selected('Tracked');
     assert.equal(await page.locator('#action_split_group').count(),1);
-    const historyTitle = 'document.querySelector("#source_records .history-head h3")?.textContent';
-    const parentLink = page.locator('#source_records [data-source-id]').first();
-    const orderButton = 'document.querySelector("#source_records [data-history-order]")';
+    const historyTitle = 'document.querySelector("#group_header h2")?.textContent';
+    const parentLink = page.locator('#details [data-source-id]').first();
+    const orderButton = 'document.querySelector("#details [data-history-order]")';
     await tap('.detail [data-source-id]');
     await until(historyTitle+'==="Z01" && '+orderButton+'.dataset.historyOrder==="desc"','oldest first in source history');
-    await tap('#source_records [data-history-order]');
+    await tap('#details [data-history-order]');
     await until(orderButton+'.dataset.historyOrder==="asc"','switch the first source to newest first');
     await parentLink.click();
     await until(historyTitle+'==="A01"','second source');
-    await tap('#source_records [data-history-order]');
+    await tap('#details [data-history-order]');
     await until(orderButton+'.dataset.historyOrder==="desc"','second source in ascending order');
     await parentLink.click();
     await until(historyTitle+'==="G01"','original source');
-    await click('source_back');
+    await click('previous_group');
     await until(historyTitle+'==="A01" && '+orderButton+'.dataset.historyOrder==="desc"','back one source');
-    await click('source_back');
+    await click('previous_group');
     await until(historyTitle+'==="Z01" && '+orderButton+'.dataset.historyOrder==="asc"','restore source sort');
-    await click('source_back');
-    await until('!document.getElementById("shiny-modal") && document.querySelector(".detail h2").textContent==="Tracked"','back to inventory');
+    await click('previous_group');
+    await until('!document.getElementById("shiny-modal") && document.querySelector(".detail h2").textContent==="Tracked"','back to the original group');
     const search = page.locator('#search');
     assert.equal(await search.inputValue(),'Tracked');
     await click('action_end');
     assert.equal(await page.locator('#quantity').inputValue(),'1');
     await direct();
+    await click('back_to_cultures');
     await until(order+'==="A01,G01,Z01"','active list after ending the selected group');
     assert.equal(await search.inputValue(),'');
     await fill('inventory','ended');
-    await selected('Tracked');
+    await openGroup('Tracked');
     await history('end').filter({hasText:'1 dish ended · 0 remaining'}).waitFor();
     assert.equal(await history('end').locator('.history-note').count(),0);
 
     // A partial Freeze keeps the new group's filter until the last vessel goes.
+    await click('back_to_cultures');
     await click('new_group');
     await fill('label','Fixture group');
     await fill('quantity','2');
@@ -468,19 +487,21 @@ await runBrowser(url, mode, async controls => {
     assert.equal(await search.inputValue(),'Fixture group');
     await click('action_freeze');
     await save();
+    await click('back_to_cultures');
     await until(order+'==="A01,G01,Z01"','active list after freezing the last vessel');
     assert.equal(await search.inputValue(),'');
 
     // A search entered by the operator should survive a full End.
     await fill('search','Example line');
-    await selected('A01');
+    await openGroup('A01');
     await click('action_end');
     await direct();
+    await click('back_to_cultures');
     await until(order+'==="G01,Z01"','other groups matching the manual search');
     assert.equal(await search.inputValue(),'Example line');
   }
   if (mode === 'branch') {
-    await selected('G01');
+    await openGroup('G01');
     // A later entry now depends on the unit. Even direct Save must show the review.
     await openEdit('register_group');
     await page.locator('#edit_vessel').selectOption({label:'Example plate'});
@@ -513,12 +534,13 @@ await runBrowser(url, mode, async controls => {
     await fill('dest_2_mode','live_cells');
     await fill('dest_2_cells','600000');
     await save();
-    await page.locator('#current_table [data-culture-id]').filter({hasText:'Child plates'}).waitFor();
+    await page.locator('#group_rail [data-rail-id]').filter({hasText:'Child plates'}).waitFor();
     assert.equal(await page.locator('#search').inputValue(),'');
     await selected('G01');
     assert.equal(await page.locator('.saved-notice [data-saved-view]').count(),2);
     await tap('.saved-notice [data-saved-view]');
     await selected('Child plates');
+    await click('back_to_cultures');
     assert.doesNotMatch(await page.locator('.culture-card.chosen').innerText(), /Example medium|Example incubator/);
     await fill('search','G01');
     await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).click();
@@ -538,17 +560,18 @@ await runBrowser(url, mode, async controls => {
     assert.equal(await page.locator('#action_split_group').count(),1);
     await until(text('Earlier · G01')+' && '+text('Earlier · G02')+' && '+text('60% confluence')+' && '+text('Plasmid A'),
       'earlier records from both splits');
-    await until('document.querySelector("#current_table").innerText.includes("From G01")','inherited Last observation');
-    const times = 'Array.from(document.querySelectorAll(".detail .history-time"),t=>t.dateTime)';
+    await until('document.querySelector("#group_header").innerText.includes("From G01")','inherited Last observation');
+    const times = 'Array.from(document.querySelectorAll("#details .history-time"),t=>t.dateTime)';
     const ascending = await evaluate(times);
     assert.deepEqual(ascending,ascending.slice().sort());
-    await tap('.detail [data-history-order]');
-    await until('document.querySelector(".detail [data-history-order]").dataset.historyOrder==="asc"','newest first');
+    await tap('#details [data-history-order]');
+    await until('document.querySelector("#details [data-history-order]").dataset.historyOrder==="asc"','newest first');
     assert.deepEqual(await evaluate(times),ascending.reverse());
     await click('observe'); await fill('confluence_pct','65'); await direct();
     await page.locator('#details .history-item').filter({hasText:'65% confluence'}).waitFor();
   }
   if (mode === 'collections') {
+    await openGroup('G01');
     await click('action_harvest_supernatant');
     await until('!!document.querySelector("#volume_unit")','collection unit selector');
     await click('quantity-limit');
@@ -562,7 +585,7 @@ await runBrowser(url, mode, async controls => {
     const media = history('harvest_supernatant');
     await media.filter({hasText:'250 μL'}).waitFor();
     assert.equal(await media.locator('.history-time').innerText(),'2026-12-02');
-    assert.match(await page.locator('#current_table').innerText(),/5 ×/);
+    assert.match(await page.locator('#group_header').innerText(),/5 ×/);
     assert.doesNotMatch(await media.innerText(),/active vessels/);
     await openEdit('harvest_supernatant');
     assert.equal(await page.locator('#edit_quantity-limit').innerText(),'Max 5');
@@ -610,8 +633,10 @@ await runBrowser(url, mode, async controls => {
     assert.equal(await page.locator('#edit_sampled_quantity').inputValue(),'5');
   }
   if (mode === 'lifecycle') {
+    await openGroup('G01');
     await click('action_freeze'); await fill('label', 'Fixture frozen stock'); await fill('vials', '4');
     await fill('storage_location','Fixture freezer'); await save();
+    await click('back_to_cultures');
     await fill('inventory','frozen');
     await until(text('Fixture frozen stock') + ' && ' + text('4 / 4'), 'stock and freezer balance');
     process.stdout.write('STOCK READY\n');
@@ -626,13 +651,17 @@ await runBrowser(url, mode, async controls => {
     await click('action_harvest_cells'); await fill('label','Cells fixture'); await save();
     await until(text('1 ×'), 'one vessel left after cell harvest');
     await click('action_end'); await fill('note','Fixture complete'); await save();
+    await click('back_to_cultures');
     await fill('inventory','ended');
+    await openGroup('Browser thaw');
     await until(text('Fixture complete'), 'ended group history');
     await openEdit('end');
     await fill('note','Reviewed end note'); await fill('reason','Add recorder note'); await direct();
     await history('end').filter({hasText:'Reviewed end note'}).waitFor();
     assert.match(await changes('end'),/Fixture complete\s*→\s*Reviewed end note[\s\S]*Add recorder note/);
+    await click('back_to_cultures');
     await fill('inventory','active'); await fill('search','G01');
+    await openGroup('G01');
     await until('document.querySelector(".detail h2")?.textContent === "G01"', 'source culture');
     await openEdit('observe');
     await fill('replacement_pct','65'); await fill('reason','Fixture transcription'); await direct();

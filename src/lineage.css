@@ -9,9 +9,6 @@
     --lane-grid: var(--line); --life: #61998c; --origin: #c9f4e6; --count: var(--canvas);
     --lane-hover: var(--hover); --lane-selected: var(--selected); }
 }
-#lineage_page h1 { overflow-wrap: anywhere; }
-#lineage_page h1:focus { outline: none; }
-#lineage_title { color: var(--teal); }
 .lineage-controls, .lineage-key, .lineage-heading {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px;
 }

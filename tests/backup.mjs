@@ -4,7 +4,12 @@ import { buffer, text } from 'node:stream/consumers';
 
 const original = 'Example medium';
 const changed = 'Saved after backup';
-const table = (page, value) => page.locator('#inventory_page').filter({hasText:value}).waitFor();
+const mediumShown = (page, value) => page.locator('#group_header').filter({hasText:value}).waitFor();
+
+async function checkCulture(tab, medium) {
+  await tab.openGroup('G01');
+  await mediumShown(tab.page,medium);
+}
 
 async function openBackups(page) {
   await page.locator('details.display-options > summary').click();
@@ -18,17 +23,18 @@ async function saveFeed({page,click,fill}) {
   await fill('medium',changed);
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
-  await table(page,changed);
+  await mediumShown(page,changed);
 }
 
 export async function exerciseBackupFailure(tab) {
   const {page,tap,screenshot} = tab;
   const warning = page.locator('details.display-options > summary #backup_warning');
   await warning.waitFor();
+  await checkCulture(tab,original);
   await saveFeed(tab);
   assert.ok(await warning.isVisible(),'saving a record must not clear the backup warning');
   await page.reload();
-  await table(page,changed);
+  await checkCulture(tab,changed);
   await warning.waitFor();
   await screenshot('backup-warning');
   await openBackups(page);
@@ -38,7 +44,7 @@ export async function exerciseBackupFailure(tab) {
   await page.getByRole('button',{name:'Reset to empty',exact:true}).click();
   await page.locator('#backup_message').filter({hasText:'safety backup'}).waitFor();
   await tap('#backup_back');
-  await table(page,changed);
+  await mediumShown(page,changed);
   await openBackups(page);
   // Only the Python runner owns the temporary file blocking backup storage.
   process.stdout.write('READY\n');
@@ -46,7 +52,7 @@ export async function exerciseBackupFailure(tab) {
   await tap('#backup_retry');
   await page.locator('#backup_history').getByText('Automatic',{exact:true}).waitFor();
   await tap('#backup_back');
-  await table(page,changed);
+  await mediumShown(page,changed);
   await warning.waitFor({state:'hidden'});
 }
 
@@ -112,7 +118,8 @@ export async function exerciseBackup(tab) {
   }
   async function reloadAfter(browser,selector,medium) {
     await Promise.all([browser.page.waitForEvent('domcontentloaded'),browser.tap(selector)]);
-    await table(browser.page,medium);
+    if (medium) await checkCulture(browser,medium);
+    else await browser.page.locator('#current_table').filter({hasText:'HEK999 (Demo)'}).waitFor();
     assert.ok(!await browser.page.locator('#commit').isVisible());
   }
   async function phone(selector,name) {
@@ -143,8 +150,9 @@ export async function exerciseBackup(tab) {
   await enabled.uncheck();
   await saveSettings();
   await page.reload();
-  await table(page,original);
+  await checkCulture(tab,original);
   await openBackups(page);
+  assert.match(await page.locator('#backup_back').innerText(),/History/);
   await generation('Automatic').waitFor();
   await settings(false,'2','weeks','1');
   await enabled.check();
@@ -208,6 +216,8 @@ export async function exerciseBackup(tab) {
     const timeout=await page.evaluate(()=>window.downloadTimeout);
     assert.ok(timeout>0 && timeout<=30000);
     await tap('#tab_cultures');
+    await page.locator('#inventory_page').waitFor();
+    await checkCulture(tab,original);
     await tap('#feed');
     await page.locator('#shiny-modal #medium').waitFor();
     await tap('.modal-footer [data-dismiss=modal]');
@@ -223,7 +233,7 @@ export async function exerciseBackup(tab) {
   // A save in another tab invalidates the displayed comparison. A rejected
   // restore must leave both the new record and the backup history intact.
   const other = await tab.openTab();
-  await table(other.page,original);
+  await checkCulture(other,original);
   await action(manual,'Restore');
   await preview('2','2');
   await saveFeed(other);
@@ -232,7 +242,7 @@ export async function exerciseBackup(tab) {
   await dialog.waitFor({state:'hidden'});
   assert.equal(await rows.count(),2);
   await tap('#backup_back');
-  await table(page,changed);
+  await mediumShown(page,changed);
 
   // Keep a preview open in the second tab while the first restores the DB.
   await other.click('action_end');
@@ -254,7 +264,7 @@ export async function exerciseBackup(tab) {
   await preview('3','2');
   await cancel();
   await tap('#backup_back');
-  await table(page,changed);
+  await mediumShown(page,changed);
 
   await openBackups(page);
   await upload.setInputFiles({name,mimeType:'application/octet-stream',buffer:data});
@@ -295,9 +305,9 @@ export async function exerciseBackup(tab) {
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
   await tap('#backup_back');
-  await table(page,changed);
+  await mediumShown(page,changed);
   const observer=await tab.openTab();
-  await table(observer.page,changed);
+  await checkCulture(observer,changed);
   await openBackups(page);
   await manual.waitFor();
   assert.equal(await rows.count(),4);
@@ -306,13 +316,13 @@ export async function exerciseBackup(tab) {
   const safety=generation('Before reset');
   await reviewReset('demo');
   await confirmChoice('Reset to demo data');
-  await reloadAfter(tab,'#backup_confirm','HEK999 (Demo)');
+  await reloadAfter(tab,'#backup_confirm');
   await page.locator('#plans_count').filter({hasText:'1 today'}).waitFor();
   await tap('#tab_plans');
   await page.locator('#plans_view .pv-day[aria-current=date] .pv-pending').filter({hasText:'H13'}).waitFor();
   await tap('#tab_cultures');
   await observer.page.locator('#backup_reload_title').filter({hasText:'Demo data loaded'}).waitFor();
-  await reloadAfter(observer,'#backup_reload_now','HEK999 (Demo)');
+  await reloadAfter(observer,'#backup_reload_now');
   await observer.page.close();
   await openBackups(page);
   await safety.waitFor();

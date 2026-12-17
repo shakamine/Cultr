@@ -4,10 +4,8 @@
 }
 #backup_open::after, #mobile_masters::after { content: "›"; float: right; font-size: 20px; line-height: 17px; }
 #backup_open:hover, #mobile_masters:hover { text-decoration: underline; }
-#mobile_masters { display: none; }
 @media (max-width: 720px) {
   #masters { display: none; }
-  #mobile_masters { display: block; }
 }
 #backup_warning {
   background: #ffd884; color: #612e14; border-radius: 50%; font: bold 13px/17px Arial,sans-serif;
@@ -18,7 +16,8 @@ body.backup-active :is(#culture_workspace, #plans_view, #plan_notice),
 #backup_page { max-width: 1120px; margin: 2px auto; }
 #backup_page[aria-busy=true] { cursor: progress; }
 #backup_title:focus { outline: none; }
-#backup_back::before { content: "←"; margin-right: 6px; }
+#backup_back, #reference_close { padding: 6px 0; margin-bottom: 6px; font-size: 14px; }
+#backup_back::before, #reference_close::before { content: "←"; margin-right: 6px; }
 #backup_page h2, #backup_dialog h2, #backup_reload h2 { font-size: 19px; margin: 0; }
 #backup_page :is(button, input, select):focus-visible, #backup_reload_now:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px;

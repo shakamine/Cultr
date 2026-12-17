@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'passage-counts', async ({page, click, fill, set, change, screenshot}) => {
+await runBrowser(process.argv[2], 'passage-counts', async ({page, openGroup, click, fill, set, change, screenshot}) => {
   const review = page.locator('#record-review');
   const destination = review.locator('.review-section + .review-grid .review-card');
   const metric = name => destination.locator('dt:text-is("' + name + '") + dd').innerText();
@@ -16,7 +16,7 @@ await runBrowser(process.argv[2], 'passage-counts', async ({page, click, fill, s
     await review.getByRole('button',{name:'Back to edit'}).click();
     await review.waitFor({state:'detached'});
   }
-  await page.locator('#details').getByRole('heading',{name:'G01',exact:true}).waitFor();
+  await openGroup('G01');
   await fill('cell_format','grouped');
   await click('action_passage');
   await set('#dest_1_label','Ratio result');

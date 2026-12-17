@@ -103,7 +103,7 @@ test_compare <- function() {
     selection <- reactiveVal(root)
     source <- reactiveVal(NULL)
     ctx <- mount_group_views(input,output,session,db,zone,function() change_version(db),
-      function() view$groups,selection,reactiveVal("asc"),source,function(cursor,title) source(cursor))
+      function() view$groups,selection,source,function(cursor,title) source(cursor))
   }
   shiny::testServer(server,{
     session$setInputs(open_compare=list(id=tracked),lineage_scope="ancestors",lineage_mode="timeline")
@@ -112,18 +112,18 @@ test_compare <- function() {
               shared$events[[1]]$group_id==root,
               inherits(tryCatch(ctx$compare(hidden),error=identity),"shiny.silent.error"))
     session$setInputs(compare_record=first)
-    session$setInputs(compare_lineage=1)
+    session$setInputs(group_tab="lineage")
     stopifnot(output$group_view=="lineage",ctx$lineage(tracked)$id==tracked)
-    session$setInputs(lineage_compare=1)
+    session$setInputs(group_tab="compare")
     stopifnot(output$group_view=="compare",ctx$compare(first)$id==tracked)
-    session$setInputs(compare_history=1)
-    stopifnot(output$group_view=="inventory",selection()==tracked)
+    session$setInputs(group_tab="history")
+    stopifnot(output$group_view=="history",selection()==tracked)
     session$setInputs(open_lineage=list(id=tracked),lineage_scope="ancestors")
     session$setInputs(lineage_pick=root)
-    session$setInputs(lineage_compare=2)
+    session$setInputs(group_tab="compare")
     stopifnot(ctx$compare(first)$id==root)
-    session$setInputs(compare_close=1)
-    stopifnot(output$group_view=="inventory",selection()==root)
+    session$setInputs(group_return=TRUE)
+    stopifnot(output$group_view=="inventory",selection()==tracked)
   })
   # Neither the inventory page nor the history page limits the comparison.
   for (i in seq_len(51L)) {

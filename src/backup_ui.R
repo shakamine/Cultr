@@ -10,8 +10,8 @@ backup_page <- function() {
     value=value,min=1,step=1,required="required",class="form-control",'aria-label'=label)
   tagList(
     tags$section(id="backup_page",hidden="hidden",'aria-labelledby'="backup_title",
-      div(class="toolbar",tags$h1(id="backup_title",tabindex="-1","Backup & restore"),
-          backup_button("back","Back to Cultures")),
+      tags$button(id="backup_back",type="button",class="group-link","Current cultures"),
+      div(class="toolbar",tags$h1(id="backup_title",tabindex="-1","Backup & restore")),
       div(id="backup_problem",hidden="hidden",role="alert",tags$span(id="backup_reason"),
           backup_button("retry","Retry now")),
       div(id="backup_message",role="status",tabindex="-1"),

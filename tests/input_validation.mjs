@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function exerciseInputValidation({page, click, tap, fill, save, screenshot}) {
+export async function exerciseInputValidation({page, click, tap, fill, save, screenshot, openGroup}) {
   const date = page.locator('#performed_day input');
   const note = page.locator('#note');
   const notes = page.locator('#details [data-event-kind=note]');
@@ -21,6 +21,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
     assert.equal(await date.inputValue(), '');
   }
 
+  await openGroup('G01');
   await click('action_note');
   await note.fill('Date validation');
   for (const raw of ['2026-11-31', '2026-12-', 'badDate']) {
@@ -132,11 +133,12 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   const corrected = observation.filter({has:page.locator('.history-time[datetime="2026-12-08"]')});
   await corrected.locator('.history-headline').filter({hasText:/^0% confluence/}).waitFor();
 
-  // The first search result is selected implicitly. Follow a full-label
-  // search through a rename, even without a click on the group.
+  // Follow a full-label search through a rename.
+  await click('back_to_cultures');
   const search = page.locator('#search');
   await search.fill('g01');
   await search.blur();
+  await openGroup('G01');
   await tap('#details [data-event-kind=register_group] [data-correct-id]');
   await fill('edit_group_label', 'Renamed');
   await click('save_record');
@@ -147,6 +149,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
 
   // Changing inventory must keep the new ID, even when an earlier match
   // for the same substring sorts ahead of it.
+  await click('back_to_cultures');
   await page.locator('#inventory').selectOption('ended');
   await page.locator('#inventory_title').filter({hasText:'Ended'}).waitFor();
   await click('new_group');
@@ -161,7 +164,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await click('save_record');
   await modal.waitFor({state:'detached'});
   await heading.filter({hasText:/^name$/}).waitFor();
-  assert.equal(await page.locator('#current_table [data-culture-id]').count(), 2);
+  await page.waitForFunction(() => document.querySelectorAll('#group_rail [data-rail-id]').length === 2);
   await tap('#details [data-event-kind=register_group] [data-correct-id]');
   await clock.waitFor();
   assert.equal(await date.inputValue(),'2026-12-01');
@@ -173,8 +176,8 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await modal.getByRole('button',{name:'Cancel'}).click();
   await modal.waitFor({state:'detached'});
 
-  // Correcting a partial End can remove the auto-selected group, even
-  // when another group still matches the text in the search box.
+  // Correcting a partial End keeps the ended group's history open but
+  // clears the filter, even if another group matches the same text.
   await click('action_end');
   await fill('quantity','1');
   await click('save_record');
@@ -183,7 +186,11 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   assert.equal(await search.inputValue(),'name');
   await fill('edit_quantity','2');
   await save();
-  await heading.filter({hasText:/^Renamed$/}).waitFor();
+  await page.locator('#group_header .card-passage').filter({hasText:'Ended'}).waitFor();
+  assert.equal(await heading.innerText(),'name');
+  await click('back_to_cultures');
+  const renamed = page.locator('#current_table [data-culture-id]').filter({hasText:/^Renamed$/});
+  await renamed.waitFor();
   await page.waitForFunction(() => document.querySelector('#search').value === '');
 
   // An accidental registration should not leave the dashboard filtered to a missing group.
@@ -205,6 +212,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await click('pick_void');
   await click('confirm_void');
   await modal.waitFor({state:'detached'});
-  await heading.filter({hasText:/^Renamed$/}).waitFor();
+  await renamed.waitFor();
+  assert.ok(await page.locator('#group_page').isHidden());
   assert.equal(await search.inputValue(),'');
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, tap, screenshot}) => {
+await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click, change, tap, screenshot}) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const find = selector => page.locator(selector);
@@ -9,6 +9,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   const quick = find('.quick-entry');
   const card = name => find('.culture-card').filter({hasText:name});
   const open = async (name, kind) => {
+    await back();
     await card(name).locator('[data-quick-action='+kind+']').click();
     if (kind==='passage') await modal.locator('.modal-title').filter({hasText:name}).waitFor();
     else await modal.locator('.quick-nav strong').filter({hasText:name}).waitFor();
@@ -19,7 +20,9 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   };
   const history = kind => find('#details [data-event-kind='+kind+']');
   const saveText = () => find('#save_record').textContent();
-  const current = name => find('#details h2').filter({hasText:name}).waitFor();
+  const back = async () => {
+    if (await find('#group_page').isVisible()) await click('back_to_cultures');
+  };
   // Hold the server's replies until both clicks have left the same form.
   // The first save starts a new group before the browser sees the change.
   let replies, client;
@@ -29,7 +32,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
     server.onMessage(message => replies ? replies.push(message) : socket.send(message));
   });
   await page.reload();
-  await current('G01');
+  await card('G01').waitFor();
   page.setDefaultTimeout(7000);
   await tap('.display-options summary');
   assert.match(await find('.app-version').innerText(),/^Cultr \d+\.\d+\.\d+$/);
@@ -77,6 +80,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await modal.waitFor({state:'detached'});
 
   // Re-rank a typed draft on a line change without replacing the input.
+  await openGroup('G01');
   await history('register_group').locator('[data-correct-id]').click();
   await tap('.extra-fields:has(#edit_medium) > summary');
   await find('#edit_medium').fill('DMEM +');
@@ -163,7 +167,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   for (const message of replies) client.send(message);
   replies = null;
   await modal.waitFor({state:'detached'});
-  await current('G03');
+  await openGroup('G03');
   await find('.saved-notice summary').click();
   assert.deepEqual(await find('.saved-notice time').allTextContents(),['2026-12-08','2026-12-08']);
   await click('action_note');
@@ -177,8 +181,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await history('observe').count(),1);
   assert.equal(await history('feed').count(),0);
   assert.match(await history('observe').innerText(),/100%/);
-  await card('G02').locator('[data-culture-id]').click();
-  await current('G02');
+  await openGroup('G02');
   assert.match(await history('observe').innerText(),/0%/);
   assert.match(await history('feed').innerText(),/Washed/);
   assert.match(await history('feed').innerText(),/Saved from details/);
@@ -216,7 +219,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.ok(await sample.isDisabled());
   assert.ok(await planned.isHidden());
   await save();
-  await current('G01');
+  await openGroup('G01');
   assert.equal(await history('observe').count(),1);
 
   // If a reading is present, its copied quantity and plan belong to the
@@ -231,6 +234,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await change('#value_basis','measured');
   assert.equal(await find('#quick_observe_link').inputValue(),planId);
   await save();
+  await openGroup('G01');
   const measured = history('observe').filter({hasText:'0% confluence (measured)'});
   await measured.locator('summary').click();
   assert.match(await measured.innerText(),/2 sampled out of 5/);
@@ -248,6 +252,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await click('quick_cancel');
   await tap('#culture_view [data-view=grid]');
 
+  await openGroup('G01');
   const treat = async (name,ongoing) => {
     await click('action_treat');
     await change('#treatment',name);
@@ -276,7 +281,9 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await find('.ongoing-strip > span').nth(1).waitFor();
   const started = find('.ongoing-strip time').first();
   assert.equal(await started.innerText(),await started.getAttribute('datetime'));
-  assert.match(await card('G01').innerText(),/\+1/);
+  await back();
+  await card('G01').getByText('+1',{exact:true}).waitFor();
+  await openGroup('G01');
   await click('action_end_treatment');
   await find('#treatment_ids input').first().check();
   await save();
@@ -314,7 +321,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await sample.inputValue(),'4');
   await find('#confluence_pct').press('End');
   await save();
-  await current('G02');
+  await openGroup('G02');
   const latest = history('observe').filter({hasText:'100% confluence'});
   await latest.locator('summary').click();
   assert.match(await latest.innerText(),/4 sampled out of 5/);
