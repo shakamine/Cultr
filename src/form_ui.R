@@ -1,12 +1,12 @@
 # Shared form controls. Vessel units come from the selected master record.
-medium_input <- function(media,id="medium",label="Medium",value=NULL,recent_label="Recent media") {
+medium_input <- function(media,id="medium",label="Medium",value=NULL,recent_label="Medium suggestions") {
   field <- textInput(id,label,value %||% "")
-  if (!length(media)) return(field)
-  choices <- if (is.list(media)) json(media)
-  if (is.list(media)) media <- media$default
+  initial <- if (is.list(media)) head(media$default,3L) else media
+  if (!length(initial)) return(field)
+  if (is.list(media)) field <- htmltools::tagAppendAttributes(field,class="medium-field")
   htmltools::tagAppendChild(field,div(class="recent-media",role="group",`aria-label`=recent_label,
-    `data-media-by-line`=choices,
-    lapply(media,function(name) tags$button(type="button",`aria-controls`=id,name))))
+    `data-media-by-line`=if (is.list(media)) json(lapply(media,as.list)),
+    lapply(initial,function(name) tags$button(type="button",`aria-controls`=id,name))))
 }
 
 group_label_input <- function(id="label", title="Group label", base=NULL, value=NULL) {

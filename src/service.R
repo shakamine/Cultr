@@ -194,15 +194,15 @@ reference_vessels <- function(db, limit = -1L, offset = 0L) {
     ORDER BY u.position DESC NULLS LAST, v.name, v.id LIMIT ? OFFSET ?", limit, offset))
 }
 
-recent_medium_names <- function(media,preferred=character()) {
+medium_names <- function(media,preferred=character()) {
   media <- c(preferred,media)
   media <- normalize_text(as.character(media[!is.na(media)]))
-  head(media[nzchar(media) & !duplicated(tolower(media))],3L)
+  media[nzchar(media) & !duplicated(tolower(media))]
 }
 
 recent_freezing_media <- function(db,cell_line_id=NULL) {
   stocks <- query(db,paste(stock_select,"ORDER BY e.rowid DESC"))
-  recent_medium_names(stocks$freezing_medium,stocks$freezing_medium[stocks$cell_line_id==cell_line_id])
+  head(medium_names(stocks$freezing_medium,stocks$freezing_medium[stocks$cell_line_id==cell_line_id]),3L)
 }
 
 medium_history <- function(db) {
@@ -221,19 +221,13 @@ medium_history <- function(db) {
     WHERE c.medium IS NOT NULL ORDER BY position DESC,destination DESC")
 }
 
-recent_media <- function(db,cell_line_id=NULL) {
+# Keep older names available for prefix matches. Forms with a line picker
+# share one fallback list instead of repeating it for every cell line.
+media_by_line <- function(db,cell_line_id=NULL) {
   rows <- medium_history(db)
-  recent_medium_names(rows$medium,rows$medium[rows$cell_line_id==cell_line_id])
-}
-
-# Forms that switch lines in place only need three suggestions per line.
-media_by_line <- function(db) {
-  rows <- medium_history(db)
-  common <- recent_medium_names(rows$medium)
-  if (!length(common)) return(character())
-  choices <- lapply(split(rows$medium,rows$cell_line_id),function(media)
-    as.list(recent_medium_names(common,media)))
-  c(list(default=as.list(common)),choices)
+  if (!is.null(cell_line_id))
+    return(list(default=medium_names(rows$medium,rows$medium[rows$cell_line_id==cell_line_id])))
+  c(list(default=medium_names(rows$medium)),lapply(split(rows$medium,rows$cell_line_id),medium_names))
 }
 
 reference_stocks <- function(db, limit, offset) {

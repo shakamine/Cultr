@@ -81,7 +81,11 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   await profiles.first().locator('.ai-primary').selectOption(slow);
   await page.selectOption('#ai_default',quick);
   await page.fill('#ai_minutes','8');
+  await page.click('#ai_close');
+  assert.equal(await page.locator('#ai_settings_dialog[data-unsaved]').count(),1);
+  await settings(page);
   await save(page);
+  assert.equal(await page.locator('#ai_settings_dialog[data-unsaved]').count(),0);
   await page.selectOption('#ai_selection',slow);
   await page.reload();
   await settings(page);

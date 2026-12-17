@@ -115,7 +115,7 @@ for (kind in harvest_kinds) {
 operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field()), "quantity")
 edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
   occurred_at="Performed at",value_basis="Value basis",
-  medium="Medium",washed="Washed",location="Culture location",treatment="Treatment",ongoing="Ongoing",
+  medium="Medium",washed="Washed",location="Culture location",treatment="Treatment",ongoing="Keep active",
   instrument="Counter or method",
   stock_label="Frozen stock label",storage_location="Freezer / box location",vial_contents="Contents per vial",
   freezing_medium="Freezing medium",volume_per_vial_ml="Volume per vial (mL)",

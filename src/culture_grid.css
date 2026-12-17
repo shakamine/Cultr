@@ -112,8 +112,13 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
 #current_table .record-table .card-observation { max-width: 255px; }
 #current_table .record-table .card-actions { max-width: 230px; }
 #current_table .record-table td[data-column="Last feed"] { font-size: 13px; }
+.ended-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; container-type: inline-size; }
+.ended-links .group-link { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+.ended-links [data-read-stock] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 721px) {
   #current_table .record-table td[data-column="Stock label"] { width: 36%; }
+  #current_table td[data-column="Destination / reason"] { width: 30%; }
+  #current_table td[data-column="Ended"] time { white-space: nowrap; }
 }
 
 @container (max-width: 205px) {

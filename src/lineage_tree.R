@@ -44,18 +44,32 @@ lineage_tree_layout <- function(groups,edges) {
   list(level=level,x=x-min(x)+.5,width=diff(range(x))+1,paths=paths)
 }
 
-tree_event_marks <- function(events) {
-  if (!length(events)) return(NULL)
-  kinds <- vapply(events,`[[`,"","marker_kind")
-  tags$span(class="tree-marks",lapply(c("observe","feed","freeze"),function(kind) {
-    rows <- events[kinds==kind]
-    if (!length(rows)) return(NULL)
+# Give each stock a position along the bottom of its source card, leaving
+# the center free for passage and split links. Offsets are in tree columns.
+tree_markers <- function(g) {
+  by_kind <- split(g$markers,vapply(g$markers,`[[`,"","marker_kind"))
+  stocks <- by_kind$freeze
+  n <- length(stocks)
+  x <- .6*(seq_len(n)/(n+1)-.5)
+  offsets <- stats::setNames(x+ifelse(x<0,-.1,.1),vapply(stocks,`[[`,"","stock_id"))
+  list(stocks=stocks,offsets=offsets,extra=by_kind[intersect(c("observe","feed"),names(by_kind))])
+}
+
+tree_event_marks <- function(marks) {
+  freezes <- lapply(marks$stocks,function(e) {
+    tags$span(class="tree-stock",`data-lineage-event`="freeze",`data-stock-id`=e$stock_id,
+      style=sprintf("left:calc(50%% + var(--tree-step) * %.6f)",marks$offsets[[e$stock_id]]),
+      title=e$description,tags$span(class="sr-only",e$description))
+  })
+  if (!length(marks$extra)) return(freezes)
+  tagList(freezes,tags$span(class="tree-marks",lapply(names(marks$extra),function(kind) {
+    rows <- marks$extra[[kind]]
     description <- paste(vapply(rows,`[[`,"","description"),collapse="\n")
     value <- if (kind=="observe" && length(rows)==1L) paste0(rows[[1]]$confluence_pct,"%") else
       paste0("×",length(rows))
     tags$span(class=paste("tree-mark",kind),`data-lineage-event`=kind,title=description,
               tags$span(class="sr-only",lineage_kind(kind)),value)
-  }))
+  })))
 }
 
 lineage_tree <- function(groups,edges,id,zone) {
@@ -63,7 +77,8 @@ lineage_tree <- function(groups,edges,id,zone) {
   level <- layout$level
   # Let rows with enabled events grow without changing any branch positions.
   heights <- rep(80L,max(level))
-  has_marks <- vapply(groups,function(g) length(g$markers)>0L,TRUE)
+  markers <- lapply(groups,tree_markers)
+  has_marks <- vapply(markers,function(m) length(m$extra)>0L,TRUE)
   heights[level[seq_along(groups)][has_marks]] <- 102L
   gap <- 38L
   top <- cumsum(heights+gap)-heights-gap+20L
@@ -77,14 +92,16 @@ lineage_tree <- function(groups,edges,id,zone) {
     b <- tail(path,-1L)
     y <- bottom[level[a]]
     middle <- y+gap/2
-    commands <- sprintf("C %.4f %d %.4f %d %.4f %d",x[a],middle,x[b],middle,x[b],top[level[b]])
+    start <- x[a]
+    if (e$relation=="thaw") start[1] <- start[1]+100*markers[[a[1]]]$offsets[[e$stock_id]]
+    commands <- sprintf("C %.4f %d %.4f %d %.4f %d",start,middle,x[b],middle,x[b],top[level[b]])
     if (length(b)>1L) {
       via <- seq_len(length(b)-1L)
       commands[via] <- paste(commands[via],"V",bottom[level[b[via]]])
     }
-    tags$path(class=if (e$pooled) "pool" else e$relation,
-      `data-parent-id`=e$parent_id,`data-child-id`=e$child_id,
-      d=paste(sprintf("M %.4f %d",x[a[1]],y[1]),paste(commands,collapse=" ")))
+    tags$path(class=lineage_connector(e),
+      `data-parent-id`=e$parent_id,`data-child-id`=e$child_id,`data-stock-id`=e$stock_id,
+      d=paste(sprintf("M %.4f %d",start[1],y[1]),paste(commands,collapse=" ")))
   })
   nodes <- lapply(seq_along(groups),function(i) {
     g <- groups[[i]]
@@ -97,7 +114,7 @@ lineage_tree <- function(groups,edges,id,zone) {
       tags$span(class="tree-operation",culture_icon(g$entry_kind,inline=TRUE),g$entry),
       tags$span(class="tree-meta",if (date=="Unknown") "Start unknown" else substr(date,1,10),
         if (!is.null(g$short_id)) tags$span(g$short_id)),
-      tree_event_marks(g$markers))
+      tree_event_marks(markers[[i]]))
   })
   div(class="tree-viewport",role="region",`aria-label`="Family tree",
     div(class="lineage-tree",style=sprintf("width:calc(var(--tree-step) * %.6f);height:%dpx",layout$width,height),

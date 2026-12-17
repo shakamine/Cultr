@@ -59,7 +59,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 
 **Local M12 status, December 13, 2026.** A single [schema](../../src/schema.sql) defines the fresh database format. Opening a database or restoring a backup requires the current format. Use the [display demo](../../README.md#demo) for fictional examples. Use [M12](specification-v0.1.md#m12-simplification-and-refinement) for current entry and planning behavior. Earlier milestones below record the evolution of the app. The shared installation was outside this verification run.
 
-The [verification record](../verification.md) describes earlier local and shared deployments. The shared server requires separate validation with a fresh database before this version can be used there.
+The [verification record](../verification.md) summarizes local checks. Validate each hosted setup separately with a disposable database.
 
 **M9 scope.** M9 covers file export and MCP review. [Ask Cultr](ask-cultr.md) covers direct AI requests in M14.
 
@@ -91,11 +91,13 @@ The [verification record](../verification.md) describes earlier local and shared
 
 **Last feed.** Count every Feed, including one without a medium name. Start at the Passage date for a new destination. Inherit prior records through Split. Show a dash when neither date exists. Passage does not create an extra Feed event.
 
-**Treatment history.** Treat is a one-time record by default. Only Ongoing entries remain in the inventory. Show the latest and a count of others, with the full list in group details. End treatment references selected starts by ID and preserves both records. After Split, the end applies to the selected branch. See [record checks](../../tests/test_ongoing.R).
+**Treatment history.** Treat is a one-time record by default. Select **Keep active** to leave an entry visible in the inventory. Show the latest and a count of others, with the full list in group details. End treatment references selected starts by ID and preserves both records. After Split, the end applies to the selected branch. See [record checks](../../tests/test_ongoing.R).
 
 ## M14 · Ask Cultr
 
-The [implementation notes](ask-cultr.md) cover optional, read-only assistance inside Cultr. M14-1 through M14-5 are available locally in version 4.0.0. [Configure a model endpoint](openai-compatible-api.md) to enable the conversation panel. Existing MCP clients keep their current workflows. A client with a tool allowlist can add [`search_records`](mcp.md#search-records) to use the new search.
+**Completed in Cultr 4.0.0.** M14-1 through M14-5 deliver optional, read-only [Ask Cultr](ask-cultr.md). See the [local regression checks](../verification.md#m14-search-and-conversation-regression-checks-on-windows). Recording and scheduling assistance remains a [deferred idea](#deferred-ideas).
+
+[Configure a model endpoint](openai-compatible-api.md) to enable the conversation panel. Existing MCP clients keep their current workflows. A client with a tool allowlist can add [`search_records`](mcp.md#search-records) to use the new search.
 
 | Stage | Work | Local acceptance check |
 | --- | --- | --- |
@@ -104,23 +106,43 @@ The [implementation notes](ask-cultr.md) cover optional, read-only assistance in
 | M14-3 | Run a bounded search loop with the system prompt, recent conversation and current page context. | [Follow two groups across pages](../../tests/ai_ask.mjs), [refresh corrections, handle clarification and reject writes](../../tests/test_ai_loop.R). |
 | M14-4 | Deliver the desktop panel, phone view, browser history and record links. Update Help and setup instructions. | [Chat, screen sizes and retry](../../tests/ai_chat.mjs), [History after label reuse](../../tests/test_ai_navigation.R), [browser storage and deletion](../../tests/ai_history.mjs). |
 | M14-5 | [Guide users through OpenAI-compatible API setup](openai-compatible-api.md) for hosted and local models. | Validate example files, server configuration, model discovery, a fixed prompt and a read-only lookup in a fresh demo. |
-| M14-6 | Evaluate future assistance with recording and scheduling separately. | Review actual lookup usage before proposing any write capability. |
+
+## M15 · Everyday recording and navigation
+
+**Cultr 4.1.0.** The six changes below use existing records. The database format and MCP operations are unchanged.
+
+| Step | Behavior | Checks |
+| --- | --- | --- |
+| M15-1 | Start each Thaw link at the corresponding Freeze marker in Timeline and Tree. Keep the blue stock path separate from purple Pool links. | [Lineage data](../../tests/test_lineage.R) and [browser views](../../tests/lineage.mjs) |
+| M15-2 | When Shiny stops retrying, check whether a visible tab can reload once. Protect drafts, settings, selections and pending questions. Never replay a save. | [Dropped WebSocket and retry notice](../../tests/recovery.mjs). Check actual sleep and wake separately on macOS. |
+| M15-3 | From the fifth character, rank past media by longest case-insensitive prefix, then cell line and recency. Below five characters restore the usual three suggestions. Keep freezing media separate. | [Medium history](../../tests/test_medium_order.R) and [input and draft changes](../../tests/quick_entry.mjs) |
+| M15-4 | Use **Keep active** for new and edited treatments. Leave it unchecked for a one-time entry. | [Desktop and phone alignment](../../tests/quick_entry.mjs) |
+| M15-5 | Show vessel and vial icons beside exact quantities in Preview. Group large counts with a multiplier and show the remainder. Respect the inline icon preference. | [One, two, ten and twelve vials](../../tests/freeze_passage.mjs) |
+| M15-6 | Show the final operation, local end date, successor groups, stock, sample or disposal reason in Ended cultures. Open related records by ID. | [Exit events and archived labels](../../tests/test_ended.R) and [desktop and phone links](../../tests/ended.mjs) |
 
 ## Pending work
 
-- **Medium suggestions while typing.** Keep the current three suggestions until the user enters five characters in **Medium**. From the fifth character onward, refresh the three suggestions on each edit, ranking previously used media by the length of the prefix they share with the input. Break ties using the current cell line and recency preferences. Restore the usual suggestions when the input drops below five characters.
-- **Lineage after Freeze & Passage.** Reported display bug when thawing stock created during a combined Freeze & Passage. The Thaw appears to descend from the Passage branch and the connector uses the purple Pool style. Trace it back to the Freeze marker for that stock and use the Freeze / Thaw color. Check Timeline and Tree with single-source and pooled suspensions, preserving genuine Pool links.
-- **Rename a culture group.** Consider a Rename action under **More actions**. Change the display label while preserving the group's stable ID, history and plan links. Review name conflicts, label reuse and how to show the earlier name alongside the partial Passage workflow below.
-- **Keep a backup dish during Passage.** Explore an optional remaining-group label in **Collection and count** when Harvested dishes is below Max. For example, passage one of two dishes, keep the original group label on the destination and rename the retained dish. Evaluate an integrated Split that preserves group identities, label uniqueness, quantities, history and plan links. Check Preview, corrections and Void before deciding on the workflow.
-- **Treatment duration control.** Revisit the alignment and wording of the Ongoing checkbox in Treat. Compare short labels that make it clear when a treatment stays visible until End treatment. Check the unchecked one-time option on desktop and phone before changing the form.
-- **Preview quantity icons.** Place dish or vial icons immediately to the left of the quantity in the upper-right corner of each applicable [Preview card](../../src/preview_ui.R). Keep the exact text, such as `2 × 10 cm`. Show individual units when they fit. On narrow cards, group units with a multiplier such as ×10 and show any remainder. Check counts of 1, 2, 10 and 12 on desktop and phone without clipping the label or double-counting units.
-- **Reconnect after a failed retry.** Investigate the reported transition from “Attempting to reconnect…” to “Disconnected from server” when a manual reload immediately restored access. Extend the [browser scenario](../../tests/recovery.mjs) to cover retries ending while the tab stays visible. Check whether [automatic recovery](../../src/recovery.js) runs again once retries stop. Preserve unsaved work, prevent reload loops and never replay a save.
-- **Confluence visualization · Candidate.** Explore an illustration of occupied area in a simulated field of view as an alternative to the inventory donut. Consider the same optional preview during observation entry to help readers interpret percentages consistently. Keep it collapsed by default and let users start with it expanded in Options. Evaluate visual distraction and consistency before adopting it. The illustration would represent the entered percentage, without measuring an image.
-- **Repository privacy review · Before public release.** Check tracked files, demo data, screenshots and their metadata, configuration examples, and Git history across branches and tags for personal details, lab identifiers, internal addresses, credentials and real research records. Review author and commit metadata separately from intentional public attribution. Report locations and proposed actions privately, then recheck the revision and history intended for publication.
-- **Ended cultures list.** Revisit the columns to help users recognize and compare past cultures. De-emphasize Vessels, Confluence and Last feed. Evaluate the end date, final passage number, how the culture ended, any recorded reason and links to successor groups or frozen stock. Decide which details belong in the list and which can stay in History.
-- **Ended cultures Lineage view after M14.** Explore a Lineage view alongside the existing list to help users find past groups by date and related cultures. Consider one-month and two-month views.
-- **Browser Back and Forward · Candidate.** Support the browser's history controls when navigating Cultr. Decide which page and group changes should create history entries, how to restore the previous selection and how to protect unsaved drafts.
-- **Multilingual interface · Deferred.** Revisit support for additional interface languages after the current UI work. No implementation is scheduled.
+### Group labels and partial Passage
+
+Design these together. Implement the general rename operation first so the partial workflow can reuse the same label checks.
+
+7. **Rename a group from More actions.** Preserve its stable ID, history and plan links. Decide which groups can be renamed, how to find earlier labels and when a label becomes available again. Distinguish renaming from correcting an entry and [archiving an ended group](../../src/archive.R).
+8. **Keep a backup dish during Passage.** When Harvested dishes is below Max, consider an optional label for the remaining group under **Collection and count**. For example, keep the original label on the destination and give the retained dish a new label. Compare renaming the remainder in place with an integrated Split. Verify IDs, quantities, pending plan ownership, name conflicts, Preview, corrections and Void, including restoration of the original label.
+
+### Finding and navigating past work
+
+9. **Explore an Ended cultures Lineage view.** After trying the revised list, assess which groups are still hard to locate. Consider one-month and two-month views alongside the list, using the same end dates and links. Reuse the corrected Freeze / Thaw display.
+10. **Support browser Back and Forward.** Decide which page and group changes should create history entries once the navigation paths are settled. Restore the selection, filters and scroll position. Protect unsaved drafts and keep record submission out of browser history.
+
+### Release checks
+
+Review the release tree, Git history, author metadata, screenshots, demo records and example configuration before publication. Keep credentials, site-specific deployment records, live databases and private check results outside the repository.
+
+### Deferred ideas
+
+- **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
+- **AI recording and scheduling assistance (formerly M14-6).** Review actual [Ask Cultr](ask-cultr.md) use before deciding whether to propose write capabilities. The current assistant stays read-only. Revisit automatic conversation summaries only if the current history limits prove restrictive.
+- **Multilingual interface.** Revisit additional languages after the interface settles. No implementation is scheduled.
 
 ## Thaw date correction
 

@@ -234,7 +234,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     switching = true;
     pos = i;
     const g = groups[i], d = drafts[i];
-    showMediaForLine(form,g.line);
     find('.quick-nav strong').textContent = g.label;
     find('.quick-context').textContent = g.context;
     find('.quick-reading small').textContent = g.previous;
@@ -251,6 +250,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     feed.checked = d.quick_feed;
     find('#washed').checked = d.washed;
     for (const key of textKeys) find('#'+key).value = d[key];
+    showMediaForLine(form,g.line);
     $(find('#performed_clock')).trigger('change');
     sampled.max = g.quantity;
     sampled.value = d.sampled_quantity ?? '';

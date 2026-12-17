@@ -110,6 +110,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   const warning = panel.locator('.ask-warning').filter({hasText:'output limit'});
   await ask(truncated);
   await warning.waitFor();
+  assert.equal(await panel.getAttribute('data-unsaved'),null);
   await page.reload();
   await page.locator('#inventory_title h1').waitFor();
   await click('open');
@@ -132,6 +133,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await ask('Private question');
   assert.equal(await answers.first().innerText(),'Private reply');
   await click('close');
+  assert.notEqual(await panel.getAttribute('data-unsaved'),null);
   await click('open');
   assert.equal(await answers.first().innerText(),'Private reply');
   assert.equal(await chats(),original);

@@ -2,6 +2,23 @@
 # preview that will be committed, including pooled sources and combined records.
 review_grid <- function(...) div(class="review-grid",...)
 
+# Keep the exact text for reading and copying. At most nine icons are
+# needed for the units left after grouping complete tens.
+review_quantity <- function(n,unit,text=n) {
+  if (is.null(unit) || is.null(n) || n<1) return(text)
+  icon <- culture_icon(unit)
+  if (is.null(icon)) return(text)
+  tens <- n - n%%10L
+  rest <- n%%10L
+  marks <- tags$span(class="quantity-marks",`aria-hidden`="true",
+    if (tens) tags$span(class="quantity-bundle",`data-count`=tens,icon),
+    if (rest) tags$span(class=if (rest>4L) "quantity-units many" else "quantity-units",
+      `data-count`=rest,rep(list(icon),rest)))
+  tags$span(class="review-quantity",marks,tags$span(text))
+}
+
+review_vessels <- function(n,unit,vessel) review_quantity(n,unit,paste(n,"×",vessel))
+
 review_card <- function(title,detail=NULL,...) {
   tags$section(class="review-card",
     div(class="review-card-head",tags$strong(title),if (!is.null(detail)) tags$span(detail)),...)
@@ -44,8 +61,10 @@ review_count <- function(measurement) {
 
 review_stock <- function(stock,at,zone) {
   contents <- vial_description(stock)
-  review_card(stock_display(stock$label,NULL,at,zone),
-    paste(stock$vials,ngettext(stock$vials,"vial frozen","vials frozen")),
+  n <- stock$vials %||% stock$initial_vials
+  review_card(stock_display(stock$label,stock$id,at,zone),
+    review_quantity(n,"vial",paste(n,ngettext(n,"vial frozen","vials frozen"))),
+    if (!is.null(stock$remaining_vials)) p(paste(stock$remaining_vials,"remaining · Frozen",local_time(at,zone))),
     if (!is.null(contents)) p(contents),
     freezing_description(stock, tags$small),
     if (!is.null(stock$storage_location)) tags$small(culture_icon("location",inline=TRUE),stock$storage_location))
@@ -55,19 +74,19 @@ review_branch <- function(kind,ch,group) {
   if (kind=="split_group") {
     successors <- lapply(ch$successors,function(s) {
       vessel <- group$vessel %||% unit_name(group$quantity_unit,s$quantity!=1)
-      review_card(s$label,paste(s$quantity,"×",vessel))
+      review_card(s$label,review_vessels(s$quantity,group$quantity_unit,vessel))
     })
     return(tagList(review_card(ch$source,"Source",p(split_balance(ch))),review_grid(successors)))
   }
   tagList(
     review_grid(lapply(ch$sources,function(s) review_card(s$label,if (s$remaining) "Source" else "Group ends",
-      review_metrics(list(Harvested=s$harvested,"Still in culture"=s$remaining)))),
+      review_metrics(list(Harvested=review_quantity(s$harvested,group$quantity_unit),"Still in culture"=s$remaining)))),
       review_count(ch$measurement)),
     div(class="review-section",tags$strong("Destinations"),
         if (!is.null(ch$destination_passage)) tags$span(paste("Destination passage ·",ch$destination_passage))),
     review_grid(lapply(ch$allocations,function(a) {
       conditions <- c(a$medium,a$treatment,a$location)
-      review_card(a$label,paste(a$quantity,"×",a$vessel),
+      review_card(a$label,review_vessels(a$quantity,a$unit,a$vessel),
         if (length(conditions)) tags$small(paste(conditions,collapse=" · ")),
         review_metrics(allocation_values(a)))
     })))
@@ -79,11 +98,10 @@ review_lifecycle <- function(op,ch,group,values,zone) {
     return(review_grid(
       review_card(if (managed) stock_display(ch$stock_label,op$stock_id) else "External vials",
         if (managed) paste("From",ch$source) else ch$source,
-        review_metrics(list("Vials thawed"=ch$vials_used,
+        review_metrics(list("Vials thawed"=review_quantity(ch$vials_used,"vial"),
           "Vials remaining"=if (managed) paste(ch$vials_after,"of",ch$vials_before),
           "Cells/vial (label)"=if (!is.null(ch$cells_per_vial)) cell_count(ch$cells_per_vial)))),
-      review_card(ch$destination,"New culture",
-        p(paste(ch$occupied_units,"×",values$vessel)),
+      review_card(ch$destination,review_vessels(ch$occupied_units,ch$quantity_unit,values$vessel),p("New culture"),
         tags$small(paste(c(values$cell_line,if (!is.null(ch$passage)) short_passage(ch)),collapse=" · "))),
       review_count(ch$measurement)))
   }
@@ -92,7 +110,8 @@ review_lifecycle <- function(op,ch,group,values,zone) {
   balance <- if (op$kind!="harvest_supernatant") paste(ch$quantity_after,"of",ch$quantity_before)
   review_grid(
     review_card(ch$source,if (identical(ch$status_after,"ended")) "Group ends" else "Source",
-      review_metrics(stats::setNames(list(units,balance),c(action,"Still active"))),
+      review_metrics(stats::setNames(list(review_quantity(ch$affected_units,group$quantity_unit,units),balance),
+                                    c(action,"Still active"))),
       if (!is.null(op$reason)) p(op$reason)),
     if (op$kind=="freeze") review_stock(op,op$occurred_at,zone),
     if (op$kind %in% harvest_kinds && (!is.null(ch$sample) || !is.null(ch$volume_ml)))

@@ -26,6 +26,7 @@ SCENARIOS = {
     "thaw-counts": ("thaw_counts.mjs", "fixtures/browser.R"),
     "freeze-passage": ("freeze_passage.mjs", "fixtures/browser.R"),
     "frozen-stock": ("frozen_stock.mjs", "fixtures/browser.R"),
+    "ended": ("ended.mjs", "fixtures/browser.R"),
     "input-validation": ("browser.mjs", "fixtures/browser.R"),
     "validation-messages": ("validation_messages.mjs", "fixtures/browser.R"),
     "backup": ("browser.mjs", "fixtures/browser.R"),

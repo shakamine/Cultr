@@ -16,6 +16,33 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await click('action_freeze');
   await set('#quantity','2');
   await set('#label','Frozen one');
+  const initialSize = page.viewportSize();
+  for (const count of [1,2,10,12]) {
+    await set('#vials',String(count));
+    await click('preview');
+    const marks = review.locator('.review-card-head .quantity-marks');
+    await marks.waitFor();
+    assert.equal(await marks.getAttribute('aria-hidden'),'true');
+    assert.equal(await marks.locator('.quantity-bundle').count(),count>=10 ? 1 : 0);
+    if (count>=10) assert.equal(await marks.locator('.quantity-bundle').getAttribute('data-count'),'10');
+    assert.equal(await marks.locator('.quantity-units svg').count(),count%10);
+    const exact = review.locator('.review-card-head .review-quantity');
+    const text = count + (count===1 ? ' vial frozen' : ' vials frozen');
+    for (const width of [1280,320]) {
+      await page.setViewportSize({width,height:760});
+      assert.equal((await exact.innerText()).trim(),text);
+      assert.ok(await review.locator('.review-card').evaluateAll(cards =>
+        cards.every(card => card.scrollWidth<=card.clientWidth)));
+      if (count===12) await screenshot('preview-vials-'+width);
+    }
+    await page.evaluate(() => document.body.classList.add('hide-inline-icons'));
+    assert.ok(await marks.isHidden());
+    assert.equal(await exact.innerText(),text);
+    await page.evaluate(() => document.body.classList.remove('hide-inline-icons'));
+    await page.setViewportSize(initialSize);
+    await click('edit_record');
+    await modal.locator('#vials').waitFor();
+  }
   await set('#vials','3');
   assert.equal(await suggestions('freezing_medium').count(),0);
   await set('#freezing_medium','Frozen A');

@@ -217,7 +217,11 @@ function cultrChat(client,models) {
     }
     chat.turns.push(result);
     chat.updated = Date.now();
-    if (request.save && saving && !store.save(chat))
+    const shouldSave = request.save && saving;
+    const saved = shouldSave && store.save(chat);
+    // An automatic reconnect must not discard the only copy of this chat.
+    panel.toggleAttribute('data-unsaved',!saved);
+    if (shouldSave && !saved)
       notice('This chat could not be saved in this browser.');
     el('turns').append(turnView(result));
     work('');
@@ -226,6 +230,7 @@ function cultrChat(client,models) {
 
   function reset(next=fresh()) {
     chat = next;
+    panel.removeAttribute('data-unsaved');
     failed = null;
     prompt.value = '';
     alternate(false);

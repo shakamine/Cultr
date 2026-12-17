@@ -6,6 +6,10 @@ edit_notes <- function(target,...) {
       operator_input("Edited by","editor_name"),textInput("reason","Reason for edit (optional)")))
 }
 
+ongoing_input <- function(id="ongoing",value=FALSE) {
+  htmltools::tagAppendAttributes(checkboxInput(id,edit_labels[["ongoing"]],isTRUE(value)),class="keep-active")
+}
+
 record_edit_inputs <- function(target,zone,media=character(),freezing_media=character()) {
   fields <- target$fields
   kind <- target$kind
@@ -19,7 +23,8 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       vials=quantity_input(id,label,value,target$vial_limit),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
-      ongoing=,washed=checkboxInput(id,label,isTRUE(value)),
+      ongoing=ongoing_input(id,value),
+      washed=checkboxInput(id,label,isTRUE(value)),
       medium=medium_input(media,id,label,value),
       freezing_medium=medium_input(freezing_media,id,label,value,"Recent freezing media"),
       volume_per_vial_ml=numericInput(id,label,value %||% NA,min=0,step="any"),

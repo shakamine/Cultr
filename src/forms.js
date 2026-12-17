@@ -427,14 +427,41 @@ $(document).on('input change shiny:bound shiny:unbound', '#split_destinations in
   });
 });
 
+function rankedMedia(choices, line, value) {
+  const typed = [...value].length >= 5 ? [...value.toLowerCase()] : null;
+  const seen = new Set();
+  const ranked = [];
+  for (const name of [...(choices[line] || []), ...choices.default]) {
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let prefix = 0;
+    if (typed) {
+      for (const char of key) {
+        if (char !== typed[prefix]) break;
+        prefix++;
+      }
+    }
+    ranked.push({name, prefix});
+    if (!typed && ranked.length===3) break;
+  }
+  // A stable sort preserves the preferred line and entry order for ties.
+  if (typed) ranked.sort((a,b) => b.prefix - a.prefix);
+  return ranked.slice(0,3).map(item => item.name);
+}
+
 // Only replace the suggestions. A typed medium belongs to the current draft.
 function showMediaForLine(form, line) {
   const panel = form?.querySelector('[data-media-by-line]');
   if (!panel) return;
-  const choices = JSON.parse(panel.dataset.mediaByLine);
-  const names = choices[line] || choices.default;
+  if (line !== undefined) panel.dataset.line = line;
+  const input = panel.closest('.medium-field').querySelector('input');
+  const names = rankedMedia(JSON.parse(panel.dataset.mediaByLine), panel.dataset.line, input.value);
   panel.querySelectorAll('button').forEach((button,i) => { button.textContent = names[i]; });
 }
+$(document).on('input shiny:bound', '.medium-field input', function () {
+  showMediaForLine(this.closest('.medium-field'));
+});
 $(document).on('shiny:bound change', '#cell_line_id, #edit_line', function () {
   showMediaForLine(this.closest('.record-form'), this.value);
 });

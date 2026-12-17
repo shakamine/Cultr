@@ -18,6 +18,7 @@ $(function () {
   }
   function controls() {
     const busy = !!pending, confirming = !!token;
+    dialog.toggleAttribute('data-unsaved',dirty);
     el('body').hidden = !settings;
     el('shared').disabled = busy;
     el('selection').disabled = busy || dirty || stale;
