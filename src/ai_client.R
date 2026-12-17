@@ -55,18 +55,20 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
       invalid("ai","Choose an available connection.")
     call(endpoints[[connection]],done=done)
   }
-  send <- function(settings,selection,messages,done,tools=NULL,retry=FALSE,confirm=NULL) {
+  send <- function(settings,selection,messages,done,tools=NULL,retry=FALSE,confirm=NULL,
+                   confirm_external=TRUE) {
     route <- ai_route(settings,selection,names(endpoints))
     key <- route$key
     # A connection test can never authorize a later question about the logbook.
     test <- is.null(messages)
     if (test) messages <- list(list(role="user",content="Reply with OK."))
     consent <- paste(if (test) "test" else "question",key)
-    # Ask before the first request to a route that could send data externally,
-    # even when only its fallback is external. A settings edit invalidates consent.
+    # Consent covers the entire route, even when only its fallback is external.
+    # Tests always require separate consent. A settings edit invalidates both.
+    needs_consent <- test || !isFALSE(confirm_external)
     destinations <- unique(c(route$primary$connection,route$fallback$connection))
     external <- Filter(function(x) x$external,endpoints[destinations])
-    if (length(external) && !consent %in% approved) {
+    if (needs_consent && length(external) && !consent %in% approved) {
       if (!identical(pending$consent,consent) || !identical(pending$token,confirm)) {
         pending <<- list(consent=consent,token=digest::digest(runif(4)))
         return(done(list(confirm=pending$token,message=sprintf(

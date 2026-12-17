@@ -33,6 +33,47 @@ async function save(tab) {
   await tab.locator('#ai_message').filter({hasText:'Shared settings saved.'}).waitFor();
 }
 
+async function checkExternalPreference(page,remote,quick) {
+  const option = '#ai_confirm_external';
+  await page.uncheck(option);
+  await page.reload();
+  await settings(page);
+  assert.equal(await page.isChecked(option),false);
+  const other = await page.context().browser().newPage();
+  await other.goto(base);
+  await settings(other);
+  assert.ok(await other.isChecked(option));
+  await other.close();
+
+  // Testing a connection still needs its own permission.
+  await page.selectOption('#ai_selection',remote);
+  await page.click('#ai_test');
+  await page.locator('#ai_confirm').waitFor();
+  await page.click('#ai_cancel');
+  await page.click('#ai_close');
+  await page.click('#ask_open');
+  const start = (await log('/requests')).length;
+  const send = async () => {
+    await page.fill('#ask_prompt','Which page is open?');
+    await page.click('#ask_send');
+  };
+  for (const [index,selection] of [remote,quick].entries()) {
+    await page.selectOption('#ask_model',selection);
+    await send();
+    await page.locator('.ask-answer').nth(index).waitFor();
+  }
+  assert.deepEqual((await log('/requests')).slice(start),['good','busy','good']);
+  await page.click('#ask_settings');
+  await page.check(option);
+  await page.click('#ai_close');
+  await send();
+  await page.locator('#ask_confirm').waitFor();
+  assert.equal((await log('/requests')).length,start+3);
+  await page.click('#ask_decline');
+  await page.locator('#ask_send').waitFor();
+  await page.click('#ask_close');
+}
+
 await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   if (!fixture) {
     await page.locator('#inventory_title h1').waitFor();
@@ -61,6 +102,7 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   assert.deepEqual(await profiles.locator('.ai-label').evaluateAll(inputs => inputs.map(el => el.value)),
                    ['Quick','Standard','Deep']);
   assert.equal(await page.inputValue('#ai_minutes'),'15');
+  assert.ok(await page.isChecked('#ai_confirm_external'));
   async function model(label,connection,id) {
     await page.click('#ai_add_model');
     const row = page.locator('#ai_models .ai-model').last();
@@ -157,6 +199,8 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   await settings(page);
   assert.equal(await page.inputValue('#ai_default'),quick);
   assert.equal(await page.inputValue('#ai_selection'),fast);
+  await checkExternalPreference(page,good,quick);
+  await settings(page);
   await page.selectOption('#ai_selection',slow);
   await page.click('#ai_test');
   await page.click('#ai_cancel');

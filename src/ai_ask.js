@@ -6,13 +6,14 @@ function cultrQuestionClient(current) {
       return node?.getClientRects().length ? node : null;
     };
     if (visible('#help_page')) return {name:'help'};
+    // A group opened from an answer takes precedence over the page underneath.
+    const history = visible('#shiny-modal [data-history-id]');
+    if (history) return {name:'history',group_id:history.dataset.historyId};
     if (visible('#backup_page')) return {name:'backup'};
     const plans = visible('#plans_view');
     if (plans) return {name:'plans',plan_ids:plans.dataset.planIds?.split(' ').filter(Boolean),
       group_ids:plans.dataset.groupIds?.split(' ').filter(Boolean)};
     if (visible('#reference_page')) return {name:'reference'};
-    const history = visible('#shiny-modal [data-history-id]');
-    if (history) return {name:'history',group_id:history.dataset.historyId};
     if (visible('#lineage_page')) return {name:'lineage',
       group_id:visible('#lineage_view [data-selected-id]')?.dataset.selectedId};
     if (visible('#compare_page')) {
@@ -33,7 +34,8 @@ function cultrQuestionClient(current) {
     ask({question,history=[],selection,revision,page=snapshot()}) {
       const saved = current();
       send({op:'ask',question,history:history.slice(-5),page,
-        selection:selection ?? saved.selection,revision:revision ?? saved.revision});
+        selection:selection ?? saved.selection,revision:revision ?? saved.revision,
+        confirm_external:saved.confirm_external});
       return page;
     },
     confirm(token) { send({op:'confirm',token}); },

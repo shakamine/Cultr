@@ -73,36 +73,73 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   assert.match(await answers.first().innerText(),/H11 was last observed/);
   assert.doesNotMatch(await chats(),/last_confluence_pct|last_observed_at|tool_calls/);
 
+  const openHistory = async () => {
+    await panel.locator(`[data-ask-group="${id}"]`).last().click();
+    await page.locator(`#source_records [data-history-id="${id}"]`).waitFor();
+    assert.ok(await panel.isVisible());
+  };
+  const closeHistory = async () => {
+    await page.locator('#shiny-modal').getByRole('button',{name:'Close',exact:true}).last().click();
+    await page.locator('#shiny-modal').waitFor({state:'detached'});
+  };
+  // A full-screen chat yields space to History. The H11 reference takes
+  // precedence over the selected H13, even for a draft started before clicking.
+  await click('expand');
+  await page.fill('#ask_prompt',question);
+  await openHistory();
+  const record = await page.locator('#source_records').boundingBox();
+  assert.ok(record.x+record.width <= (await panel.boundingBox()).x);
+  assert.equal(await page.inputValue('#ask_prompt'),question);
+  await page.click('#ask_prompt');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'ask_prompt');
+  await click('send');
+  await answers.nth(3).waitFor();
+  assert.match(await answers.nth(3).innerText(),/H11 was last observed .*65%/);
+  await screenshot('chat-history-desktop');
+  await closeHistory();
+
   await page.setViewportSize({width:375,height:667});
   assert.ok(await panel.evaluate(el => el.scrollWidth<=el.clientWidth+1 && el.offsetWidth===innerWidth));
   await page.waitForFunction(()=>document.getElementById('ask_retry').getBoundingClientRect().bottom <=
     document.getElementById('ask_composer').getBoundingClientRect().top);
   await screenshot('chat-phone');
-  const openHistory = async () => {
-    await panel.locator(`[data-ask-group="${id}"]`).last().click();
-    await page.locator(`#source_records [data-history-id="${id}"]`).waitFor();
-    assert.ok(await panel.isHidden());
-  };
+  await page.fill('#ask_prompt','A follow-up');
   await openHistory();
+  const phoneRecord = await page.locator('#source_records').boundingBox();
+  assert.ok(phoneRecord.y < (await panel.boundingBox()).y);
   await screenshot('chat-history-link');
-  await page.locator('#shiny-modal').getByRole('button',{name:'Close',exact:true}).last().click();
+  await click('return');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
+  assert.equal(await page.inputValue('#ask_prompt'),'A follow-up');
+  await openHistory();
+  await closeHistory();
+  await click('close');
 
   // A History action must leave Backup even if Backup would return to Plans.
   for (const [tab,view,attr] of [['cultures','lineage','data-selected-id'],['plans','compare','data-series']]) {
+    if (tab==='plans') await page.setViewportSize({width:1280,height:720});
     await page.click('#tab_'+tab);
+    // Returning from a group restores keyboard focus before opening Options.
+    if (tab==='cultures') await page.locator('#inventory_page :focus').waitFor();
     await page.click('.display-options > summary');
     await page.click('#backup_open');
     await page.locator('#backup_page').waitFor();
     await click('open');
     await openHistory();
+    if (tab==='plans') {
+      await page.fill('#ask_prompt','Which page is open?');
+      await click('send');
+      await answers.filter({hasText:/^history$/}).waitFor();
+    }
     await page.click(`#source_records [data-${view}-id="${id}"]`);
     await page.locator(`#${view}_page [${attr}="${id}"]`).waitFor();
     assert.ok(await page.locator('#backup_page').isHidden());
     assert.equal(await page.locator('.workspace-nav [aria-current=page]').getAttribute('id'),'tab_cultures');
+    await click('close');
     await page.click('#back_to_cultures');
     await page.locator('#inventory_page').waitFor();
   }
+  await page.setViewportSize({width:375,height:667});
   await click('open');
   await answers.nth(2).waitFor();
   await click('new');

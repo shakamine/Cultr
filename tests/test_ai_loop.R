@@ -50,10 +50,10 @@ test_ai_loop <- function() {
     ai_assistant(client,function() s,function(r) response <<- r,path,"UTC",...)
   }
   assistant <- setup()
-  ask <- function(question="Which group?",history=list(),id=h11) {
+  ask <- function(question="Which group?",history=list(),id=h11,...) {
     response <<- NULL
     assistant$handle(list(op="ask",selection="m",revision=s$revision,history=history,
-                          page=list(name="history",group_id=id),question=question))
+                          page=list(name="history",group_id=id),question=question,...))
   }
   call <- function(name="list_cultures",args=object(),id="a") {
     list(id=id,type="function",`function`=list(name=name,arguments=json(args)))
@@ -193,6 +193,16 @@ test_ai_loop <- function() {
   s$revision <- s$revision+1L
   assistant$handle(list(op="confirm",token=token))
   stopifnot(response$type=="error",requests==before,!assistant$busy(),change_version(db)==revision)
+  # The browser preference is scoped to one question and all of its tool rounds.
+  ask(confirm_external=FALSE)
+  stopifnot(is.null(response),requests==before+1L)
+  respond(note)
+  stopifnot(is.null(response),requests==before+2L)
+  respond(text="Checked.")
+  stopifnot(response$type=="answer",is.null(response$confirm_external))
+  ask()
+  stopifnot(response$type=="confirm",requests==before+2L)
+  assistant$cancel()
   cat("PASS: Ask Cultr refinement, current records, blocked actions, limits, cancellation and approval.\n")
 }
 test_ai_loop()

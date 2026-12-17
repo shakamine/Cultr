@@ -128,7 +128,8 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       request(token)
     }
     request <- function(token=NULL) {
-      client$send(s,a$selection,messages,tools=if (!final) tools,confirm=token,done=function(r) {
+      client$send(s,a$selection,messages,tools=if (!final) tools,confirm=token,
+                  confirm_external=a[["confirm_external"]],done=function(r) {
         if (identical(active,job)) tryCatch(receive(r),error=fail)
       })
     }

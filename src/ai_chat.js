@@ -4,6 +4,8 @@ function cultrChat(client,models) {
   const store = window.cultrChatHistory();
   const compact = matchMedia('(max-width: 1023px)');
   const visible = () => !panel.hidden;
+  const docked = () => panel.classList.contains('is-docked');
+  const history = () => document.getElementById('source_records')?.closest('#shiny-modal');
   const node = (tag,cls,text) => {
     const item = document.createElement(tag);
     item.className = cls;
@@ -29,7 +31,7 @@ function cultrChat(client,models) {
   const bottom = () => { el('scroll').scrollTop = el('scroll').scrollHeight; };
 
   function layout() {
-    const full = visible() && (compact.matches || panel.classList.contains('is-full'));
+    const full = visible() && !docked() && (compact.matches || panel.classList.contains('is-full'));
     for (const section of document.querySelectorAll('.mast,main.workspace')) section.inert = full;
     document.body.classList.toggle('ask-full',full);
     el('open').setAttribute('aria-expanded',String(visible()));
@@ -37,13 +39,37 @@ function cultrChat(client,models) {
     el('expand').title = label;
     el('expand').setAttribute('aria-label',label);
   }
+  // Keep the selected reference in view when the thread becomes shorter.
+  // Restore the original position unless the reader scrolled in the meantime.
+  let dockScroll;
+  function openHistory(link,id) {
+    if (document.getElementById('shiny-modal') && !history()) return;
+    if (!docked()) {
+      const scroll = el('scroll'), before = scroll.scrollTop;
+      const wasFull = panel.classList.contains('is-full');
+      panel.classList.remove('is-full');
+      panel.classList.add('is-docked');
+      layout();
+      if (compact.matches || wasFull) link.scrollIntoView({block:'nearest'});
+      if (compact.matches) dockScroll = {before,after:scroll.scrollTop};
+    }
+    Shiny.setInputValue('ai_history_id',id,{priority:'event'});
+  }
+  function undock() {
+    const scroll = el('scroll'), restore = dockScroll && dockScroll.after===scroll.scrollTop;
+    panel.classList.remove('is-docked');
+    if (restore) scroll.scrollTop = dockScroll.before;
+    dockScroll = null;
+  }
   function close() {
+    undock();
     panel.hidden = true;
     layout();
-    el('open').focus({preventScroll:true});
+    (history() || el('open')).focus({preventScroll:true});
   }
   el('close').onclick = close;
   el('open').onclick = () => {
+    if (compact.matches && docked()) return el('return').click();
     if (visible()) return close();
     panel.hidden = false;
     layout();
@@ -54,14 +80,23 @@ function cultrChat(client,models) {
     if (!compact.matches && !el('thread').hidden && !pending) prompt.focus({preventScroll:true});
   };
   compact.addEventListener('change',()=>{
+    dockScroll = null;
+    if (!history()) undock();
     layout();
     if (visible()) bottom();
   });
-  el('expand').onclick = () => {
-    panel.classList.toggle('is-full');
+  el('return').onclick = el('expand').onclick = () => {
+    history()?.querySelector('[data-dismiss="modal"]').click();
+    undock();
+    if (!compact.matches) panel.classList.toggle('is-full');
     layout();
-    bottom();
+    if (compact.matches) el('close').focus({preventScroll:true});
+    else bottom();
   };
+  // Stop the same jQuery focus event that Bootstrap uses to refocus the modal.
+  $(panel).on('focusin',event=>{
+    if (docked() && history()) event.stopPropagation();
+  });
   panel.addEventListener('keydown',event => {
     if (event.key==='Escape' && !event.isComposing) {
       event.stopPropagation();
@@ -136,11 +171,8 @@ function cultrChat(client,models) {
       const links = node('div','ask-links','History');
       for (const ref of turn.references) {
         const same = turn.references.filter(r=>r.label===ref.label).length>1;
-        const link = button(same ? ref.label+' · '+ref.group_id.slice(0,8) : ref.label,()=>{
-          if (document.getElementById('shiny-modal')) return;
-          close();
-          Shiny.setInputValue('ai_history_id',ref.group_id,{priority:'event'});
-        });
+        const label = same ? ref.label+' · '+ref.group_id.slice(0,8) : ref.label;
+        const link = button(label,()=>openHistory(link,ref.group_id));
         link.dataset.askGroup = ref.group_id;
         link.title = 'Open History for '+ref.label;
         links.append(link);

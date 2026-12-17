@@ -98,10 +98,14 @@ body.ask-full { overflow: hidden; }
 #ask_saved small { display: block; font-weight: normal; margin-top: 3px; color: var(--muted); }
 #ask_library :is(button[data-ask-delete],#ask_delete_all) { color: var(--danger); }
 #ask_delete_all { margin-top: 10px; }
+#ask_return { display: none; }
+/* Keep the History dialog and its backdrop off the conversation. */
+body:has(#ask_panel.is-docked):has(#shiny-modal #source_records) :is(#shiny-modal,.modal-backdrop) {
+  right: var(--chat-width,0); bottom: var(--chat-height,0);
+}
 @media screen and (min-width: 1024px) {
-  body:has(#ask_panel:not([hidden],.is-full)) > .container-fluid {
-    --chat-width: clamp(360px,31vw,460px); margin-right: var(--chat-width);
-  }
+  body:has(#ask_panel:not([hidden],.is-full)) { --chat-width: clamp(360px,31vw,460px); }
+  body:has(#ask_panel:not([hidden],.is-full)) > .container-fluid { margin-right: var(--chat-width); }
   #ask_panel:not(.is-full) { width: var(--chat-width); border-left: 1px solid var(--line); }
 }
 @media (max-width: 1023px) {
@@ -109,6 +113,17 @@ body.ask-full { overflow: hidden; }
   #ask_panel button.ask-icon { width: 40px; height: 40px; }
   #ask_panel > header { padding: 6px 9px 6px 15px; }
   #ask_panel select { font-size: 16px; }
+  body:has(#ask_panel.is-docked) { --chat-height: min(30dvh,240px); }
+  body:has(#ask_panel.is-docked) > .container-fluid { padding-bottom: var(--chat-height); }
+  body:has(#ask_panel.is-docked) #shiny-modal:has(#source_records) .modal-content {
+    max-height: calc(100dvh - var(--chat-height) - 28px);
+  }
+  #ask_panel.is-docked {
+    top: auto; height: var(--chat-height); border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  #ask_panel.is-docked :is(#ask_new,#ask_history,#ask_actions,#ask_switch,footer) { display: none; }
+  #ask_panel.is-docked #ask_return { display: block; min-height: 40px; background: var(--tint); }
 }
 @media (max-width: 780px), (min-width: 1024px) and (max-width: 1140px) {
   #ask_open span { display: none; }
