@@ -54,11 +54,13 @@ lineage_groups <- function(db, group_id, family) {
 }
 
 # A thaw can occur after the source group ends. Stop its history at the freeze.
+# Each suspension source is one group. The parents column counts vessels.
 lineage_edges <- function(db, ids) {
   edges <- query(db,"SELECT r.parent_id,r.child_id,r.relation,r.event_id,e.kind,e.occurred_at,
       source.id AS source_event_id,source.occurred_at AS source_at,source.rowid AS source_order,
       source.sort_at AS source_position,e.sort_at,
-      t.stock_id,t.used_vials,s.id AS suspension_id,COALESCE(s.parents>1,0) AS pooled
+      t.stock_id,t.used_vials,s.id AS suspension_id,
+      (SELECT count(*) FROM suspension_sources ss WHERE ss.suspension_id=s.id)>1 AS pooled
     FROM group_relations r JOIN ordered_events e ON e.id=r.event_id
     LEFT JOIN thaw_draws t ON t.event_id=r.event_id
     LEFT JOIN frozen_stocks f ON f.id=t.stock_id

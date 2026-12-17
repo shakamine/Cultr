@@ -237,7 +237,7 @@ test_lineage <- function() {
   # A stock produced at passage has one event even for a pooled harvest.
   parent <- function(label,n) save("register_group",label=label,quantity=n,vessel_id=dish,
     cell_line_id=line,started_on="2026-01-01",passage=2L)$entity_id
-  a <- parent("Input A",2L)
+  a <- parent("Input A",3L)
   b <- parent("Input B",1L)
   combined <- save("passage",group_id=a,occurred_at=at(14),harvested=1L,
     additional_pooled_sources=list(list(group_id=b,harvested=1L)),
@@ -269,21 +269,25 @@ test_lineage <- function() {
       grepl("Frozen stock · Joint stock",render(lineage_data(db,seeded),seeded,mode),fixed=TRUE))
   }
 
-  # The same parent later supplies a different stock on its own. Family
-  # contains both stocks, both thaws and the actual pooled passage links.
-  single <- save("passage",group_id=a,occurred_at=at(17),harvested=1L,
+  # Two vessels from one group are a single source for both Passage and Thaw.
+  single <- save("passage",group_id=a,occurred_at=at(17),harvested=2L,
     freeze=list(label="Single stock",vials=1L),outputs=list(output("Single branch")))
   thawed <- save("thaw",stock_id=single$stock_id,vials=1L,quantity=1L,vessel_id=dish,
     label="From single stock",occurred_at=at(18))$entity_id
+  branch <- lineage_data(db,child(single))
   path <- lineage_data(db,thawed)
   family <- lineage_data(db,thawed,"family")
-  stopifnot(identical(ids(path$groups),c(a,thawed)),length(path$edges)==1L,
+  stopifnot(!branch$edges[[1]]$pooled,
+    !export_snapshot(db,child(single),"ancestors")$links[[1]]$pooled,
+    all(vapply(export_snapshot(db,seeded,"ancestors")$links,`[[`,TRUE,"pooled")),
+    identical(ids(path$groups),c(a,thawed)),length(path$edges)==1L,
     !path$edges[[1]]$pooled,identical(path$edges[[1]]$stock_id,single$stock_id),
     setequal(ids(family$stocks),c(combined$stock_id,single$stock_id)),
     setequal(ids(family$groups),c(a,b,seeded,drawn,child(single),thawed)))
   for (mode in c("timeline","tree")) {
     html <- render(path,thawed,mode)
-    stopifnot(grepl("via Single stock",html,fixed=TRUE),!grepl("Single branch",html,fixed=TRUE))
+    stopifnot(grepl("via Single stock",html,fixed=TRUE),!grepl("Single branch",html,fixed=TRUE),
+      !grepl("Pooled",html,fixed=TRUE),!grepl("Pooled",render(branch,child(single),mode),fixed=TRUE))
     render(family,thawed,mode)
   }
   cat("PASS: timeline and tree selection, scopes, event filters, corrections, pooled paths and stock links.\n")

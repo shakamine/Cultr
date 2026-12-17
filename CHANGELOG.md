@@ -4,6 +4,10 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.0.2 · Lineage source labels
+
+- Show **Pooled passage** only when two or more source groups contributed. Lineage, Thaw origins and exported links now classify multiple vessels from one group as a single source. Existing records need no migration.
+
 ## 5.0.1 · Corrections and maintenance
 
 - Open the selected Passage destination when editing a seeding point from Compare.
