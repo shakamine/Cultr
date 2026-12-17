@@ -175,7 +175,7 @@ stock_values <- function(input) {
   stock
 }
 
-lifecycle_inputs <- function(kind, group, zone, presets=character(), freezing_media=character()) {
+lifecycle_inputs <- function(kind, group, zone, freezing_media=character()) {
   units <- unit_name(group$quantity_unit, TRUE)
   quantity_label <- if (kind == "freeze") paste(tools::toTitleCase(units), "harvested for freezing") else paste("Number of", units)
   tagList(
@@ -183,7 +183,7 @@ lifecycle_inputs <- function(kind, group, zone, presets=character(), freezing_me
     quantity_input("quantity",quantity_label,if (kind=="end") group$quantity else 1L,group$quantity),
     if (kind == "freeze") tagList(
       wide_field(actionLink("freeze_to_passage",tagList(culture_icon("passage")," Switch to Freeze & Passage"))),
-      stock_inputs(freezing_media=freezing_media),counter_inputs(NULL,presets)),
+      stock_inputs(freezing_media=freezing_media),counter_inputs()),
     if (kind %in% harvest_kinds) tagList(
       wide_field(textInput("label","Sample label (optional)")),
       collection_inputs()),

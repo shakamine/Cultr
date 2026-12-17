@@ -27,7 +27,7 @@ test_group_records <- function() {
   ref <- call("get_reference_data")
   stopifnot(setequal(unlist(ref$operations),c("register_group","register_cell_line","register_vessel",
     "edit_cell_line","edit_vessel","observe","feed","treat","end_treatment","note","passage","split_group","freeze",
-    "thaw","harvest_cells","harvest_supernatant","end","correct")))
+    "thaw","harvest_cells","harvest_supernatant","end","correct","void")))
   reject(draft("unknown",group_id=group,occurred_at=day))
   reject(observe())
   reject(observe(confluence_pct=20,scope="unsupported"))

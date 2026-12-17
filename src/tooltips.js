@@ -61,15 +61,9 @@
     harvested: 'Number of vessels from this group included in the suspension.',
     destination_passage: 'Enter the reported passage number for the new groups if the source number is unknown.',
     count_mode: 'Choose whether the reading counts live cells or all cells, or leave it uncounted.',
-    concentration: 'Enter the counter reading in cells per mL for the selected count type.',
+    concentration: 'Enter the final concentration in cells per mL for the selected count type.',
     viability_pct: 'Percentage of counted cells that were live. Needed to calculate live cells from a Total reading.',
-    volume_ml: 'Total suspension volume in mL before subtracting the amount taken for counting.',
-    consumed_ul: 'Volume used for counting in µL. This reduces the amount available for destinations.',
-    uncorrected_dilution: 'Cultr multiplies the reading by this value. A value of 1 leaves it unchanged.',
-    instrument: 'Name of the counter or counting method used for this reading.',
-    counter_preset: 'Choose saved counting settings, then select Apply to fill them in.',
-    apply_preset: 'Fill in the counting volume, multiplier and counter or method from the preset.',
-    preset_name: 'Name for reusing these counting settings in another record.',
+    volume_ml: 'Optional total suspension volume in mL. Used to calculate totals from a concentration and volumes from split ratios.',
     extra_parents: 'Select other source groups that contributed to the same suspension.',
     add_output: 'Add a new group on a separate tab and keep the entries on this tab.',
     remove_output: 'Remove only the current tab and its entries from this draft.',
@@ -148,7 +142,6 @@
     'Volume to seed': 'Calculated volume per destination vessel when the record has enough information.',
     'Live cells/cm²': 'Live cells per unit of documented growth area.',
     'Pool additional groups': hints.extra_parents,
-    'Counting details': 'Record the volume used for counting, dilution and counting method.',
     'Comparison candidates': 'Show or hide groups of the same cell line and clone as the reference.',
     'Match fields': 'Choose the equally weighted fields used to rank similar groups.',
     Match: 'Percentage of eligible fields that match the reference.',
@@ -227,7 +220,7 @@
     ['.pe-add-output', 'Add another planned group to receive follow-up items after passage.'],
     ['.pe-dates-toggle', 'Choose several dates to create an independent item for each day.'],
     ['[data-pe-remove]', 'Remove this date from the draft and keep the other dates.'],
-    ['.pe-amounts > summary', 'Optional amounts to copy later with As planned. Scheduling leaves inventory unchanged.'],
+    ['.pe-amounts > summary', 'Optional amounts to use when recording this item. Scheduling leaves inventory unchanged.'],
     ['#backup_history button:nth-child(2)', 'Check this backup and compare it with the current database before restoring.'],
     ['#backup_history button:last-child', 'Review deletion of this backup. Current records stay unchanged.']
   ];
@@ -248,7 +241,7 @@
       if (!control.closest('.group-label-field'))
         return form?.querySelector('#vials') ? hints.edit_stock_label : hints.edit_sample_label;
     }
-    if (key === 'volume' || (key.endsWith('volume_ml') && !control.closest('#counted_volume, #uncounted_volume')))
+    if (key === 'volume' || (key.endsWith('volume_ml') && control.closest('.record-form')?.querySelector('#volume_unit, #edit_volume_unit')))
       return 'Amount collected in the selected unit. Leave blank if unknown.';
     if (key === 'dose') return control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value === 'ratio' ?
       hints.ratio : hints.cells;
@@ -349,6 +342,15 @@
     hide();
   }, true);
   document.addEventListener('focusin', e => { if (keyboard && e.target.matches(':focus-visible')) start(e.target); });
+  // A disabled Void has no Shiny action. Tapping it reveals the same reason
+  // that is available on hover or keyboard focus.
+  document.addEventListener('click', e => {
+    const button = e.target.closest('#pick_void[aria-disabled="true"]');
+    if (!button) return;
+    const reason = document.getElementById('void_blocked');
+    reason.hidden = !reason.hidden;
+    button.setAttribute('aria-expanded', String(!reason.hidden));
+  });
   for (const event of ['focusout','click','input','scroll','visibilitychange'])
     document.addEventListener(event, hide, true);
   window.addEventListener('resize', hide);

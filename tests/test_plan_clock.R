@@ -68,18 +68,27 @@ test_today_queue <- function() {
   ids <- plan_write(db,list(op="save",mode="new",rows=list(
     list(kind="observe",day=today,group_id=a),list(kind="observe",day=today,group_id=b),
     list(kind="observe",day=today,group_id=b),list(kind="observe",day=today),
-    list(kind="feed",day=today,group_id=b))))$ids
+    list(kind="feed",day=today,group_id=b),
+    list(kind="observe",day="2026-12-09",group_id=b),
+    list(kind="observe",group_id=b))))$ids
   entries <- lapply(ids,function(id) list(id=id,revision=1L))
   queue <- function(which,day=today) plan_observation_queue(db,entries[which],day)
   reject <- function(...) stopifnot(inherits(tryCatch(queue(...),cultr_error=identity),"cultr_error"))
-  stopifnot(identical(vapply(queue(c(2,1)),`[[`,"","group_id"),c(b,a)))
+  stopifnot(identical(vapply(queue(c(2,1)),`[[`,"","group_id"),c(b,a)),
+    identical(vapply(queue(c(1,2),"2026-12-11"),`[[`,"","group_id"),c(a,b)))
+  reject(1)
   reject(c(2,3))
   reject(c(1,4))
   reject(c(1,5))
-  reject(c(1,2),"2026-12-11")
+  reject(c(1,6))
+  reject(c(1,7))
+  reject(c(1,2),"2026-12-09")
+  plan_change(db,ids[[3]],1L,list(needs_review=1L),"Needs review")
+  entries[[3]]$revision <- 2L
+  reject(c(1,3))
   plan_change(db,ids[[2]],1L,list(notes="Changed"),"Edited")
   reject(c(1,2))
   stopifnot(plan_item(db,ids[[1]])$status=="pending")
-  cat("PASS: today's observation queue checks dates, assignments, group uniqueness and revisions.\n")
+  cat("PASS: observation queues check dates, assignments, review flags, group uniqueness and revisions.\n")
 }
 test_today_queue()

@@ -15,7 +15,7 @@ await runBrowser(process.argv[2], 'passage-shortfall', async ({page, click, fill
   await selected('G01');
   await fill('cell_format','grouped');
   await click('action_passage');
-  await fill('volume_ml','1');
+  await set('#volume_ml','1');
   await set('#dest_1_label','Fixture child');
   await set('#dest_1_quantity','2');
   await set('#dest_1_ratio','1');
@@ -43,6 +43,9 @@ await runBrowser(process.argv[2], 'passage-shortfall', async ({page, click, fill
 
   // A revised target also needs confirmation, without a second inventory debit.
   await passage.locator('[data-correct-id]').click();
+  await page.locator('#volume_ml').waitFor();
+  assert.equal(await page.locator('#volume_ml').inputValue(),'1');
+  assert.equal(await page.locator('#counter_preset,#consumed_ul,#uncorrected_dilution,#instrument').count(),0);
   await fill('count_mode','live');
   await set('#concentration','3');
   await fill('dest_1_mode','live_cells');

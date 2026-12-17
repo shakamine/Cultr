@@ -22,6 +22,13 @@ await runBrowser(process.argv[2], 'passage-counts', async ({page, click, fill, s
   await set('#dest_1_label','Ratio result');
   await set('#dest_1_ratio','10');
   await set('#harvested','1');
+  // An uncounted passage can still show the recorded volume per destination.
+  await set('#volume_ml','5');
+  await click('preview');
+  await check('Unknown','Unknown','Counter reading, Concentration (cells/mL)');
+  assert.equal(await metric('Volume to seed'),'500 μL / dish');
+  await back();
+  await set('#volume_ml','');
   await fill('count_mode','live');
   await change('#concentration','1.1M');
   await click('preview');

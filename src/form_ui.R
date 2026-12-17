@@ -1,9 +1,11 @@
 # Shared form controls. Vessel units come from the selected master record.
-counting_volume_label <- "Volume taken for counting (µL)"
 medium_input <- function(media,id="medium",label="Medium",value=NULL,recent_label="Recent media") {
   field <- textInput(id,label,value %||% "")
   if (!length(media)) return(field)
+  choices <- if (is.list(media)) json(media)
+  if (is.list(media)) media <- media$default
   htmltools::tagAppendChild(field,div(class="recent-media",role="group",`aria-label`=recent_label,
+    `data-media-by-line`=choices,
     lapply(media,function(name) tags$button(type="button",`aria-controls`=id,name))))
 }
 
@@ -18,20 +20,20 @@ group_label_input <- function(id="label", title="Group label", base=NULL, value=
 }
 
 confluence_slider <- function(id, label, recorded=NULL, optional=FALSE) {
-  prompt <- if (optional) "—" else if (is.null(recorded)) "Choose a value" else paste0("Recorded ", recorded, "%")
   div(class=paste("form-group confluence-field",if (!optional) "wide-field"),
     div(class="confluence-heading",
       tags$label(class="control-label", `for`=id, label),
-      tags$output(`for`=id, `aria-live`="polite", prompt),
       if (optional) tags$button(type="button",class="group-link confluence-clear",
-        `aria-label`="Clear confluence",disabled=NA,"Clear"),
-      tags$button(type="button",class="group-link confluence-toggle",`aria-controls`=id,"Enter number")),
-    tags$input(type="range", id=id, class="confluence-slider", min=0, max=100, step=5,
-      `data-recorded`=recorded, inputmode="decimal",
-      value=if (is.null(recorded)) 50 else 5*round(recorded/5),
-      `aria-valuetext`=if (optional) "Unset" else prompt))
+        `aria-label`="Clear confluence",disabled=NA,"Clear")),
+    div(class="confluence-inputs",
+      tags$input(type="range", id=id, class="confluence-slider", min=0, max=100, step=5,
+        value=if (is.null(recorded)) 50 else 5*round(recorded/5),
+        `aria-valuetext`=if (is.null(recorded)) "Unset" else paste0(recorded,"%")),
+      tags$label(class="confluence-value",
+        tags$input(type="number", class="confluence-number", inputmode="decimal",
+          `aria-label`=paste(label,"in percent"), min=0, max=100, step="any",
+          required=if (!optional) NA, value=recorded, placeholder="—"), "%")))
 }
-
 important_omission <- function(op) {
   stock <- if (op$kind=="freeze") op else op$freeze
   unknown <- !is.null(stock) && is.null(stock$cells_per_vial) && is.null(stock$wells_per_vial)
@@ -71,7 +73,7 @@ show_review <- function(title, ..., omission=NULL,confirm=NULL,topic="preview") 
           tags$strong(icon("triangle-exclamation"),omission$title),
           if (length(omission$labels)) div(paste(omission$labels,collapse=", "))),
         ...),
-      div(class="modal-footer",if (is.null(omission)) modalButton("Cancel"),
+      div(class="modal-footer",
           actionButton("edit_record","Back to edit",class=if (!is.null(omission)) "btn-primary"),
           confirm %||% actionButton("commit",omission$save %||% "Save record",
                                    class=if (is.null(omission)) "btn-primary" else "btn-warning"))))
@@ -79,38 +81,41 @@ show_review <- function(title, ..., omission=NULL,confirm=NULL,topic="preview") 
 field_grid <- function(...) div(class="field-grid", ...)
 thaw_label_input <- function(value) count_input("cells_per_vial","Cells per vial (label)",value)
 
-counter_inputs <- function(op,presets,editing=FALSE,passage=FALSE) {
-  volume <- numericInput("volume_ml","Cell suspension (mL, total)",op$volume_ml %||% NA,min=0,step="any")
+# Earlier records and MCP inputs can have a separate multiplier. Show the
+# concentration used in the calculations, just as for a new reading.
+counter_concentration <- function(op) {
+  if (is.null(op$concentration) || is.null(op$uncorrected_dilution)) return(op$concentration)
+  corrected_concentration(op$concentration,op$uncorrected_dilution)
+}
+
+counter_inputs <- function(op=NULL,passage=FALSE) {
+  volume <- wide_field(numericInput("volume_ml","Cell suspension (mL, total)",op$volume_ml %||% NA,min=0,step="any"))
   tagList(
     wide_field(radioButtons("count_mode","Counter reading",
       c("Uncounted"="", "Live"="live","Total"="total"),selected=op$count_mode %||% "",inline=TRUE)),
-    if (passage) conditionalPanel("input.count_mode === ''",class="wide-field",
-      extra_fields("More options",div(id="uncounted_volume",class="wide-field",volume))),
     conditionalPanel("input.count_mode === 'live' || input.count_mode === 'total'",class="wide-field",
-      field_grid(count_input("concentration","Concentration (cells/mL)",op$concentration),
+      field_grid(count_input("concentration","Concentration (cells/mL)",counter_concentration(op)),
         numericInput("viability_pct","Viability (%)",op$viability_pct %||% NA,min=0,max=100),
-        div(id="counted_volume",class="wide-field",if (!passage) volume),
-        extra_fields("Counting details",
-          div(class="wide-field preset-row",
-            selectInput("counter_preset","Counting preset",choices=presets,selectize=FALSE),
-            actionButton("apply_preset","Apply")),
-          wide_field(numericInput("consumed_ul",counting_volume_label,ml_to_microliters(op$consumed_ml %||% NA),min=0,step="any"),
-            tags$small(class="field-hint","Amount used up by the count.")),
-          numericInput("uncorrected_dilution","Dilution multiplier to apply",
-            if (editing && !is.null(op$count_mode)) op$uncorrected_dilution %||% NA else 1,min=1,step="any"),
-          textInput("instrument","Counter or method",op$instrument %||% ""),
-          wide_field(tags$small(class="field-hint","Use 1 if the counter already corrected the reading for dilution.")),
-          div(class="wide-field preset-row",textInput("preset_name","New preset name"),
-            actionButton("save_preset","Save preset")),
-          wide_field(tags$small(class="field-hint","Saves the counting volume, multiplier and counter or method."))))))
+        if (!passage) volume)),
+    if (passage) volume)
 }
 
-counter_values <- function(input,passage=FALSE) {
+counter_values <- function(input,passage=FALSE,original=NULL) {
   counted <- !blank(input$count_mode)
-  keys <- if (counted) setdiff(names(counter_fields),"consumed_ml") else if (passage) "volume_ml"
+  keys <- if (counted) c("count_mode","concentration","volume_ml","viability_pct") else if (passage) "volume_ml"
   values <- object()
   for (key in keys) if (!blank(input[[key]])) values[[key]] <- input[[key]]
-  if (counted && !blank(input$consumed_ul)) values$consumed_ml <- microliters_to_ml(input$consumed_ul)
+  if (passage && !counted && is.null(original$count_mode)) values$consumed_ml <- original$consumed_ml
+  if (counted && !is.null(original)) {
+    # Preserve recorded details on unrelated edits. A replacement concentration
+    # is already the final value and must not be multiplied a second time.
+    if (json(values$concentration)==json(counter_concentration(original))) {
+      values$concentration <- original$concentration
+      values$uncorrected_dilution <- original$uncorrected_dilution
+    }
+    values$instrument <- original$instrument
+    values$consumed_ml <- original$consumed_ml
+  }
   values
 }
 
@@ -122,8 +127,8 @@ operator_input <- function(label="Performed by",id="performed_by") {
   name <- if (!is.null(session)) isolate(session$input$operator_name)
   textInput(id,label,name %||% "")
 }
-record_notes <- function(...,draft=NULL) tagList(wide_field(textAreaInput("note","Note",draft$note %||% "",rows=2)),
-  extra_fields("More options",...,if (is.null(draft)) operator_input() else
+record_notes <- function(...,draft=NULL,options_title="More options") tagList(wide_field(textAreaInput("note","Note",draft$note %||% "",rows=2)),
+  extra_fields(options_title,...,if (is.null(draft)) operator_input() else
     textInput("performed_by","Performed by",draft$performed_by %||% "")))
 
 unit_name <- function(unit, plural=FALSE) {

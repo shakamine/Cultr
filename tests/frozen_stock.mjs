@@ -4,12 +4,25 @@ import { runBrowser } from './browser_session.mjs';
 await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,save,screenshot}) => {
   const source = name => page.locator('#current_table td[data-column="Source culture"]')
     .filter({has:page.getByRole('button',{name,exact:true})});
+  const label = 'AB1234'.repeat(20);
+  const stock = page.locator('#current_table td[data-column="Stock label"]').filter({hasText:label});
+  async function checkLabel() {
+    assert.ok(await page.locator('#current_table').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.equal(await stock.innerText(),label);
+    assert.ok(await stock.evaluate(el=>{
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      return text.getClientRects().length>1 && el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1;
+    }),'the full stock label wraps within its cell');
+  }
   await page.locator('#details .history-head').waitFor();
   await fill('inventory','frozen');
   const unknown = source('G01');
   const combined = source('G02');
   const pooled = source('G04');
   await combined.waitFor();
+  await checkLabel();
+  for (const cell of [unknown,combined,pooled]) assert.match(await cell.innerText(),/Example line/);
   assert.match(await unknown.innerText(),/P\?\s+Frozen 2026-12-04 Fri/);
   assert.match(await combined.innerText(),/P4\s+Frozen 2026-12-06 Sun/);
   assert.equal(await combined.locator('time').getAttribute('datetime'),'2026-12-06');
@@ -17,12 +30,19 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   await screenshot('frozen-stock');
 
   await page.setViewportSize({width:375,height:740});
+  await checkLabel();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
   assert.ok(await page.locator('#current_table').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
   assert.ok(await combined.locator('time').isVisible());
   const search = page.locator('#stock_search');
   assert.ok(await search.isHidden());
   await click('inventory_more');
+  await search.fill(label);
+  await pooled.waitFor({state:'detached'});
+  assert.ok(await unknown.isVisible(),'matches a full stock label');
+  await search.fill('example line');
+  await pooled.waitFor();
+  assert.ok(await combined.isVisible(),'matches the cell line');
   await search.fill('  g05  ');
   await combined.waitFor({state:'detached'});
   assert.ok(await pooled.isVisible(),'matches a second pool contributor');
@@ -77,5 +97,5 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
     await page.locator('#shiny-modal').waitFor({state:'detached'});
   }
   await screenshot('frozen-stock-corrected');
-  console.log('PASS: stock source links, pooled passage corrections and warning, freeze dates and mobile layout.');
+  console.log('PASS: stock labels and search, source links, pooled passage corrections and warning, freeze dates and mobile layout.');
 });

@@ -4,7 +4,6 @@ import {runBrowser} from './browser_session.mjs';
 await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, tap}) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  page.setDefaultTimeout(7000);
   const find = selector => page.locator(selector);
   const modal = find('#shiny-modal');
   const quick = find('.quick-entry');
@@ -31,9 +30,33 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   });
   await page.reload();
   await current('G01');
+  page.setDefaultTimeout(7000);
   await tap('.display-options summary');
   assert.match(await find('.app-version').innerText(),/^Cultr \d+\.\d+\.\d+$/);
   await tap('.display-options summary');
+
+  // Opening a ready-to-save Feed is not an edit. A real change on a
+  // different panel must still be protected when cancelling the batch.
+  const recent = () => find('.quick-feed-fields .recent-media button').allTextContents();
+  await open('G02','feed');
+  assert.deepEqual(await recent(),['Second medium','Example medium']);
+  assert.equal(await find('#save_record').isDisabled(),false);
+  await click('quick_cancel');
+  await modal.waitFor({state:'detached'});
+  await open('G02','feed');
+  await change('#performed_day input','2026-12-32');
+  await click('quick_cancel');
+  await tap('.quick-discard [data-dismiss=modal]');
+  await modal.waitFor({state:'detached'});
+  await open('G02','feed');
+  await find('#washed').check();
+  await click('quick_cancel');
+  await click('quick_keep');
+  await click('quick_prev');
+  assert.deepEqual(await recent(),['Example medium','Second medium']);
+  await click('quick_cancel');
+  await tap('.quick-discard [data-dismiss=modal]');
+  await modal.waitFor({state:'detached'});
 
   // An unselected group with no previous observation is still actionable.
   await open('G02','observe');
@@ -65,17 +88,18 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await find('.quick-nav strong').innerText(),'G02');
   assert.ok(await find('#performed_day input:invalid').count());
   await change('#performed_day input','2026-12-08');
-  await tap('.confluence-toggle');
-  await click('quick_next');
+  const number = find('.confluence-number');
+  await number.press('Enter');
   assert.equal(await find('.quick-nav strong').innerText(),'G03');
   assert.equal(await find('.quick-details').evaluate(el => el.open),false);
   assert.equal(await find('#performed_day input').inputValue(),'2026-12-08');
   assert.equal(await find('#note').inputValue(),'');
   assert.equal(await find('#quick_feed').isChecked(),false);
   assert.equal(await find('#washed').isChecked(),false);
-  assert.equal(await find('#confluence_pct').getAttribute('type'),'number');
-  assert.equal(await find('#confluence_pct').inputValue(),'');
-  await change('#confluence_pct','46.7');
+  assert.ok(await number.evaluate(el=>el===document.activeElement));
+  assert.equal(await number.inputValue(),'');
+  await change('.confluence-number','46.7');
+  await number.press('Enter');
   assert.equal(await saveText(),'Save 2 groups');
   await click('quick_prev');
   assert.equal(await find('#note').inputValue(),'Saved from details');
@@ -85,11 +109,13 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await day.inputValue(),'2026-12-09');
   await find('#quick_feed').check();
   assert.equal(await saveText(),'Save 3 groups');
+  assert.deepEqual(await find('.quick-tabs time').allTextContents(),['12/09','12/08','12/08']);
   await click('quick_reset');
+  assert.deepEqual(await find('.quick-tabs time').allTextContents(),['','','']);
   assert.equal(await saveText(),'Save 2 groups');
   assert.equal(await day.inputValue(),'2026-12-08');
   await find('.quick-tabs button').nth(2).click();
-  assert.equal(await find('#confluence_pct').inputValue(),'46.7');
+  assert.equal(await number.inputValue(),'46.7');
   // A server-side error must reopen the right panel, including its
   // collapsed fields. No observation or feed has been committed yet.
   await click('save_record');
@@ -98,8 +124,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.ok(await find('#sampled_quantity').isVisible());
   await change('#sampled_quantity','2');
   await click('quick_next');
-  assert.equal(await find('#confluence_pct').inputValue(),'46.7');
-  await change('#confluence_pct','100');
+  assert.equal(await number.inputValue(),'46.7');
+  await change('.confluence-number','100');
   // Discard must be explicit, and a second click cannot replay the batch.
   await click('quick_cancel');
   await click('quick_keep');
@@ -140,10 +166,12 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.equal(await saveText(),'Save feed');
   assert.ok(await quick.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   // Switching to Feed alone leaves the observation plan pending.
-  const planned = find('#use_planned');
+  const planned = find('#quick_observe_link');
   assert.ok(await planned.isHidden());
   await find('#quick_feed').uncheck();
-  await planned.click();
+  await tap('.quick-details > summary');
+  const planId = await planned.locator('option').nth(1).getAttribute('value');
+  await planned.selectOption(planId);
   await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
   // A partial number in a hidden observation field must not block Feed.
   const sample = find('#sampled_quantity');
@@ -161,8 +189,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   // If a reading is present, its copied quantity and plan belong to the
   // companion observation, even after changing the primary action to Feed.
   await open('G01','observe');
-  const planId = await find('#planned_choice').inputValue();
-  await planned.click();
+  await tap('.quick-details > summary');
+  await planned.selectOption(planId);
   await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
   await find('#confluence_pct').press('Home');
   await find('#quick_feed').check();
@@ -175,7 +203,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   assert.match(await measured.innerText(),/2 sampled out of 5/);
   assert.equal(await history('feed').count(),2);
   await open('G01','observe');
-  assert.ok(await planned.isHidden());
+  assert.equal(await planned.locator('option').count(),1);
   await click('quick_cancel');
   await open('G02','passage');
   await find('#harvested').waitFor();
@@ -209,6 +237,45 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, click, change, ta
   await history('end_treatment').waitFor();
   assert.equal(await find('.ongoing-strip > span').count(),1);
   assert.equal(await history('treat').count(),3);
+
+  // A single choice links the exact item and supplies its count.
+  await open('G02','observe');
+  const choices = find('.quick-link[data-kind=observe] .quick-choices button');
+  const early = choices.filter({hasText:'09:00'});
+  const late = choices.filter({hasText:'10:00'});
+  await late.click();
+  assert.equal(await sample.inputValue(),'4');
+  await early.click();
+  assert.equal(await sample.inputValue(),'2');
+  await choices.filter({hasText:'No link'}).click();
+  assert.equal(await sample.inputValue(),'');
+  await late.click();
+  await tap('.quick-details > summary');
+  await change('#sampled_quantity','3');
+  await tap('.quick-details > summary');
+  await late.click();
+  assert.equal(await sample.inputValue(),'3');
+  const y = async () => (await find('.confluence-slider').boundingBox()).y;
+  const before = await y();
+  await click('quick_next');
+  assert.ok(Math.abs(await y()-before)<2);
+  await click('quick_prev');
+  assert.equal(await late.getAttribute('aria-pressed'),'true');
+  assert.equal(await sample.inputValue(),'3');
+  await early.click();
+  assert.equal(await sample.inputValue(),'2');
+  await late.click();
+  assert.equal(await sample.inputValue(),'4');
+  await find('#confluence_pct').press('End');
+  await save();
+  await current('G02');
+  const latest = history('observe').filter({hasText:'100% confluence'});
+  await latest.locator('summary').click();
+  assert.match(await latest.innerText(),/4 sampled out of 5/);
+  await open('G02','observe');
+  assert.equal(await early.count(),1);
+  assert.equal(await late.count(),0);
+  await click('quick_cancel');
   assert.deepEqual(errors,[]);
-  console.log('PASS: batch drafts, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
+  console.log('PASS: batch drafts, planned quantities, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
 });

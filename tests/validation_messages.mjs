@@ -60,12 +60,10 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,click,tap,
   await focused('dest_2_label');
   await set('#dest_2_label','South');
   await fill('count_mode','live');
-  await tap('.extra-fields:has(#instrument) > summary');
-  await notice('save_preset',/Preset name.*Enter a value/);
-  await set('#preset_name','New preset');
-  await set('#uncorrected_dilution','0');
-  await notice('save_preset',/Dilution multiplier to apply.*1 or more/);
-  await set('#uncorrected_dilution','1');
+  await set('#volume_ml','0');
+  await notice('preview',/Cell suspension.*greater than 0/);
+  await focused('volume_ml');
+  await set('#volume_ml','');
   await fill('concentration','125');
   await set('#viability_pct','101');
   const desktop=page.viewportSize();

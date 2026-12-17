@@ -9,7 +9,8 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const prev = find('#quick_prev'), next = find('#quick_next');
   const date = find('#performed_day input'), time = find('#performed_mode');
   const slider = this, feed = find('#quick_feed'), details = find('.quick-details');
-  const planned = find('#planned_choice'), transfer = find('.plan-transfer');
+  const number = find('.confluence-number'), sampled = find('#sampled_quantity');
+  const byId = new Map(items.map(item => [item.id,item]));
   const discard = find('.quick-discard'), cancel = find('#quick_cancel');
   const start = groups.findIndex(g => g.id === form.dataset.start);
   const defaultClock = find('#performed_clock').value;
@@ -17,76 +18,150 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   let pos = start, defaultDay = today, switching = false, saving = false;
 
   function empty(g) {
+    const scheduled = byId.get(g.scheduled);
+    const fixed = scheduled?.kind === 'observe' ? scheduled : null;
     return {
       id:g.id, quick_feed:false, washed:false, medium:g.medium || '', note:'',
       performed_by:operator, performed_clock:defaultClock, performed_mode:'day',
-      scope:'representative', value_basis:'estimate', sampled_quantity:null,
-      confluence_pct:null, feed_link:'', observe_link:'', more:false
+      scope:'representative', value_basis:'estimate', sampled_quantity:fixed?.count ?? null,
+      manualCount:false, confluence_pct:null, feed_link:'', observe_link:fixed?.id || '', more:false
     };
   }
   const drafts = groups.map(empty);
   drafts[start].quick_feed = feed.checked;
   if (feed.checked && groups[start].scheduled) drafts[start].feed_link = groups[start].scheduled;
+  // Feed is ready to save on open, even before the user edits anything.
+  const initialFeed = feed.checked ? {...drafts[start], performed_day:today} : null;
   const reading = d => d.confluence_pct != null;
   const ready = d => reading(d) || d.quick_feed;
-  const incomplete = d => !ready(d) && (d.note.trim() !== '' || d.sampled_quantity != null);
+  const incomplete = d => !ready(d) && (d.note.trim() !== '' || (d.manualCount && d.sampled_quantity != null));
   const changed = d => ready(d) || incomplete(d);
   const tabs = groups.map((g,i) => {
     if (!prev) return;
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = g.label;
-    button.append(document.createElement('span'));
+    const count = items.filter(item => item.group === g.id && item.day === today).length;
+    if (count) {
+      const badge = document.createElement('small');
+      badge.textContent = count+' today';
+      button.append(' ',badge);
+    }
+    button.append(document.createElement('span'),document.createElement('time'));
     button.onclick = () => move(i);
     find('.quick-tabs').append(button);
     return button;
   });
 
-  // Only exact group/day matches appear up front. Other dates and
-  // unassigned items are available without interrupting an ordinary save.
+  // The link is the single source of planned quantities. Browsing a draft
+  // never re-applies a planned count over an actual count entered by hand.
+  function linkObservation(d,id) {
+    if (id === d.observe_link) return;
+    d.observe_link = id;
+    const count = byId.get(id)?.count;
+    if (count != null || !d.manualCount) {
+      d.manualCount = false;
+      d.sampled_quantity = count ?? null;
+      sampled.value = d.sampled_quantity ?? '';
+    }
+  }
+  function observedCount(d,planned) {
+    const actual = d.sampled_quantity;
+    const difference = planned && planned!==actual ? ' · Planned '+planned : '';
+    return 'Observed '+(actual??'—')+difference;
+  }
+  sampled.oninput = () => {drafts[pos].manualCount = true;};
   const links = ['observe','feed'].map(kind => {
     const area = find('.quick-link[data-kind='+kind+']');
     const other = find('#quick_'+kind+'_link');
     const check = area.querySelector('input'), select = area.querySelector('select');
-    const key = kind+'_link';
-    let due = [], options = [], fixed = false;
-    const active = kind === 'observe' ? reading : d => d.quick_feed;
-    const picker = () => due.length > 1 ? select : other;
-    check.oninput = () => { drafts[pos][key] = check.checked ? due[0].id : ''; };
-    select.oninput = other.oninput = event => { drafts[pos][key] = event.target.value; };
+    const choices = area.querySelector('.quick-choices'), header = area.querySelector('.quick-link-head');
+    const observe = kind === 'observe', key = kind+'_link';
+    const active = observe ? reading : d => d.quick_feed;
+    let due = [], fixed = false;
+    function choose(id) {
+      const d = drafts[pos];
+      if (observe) linkObservation(d,id);
+      else d.feed_link = id;
+      if (id) d.performed_day ??= defaultDay;
+    }
+    check.oninput = () => choose(check.checked ? due[0].id : '');
+    select.oninput = other.oninput = event => choose(event.target.value);
+    function tile(id,label,detail) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.plan = id;
+      button.textContent = label;
+      if (detail) {
+        const small = document.createElement('small');
+        small.textContent = detail;
+        button.append(small);
+      }
+      button.onclick = () => {
+        choose(id);
+        update();
+      };
+      return button;
+    }
     function prepare(matches,scheduled,day) {
-      const g = groups[pos], d = drafts[pos];
-      fixed = kind === 'observe' && scheduled?.kind === kind;
-      options = matches.filter(i => i.kind === kind);
+      const g = groups[pos];
+      fixed = observe && scheduled?.kind === kind;
+      const options = matches.filter(i => i.kind === kind);
       due = options.filter(i => i.group === g.id && i.day === day);
-      const action = kind === 'observe' ? 'observation' : 'feed';
-      const prefix = day === today ? 'today’s ' : '';
-      area.querySelector('span').textContent = 'Complete '+prefix+action+' · '+g.label;
-      // List all options once when there is more than one match.
-      const ordered = [...due,...options.filter(i => !due.includes(i))];
-      picker().replaceChildren(new Option('Save without linking',''),
-        ...ordered.map(i => new Option(i.label,i.id)));
-      if (fixed) d[key] = scheduled.id;
+      const action = observe ? 'Observation' : 'Feed';
+      const amount = i => i.count ? i.count+' '+(i.count===1 ? g.unit : g.units) : '';
+      const option = i => new Option([i.label,amount(i)].filter(Boolean).join(' · '),i.id);
+      const extra = options.filter(i => !due.includes(i));
+      other.replaceChildren(new Option('Other dates or unassigned…',''),...extra.map(option));
+      const single = due.length===1 && !due[0].count;
+      check.parentElement.hidden = !single;
+      check.nextElementSibling.textContent = 'Complete '+(day===today?'today’s ':'')+action.toLowerCase()+' · '+g.label;
+      const useTiles = observe && due.length>0 && !single && due.length<=3;
+      select.hidden = !due.length || single || useTiles;
+      choices.hidden = !useTiles;
+      select.replaceChildren(new Option('No link',''),...due.map(option));
+      if (useTiles) {
+        const buttons = due.map(i => {
+          const sameTime = due.filter(j => j.time===i.time);
+          const title = i.time || 'Any time';
+          const plan = sameTime.length>1 ? i.plan || '' : '';
+          const id = sameTime.some(j => j!==i && j.plan===i.plan) ? i.id.slice(0,8) : '';
+          return tile(i.id,title,[amount(i),plan,id].filter(Boolean).join(' · '));
+        });
+        choices.replaceChildren(tile('','No link'),...buttons);
+      }
     }
     function sync() {
       const d = drafts[pos], id = d[key];
-      const enabled = active(d);
       const match = due.some(i => i.id === id);
-      area.hidden = fixed || !due.length || (kind === 'feed' && !enabled);
-      check.parentElement.hidden = due.length !== 1;
+      const hidden = fixed || (observe ? d.quick_feed && !reading(d) : !d.quick_feed);
+      const outside = id && !match;
+      const showOutside = outside && id!==groups[pos].scheduled;
+      area.hidden = hidden || (!due.length && !showOutside);
+      other.parentElement.hidden = hidden || other.options.length<=1;
+      other.value = outside ? id : '';
+      other.options[0].textContent = outside ? 'No link' : 'Other dates or unassigned…';
       check.checked = match;
-      check.disabled = select.disabled = !enabled;
-      select.hidden = due.length <= 1;
-      select.value = id;
-      other.value = id;
-      other.parentElement.hidden = fixed || !enabled || due.length > 1 || options.length === due.length;
+      if (!select.hidden) {
+        if (!outside && select.options.length>due.length+1) select.remove(due.length+1);
+        if (outside && select.value!==id) select.options[due.length+1] = new Option(other.selectedOptions[0].text,id);
+        select.value = id;
+      }
+      for (const b of choices.children) b.setAttribute('aria-pressed',String(b.dataset.plan===id));
+      const qty = byId.get(id)?.count;
+      const result = observe && (qty || d.sampled_quantity!=null || due.some(i=>i.count)) ?
+        observedCount(d,qty) : '';
+      header.hidden = !showOutside && !check.parentElement.hidden && !result;
+      header.querySelector('strong').textContent = showOutside ? byId.get(id).label :
+        (date.value===today?'Today':date.value)+' · '+(observe?'Observation':'Feed');
+      header.querySelector('small').textContent = result;
     }
-    return {prepare,sync,picker,selected:d => active(d) && d[key]};
+    return {prepare,sync,other,selected:d => active(d) && d[key]};
   });
 
   function configurePlans() {
-    const g = groups[pos], d = drafts[pos], day = date.value;
-    const scheduled = items.find(i => i.id === g.scheduled);
+    const g = groups[pos], day = date.value;
+    const scheduled = byId.get(g.scheduled);
     const hint = find('.quick-scheduled');
     hint.hidden = !scheduled;
     if (scheduled) {
@@ -97,28 +172,14 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     }
     const matches = items.filter(i => !i.group || i.group === g.id);
     for (const link of links) link.prepare(matches,scheduled,day);
-    const amounts = matches.filter(i => i.group === g.id && i.count &&
-      (!scheduled || i.id === scheduled.id));
-    amounts.sort((a,b) => Number(b.day === day)-Number(a.day === day));
-    planned.replaceChildren(...amounts.map(i => new Option(i.label+' · '+i.count+' observed',i.id)));
-    if (d.observe_link && amounts.some(i => i.id === d.observe_link)) planned.value = d.observe_link;
   }
-  find('#use_planned').onclick = () => {
-    const item = items.find(i => i.id === planned.value);
-    if (!item) return;
-    find('#sampled_quantity').value = item.count;
-    drafts[pos].observe_link = item.id;
-    if (item.day !== date.value) details.open = true;
-    update();
-    infoText('Planned quantity copied · '+item.count+' observed');
-  };
   const textKeys = ['medium','note','performed_by','performed_clock','scope','value_basis'];
   function capture() {
     const d = drafts[pos];
     d.quick_feed = feed.checked;
     d.washed = find('#washed').checked;
     d.confluence_pct = slider.hasAttribute('data-chosen') ? Number(slider.dataset.chosen) : null;
-    d.sampled_quantity = find('#sampled_quantity').value === '' ? null : Number(find('#sampled_quantity').value);
+    d.sampled_quantity = sampled.value === '' ? null : sampled.valueAsNumber;
     d.performed_mode = time.open ? 'pick' : 'day';
     d.more = details.open;
     for (const key of textKeys) d[key] = find('#'+key).value;
@@ -126,34 +187,40 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     if (changed(d) || time.open) d.performed_day ??= defaultDay;
     return d;
   }
-  function infoText(text) {
-    const area = find('.quick-feedback');
-    area.textContent = text;
-    area.hidden = !text;
-  }
   function update() {
     if (switching || saving) return;
     const d = capture();
     const count = drafts.filter(ready).length;
     const problem = drafts.findIndex(incomplete);
-    reset.disabled = !changed(d) && !time.open && date.value === defaultDay &&
+    const scheduled = groups[pos].scheduled;
+    reset.disabled = !changed(d) && !d.manualCount && !d.feed_link && (!d.observe_link || d.observe_link===scheduled) &&
+      !time.open && date.value === defaultDay &&
       d.performed_by === operator && d.scope === 'representative' && d.value_basis === 'estimate';
     find('.quick-feed-fields').hidden = !d.quick_feed;
     const feedOnly = d.quick_feed && !reading(d);
     find('.quick-observation').hidden = feedOnly;
-    find('#sampled_quantity').disabled = feedOnly;
-    transfer.hidden = !planned.options.length || feedOnly;
+    sampled.disabled = feedOnly;
+    const fixed = byId.get(scheduled);
+    if (fixed?.kind==='feed') {
+      find('.quick-scheduled').hidden = !d.quick_feed || d.feed_link!==fixed.id;
+    } else if (fixed?.kind==='observe') {
+      const actual = fixed.count || d.sampled_quantity!=null ? ' · '+observedCount(d,fixed.count) : '';
+      find('.quick-scheduled').hidden = feedOnly;
+      find('.quick-scheduled span').textContent = 'Planned · '+fixed.label+actual;
+    }
     for (const link of links) link.sync();
     if (prev) {
+      const mixed = new Set(drafts.filter(ready).map(row => row.performed_day)).size>1;
       drafts.forEach((row,i) => {
         const tab = tabs[i];
         tab.setAttribute('aria-current',String(i===pos));
         tab.classList.toggle('has-entry',ready(row));
-        tab.lastElementChild.textContent = incomplete(row) ? 'Check' :
+        tab.querySelector('span').textContent = incomplete(row) ? 'Check' :
           [reading(row) ? row.confluence_pct+'%' : '',row.quick_feed ? 'Feed' : ''].filter(Boolean).join(' + ') || '—';
+        tab.querySelector('time').textContent = mixed && ready(row) ? row.performed_day.slice(5).replace('-','/') : '';
       });
       const check = drafts.filter(incomplete).length;
-      find('.quick-summary-head small').textContent = count+' ready · '+
+      find('.quick-summary').textContent = count+' ready · '+
         (check ? check+' to check · ' : '')+(groups.length-count-check)+' blank';
     }
     save.disabled = !count && problem<0;
@@ -167,8 +234,9 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     switching = true;
     pos = i;
     const g = groups[i], d = drafts[i];
+    showMediaForLine(form,g.line);
     find('.quick-nav strong').textContent = g.label;
-    find('.quick-context span').textContent = g.context;
+    find('.quick-context').textContent = g.context;
     find('.quick-reading small').textContent = g.previous;
     find('.quick-feed small').textContent = g.lastFeed;
     if (prev) {
@@ -184,13 +252,11 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     find('#washed').checked = d.washed;
     for (const key of textKeys) find('#'+key).value = d[key];
     $(find('#performed_clock')).trigger('change');
-    const sampled = find('#sampled_quantity');
     sampled.max = g.quantity;
     sampled.value = d.sampled_quantity ?? '';
     find('#sampled_quantity-limit').textContent = 'Max '+g.quantity;
     $(slider).trigger('quickvalue',[d.confluence_pct]);
     configurePlans();
-    infoText('');
     find('#record-error')?.remove();
     form.querySelector('.record-error-field')?.classList.remove('record-error-field');
     switching = false;
@@ -202,8 +268,10 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     if (saving || pos===i) return;
     if (!checkCalendarDate(date)) {showInvalidField(date);return;}
     // Native number controls lose malformed input when copied into a draft.
-    for (const field of [slider,find('#sampled_quantity')]) {
-      if (!field.disabled && field.validity.badInput) {showInvalidField(field);return;}
+    for (const field of [number,sampled]) {
+      if (!field.disabled && (field.validity.badInput || (field===number && !field.validity.valid))) {
+        showInvalidField(field);return;
+      }
     }
     capture();
     show(i);
@@ -211,6 +279,18 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   if (prev) {
     prev.onclick = () => move(pos-1);
     next.onclick = () => move(pos+1);
+    number.addEventListener('keydown',e => {
+      if (e.key!=='Enter' || e.isComposing) return;
+      e.preventDefault();
+      if (!number.reportValidity()) return;
+      if (next.disabled) {number.blur();return;}
+      const target = pos+1;
+      move(target);
+      if (pos===target) {
+        number.focus({preventScroll:true});
+        number.select();
+      }
+    });
   }
   reset.onclick = () => {
     drafts[pos] = empty(groups[pos]);
@@ -220,9 +300,16 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     discard.hidden = !confirm;
     save.hidden = cancel.hidden = confirm;
   }
+  function needsDiscard(d,i) {
+    if (!changed(d)) return false;
+    if (!initialFeed || i!==start) return true;
+    // The draft retains the last valid day while a date is being typed.
+    if (i===pos && (date.value!==d.performed_day || number.validity.badInput)) return true;
+    return Object.keys(initialFeed).some(key => key!=='more' && d[key]!==initialFeed[key]);
+  }
   cancel.addEventListener('click',event => {
     capture();
-    if (drafts.some(changed)) {
+    if (drafts.some(needsDiscard)) {
       event.stopPropagation();
       confirmDiscard(true);
     }
@@ -230,7 +317,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   find('#quick_keep').onclick = () => confirmDiscard(false);
   function problemAt(i,message,field) {
     if (i>=0 && i!==pos) show(i);
-    infoText('');
     find('#record-error')?.remove();
     const error = document.createElement('div');
     error.id = 'record-error';
@@ -268,7 +354,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
         if (!id) continue;
         if (selected.has(id)) {
           problemAt(i,'This item is already selected for '+selected.get(id)+'. Choose another item or save without linking.');
-          showInvalidField(link.picker(),false);
+          showInvalidField(link.other,false);
           return;
         }
         selected.set(id,groups[i].label);
@@ -281,12 +367,14 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   };
   $(form).on('change input toggle',function (e) {
     if (switching || saving) return;
+    // Plan checkboxes and selects already refreshed on the bubbling input event.
+    if (e.type==='change' && e.target.closest('.quick-link,.quick-other')) return;
     if (e.target===date && e.type==='change' && checkCalendarDate(date)) {
       const d = drafts[pos];
       const previous = d.performed_day ?? defaultDay;
       d.performed_day = defaultDay = date.value;
       if (date.value !== previous) {
-        if (d.observe_link !== groups[pos].scheduled) d.observe_link = '';
+        if (d.observe_link !== groups[pos].scheduled) linkObservation(d,'');
         if (d.feed_link !== groups[pos].scheduled) d.feed_link = '';
         configurePlans();
       }

@@ -9,6 +9,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
     await click('preview');
     await until(visible('#commit') + ' || !!document.querySelector(".shiny-notification-error")', 'operation preview');
     assert.ok(await evaluate(visible('#commit')), await evaluate('document.querySelector(".shiny-notification-error")?.innerText'));
+    assert.deepEqual(await page.locator('#record-review .modal-footer button').allInnerTexts(),['Back to edit','Save record']);
   }
   async function checkFreezeLabel(label) {
     await click('action_freeze');
@@ -101,6 +102,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('dest_1_quantity','1');
   await openPreview();
   await until(contains('#record-review','4 of 5 remain in the source group'), 'split preview');
+  await tap('#edit_record');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await click('action_freeze');
@@ -128,6 +130,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   }
   assert.equal(await inputValue('cells_per_vial'),'1.1666666789E6');
   assert.equal(await page.evaluate(()=>window.cultrCounts.format(999500)),'1.0E6');
+  await tap('#edit_record');
   await tap('.modal-footer [data-dismiss="modal"]');
 
   await click('action_passage');
@@ -140,7 +143,23 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await page.locator('#harvested-limit').innerText(),'Max 5');
   assert.equal(await page.locator('#harvested').getAttribute('max'),'5');
   assert.equal(await page.locator('#dest_1_quantity-limit').count(),0);
+  assert.equal(await page.locator('.destination details:has(#dest_1_medium) > summary').innerText(),'Conditions');
+  assert.equal(await page.locator('.record-form > details:has(#performed_by) > summary').innerText(),'Performed by');
+  assert.equal(await page.locator('#counter_preset,#consumed_ul,#uncorrected_dilution,#instrument,#preset_name').count(),0);
+  const volume = page.locator('#collection_section #volume_ml');
+  assert.equal(await volume.count(),1);
+  assert.ok(await volume.isVisible());
+  assert.ok(await page.locator('#concentration').isHidden());
+  assert.ok(await page.locator('#viability_pct').isHidden());
   await checkFit('desktop-passage');
+  await fill('volume_ml','5.125');
+  const volumeNode = await volume.elementHandle();
+  for (const mode of ['live','total','']) {
+    await fill('count_mode',mode);
+    assert.ok(await volume.isVisible());
+    assert.ok(await volume.evaluate((node,original)=>node===original,volumeNode));
+    assert.equal(await volume.inputValue(),'5.125');
+  }
   await fill('count_mode','live');
   await until(visible('#volume_ml'),'total suspension volume outside details');
   await fill('concentration','1200000');
@@ -160,24 +179,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await checkFit('small-phone-collection', '.step-next',false);
   await viewport(390,844);
 
-  await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
-  await until(visible('#consumed_ul'),'expanded counting inputs');
   await fill('volume_ml','5');
-  await until(contains('#consumed_ul-label','Volume taken for counting (µL)'), 'counting volume unit');
-  await fill('consumed_ul','12.5');
-  assert.ok(await evaluate('document.querySelector("#consumed_ul").validity.valid'));
-  await fill('instrument','Example counter');
-  await fill('uncorrected_dilution','2');
-  await fill('preset_name','Example preset');
-  await click('save_preset');
-  await until('document.getElementById("counter_preset").value === "Example preset"','saved preset');
-  await fill('instrument','');
-  await fill('consumed_ul','3');
-  await fill('uncorrected_dilution','1');
-  await click('apply_preset');
-  await until('document.getElementById("instrument").value === "Example counter" && document.getElementById("consumed_ul").value === "12.5" && document.getElementById("uncorrected_dilution").value === "2"','three preset values');
-  await fill('uncorrected_dilution','1');
-  await tap('#collection_section .extra-fields:has(#consumed_ul) > summary');
 
   // Select a date and quarter-hour using the app's displayed (lab) zone.
   const clockValue = () => inputValue('performed_clock');
@@ -228,12 +230,12 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await openPreview();
   assert.equal(await previewTime(),'2026-12-10 10:15');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
-  await until(contains('.modal-body','12.5 µL taken for counting'), 'counting volume in preview');
+  await until(contains('#record-review','5 mL'), 'suspension volume in preview');
   await checkFit('phone-preview','#commit',false);
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'editing first destination again');
   assert.equal(await inputValue('dest_1_cells'), '1.2E5');
-  assert.equal(await inputValue('consumed_ul'), '12.5');
+  assert.equal(await inputValue('volume_ml'), '5');
   assert.equal(await inputValue('performed_slot'), '2026-12-10T15:15:00Z');
 
   // The browser is in Tokyo. Preview uses the configured New York date and time.
@@ -273,7 +275,6 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('#commit');
   await until('!document.getElementById("shiny-modal")', 'saved passage');
   await tap('.saved-notice [data-saved-view]');
-  await until(contains('.detail','12.5 µL taken for counting'), 'counting volume in saved history');
   await until(contains('.detail h2','First plates'), 'plate group selected');
   const headline = await page.locator('.history-headline').first().innerText();
   assert.ok(headline.includes('From G01 · 2 plates') && headline.includes('1.2E5 live cells/plate')
@@ -375,7 +376,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   }
   await checkFit('phone-registration','#save_record');
   await tap('.modal-footer [data-dismiss="modal"]');
-  await click('masters');
+  await tap('.display-options summary');
+  await click('mobile_masters');
   await tap('#reference_tabs [data-value=vessels]');
   await click('add_vessel');
   await fill('unit', 'plate');
@@ -392,6 +394,10 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('.step-next');
   await fill('dest_1_mode','live_cells');
   await fill('dest_1_cells','500000');
+  await until(visible('[data-reuse-label]'),'source label suggestion');
+  const suggestions = await page.locator('.label-suggestions button').allInnerTexts();
+  assert.equal(suggestions[0],'Second dish · Keep label');
+  assert.match(suggestions[1],/ · New label$/);
   // Preview immediately without waiting for the asynchronous label check.
   await tap('[data-reuse-label]');
   await openPreview();
@@ -406,7 +412,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await click('action_passage');
   await fill('count_mode','total');
   await until(visible('#volume_ml'),'Total reading shows optional suspension volume');
-  await until(contains('#counter_preset','Example preset'),'preset available after reopening the form');
+  assert.equal(await inputValue('volume_ml'),'');
   await fill('concentration','1000000');
   await fill('viability_pct','80');
   await tap('.step-next');
@@ -422,7 +428,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(visible('#confluence_pct'),'confluence slider');
   assert.equal(await page.locator('#confluence_pct').getAttribute('step'), '5');
   await page.locator('#confluence_pct').press('ArrowRight');
-  await until(contains('.confluence-field output','55%'),'keyboard slider step');
+  await until('document.querySelector(".confluence-number").value === "55"','keyboard slider step');
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await until(contains('#details .history-list','55% confluence'),'saved slider value');

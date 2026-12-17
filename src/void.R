@@ -100,7 +100,7 @@ orphaned_voids <- function(db) {
   lapply(rows,function(v) {
     record <- decode(v$record_json)
     record$edits <- decode(v$changes_json)
-    record$voided <- list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason)
+    record$voided <- c(list(recorded_at=v$voided_at,editor=v$editor,reason=v$reason),record$voided)
     record
   })
 }
@@ -228,8 +228,9 @@ apply_void <- function(db,context) {
   }
   changed <- setdiff(c(context$affected,vapply(impacts,`[[`,"","group_id")),context$removed_groups)
   if (length(changed)) execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",changed)
-  c(context[c("record","linked","unassigned","version","removed_groups")],
-    list(impact=impacts,later=unname(later),changes=changes))
+  c(context[c("record","linked","unassigned","version")],
+    list(affected=as.list(context$affected),removed_groups=as.list(context$removed_groups),
+         impact=impacts,later=unname(later),changes=changes))
 }
 
 void_condition <- function(db,gid,kind) {
@@ -255,23 +256,54 @@ preview_void <- function(db,id) {
   apply_void(db,void_context(db,id))
 }
 
+plan_void <- function(db,op) {
+  # A record can be visible on several branches. Only its owner can void it.
+  owner <- query(db,"SELECT g.revision FROM events e JOIN culture_groups g ON g.id=e.group_id
+    WHERE e.id=? AND e.group_id=? AND e.kind!='correct'",op$event_id,op$group_id)
+  if (!nrow(owner))
+    invalid("event_id","Select an original record and use its own group_id from History.")
+  preview <- preview_void(db,op$event_id)
+  warnings <- list("Voiding a record cannot be undone. The record and its edits remain in change history.")
+  if (!is.null(preview$linked))
+    warnings <- c(warnings,list(if (preview$unassigned) "The linked plan item will reopen as pending and unassigned."
+                                else "The linked plan item will reopen as pending."))
+  list(operation=op,expected_revision=owner$revision,changes=preview,warnings=warnings)
+}
+
+# Both callers hold the write transaction and advance change_state once.
+save_void <- function(db,preview,editor,reason,ctx) {
+  id <- preview$record$id
+  context <- void_context(db,id)
+  if (context$version!=preview$version || !identical(context$linked,preview$linked))
+    cultr_error("CONFLICT","The record or linked plan changed. Preview again.","record")
+  actual <- apply_void(db,context)
+  if (!identical(preview,actual))
+    cultr_error("CONFLICT","The effects of this cancellation changed. Preview again.","record")
+  record <- context$record
+  record$voided <- list(channel=ctx$channel)
+  record$voided$client <- ctx$client
+  execute(db,"INSERT INTO voided_records
+    (id,group_id,record_json,changes_json,voided_at,editor,reason,position,sort_at,affected_json)
+    VALUES (?,?,?,?,?,?,?,?,?,?)",id,record$group_id,json(record),json(actual$changes),utc_now(),editor,reason,
+    record$event_order,record$sort_at,json(actual$affected))
+  list(id=id,group_id=record$group_id,kind=record$kind,removed_groups=context$removed_groups)
+}
+
+apply_planned_void <- function(db,plan,ctx) {
+  op <- plan$operation
+  saved <- save_void(db,plan$changes,op$performed_by,op$reason,ctx)
+  result <- list(kind="void",entity_id=saved$group_id,event_id=saved$id,voided_kind=saved$kind,
+                 removed_groups=plan$changes$removed_groups)
+  result$reopened_plan_item_id <- plan$changes$linked$id
+  result
+}
+
 commit_void <- function(db,preview,editor=NULL,reason=NULL) {
   editor <- plan_text(editor,"Edited by")
   reason <- plan_text(reason,"Reason",2000L)
   write_transaction(db,{
-    id <- preview$record$id
-    context <- void_context(db,id)
-    if (context$version!=preview$version || !identical(context$linked,preview$linked))
-      cultr_error("CONFLICT","The record or linked plan changed. Preview again.","record")
-    actual <- apply_void(db,context)
-    if (!identical(preview,actual))
-      cultr_error("CONFLICT","The effects of this cancellation changed. Preview again.","record")
-    record <- context$record
-    execute(db,"INSERT INTO voided_records
-      (id,group_id,record_json,changes_json,voided_at,editor,reason,position,sort_at,affected_json)
-      VALUES (?,?,?,?,?,?,?,?,?,?)",id,record$group_id,json(record),json(actual$changes),utc_now(),editor,reason,
-      record$event_order,record$sort_at,json(as.list(context$affected)))
+    result <- save_void(db,preview,editor,reason,list(channel="shiny"))
     execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
-    list(id=id,group_id=record$group_id,kind=record$kind,removed_groups=context$removed_groups)
+    result
   })
 }

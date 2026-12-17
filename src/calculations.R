@@ -15,11 +15,16 @@ optional_quantity <- function(x, name, max = Inf) {
   quantity_value(x, name, max = max)
 }
 
+corrected_concentration <- function(concentration, uncorrected_dilution) {
+  # Whole numbers read from JSON can overflow integer arithmetic here or in the totals.
+  as.double(quantity_value(concentration, "concentration")) *
+    quantity_value(uncorrected_dilution, "uncorrected dilution", min = 1)
+}
+
 cell_counts <- function(mode, concentration, volume_ml = NULL, viability_pct = NA_real_,
                         uncorrected_dilution = 1) {
   stopifnot(length(mode) == 1L, mode %in% c("live", "total"))
-  c <- quantity_value(concentration, "concentration") *
-    quantity_value(uncorrected_dilution, "uncorrected dilution", min = 1)
+  c <- corrected_concentration(concentration, uncorrected_dilution)
   volume_ml <- if (is.null(volume_ml)) NA_real_ else quantity_value(volume_ml, "volume", positive = TRUE)
   v <- optional_quantity(viability_pct, "viability", max = 100) / 100
   known <- !is.na(v)

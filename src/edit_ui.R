@@ -1,12 +1,12 @@
 edit_notes <- function(target,...) {
   tagList(wide_field(textAreaInput("note","Note",target$note %||% "",rows=2)),
-    extra_fields("More options",...,
+    extra_fields(if (target$kind=="passage") "Performed by and edit details" else "More options",...,
       if ("performed_by" %in% target$fields)
         textInput("performed_by","Performed by",target$performed_by %||% ""),
       operator_input("Edited by","editor_name"),textInput("reason","Reason for edit (optional)")))
 }
 
-record_edit_inputs <- function(target,zone,media=character(),presets=character(),freezing_media=character()) {
+record_edit_inputs <- function(target,zone,media=character(),freezing_media=character()) {
   fields <- target$fields
   kind <- target$kind
   control <- function(field) {
@@ -50,7 +50,7 @@ record_edit_inputs <- function(target,zone,media=character(),presets=character()
       else performed_input(zone,target$occurred_at),
       lapply(setdiff(main,"quantity"),control),
       if (kind=="thaw") tagList(thaw_label_input(target$detail$operation$cells_per_vial),
-        counter_inputs(target$detail$operation,presets,editing=TRUE)),
+        counter_inputs(target$detail$operation)),
       edit_notes(target,lapply(more,control),
         if (kind=="register_group") count_input("edit_initial",tagList("Initial live cells per ",unit_text(vessel$unit)),
                                                 target$detail$seed_live_per_unit),
@@ -58,7 +58,7 @@ record_edit_inputs <- function(target,zone,media=character(),presets=character()
   }
   tagList(if (!"occurred_at" %in% fields) wide_field(tags$small(local_time(target$occurred_at,zone))),
           lapply(union(intersect(order,main),main),control),
-          if (kind=="freeze") counter_inputs(target$detail$operation,presets,editing=TRUE),
+          if (kind=="freeze") counter_inputs(target$detail$operation),
           edit_notes(target,lapply(more,control)))
 }
 
@@ -79,7 +79,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
     values$birth <- group
   }
   if (target$kind %in% c("freeze","thaw")) {
-    reading <- counter_values(input)
+    reading <- counter_values(input,original=target$detail$operation)
     values["measurement"] <- list(if (length(reading)) reading)
   }
   fields <- target$fields
@@ -149,15 +149,18 @@ void_button <- function(db,f) {
   reason <- tryCatch({preview_edit_void(db,f); NULL},cultr_error=function(e) e$message)
   if (is.null(reason)) return(actionButton("pick_void","Void"))
   # Keep the explanation keyboard accessible without binding a Shiny action.
-  tags$button(type="button",id="pick_void",class="btn btn-default",
-              `aria-disabled`="true",`aria-description`=reason,"Void")
+  tagList(div(id="void_blocked",role="status",hidden=NA,reason),
+    tags$button(type="button",id="pick_void",class="btn btn-default",
+                `aria-disabled`="true",`aria-description`=reason,
+                `aria-controls`="void_blocked",`aria-expanded`="false","Void"))
 }
 
 void_dialog <- function(preview,zone) {
   event <- preview$record
   show_review("Void record?",topic="void",
-    review_card(paste(title_for[[event$kind]],"·",event$owner_label),local_time(event$occurred_at,zone),
-      if (!blank(event$note)) p(event$note)),
+    review_card(paste(title_for[[event$kind]],"·",event$owner_label),local_time(event$occurred_at,zone,disambiguate=TRUE),
+      p(history_headline(event,event,zone)),
+      if (event$kind!="note" && !blank(event$note)) p(event$note)),
     review_impact(preview$impact,zone),
     if (length(preview$later)) tags$details(tags$summary("Affected records"),
       lapply(preview$later,function(e) p(paste(e$label,title_for[[e$kind]],local_time(e$occurred_at,zone),sep=" · ")))),

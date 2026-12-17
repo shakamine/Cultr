@@ -390,10 +390,16 @@ await runBrowser(url, mode, async controls => {
     await fill('search','');
     await until(order+'==="A01,G01" && '+text('3 ×')+' && document.querySelector("#current_table tbody tr").innerText.includes("From G01")',
       'inherited observation and source have the same timestamp');
-    await click('observe'); await fill('confluence_pct','70'); await direct();
+    await click('observe');
+    await page.locator('.quick-reading small').filter({hasText:'From G01'}).waitFor();
+    await fill('confluence_pct','70'); await direct();
     await until(order+'==="A01,G01" && document.querySelector("#current_table tbody tr").innerText.includes("70%")','latest observation first');
     await fill('culture_sort','last_observation_asc');
     await until(order+'==="G01,A01"','oldest observation first');
+    await fill('culture_sort','label_asc');
+    await until(order+'==="A01,G01"','group label order');
+    await fill('culture_sort','last_observation_asc');
+    await until(order+'==="G01,A01"','restore observation order');
     await click('action_passage');
     await until('!!document.getElementById("destination_passage")','destination number when source unknown');
     assert.equal(await evaluate('document.getElementById("destination_passage").closest("details").open'),false);
@@ -480,7 +486,9 @@ await runBrowser(url, mode, async controls => {
     const review=await page.locator('#record-review').innerText();
     assert.match(review,/Example 10 cm dish \(dish\)[\s\S]*Example plate \(plate\)/);
     assert.match(review,/Unit · Observation.*dish\s+plate/);
-    await tap('#record-review [data-dismiss=modal]');
+    assert.equal(await page.locator('#record-review [data-dismiss=modal]').count(),0);
+    await click('edit_record');
+    await tap('.modal-footer [data-dismiss=modal]');
     await page.locator('#shiny-modal').waitFor({state:'detached'});
     await click('action_passage');
     await fill('volume_ml', '5'); await fill('count_mode', 'live'); await fill('concentration','1200000');

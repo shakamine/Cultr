@@ -43,11 +43,18 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await history.nth(1).waitFor({state:'attached'});
   const before = await history.count();
   await schedule('feed');
+  const marker = kind => page.locator('[data-quick-action='+kind+'] .scheduled-today');
+  await marker('feed').waitFor();
+  assert.ok(await marker('observe').isHidden());
+  await tap('#culture_view [data-view=list]');
+  await page.locator('.record-table [data-quick-action=feed] .scheduled-today').waitFor();
+  await tap('#culture_view [data-view=grid]');
   await click('tab_plans');
   await recordNow('#plans_view [data-plan-open]');
   await fill('medium','Unlinked fixture');
   assert.ok(await feedLink.isChecked());
   await feedLink.uncheck();
+  assert.ok(await page.locator('.quick-scheduled').isHidden());
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await click('tab_cultures');
@@ -66,6 +73,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await empty();
   await history.nth(before+1).waitFor({state:'attached'});
+  await marker('feed').waitFor({state:'hidden'});
   assert.equal(await history.count(),before+2);
 
   await schedule('feed');
@@ -81,13 +89,17 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   // Cultures highlights today's match but leaves the choice to the user.
   await schedule('observe');
+  await marker('observe').waitFor();
   await click('observe');
   await fill('confluence_pct','55');
   const observationLink=page.locator('.quick-link[data-kind=observe]');
   assert.equal(await observationLink.locator('input').isChecked(),false);
   assert.match(await observationLink.innerText(),/today’s observation · G01/);
   await screenshot('observation-link-today');
+  await tap('.quick-details > summary');
+  await change('#sampled_quantity','3');
   await observationLink.locator('input').check();
+  assert.equal(await page.locator('#sampled_quantity').inputValue(),'3');
   await reselectDay();
   assert.ok(await observationLink.locator('input').isChecked());
   const today = await page.locator('#performed_day input').inputValue();
@@ -96,6 +108,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.ok(await observationLink.isHidden());
   await change('#performed_day input',today);
   assert.equal(await observationLink.locator('input').isChecked(),false);
+  assert.equal(await page.locator('#sampled_quantity').inputValue(),'3');
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();
@@ -163,9 +176,16 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
   await preview('dest_1_ratio','2');
   await commit();
-  await tap('.saved-notice [data-saved-view]');
-  // Keep reuses the label. Wait for the new group, not the previous heading.
-  await page.locator(`#details [data-group-id]:not([data-group-id="${previous}"]) h2`)
+  const successor = page.locator('.saved-notice [data-saved-view]');
+  const nextId = await successor.getAttribute('data-saved-view');
+  assert.notEqual(nextId,previous);
+  assert.equal(await page.locator('#search').inputValue(),'','clear the old filter before offering View culture');
+  await successor.click();
+  // The reused label can be visible while the source filter is still clearing.
+  // Wait for View culture to finish applying its filter before changing it.
+  await page.waitForFunction(()=>document.querySelector('#search').value==='Planned child' &&
+    !document.querySelector('.saved-notice [data-saved-view]'));
+  await page.locator(`#details [data-group-id="${nextId}"] h2`)
     .filter({hasText:/^Planned child$/}).waitFor();
 
   // A correction to an earlier End can close a group with outstanding work.

@@ -1,7 +1,6 @@
 # Fetch the events in submission order, including a separate observation when
 # present. A backdated record need not be the latest in its group's History.
-saved_entries <- function(db,results) {
-  ids <- unlist(lapply(results,function(r) c(r$event_id,r$observation_event_id)),use.names=FALSE)
+saved_entries <- function(db,ids) {
   if (!length(ids)) return(list())
   rows <- records(query(db,"SELECT e.*,g.label,v.name AS vessel,v.unit AS quantity_unit,
       o.effective_pct AS confluence_pct,o.value_basis,d.detail_json
@@ -13,18 +12,23 @@ saved_entries <- function(db,results) {
   lapply(rows,function(e) decode_event(db,e))
 }
 
-saved_notice_ui <- function(entries,zone) {
+saved_owners <- function(entries) {
+  stats::setNames(vapply(entries,`[[`,"","group_id"),vapply(entries,`[[`,"","id"))
+}
+
+saved_groups_ui <- function(entries,zone,batch=FALSE) {
   ids <- vapply(entries,`[[`,"","group_id")
   groups <- unique(ids)
-  entry <- function(e) {
-    kind <- if (!is.null(e$details$operation$freeze)) "Freeze & Passage" else history_kind(e$kind)
+  entry <- function(e,show_time) {
+    kind <- history_operation(e)
     children <- e$details$children
     detail <- if (e$kind=="observe") paste0(e$confluence_pct,"%")
       else if (e$kind=="note" && nchar(e$note)>120L) paste0(substr(e$note,1,119),"…")
       else if (!e$kind %in% branch_kinds) history_headline(e,e,zone)
     div(class="saved-entry",
       div(class="saved-row",
-        tags$span(kind,if (!is.null(detail)) tagList(" · ",detail)),
+        tags$span(kind,if (!is.null(detail)) tagList(" · ",detail),
+          if (show_time) tags$time(class="text-nowrap",datetime=e$occurred_at,local_time(e$occurred_at,zone))),
         tags$button(type="button",class="group-link",`data-saved-edit`=e$id,
                     `aria-label`=paste("Edit",kind,"for",e$label),"Edit")),
       lapply(children,function(child) div(class="saved-row",
@@ -32,16 +36,29 @@ saved_notice_ui <- function(entries,zone) {
         tags$button(type="button",class="group-link",`data-saved-view`=child$group_id,
                     `aria-label`=paste("View culture",child$label),"View culture"))))
   }
-  items <- lapply(groups,function(id) {
+  lapply(groups,function(id) {
     rows <- entries[ids==id]
     first <- rows[[1]]
+    # A correction can move a companion observation to another date.
+    shared_time <- length(unique(vapply(rows,`[[`,"","occurred_at")))==1L
     div(class="saved-group",
-      tags$header(tags$strong(if (length(groups)==1L) "Saved · ",first$label),
-        tags$time(datetime=first$occurred_at,local_time(first$occurred_at,zone))),
-      lapply(rows,entry))
+      tags$header(tags$strong(if (!batch && length(groups)==1L) "Saved · ",first$label),
+        if (shared_time) tags$time(datetime=first$occurred_at,local_time(first$occurred_at,zone))),
+      lapply(rows,entry,show_time=!shared_time))
   })
+}
+
+saved_notice_ui <- function(entries,zone) {
+  items <- saved_groups_ui(entries,zone)
   div(class="saved-notice",role="status",
       tags$button(class="dismiss-saved",type="button",`aria-label`="Dismiss saved records","×"),
-      if (length(groups)==1L) items else tags$details(
-        tags$summary(paste("Saved",length(groups),"groups · Review and edit")),items))
+      if (length(items)==1L) items else tags$details(
+        tags$summary(paste("Saved",length(items),"groups · Review and edit")),items))
+}
+
+last_batch_dialog <- function(entries,zone,voided) {
+  showModal(modalDialog(title="Last batch",
+    if (voided) p(paste(voided,ngettext(voided,"voided record omitted.","voided records omitted."))),
+    div(class="saved-batch",saved_groups_ui(entries,zone,batch=TRUE)),
+    fade=FALSE,footer=modalButton("Close")))
 }

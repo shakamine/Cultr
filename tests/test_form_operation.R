@@ -36,15 +36,39 @@ stopifnot(is.null(collect(character())$additional_pooled_sources))
 for (kind in c("freeze","thaw")) {
   vial <- list(kind=kind,external=TRUE)
   entered <- list(performed_mode="day",performed_day=day,count_mode="live",vial_mode="cells",vials=2L,
-                  cells_per_vial=200,concentration=0,volume_ml=2,consumed_ul=25,instrument="Recorded")
+                  cells_per_vial=200,concentration=0,volume_ml=2,consumed_ul=25,instrument="Hidden",uncorrected_dilution=2)
   counted <- form_operation(vial,entered,"UTC")
-  stopifnot(counted$cells_per_vial==200,counted$consumed_ml==0.025,counted$concentration==0)
+  stopifnot(counted$cells_per_vial==200,
+            identical(measurement_input(counted),list(count_mode="live",concentration=0,volume_ml=2)))
   entered$count_mode <- ""
   label <- form_operation(vial,entered,"UTC")
   stopifnot(label$cells_per_vial==200,!length(measurement_input(label)))
 }
 inputs$volume_ml <- 5
 stopifnot(identical(measurement_input(collect(character())),list(volume_ml=5)))
+
+# Preserve the original raw count when editing other fields on an older
+# record. A new value entered on the form is already a final concentration.
+prior <- list(count_mode="live",concentration=14,volume_ml=2,viability_pct=80,
+              uncorrected_dilution=1.5,instrument="Recorded",consumed_ml=0.01)
+shown <- list(count_mode="live",concentration=21,volume_ml=2,viability_pct=80)
+stopifnot(counter_concentration(prior)==shown$concentration,
+          identical(counter_values(shown,original=prior),prior))
+shown$concentration <- 20
+changed <- counter_values(shown,original=prior)
+stopifnot(is.null(changed$uncorrected_dilution),measurement(changed)$counts$live_cells==40)
+shown$count_mode <- ""
+stopifnot(!length(counter_values(shown,original=prior)),
+          identical(counter_values(shown,passage=TRUE,original=prior),list(volume_ml=2)))
+
+# Whole numbers in a saved JSON record come back as integers.
+prior <- decode('{"count_mode":"live","concentration":30000000,"volume_ml":2,"uncorrected_dilution":100}')
+shown <- list(count_mode="live",concentration=3e9,volume_ml=2L)
+unchanged <- counter_values(shown,original=prior)
+stopifnot(identical(counter_concentration(prior),shown$concentration),identical(unchanged,prior),
+          identical(measurement(unchanged)$counts$live_cells,6e9),
+          isTRUE(counter_concentration(list(concentration=0L,uncorrected_dilution=100L))==0),
+          is.null(counter_concentration(list(uncorrected_dilution=100L))))
 
 # Blank contents need confirmation. Hidden values from the other mode never count.
 stock <- list(vials=1L,vial_mode="cells",cells_per_vial="",wells_per_vial=1,confluence_pct=0)

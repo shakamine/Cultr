@@ -66,7 +66,7 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
         conditionalPanel(sprintf("input.%s === 'live_cells'",id("mode")),class="wide-field",
           count_input(id("cells"),tagList("Live cells per ",unit_text(unit)),
             if (identical(amounts$mode,"live_cells")) amounts$dose)),
-        extra_fields("More options",
+        extra_fields("Conditions",
           medium_input(media,id("medium"),value=if (use_conditions) amounts$medium else source$medium),
           textInput(id("location"),"Location",(if (use_conditions) amounts$location else source$location) %||% ""),
           wide_field(textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""))))))

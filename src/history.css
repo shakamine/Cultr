@@ -44,7 +44,9 @@
 .history-voided .history-actions, .history-voided .history-edited { color: var(--danger); }
 .history-voided .history-actions { font-weight: 650; }
 #pick_void { float: left; color: var(--danger); border-color: #cfaea3; }
-#pick_void[aria-disabled=true] { color: var(--muted); background: var(--tint); border-color: var(--line); cursor: not-allowed; }
+#pick_void[aria-disabled=true] { color: var(--muted); background: var(--tint); border-color: var(--line); cursor: help; }
+#void_blocked { text-align: left; margin-bottom: 8px; font-size: 13px; overflow-wrap: anywhere;
+  max-height: 24dvh; overflow: auto; }
 .history-changes { padding: 12px 16px; background: var(--subtle); border-left: 3px solid #93b7a6;
   font-size: 13px; overflow-wrap: anywhere; }
 .history-changes h5 { margin: 0 0 7px; font-size: 14px; font-weight: 650; }

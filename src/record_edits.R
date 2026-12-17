@@ -1,4 +1,4 @@
-# A Shiny edit can change several fields together. Keep one audit row per field
+# A record edit can change several fields together. Keep one audit row per field
 # so exports can omit excluded fields, and group rows by save in History.
 record_changes <- function(db,id,visible=NULL) {
   rows <- records(query(db,"SELECT c.*, e.recorded_at,e.performed_by AS editor,d.detail_json,
@@ -40,8 +40,10 @@ edit_conflict <- function(db,f) {
 save_edit_fields <- function(db,f,changes,editor,reason,ctx,batch=new_id(db)) {
   now <- utc_now()
   owner <- group_snapshot(db,f$group$id)
+  ids <- character()
   for (ch in changes$fields) {
     id <- new_id(db)
+    ids <- c(ids,id)
     ch$target_event_id <- f$event_id
     ch$target_kind <- f$target$kind
     ch$target_at <- f$target$occurred_at
@@ -58,6 +60,7 @@ save_edit_fields <- function(db,f,changes,editor,reason,ctx,batch=new_id(db)) {
               rep(id,length(ch$impact)),vapply(ch$impact,`[[`,"","group_id"))
   }
   execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",unique(c(owner$id,changes$group_ids)))
+  invisible(ids)
 }
 
 # A registration and a Thaw each start an episode. All Split groups share
@@ -102,7 +105,8 @@ edit_birth <- function(db,f,after) {
     before$occurred_at <- target$occurred_at
   }
   if ("occurred_at" %in% names(after)) {
-    if (target$kind!="thaw" || blank(after$occurred_at)) invalid("occurred_at","Choose the Thaw date.")
+    if (target$kind!="thaw" || !scalar_text(after$occurred_at) || !nzchar(after$occurred_at))
+      invalid("occurred_at","Choose the Thaw date.")
     after$occurred_at <- performed_date(after$occurred_at,"occurred_at")
   }
   fields <- list()
@@ -206,6 +210,7 @@ apply_edit_fields <- function(db,f,values) {
       keep <- setdiff(names(detail$operation),names(counter_fields))
       detail$operation <- c(detail$operation[keep],reading)
       detail$changes$measurement <- measurement(detail$operation)
+      result$measurement <- detail$changes$measurement
       write_detail(db,f$event_id,detail)
       change <- list(field="measurement",previous=prior,replacement=reading)
       result$fields <- c(result$fields,list(change))
@@ -252,13 +257,17 @@ review_edit <- function(db,f,values) {
   result
 }
 
+save_record_edit <- function(db,f,result,values,ctx,routes=NULL) {
+  scope <- edit_plan_scope(db,f$event_id,result$impact)
+  route_pending_items(db,scope$affected,scope$children,routes)
+  save_edit_fields(db,f,result,values$editor,values$reason,ctx)
+}
+
 commit_edit <- function(db,f,values,ctx,routes=NULL) {
   write_transaction(db,{
     edit_conflict(db,f)
     result <- apply_edit_fields(db,f,values)
-    scope <- edit_plan_scope(db,f$event_id,result$impact)
-    route_pending_items(db,scope$affected,scope$children,routes)
-    save_edit_fields(db,f,result,values$editor,values$reason,ctx)
+    save_record_edit(db,f,result,values,ctx,routes)
     execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
     result
   })

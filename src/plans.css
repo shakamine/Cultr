@@ -29,6 +29,7 @@
 .plan-head h2 { font-size: 21px; }
 .plan-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; padding: 16px 18px; }
 .plan-body h3 { margin: 0; }
+.plan-body .history-body { padding: 0; }
 .plan-focus { font-weight: 600; }
 .plan-muted, .plan-before { color: var(--muted); }
 .plan-notes { white-space: pre-wrap; }

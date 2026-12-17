@@ -61,8 +61,7 @@ export_passage_stock <- function(stock,fields) {
 }
 
 export_correction <- function(ch, events, group_ids, fields, destination_rows=NULL) {
-  if (!fields$corrections || !ch$field %in% c(names(edit_labels),"destinations","freeze","measurement","cells_per_vial","remaining",
-      "group_label","vessel_id","cell_line_id","culture_start","initial_treatment","seed_live_per_unit")) return(NULL)
+  if (!fields$corrections || !ch$field %in% c(names(edit_labels),"remaining")) return(NULL)
   field <- ch$field
   if ((field=="note" && !fields$notes) || (field=="performed_by" && !fields$operator) ||
       (field %in% c("treatment","initial_treatment","ongoing") && !fields$treatment) ||

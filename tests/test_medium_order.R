@@ -102,6 +102,24 @@ test_medium_order <- function() {
             identical(recent_media(db),c("x","Revised","Initial")))
   commit_void(db,preview_void(db,earlier$event_id))
   stopifnot(identical(recent_freezing_media(db),c("Four","Three","One")))
+
+  # Prefer the selected line, fill unused slots from other lines, and keep
+  # the most recent spelling within each line when the same name is reused.
+  other <- save("register_cell_line",name="Example",clone="B")$entity_id
+  x <- save("register_group",label="Other",cell_line_id=other,vessel_id=vessel,
+            quantity=3L,medium="Different")$entity_id
+  save("feed",group_id=x,occurred_at="2026-01-10",medium="REVISED")
+  save("freeze",group_id=x,occurred_at="2026-01-11",quantity=1L,vials=1L,
+       freezing_medium="New frozen")
+  choices <- media_by_line(db)
+  stopifnot(identical(recent_media(db,line),c("x","Revised","Initial")),
+            identical(recent_media(db,other),c("REVISED","Different","x")),
+            identical(recent_media(db,"unused"),recent_media(db)),
+            identical(choices$default,as.list(recent_media(db))),
+            identical(choices[[line]],as.list(recent_media(db,line))),
+            identical(choices[[other]],as.list(recent_media(db,other))),
+            identical(recent_freezing_media(db,line),c("Four","Three","One")),
+            identical(recent_freezing_media(db,other),c("New frozen","Four","Three")))
 }
 
 test_medium_order()

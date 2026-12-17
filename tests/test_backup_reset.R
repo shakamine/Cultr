@@ -23,7 +23,7 @@ test_backup_reset <- function() {
   # entire comparison, even when the displayed counts stay the same.
   reject(backup_preview(store,reset="../custom.sqlite"))
   stale <- backup_preview(store,reset="demo")
-  save_counter_preset(db,"Fixture",1,1,NULL)
+  plan_write(db,list(op="save",mode="new",rows=list(list(kind="task",title="Later"))),"UTC")
   saved <- backup_revision(db)
   reject(backup_restore(store,stale),"CONFLICT")
   empty <- backup_preview(store,reset="empty")

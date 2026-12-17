@@ -33,7 +33,7 @@
   window.cultrPlanDates = ({day,clear,updateDay,today,initialDays=[],onChange}) => {
     // The existing Date input is the primary date. Editing it replaces only
     // that date. Removing it promotes another date without clearing the time.
-    const extra = new Set(initialDays.filter(iso=>iso && iso.length===10));
+    let extra = new Set(initialDays.filter(iso=>iso && iso.length===10));
     const primary = () => day.value.length===10 ? day.value : '';
     const days = () => [...new Set([primary(),...extra].filter(Boolean))].sort();
     const root = node('div','pe-dates');
@@ -139,19 +139,24 @@
       else if (!extra.delete(iso)) extra.add(iso);
       sync();
     }
-    function input() {
-      if (day.validity.badInput || day.validity.rangeOverflow) return;
+    function shift(offset) {
+      day.value = add(day.value,offset);
+      extra = new Set(Array.from(extra,iso=>add(iso,offset)));
+      if (!calendar.hidden) showMonth(day.value);
+      sync(false); // The editor refreshes the whole draft once all rows have moved.
+    }
+    day.addEventListener('input',()=>{
+      if (day.validity.badInput || day.validity.rangeOverflow) return updateDay();
       if (!calendar.hidden && day.value) showMonth(day.value);
       sync();
-    }
-    day.addEventListener('input',input);
-    day.addEventListener('change',input);
+    });
     clear.addEventListener('click',()=>{
       extra.clear();
       day.value = '';
       sync();
+      day.focus();
     });
     sync(false);
-    return {root,days,toggle};
+    return {root,days,toggle,shift};
   };
 })();
