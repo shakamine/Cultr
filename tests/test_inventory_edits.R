@@ -291,6 +291,22 @@ test_inventory_edits <- function() {
   check_writes("Renamed","plate",5L,"passage")
   check_writes("Renamed","dish",5L,c("passage","thaw"))
   check_writes("Renamed","dish",10L,c("passage","density"))
+
+  # Only the change to suspension clears a stored density. Later changes to
+  # the label and default volume belong in the group and passage detail.
+  execute(db,"DELETE FROM touched")
+  execute(db,"CREATE TEMP TRIGGER track_parents AFTER UPDATE OF parents ON suspensions
+    BEGIN INSERT INTO touched VALUES ('parents'); END")
+  allocation_writes <- function() query(db,"SELECT count(*) AS n FROM touched WHERE kind='density'")$n
+  commit(edit(p,"destinations",destination_changes=list(list(group_id=next_id,culture_mode="suspension"))))
+  stopifnot(allocation_writes()==1L,
+    is.na(query(db,"SELECT live_per_cm2 FROM allocations WHERE child_id=?",next_id)$live_per_cm2))
+  commit(edit(p,"destinations",destination_changes=list(list(group_id=next_id,label="Updated",volume_per_vessel_ml=3))))
+  stopifnot(allocation_writes()==1L,group(next_id)$label=="Updated",
+    detail(p)$changes$allocations[[2]]$volume_per_vessel_ml==3)
+  commit(edit(p,"destination_quantities",replacement_quantities=rows(3L,1L)))
+  stopifnot(allocation_writes()==2L,query(db,"SELECT quantity FROM allocations WHERE child_id=?",next_id)$quantity==1L,
+    !nrow(query(db,"SELECT 1 FROM touched WHERE kind='parents'")))
   cat("PASS: inventory replay, pooled lineage, linked audit, stale reviews, reference edits and reopen.\n")
 }
 test_inventory_edits()

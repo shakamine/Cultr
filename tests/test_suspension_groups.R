@@ -138,10 +138,10 @@ test_suspension_groups <- function() {
   g$quantity_unit <- "flask"
   vessels <- reference_vessels(db)
   no_volume <- list_cultures(db,list(group_id=empty))$cultures[[1]]
-  html <- as.character(destination_editor(vessels,first,g,target$detail$operation$outputs,TRUE,selected=2L))
+  html <- as.character(destination_editor(vessels,g,target$detail$operation$outputs,TRUE,selected=2L))
   stopifnot(grepl('class="tab-pane active" data-value="2"',html,fixed=TRUE),
     grepl("Suspension culture",html),grepl("Use source volume",html),
-    !grepl("Use source volume",as.character(destination_editor(vessels,first,no_volume))),
+    !grepl("Use source volume",as.character(destination_editor(vessels,no_volume))),
     !grepl("Suspension culture",as.character(split_inputs(g))),
     !grepl("Suspension culture",as.character(split_inputs(g,list(list(label="Split",quantity=1L)),TRUE))),
     !nrow(query(db,"PRAGMA foreign_key_check")))

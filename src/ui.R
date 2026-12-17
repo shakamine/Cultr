@@ -80,7 +80,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
         }, {priority:'event'});
         if (correction) Shiny.setInputValue('pick_correction', {
           id: correction.dataset.correctId, source: !!correction.closest('#source_records'), lineage,
-          compare: !!correction.closest('.compare-record')
+          compare: !!correction.closest('.compare-record'), point: correction.dataset.comparePoint
         }, {priority:'event'});
         const source = e.target.closest('[data-source-id]');
         if (source) Shiny.setInputValue('read_source', {
@@ -796,7 +796,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     thaw_form(matches[[1]])
   })
   edit_context <- function(pick) {
-    if (isTRUE(pick$compare)) return(group_context$compare(pick$id))
+    if (isTRUE(pick$compare)) return(group_context$compare(pick$point %||% pick$id))
     if (!is.null(pick$lineage)) return(group_context$lineage(pick$lineage))
     source <- isTRUE(pick$source)
     events <- if (source) source_history()$events else history()$events
@@ -820,6 +820,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$pick_correction, tryCatch({
     pick <- input$pick_correction
     req(scalar_text(pick$id))
+    current <- NULL
     if (isTRUE(pick$saved)) {
       # A receipt identifies the owner directly, even if another group is selected.
       owners <- receipt()$owners
@@ -858,6 +859,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       row$vessel <- vessel$name
       row$quantity_unit <- vessel$unit
       target$view_id <- view_id
+      target$destination_id <- current$destination_id
       branch_form(target$kind,row,target=target)
     } else {
       begin_form("correct",row,event_id=target$id,target=target,version=change_version(db))
@@ -970,6 +972,10 @@ mount_workspace <- function(input, output, session, db, zone) {
     destination_ids <- renamed_ids <- character()
     if (editing) {
       destination_ids <- vapply(target$detail$children,`[[`,"","group_id")
+      # A chart point can refer to a sibling of the viewed group. If that
+      # destination disappeared, never fall back to a different tab.
+      if (!is.null(target$destination_id) && !target$destination_id %in% destination_ids)
+        invalid("event_id","The selected destination is no longer available.")
       renamed_ids <- intersect(destination_ids,
         query(db,paste0("SELECT DISTINCT group_id FROM (",previous_labels_sql,")"))$group_id)
       renamed_ids <- union(renamed_ids,target$detail$changes$rename$recipient_id)
@@ -980,14 +986,13 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (!identical(current,destinations[[i]]$label)) destinations[[i]]$current_label <- current
       }
     }
-    vessels <- source_vessel <- NULL
+    vessels <- NULL
     if (kind=="passage") {
       vessels <- reference_vessels(db)
       if (!length(vessels)) {
         info("Register a destination vessel under Reference data first.")
         return()
       }
-      source_vessel <- row$vessel_id
     }
     pool_ids(character())
     pool_options(list())
@@ -1010,7 +1015,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       parents <- Filter(function(x) x$id!=row$id,parents)
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
     }
-    begin_form(kind,row,vessels=vessels,source_vessel=source_vessel,
+    begin_form(kind,row,vessels=vessels,
                target=target,event_id=target$id,version=if (editing) change_version(db),
                destination_ids=destination_ids,renamed_ids=renamed_ids)
     initial <- if (kind=="passage") max(1L,length(destinations)) else length(destinations)
@@ -1053,9 +1058,9 @@ mount_workspace <- function(input, output, session, db, zone) {
                     `aria-pressed`="true","Collection & count"),
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
-      div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing,
+      div(class="passage-columns",collect,destination_editor(vessels,row,destinations,editing,
           media_by_line(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id),pool_options(),
-          selected=match(target$view_id %||% "",destination_ids,nomatch=1L)))),
+          selected=match(target$destination_id %||% target$view_id %||% "",destination_ids,nomatch=1L)))),
       wide=TRUE,steps=TRUE)
   }
   observeEvent(input$freeze_to_passage,{
@@ -1097,7 +1102,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       form(f)
     }
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,amounts,added=editing))
-    else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,
+    else appendTab("destination_tabs",destination_tab(i,f$vessels,f$group,label,amounts,
                    use_conditions=copied,added=editing,media=media_by_line(db,f$group$cell_line_id)),select=select)
     if (copied || f$kind=="split_group") session$onFlushed(function()
       session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)

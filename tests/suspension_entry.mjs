@@ -21,9 +21,12 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await card('G02').locator('.card-reading').filter({hasText:'Live cells/mL'}).waitFor();
   assert.equal(await card('G02').locator('.card-ring').count(),0);
   assert.equal(await card('G01').locator('.card-ring').count(),1);
-  await tap('.display-options summary');
-  await change('#cell_format','compact');
-  await tap('.display-options summary');
+  const format = async value => {
+    await tap('.display-options summary');
+    await change('#cell_format',value);
+    await tap('.display-options summary');
+  };
+  await format('compact');
   await page.setViewportSize({width:320,height:760});
   await screenshot('suspension-inventory-phone');
   await fits();
@@ -89,16 +92,45 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   assert.equal(await volume.inputValue(),'');
   assert.match(await find('.quick-previous').innerText(),/1.25M live cells\/mL/);
   await save('quick_cancel');
+  const checkMarker = async (selector,...counts) => {
+    const title = await find(selector).getAttribute('title');
+    const readings = counts.map(count => count+' live cells/mL');
+    assert.deepEqual(title.split('\n').map(row => row.split(' · ')[2]),readings);
+    const accessible = await find('#lineage_view [data-lineage-group]').ariaSnapshot();
+    for (const reading of readings) assert.ok(accessible.includes(reading),accessible);
+  };
   await click('group_lineage');
   await find('#lineage_observe').check();
   await find('.lineage-summary').filter({hasText:'1.25M live cells/mL'}).waitFor();
+  await checkMarker('.lineage-point.observe','1.25M');
   await fits();
   await find('#lineage_feed').check();
   await tap('#lineage_mode label:has(input[value=tree])');
   await find('.tree-mark.observe').filter({hasText:'1.25M live cells/mL'}).waitFor();
   await find('.tree-mark.feed').waitFor();
+  await checkMarker('.tree-mark.observe','1.25M');
   await fits();
   await screenshot('suspension-lineage-phone');
+
+  // Two readings on the same day share a marker in both views.
+  await click('group_history');
+  await click('observe');
+  await change('#live_cells_ml','375K');
+  await save();
+  await click('group_lineage');
+  await find('.tree-mark.observe').filter({hasText:'×2'}).waitFor();
+  await checkMarker('.tree-mark.observe','1.25M','375K');
+  await format('scientific');
+  await checkMarker('.tree-mark.observe','1.25E6','3.75E5');
+  await format('grouped');
+  await checkMarker('.tree-mark.observe','1,250,000','375,000');
+  await tap('#lineage_mode label:has(input[value=timeline])');
+  const merged = '.lineage-point.observe[data-count="2"]';
+  await checkMarker(merged,'1,250,000','375,000');
+  await format('power');
+  await checkMarker(merged,'1.25 x 10^6','3.75 x 10^5');
+  await format('compact');
+  await checkMarker(merged,'1.25M','375K');
 
   await page.setViewportSize({width:1366,height:850});
   await openGroup('G03');

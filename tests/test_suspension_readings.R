@@ -112,6 +112,13 @@ test_suspension_readings <- function() {
   names(points) <- vapply(points,`[[`,"","id")
   stopifnot(identical(points[[large]]$total_live_cells,12e9),
             identical(points[[small]]$total_live_cells,21003.5))
+
+  # Void search reads the snapshots newest first, with the large integer first.
+  save("void",group_id=id,event_id=small)
+  save("void",group_id=id,event_id=large)
+  voids <- call("search_records",domain="voids",group_id=id,fields=fields)$records
+  stopifnot(identical(vapply(voids,`[[`,"","id"),c(large,small)),
+            identical(vapply(voids,`[[`,0,"total_live_cells"),c(12e9,21003.5)))
 }
 test_suspension_readings()
 cat("PASS: suspension corrections, historical quantities, missing and zero readings, comparison and data access.\n")

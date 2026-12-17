@@ -419,12 +419,15 @@ insert_branch_destination <- function(db,event,detail,template,i,child=new_id(db
     passage <- passage_for_destination(template)
     insert_episode(db,episode,template$cell_line_id,detail$operation$occurred_at,passage,
       if (!is.null(template$passage)) "Parent passage + 1" else if (!is.null(passage)) "Reported at passage")
+    group <- d
+  } else {
+    # A split keeps the source conditions, including the most recent medium.
+    group <- template
+    group$label <- d$label
+    group$quantity <- d$quantity
+    group$medium <- template$current_medium
   }
-  settings <- culture_settings(if (seeding) d else template)
-  execute(db,"INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)",child,episode,d$label,
-          d$vessel_id %||% template$vessel_id,d$quantity,if (seeding) d$medium else template$current_medium,
-          if (seeding) d$treatment else template$treatment,if (seeding) d$location else template$location,
-          settings$culture_mode,settings$volume_per_vessel_ml)
+  insert_culture_group(db,child,episode,group)
   # The inherit_group_passage trigger copies a corrected passage when the
   # split relation is inserted, including an explicit unknown.
   sources <- detail$changes$sources %||% list(list(group_id=template$id))

@@ -18,7 +18,7 @@ test_compare <- function() {
   child <- function(x,i=1L) x$children[[i]]$group_id
   fixture <- save("register_cell_line",name="Demo",clone="A")$entity_id
   other <- save("register_cell_line",name="Demo",clone="B")$entity_id
-  vessel <- save("register_vessel",name="Vessel S",unit="plate")$entity_id
+  vessel <- save("register_vessel",name="Vessel S",unit="plate",area_cm2=10)$entity_id
   register <- function(label,line=fixture,...) save("register_group",label=label,
     cell_line_id=line,vessel_id=vessel,quantity=6L,...)$entity_id
   at <- "2026-12-08T02:00:00Z"
@@ -62,7 +62,7 @@ test_compare <- function() {
   save("correct",event_id=token$event_id,group_id=tracked,field="passage",replacement_passage=8L)
   view <- compare_data(db,tracked,zone)
   selected <- group(tracked)
-  stopifnot(selected$passage==8L,group(branch)$passage==4L,selected$observations==3L,
+  stopifnot(selected$passage==8L,group(branch)$passage==4L,
             selected$medium=="Revised",
             selected$treatment=="Baseline · Green",selected$start_label==group(root)$start_label,
             selected$initial==0,selected$start_type=="Registration",selected$basis=="recorded",
@@ -80,14 +80,15 @@ test_compare <- function() {
   transfer <- save("passage",group_id=branch,occurred_at=day,harvested=2L,
     outputs=list(output("Branch",mode="live_cells",dose=1000),output("Other",mode="ratio",dose=10)))
   moved <- child(transfer)
-  sub <- child(save("split_group",group_id=moved,occurred_at=day,outputs=list(list(label="Tracked later",quantity=1L))))
+  later <- save("split_group",group_id=moved,occurred_at=day,outputs=list(list(label="Tracked later",quantity=1L)))
+  sub <- child(later)
   extra <- child(transfer,2L)
   thaw <- save("thaw",label="Thawed",cell_line_id=fixture,vessel_id=vessel,
                occurred_at=at,vials=1L,quantity=1L)$entity_id
   view <- compare_data(db,moved,zone)
   stopifnot(group(branch)$status=="ended",group(moved)$status=="active",
             group(branch)$quantity==0L,group(moved)$quantity==1L,
-            group(branch)$label==group(moved)$label,group(moved)$observations==0L,
+            group(branch)$label==group(moved)$label,identical(group(moved)$event_ids,list(later$event_id)),
             group(sub)$start_type=="Passage",group(sub)$basis=="target",group(sub)$initial==1000,
             is.null(group(sub)$started_at),group(sub)$started_on==day,group(sub)$start_label==day,
             group(extra)$start_type=="Passage",is.null(group(extra)$basis),
@@ -124,6 +125,13 @@ test_compare <- function() {
     stopifnot(ctx$compare(first)$id==root)
     session$setInputs(group_return=TRUE)
     stopifnot(output$group_view=="inventory",selection()==tracked)
+    # A seed can belong to the sibling of the viewed group. Its passage
+    # must still be edited on the source, with that specific child selected.
+    session$setInputs(open_compare=list(id=extra))
+    seed <- ctx$compare(paste0("seeding:",moved))
+    stopifnot(seed$id==extra,seed$destination_id==moved,seed$events[[1]]$group_id==branch,
+              seed$events[[1]]$id==transfer$event_id,seed$events[[1]]$kind=="passage",
+              inherits(tryCatch(ctx$compare(paste0("seeding:",sub)),error=identity),"shiny.silent.error"))
   })
   # Neither the inventory page nor the history page limits the comparison.
   for (i in seq_len(51L)) {

@@ -19,7 +19,7 @@ test_passage_retained_reads <- function() {
   notice <- function(id) as.character(saved_notice_ui(saved_entries(db,id),"UTC"))
   day <- "2026-04-02"
   source <- register("Main")
-  save("observe",group_id=source,occurred_at=day,confluence_pct=30)
+  observation <- save("observe",group_id=source,occurred_at=day,confluence_pct=30)
   result <- save("passage",group_id=source,occurred_at=day,harvested=1L,retained_label="Backup",
     count_mode="live",concentration=120,volume_ml=1,outputs=output("Main"))
   child <- result$children[[1]]$group_id
@@ -47,7 +47,8 @@ test_passage_retained_reads <- function() {
   comparison <- compare_data(db,child,"UTC")
   parent <- find(comparison$groups,source)
   seeded <- find(comparison$groups,child)
-  stopifnot(parent$observations==1L,seeded$observations==0L,length(comparison$events)==1L,
+  stopifnot(identical(parent$event_ids,list(observation$event_id)),!length(seeded$event_ids),
+    length(comparison$events)==1L,
     parent$density[[1]]$kind=="passage",seeded$density[[1]]$kind=="seeding")
   snapshot <- export_snapshot(db,child,"ancestors")
   entry <- find(snapshot$records,id)

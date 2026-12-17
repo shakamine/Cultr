@@ -73,12 +73,12 @@ copy_destination <- function(input,i) {
     culture_values(input,paste0("dest_",i,"_")))
 }
 
-destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,use_conditions=FALSE,added=FALSE,media=character()) {
+destination_tab <- function(i,vessels,source,label=NULL,amounts=NULL,use_conditions=FALSE,added=FALSE,media=character()) {
   id <- function(key) paste0("dest_",i,"_",key)
-  unit <- if (is.null(source_vessel)) vessels[[1]]$unit else source$quantity_unit
-  vessel <- amounts$vessel_id %||% source_vessel
+  unit <- if (is.null(source$vessel_id)) vessels[[1]]$unit else source$quantity_unit
+  vessel <- amounts$vessel_id %||% source$vessel_id
   settings <- if (use_conditions) amounts else source
-  if (!use_conditions && !identical(vessel,source_vessel)) settings$volume_per_vessel_ml <- NULL
+  if (!use_conditions && !identical(vessel,source$vessel_id)) settings$volume_per_vessel_ml <- NULL
   tabPanel(title=paste("Destination",i),value=as.character(i),
     div(class=paste("vessel-scope destination",if (added) "added-destination"),
       `data-current-label`=amounts$current_label,
@@ -108,10 +108,10 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
           div(class="treatment-suggestions wide-field",role="group",`aria-label`="Source initial treatments")))))
 }
 
-destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE,media=character(),
+destination_editor <- function(vessels,source,destinations=NULL,editing=FALSE,media=character(),
                                freeze=NULL,freezing_media=character(),parents=list(),selected=1L) {
   tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
-    destination_tab(i,vessels,source_vessel,source,if (length(destinations)) destinations[[i]]$label,
+    destination_tab(i,vessels,source,if (length(destinations)) destinations[[i]]$label,
                     if (editing) destinations[[i]],use_conditions=editing,media=media))
   # Edits use raw group snapshots. On inventory rows, treatment can refer to a later Treat.
   treatments <- lapply(c(list(main=source),parents),function(g) if (editing) g$treatment else g$initial_treatment)

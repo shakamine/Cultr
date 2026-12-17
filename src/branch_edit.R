@@ -200,7 +200,8 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     group_ids <- op$group_id
   }
   if (!length(fields)) return(list())
-  if (passage) execute(db,"UPDATE suspensions SET parents=? WHERE id=?",ch$parents,detail$suspension_id)
+  if (passage && ch$parents!=detail$changes$parents)
+    execute(db,"UPDATE suspensions SET parents=? WHERE id=?",ch$parents,detail$suspension_id)
   op$performed_by <- original$performed_by
   op$note <- original$note
   detail$operation <- op
@@ -212,7 +213,6 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     if (changed[i]) execute(db,"UPDATE culture_groups SET label=? WHERE id=?",out$label,ids[i])
     with_input_row(adjust(ids[i],out$quantity-old$quantity),destination=i)
     if (passage) {
-      a <- ch$allocations[[i]]
       if (i %in% edited)
         execute(db,"UPDATE culture_groups SET vessel_id=?,medium=?,culture_mode=?,volume_per_vessel_ml=? WHERE id=?",
           out$vessel_id,out$medium,out$culture_mode,out$volume_per_vessel_ml,ids[i])
@@ -222,8 +222,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
         execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$id)
         impact(child,"Initial medium",child$previous,child$replacement)
       }
-      if (json(prior_allocations[[index[i]]])!=json(a))
-        revise_allocation(db,ids[i],prior_allocations[[index[i]]],a,impact)
+      revise_allocation(db,ids[i],prior_allocations[[index[i]]],ch$allocations[[i]],impact)
     }
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })

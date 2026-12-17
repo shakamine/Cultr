@@ -11,13 +11,14 @@ density_fixture <- function(path) {
   }
   line <- query(db,"SELECT id FROM cell_lines")$id
   vessel <- query(db,"SELECT id FROM vessels")$id
-  # G02 has both endpoints. G03 has only a start, recorded in the same event
-  # as G02's final reading. Their chart points must stay distinct.
+  # G03 and G07 start in the same passage as G02's final reading.
+  # All three chart points must stay distinct.
   source_id <- save("register_group",label="G02",cell_line_id=line,vessel_id=vessel,
     quantity=1L,started_at="2026-12-02T15:00:00Z",seed_live_per_unit=1100)$entity_id
   save("passage",group_id=source_id,harvested=1L,occurred_at="2026-12-05T03:00:00Z",
     count_mode="live",concentration=2200,volume_ml=2,note="Stored reading",
-    outputs=list(list(label="G03",quantity=1L,vessel_id=vessel,mode="live_cells",dose=2200)))
+    outputs=list(list(label="G03",quantity=1L,vessel_id=vessel,mode="live_cells",dose=2200),
+                 list(label="G07",quantity=1L,vessel_id=vessel,mode="live_cells",dose=1100)))
 
   # A timed split follows the start by 30 hours. The next entry on that
   # local date belongs to the new group and has no recorded time.

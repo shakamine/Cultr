@@ -64,11 +64,11 @@ tree_event_marks <- function(marks) {
   if (!length(marks$extra)) return(freezes)
   tagList(freezes,tags$span(class="tree-marks",lapply(names(marks$extra),function(kind) {
     rows <- marks$extra[[kind]]
-    description <- paste(vapply(rows,`[[`,"","description"),collapse="\n")
     value <- if (kind=="observe" && length(rows)==1L) observation_reading(rows[[1]]$confluence_pct,rows[[1]]$live_cells_ml) else
       paste0("×",length(rows))
-    tags$span(class=paste("tree-mark",kind),`data-lineage-event`=kind,title=description,
-              tags$span(class="sr-only",lineage_kind(kind)),value)
+    tags$span(class=paste("tree-mark",kind),`data-lineage-event`=kind,
+              lapply(rows,function(e) tags$span(class="sr-only",e$description)),
+              tags$span(`aria-hidden`="true",value))
   })))
 }
 

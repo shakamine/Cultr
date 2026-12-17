@@ -66,7 +66,7 @@ write_format_2 <- function(source,image) {
   execute(db,"PRAGMA foreign_keys=OFF")
   execute(db,"ATTACH DATABASE ? AS staged",DBI::dbGetInfo(source)$dbname)
   write_transaction(db,{
-    restore_rows(db,source)
+    restore_rows(db)
     backup_check(db)
     if (!identical(restore_schema(db),schema) || change_version(db)!=change_version(source))
       stop("Could not verify the converted database.")

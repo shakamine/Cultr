@@ -93,6 +93,28 @@ export async function exerciseDensity({page, tap, fill, click, screenshot, openG
   assert.equal(await button('Calendar').getAttribute('aria-pressed'),'true');
   assert.equal(await segment.evaluate(line=>getComputedStyle(line).opacity),'0.5');
 
+  // Open the first destination's seed while looking at its sibling. Edit
+  // the active tab and verify the sibling's seeding stays unchanged.
+  await page.locator('#group_rail [data-rail-id]').filter({hasText:'G07'}).click();
+  await compare.locator('#cm-name').filter({hasText:'G07'}).waitFor();
+  await button('Cell density').click();
+  await candidate('G03').check();
+  const seed = label => chart.locator('[data-kind=seeding][aria-label^="'+label+' ·"]');
+  await seed('G03').click();
+  await edit.waitFor();
+  assert.match(await modal.innerText(),/G03/);
+  await edit.click();
+  const active = modal.locator('.tab-pane.active .destination');
+  assert.equal(await active.locator('[id$="_label"]').inputValue(),'G03');
+  await active.locator('[id$="_cells"]').fill('2750');
+  await click('save_record');
+  await modal.getByText('Preview edit · G02',{exact:true}).waitFor();
+  await click('commit');
+  await modal.waitFor({state:'detached'});
+  await chart.locator('[data-kind=seeding][aria-label^="G03 ·"][aria-label*="50 cells/cm²"]').waitFor();
+  assert.match(await seed('G07').getAttribute('aria-label'),/20 cells\/cm²/);
+  assert.equal(await compare.locator('#cm-name').innerText(),'G07');
+
   // Switching in the desktop list preserves the tab. The original group
   // keeps its comparison settings and selected series on return.
   for (const label of ['G03','G01']) {
