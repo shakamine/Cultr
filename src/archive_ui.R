@@ -3,8 +3,9 @@ archive_dialog <- function(rows,zone) {
   if (!nrow(rows)) return(modalDialog(title=title,fade=FALSE,easyClose=TRUE,
     p("No ended cultures are available to archive."),footer=modalButton("Close")))
   table <- data_table(c("Group","Cell line","Ended","New label"),lapply(records(rows),function(r) {
-    tags$tr(`data-ended`=r$ended,`data-key`=r$key,`data-needed`=r$needed,
-      tags$td(tags$label(tags$input(type="checkbox",value=r$id),tags$span(r$label))),
+    tags$tr(`data-ended`=r$ended,`data-reservations`=r$reservations,
+      tags$td(tags$label(tags$input(type="checkbox",value=r$id),tags$span(r$label,
+        if (nzchar(r$previous)) tags$small(tags$br(),paste("Previously",r$previous))))),
       tags$td(paste(c(r$cell_line,r$clone),collapse=" / ")),
       tags$td(date_with_weekday(r$ended)),tags$td(r$proposed))
   }))

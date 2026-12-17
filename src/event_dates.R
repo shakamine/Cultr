@@ -64,7 +64,7 @@ latest_at <- function(x) if (day_only(x)) day_bounds(x)[2] else x
 
 time_action <- function(kind,label=NULL) {
   name <- switch(kind,culture_start="Culture start",feed="Feed",note="Note",end_treatment="End treatment",
-                 freeze_passage="Freeze & Passage",plan_kinds[[kind]])
+                 freeze_passage="Freeze & Passage",rename="Rename",regroup="Regroup",plan_kinds[[kind]])
   if (is.null(label)) name else sprintf('%s for "%s"',name,label)
 }
 
@@ -182,7 +182,7 @@ check_later_times <- function(db,id,key,field,edited) {
       UNION SELECT t.event_id FROM thaw_draws t JOIN frozen_stocks f ON f.id=t.stock_id WHERE f.freeze_event_id=?
       UNION SELECT a.event_id FROM thaw_draws a JOIN thaw_draws b ON a.stock_id=b.stock_id WHERE b.event_id=?
     )
-    SELECT ",record_kind_sql," AS kind,e.occurred_at,g.label,t.kind AS transfer,t.occurred_at AS day,t.label AS source
+    SELECT ",record_action_sql," AS kind,e.occurred_at,g.label,t.kind AS transfer,t.occurred_at AS day,t.label AS source
     FROM events e JOIN culture_groups g ON g.id=e.group_id CROSS JOIN target t
     WHERE e.rowid>t.position AND length(e.occurred_at)>10
       AND e.kind NOT IN ('correct','register_group') AND e.occurred_at<?
@@ -212,15 +212,25 @@ refresh_day_order <- function(db,position,times,field,edited=NULL) {
   moved <- character()
   dates <- unique(local_day(times,zone))
   for (day in dates) {
-    later <- records(query(db,"SELECT e.id,e.kind,d.sort_at FROM event_day_order d
+    later <- records(query(db,"SELECT e.id,e.kind,d.sort_at,
+      (e.kind='split_group' AND NOT EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id)) AS rename_only
+      FROM event_day_order d
       JOIN events e ON e.id=d.event_id WHERE e.occurred_at=?
       AND e.rowid>? ORDER BY e.rowid",day,position))
     if (!length(later)) next
     bounds <- day_bounds(day,zone)
     for (e in later) {
       key <- day_order_key(db,e$id,bounds)
+      # A routine correction can cross a date-only Rename. Keep the Rename
+      # before the next timed name change, using entry order for a tie.
+      if (e$rename_only && key>e$sort_at) {
+        next_change <- query(db,"SELECT min(n.sort_at) AS at FROM events r
+          JOIN ordered_events n ON n.group_id=r.group_id AND n.rowid>r.rowid
+          WHERE r.id=? AND n.kind IN ('split_group','passage') AND length(n.occurred_at)>10",e$id)
+        key <- min(key,next_change$at,na.rm=TRUE)
+      }
       if (key==e$sort_at) next
-      if (key>e$sort_at && e$kind %in% c("split_group","passage",
+      if (key>e$sort_at && !e$rename_only && e$kind %in% c("split_group","passage",
                                        "freeze","thaw","harvest_cells","end"))
         check_later_times(db,e$id,key,field,edited)
       execute(db,"UPDATE event_day_order SET sort_at=? WHERE event_id=?",key,e$id)

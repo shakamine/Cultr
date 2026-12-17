@@ -11,6 +11,9 @@ test_help <- function() {
   operations <- c("register_group","observe","feed","note",branch_kinds,"treat",
                   setdiff(lifecycle_kinds, "correct"))
   stopifnot(all(vapply(operations, operation_help, "") %in% names(guide$cultures$topics)))
+  regroup <- topics[[operation_help("split_group")]]
+  stopifnot(regroup$title=="Regroup",grepl("Rename",as.character(regroup$body)),
+            grepl("Add group",as.character(regroup$body)),grepl("reserved",as.character(regroup$body)))
   stopifnot(all(c("scope","entry") %in% names(guide$glossary$topics)),
             all(c("ai-server","models","privacy") %in% names(guide$ask$topics)),
             all(c("corrections","passage-number") %in% names(guide$history$topics)))

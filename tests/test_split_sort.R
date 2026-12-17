@@ -29,7 +29,8 @@ test_split_sort <- function() {
   save("feed",group_id=a,occurred_at=at)
   moved <- function(n) draft("split_group",group_id=b,occurred_at=at,outputs=list(list(label="Moved",quantity=n)))
   reject(moved(7L))
-  reject(moved(6L))
+  whole <- moved(6L)
+  stopifnot(is_rename_only(whole),whole$changes$remaining==6L,!length(whole$changes$successors))
   partial <- moved(2L)
   stale <- moved(3L)
   previous <- list_cultures(db,list(limit=2L),prior_ids=character())$order

@@ -22,7 +22,10 @@ saved_groups_ui <- function(entries,zone,batch=FALSE) {
   entry <- function(e,show_time) {
     kind <- history_operation(e)
     children <- e$details$children
-    detail <- if (e$kind=="observe") paste0(e$confluence_pct,"%")
+    ch <- e$details$changes
+    detail <- if (!is.null(ch$rename) && e$kind=="passage") passage_rename_summary(ch)
+      else if (!is.null(ch$rename)) rename_summary(ch$rename)
+      else if (e$kind=="observe") paste0(e$confluence_pct,"%")
       else if (e$kind=="note" && nchar(e$note)>120L) paste0(substr(e$note,1,119),"…")
       else if (!e$kind %in% branch_kinds) history_headline(e,e,zone)
     div(class="saved-entry",

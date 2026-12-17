@@ -9,7 +9,8 @@
     editor_name: 'The person making this edit. The original performer is kept separately.',
     schedule_time_default: 'Show an optional time field on every schedule item in this browser.',
     action_note: 'Add a dated note to this group without changing any quantities.',
-    action_split_group: 'Create new groups and leave any remaining vessels under this label.',
+    action_split_group: 'Split or rename this group',
+    retained_label: 'Edit this label to rename the original group. Its quantity updates as you add groups.',
     show_time: 'Show time fields throughout this draft. Clear an entered time to remove it.',
     history_plan_start: 'Place the earliest selected date here and keep gaps between the other days.',
     history_plan_amounts: 'Include recorded quantities where the schedule supports them.',
@@ -169,7 +170,8 @@
 
   const bySelector = [
     ['.auto-label', 'Suggest an available label by increasing the final number or adding -1.'],
-    ['.reuse-label', 'Reuse the source label for a new group when all source vessels are collected.'],
+    ['.reuse-label', 'Give one destination the original label when the source ends or its remaining vessels take a new label.'],
+    ['#rename_remaining > summary', 'Rename the vessels left in the original group. One destination can then keep its previous label.'],
     ['[data-culture-id]', 'Select this group to see its actions and history below.'],
     ['[data-source-id]', 'Open this group’s history without changing your inventory selection.'],
     ['[data-read-stock]', 'View the frozen stock and remaining vials.'],
@@ -228,6 +230,10 @@
   ];
 
   function describe(control) {
+    if (control.id === 'retained_label' && control.closest('#rename_remaining'))
+      return 'Leave blank to keep the original label. Closing this section also skips the rename.';
+    if (control.id === 'add_output' && control.closest('.split-editor'))
+      return 'Move some vessels into a new group.';
     if (control.matches('.quantity-max')) {
       return control.closest('.record-form[data-saved-rows]')
         ? 'Use the inventory limit. Later records may require a lower quantity.'

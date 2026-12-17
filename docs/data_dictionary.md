@@ -4,6 +4,12 @@ Cultr initializes an empty SQLite database from [schema.sql](../src/schema.sql).
 
 Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Labels can repeat across generations. SQL NULL represents a missing scalar value. An explicit zero remains zero.
 
+## Database upgrades
+
+Cultr 4.1.1 and 4.2.0 both use SQLite application ID `0x43554C54` and format version 1. Regroup and partial Passage add optional fields to existing event details. Opening a 4.1.1 database requires no migration or rewrite. Keep a pre-upgrade backup for rollback. An older application may open the same format without understanding the newer operations.
+
+For future format changes, ship the migration in the final minor release of the outgoing major version. Back up first, run the migration there and verify the result before starting the next major version. The next major version can require the prepared format and remove the previous upgrade code. Reject an unprepared database with instructions for the required intermediate release. Test upgrading a populated database and restoring a backup before release.
+
 ## Groups and reference data
 
 | Table or view | Meaning |
@@ -13,7 +19,7 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 | `reference_edits` | Before and after values, reference ID, timestamp, channel, client and optional reason. |
 | `counter_presets` | Named defaults for the count form. Saved records retain their own inputs. |
 | `episodes` | Cell line, culture start and initial passage with provenance. The start may be timed, date-only or unknown. |
-| `culture_groups` | Episode, vessel, label, current quantity, entry conditions, status and revision. Active group labels are unique. An ended group has zero vessels. Archiving changes the label and revision while preserving the group ID and status. |
+| `culture_groups` | Episode, vessel, current label, quantity, entry conditions, status and revision. Active group labels are unique. Rename keeps the group ID and episode. An ended group has zero vessels. Archiving changes the label and revision while preserving the group ID and status. |
 | `group_passages`, `group_episodes` | A group correction overrides the episode passage, including an explicit unknown. The view returns the effective value and provenance. |
 | `group_relations` | Event, parent and child IDs for Passage, Split and managed Thaw. Split children share the source episode and inherit eligible earlier history. |
 
@@ -53,6 +59,12 @@ Passage retains the entered targets if their calculated demand exceeds the avail
 | `edit_batches`, `correction_groups` | Batch IDs group fields saved together. Group links identify affected histories. |
 | `effective_events`, `effective_observations` | Views apply the latest note and confluence corrections. |
 | `voided_records` | Read-only archive of the canceled event, prior edits, original position, affected groups, editor, cancellation time and optional reason. |
+
+Regroup uses a dated `split_group` event. A name change stores `operation.retained_label` and `changes.rename` with `previous` and `replacement` in the event details. A standalone Rename has empty `outputs` and `children`, no relation rows and unchanged quantity. A combined Regroup records the rename and the split in a single event. The retained group is never one of its own children.
+
+Earlier labels come from the group's live rename events since its last Archive, in recording order. Compare normalized names without regard to case. Archiving releases the group's reservations together. Historical names stay searchable, including after reuse. A voided event no longer reserves a name.
+
+A partial `passage` can also store `operation.retained_label` and `changes.rename`. The original group ID stays with the unharvested vessels. Its name at collection and remaining count are in the first entry of `changes.sources`. Only the harvested quantities contribute to the suspension. When one output inherits the primary source label, `changes.rename.transferred` is true. On commit, `changes.rename.recipient_id` identifies that destination even after Archive or label reuse. This permits that recipient and later passages to keep the name while the earlier group's reservation still prevents unrelated reuse. No extra split or episode is created for the remaining vessels.
 
 Passage and Split edits retain destination IDs. Later records, descendants and assigned pending or completed plan items block removal of a destination. Voiding a linked operation reopens its exact plan item in the same transaction.
 

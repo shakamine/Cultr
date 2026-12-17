@@ -7,7 +7,9 @@ archive_rename <- function(db,id,label,operator,batch_id) {
   group <- require_group(db,id)
   if (group$status!="ended") invalid("group_id","Only ended cultures can be archived.")
   birth <- group_creation_event(db,id)
-  if (birth$kind!="register_group") {
+  # A later Regroup has its own name change in History. Keep the original
+  # destination intact so the creation record still leads into that change.
+  if (birth$kind!="register_group" && !group_has_rename(db,id)) {
     detail <- read_detail(db,birth$id)
     i <- match(id,vapply(detail$children,`[[`,"","group_id"))
     if (is.na(i)) invalid("record","The original destination could not be found.")

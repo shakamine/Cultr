@@ -83,7 +83,7 @@ mount_export <- function(input,output,session,db,zone) {
       format <- request$format
       if (!scalar_text(format) || !format %in% c("json","markdown")) invalid("format","Choose JSON or Markdown.")
       snapshot <- export_snapshot(db,vapply(ids,identity,""),request$scope,request$passages,request$fields,zone)
-      preview <- export_summary(snapshot)
+      preview <- export_summary(snapshot,display=TRUE)
       stamp <- gsub("[-:]","",snapshot$exported_at)
       name <- paste0("Cultr-",stamp,if (format=="json") ".json" else ".md")
       ready(list(name=name,snapshot=snapshot,format=format))

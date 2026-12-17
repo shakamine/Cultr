@@ -6,13 +6,15 @@ See [Developer checks](reference/checks.md) for reproducible commands. The resul
 
 The Windows development build passed 15 browser scenarios, both Node.js comparison checks and 39 R suites. The scenarios covered routine records, draft previews, edits, voids, schedule links and Help. These checks preceded the change to a fresh database format.
 
-## Fresh database format
+## Database format and upgrades
 
-The current schema starts with a new database. Local tests cover demo generation, opening a saved file, preserving stable group IDs, corrections and archive label reuse. Keep the original file and backups separate when trying another build. See [recovery](reference/recovery.md).
+The 4.1.1 to 4.2.0 upgrade check used a disposable 4.1.1 database containing Split, Passage, correction and Archive records. Opening it in 4.2.0 preserved the schema and contents of all 32 tables. The check covered restoring a 4.1.1 backup, committing and retrying an existing draft, editing older records, renaming a group, inheriting its label during a partial Passage, creating a new backup and reopening the database. SQLite integrity and foreign key checks passed. Keep a pre-upgrade backup for [recovery](reference/recovery.md).
 
 ## Browser and service checks
 
 - For entry and navigation, verify grid and list views, Quick entry, treatment history, date-only records, planned quantities and related groups.
+- For [Regroup](../tests/test_regroup.R), check a one-vessel rename and a split with a renamed remainder. Confirm that a standalone Rename keeps its pending items, appears once in History and adds no Lineage branch. Check former labels before and after [Archive](../tests/test_regroup_labels.R), including labels shared across passages.
+- For [partial Passage](../tests/test_passage_remaining.R), check that a named backup retains its ID and only one destination inherits the original label. Verify a second Keep, pending items, corrected quantities, combined Freeze and Void.
 - Exercise Preview and Save with synthetic records. Check both the displayed result and the stored inventory after a correction, a void and a worker restart.
 - For backups, check manual and scheduled creation, downloading and reopening a copy, restore and rollback. Use an isolated database for destructive checks.
 - For deployment, verify the browser and MCP connections separately. Keep write tests on disposable instances. The [M4 drills](reference/checks.md#m4-operational-drills) cover concurrent saves and recovery.

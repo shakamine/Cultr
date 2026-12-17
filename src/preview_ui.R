@@ -76,11 +76,20 @@ review_branch <- function(kind,ch,group) {
       vessel <- group$vessel %||% unit_name(group$quantity_unit,s$quantity!=1)
       review_card(s$label,review_vessels(s$quantity,group$quantity_unit,vessel))
     })
-    return(tagList(review_card(ch$source,"Source",p(split_balance(ch))),review_grid(successors)))
+    source <- if (is.null(ch$rename)) review_card(ch$source,"Source",p(split_balance(ch))) else
+      review_card(rename_summary(ch$rename),"Rename",
+        p(if (length(successors)) split_balance(ch) else
+          review_vessels(ch$remaining,group$quantity_unit,group$vessel)))
+    return(tagList(source,if (length(successors)) review_grid(successors)))
   }
   tagList(
-    review_grid(lapply(ch$sources,function(s) review_card(s$label,if (s$remaining) "Source" else "Group ends",
-      review_metrics(list(Harvested=review_quantity(s$harvested,group$quantity_unit),"Still in culture"=s$remaining)))),
+    review_grid(lapply(seq_along(ch$sources),function(i) {
+      s <- ch$sources[[i]]
+      renamed <- i==1L && !is.null(ch$rename)
+      review_card(if (renamed) rename_summary(ch$rename) else s$label,
+        if (renamed) "Remaining group renamed" else if (s$remaining) "Source" else "Group ends",
+        review_metrics(list(Harvested=review_quantity(s$harvested,group$quantity_unit),"Still in culture"=s$remaining)))
+    }),
       review_count(ch$measurement)),
     div(class="review-section",tags$strong("Destinations"),
         if (!is.null(ch$destination_passage)) tags$span(paste("Destination passage ·",ch$destination_passage))),
@@ -134,7 +143,7 @@ record_review_ui <- function(f,draft,zone,masters) {
     review_impact(ch$impact,zone,show_ids=TRUE),
     if (!is.null(ch$reason)) p(paste("Reason ·",ch$reason))))
 
-  hidden <- c("kind","group_id","cell_line_id","vessel_id","outputs","freeze","additional_pooled_sources",
+  hidden <- c("kind","group_id","cell_line_id","vessel_id","outputs","retained_label","freeze","additional_pooled_sources",
               "stock_id","event_id","consumed_ml","replacement_quantities","reference_id")
   values <- op[setdiff(names(op),hidden)]
   if (kind %in% harvest_kinds) {

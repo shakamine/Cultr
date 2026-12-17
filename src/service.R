@@ -85,10 +85,6 @@ inventory_filters <- function(a,hide_archived=FALSE) {
   if (!identical(a$status,"all")) add("g.status=?",a$status %||% "active")
   if (!is.null(a$group_id)) add("g.id=?",a$group_id)
   if (hide_archived) add(paste(archive_original_sql,"IS NULL"))
-  if (!is.null(a$search)) add(paste0("instr(lower(g.label || ' ' || l.name || ' ' || COALESCE(l.clone,'')
-    || ' ' || COALESCE(g.location,'')",
-    if (!hide_archived) paste0(" || ' ' || COALESCE(",archive_original_sql,",'')"),
-    "), lower(?)) > 0"),a$search)
   # Both master columns use COLLATE NOCASE. group_episodes includes passage corrections.
   if (!is.null(a$cell_line)) add("l.name=?",a$cell_line)
   if (!is.null(a$clone)) add("l.clone=?",a$clone)
@@ -152,18 +148,26 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
   args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
-  if (is.null(prior_ids) && sort!="label_asc") {
+  if (is.null(prior_ids) && sort!="label_asc" && is.null(a$search)) {
     sql <- paste(fields,sorted,"LIMIT ? OFFSET ?")
     rows <- do.call(query,c(list(db,sql),args,list(limit,offset)))
     return(list(cultures=inventory_conditions(db,records(rows))))
   }
   # The inventory keeps only the order of matching IDs between saves. Append
   # newcomers after the survivors, then fetch fresh details for this page.
-  if (sort=="label_asc") {
-    sql <- paste("SELECT g.id,g.label",base_joins,filters$sql)
-    rows <- do.call(query,c(list(db,sql),args))
-    matches <- rows$id[label_order(rows$label)]
-  } else matches <- do.call(query,c(list(db,paste("SELECT g.id",sorted)),args))$id
+  # SQLite lower() handles ASCII only. Match current and former names with
+  # the same case conversion as label reservations, before slicing the page.
+  search_text <- if (!is.null(a$search)) paste0(", g.label || ' ' || l.name || ' ' ||
+    coalesce(l.clone,'') || ' ' || coalesce(g.location,'') || ' ' ||
+    coalesce(",archive_original_sql,",'') || char(10) ||
+    coalesce((SELECT group_concat(p.label,char(10)) FROM (",previous_labels_sql,") p
+      WHERE p.group_id=g.id),'') AS search_text")
+  from <- if (sort=="label_asc") paste(base_joins,filters$sql) else sorted
+  sql <- paste("SELECT g.id,g.label",search_text,from)
+  rows <- do.call(query,c(list(db,sql),args))
+  if (!is.null(a$search) && nrow(rows))
+    rows <- rows[grepl(label_keys(a$search),label_keys(rows$search_text),fixed=TRUE),,drop=FALSE]
+  matches <- if (sort=="label_asc") rows$id[label_order(rows$label)] else rows$id
   ids <- if (is.null(prior_ids)) matches else union(intersect(prior_ids,matches),matches)
   page_ids <- if (offset) tail(ids,-offset) else ids
   if (limit>=0L) page_ids <- head(page_ids,limit)
@@ -284,6 +288,18 @@ check_treatment_end <- function(db,group,op) {
   paste(starts$treatment,collapse=", ")
 }
 
+# A source can change names while sending vessels to a sibling. Only its
+# name change belongs to the branch that stayed behind. Preserve the actual
+# event ID and kind, without the other branch's destinations or notes.
+inherited_rename <- function(e) {
+  ch <- e$details$changes
+  e$rename_only <- TRUE
+  e$note <- e$original_note <- e$edits <- NULL
+  e$details <- list(changes=list(rename=ch$rename[c("previous","replacement")],
+    remaining=ch$remaining %||% ch$sources[[1]]$remaining))
+  e
+}
+
 # History and Export select their own rows, then apply the same corrected
 # values. A cleared note must remain an explicit null alongside its original.
 decode_event <- function(db,e) {
@@ -292,6 +308,8 @@ decode_event <- function(db,e) {
   e$effective_note <- NULL
   if (!is.null(e$detail_json)) e$details <- decode(e$detail_json)
   e$detail_json <- NULL
+  if (isTRUE(e$rename_only==1L)) return(inherited_rename(e))
+  e$rename_only <- NULL
   if (identical(e$details$operation$kind,"end_treatment")) {
     e$kind <- "end_treatment"
     starts <- treatment_starts(db,e$details$operation$treatment_ids)
@@ -329,15 +347,22 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       SELECT c.correction_event_id,v.depth FROM candidates v JOIN event_corrections c ON c.target_event_id=v.id
         WHERE c.field NOT IN ('passage','group_label')
     ) GROUP BY id
+  ), history_rows AS (
+    SELECT id,depth,0 AS rename_only FROM visible
+    UNION ALL
+    SELECT e.id,p.depth,1 FROM path p JOIN events e ON e.group_id=p.gid AND e.rowid<p.cutoff
+      JOIN event_details d ON d.event_id=e.id
+      WHERE e.kind IN ('split_group','passage') AND json_extract(d.detail_json,'$.changes.rename') IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM visible v WHERE v.id=e.id)
   )
   SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct,
-    o.scope, o.sampled_quantity, o.value_basis, owner.label AS owner_label,
+    o.scope, o.sampled_quantity, o.value_basis, owner.label AS owner_label, v.rename_only,
     p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at",
     # Passage number and label edits on a shared transfer belong to one child.
     # Use the very same branch membership as the paged correction records.
     if (with_edits) ", (SELECT json_group_array(c.correction_event_id) FROM event_corrections c
       WHERE c.target_event_id=e.id AND c.correction_event_id IN (SELECT id FROM visible)) AS edit_ids","
-    FROM visible v JOIN path p ON p.depth=v.depth JOIN culture_groups g ON g.id=p.gid
+    FROM history_rows v JOIN path p ON p.depth=v.depth JOIN culture_groups g ON g.id=p.gid
     JOIN effective_events e ON e.id=v.id JOIN culture_groups owner ON owner.id=e.group_id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     JOIN ordered_events ordered ON ordered.id=e.id ",
@@ -366,11 +391,14 @@ source_group_labels <- function(db,ids) {
   stats::setNames(groups$label,groups$id)
 }
 
-label_passage_sources <- function(sources,labels) {
-  lapply(sources,function(s) {
+label_passage_sources <- function(sources,labels,rename=NULL) {
+  sources <- lapply(sources,function(s) {
     s$label <- labels[[s$group_id]]
     s
   })
+  # Only the primary source can change names during this Passage.
+  if (!is.null(rename)) sources[[1]]$label <- rename$previous
+  sources
 }
 
 history_source_labels <- function(db,events) {
@@ -386,13 +414,15 @@ history_source_labels <- function(db,events) {
     stocks <- stats::setNames(records(rows),rows$id)
   }
   lapply(events,function(e) {
+    if (isTRUE(e$rename_only)) return(e)
     if (e$kind=="passage") {
-      e$details$changes$sources <- label_passage_sources(e$details$changes$sources,labels)
+      ch <- e$details$changes
+      e$details$changes$sources <- label_passage_sources(ch$sources,labels,ch$rename)
     } else if (e$kind=="thaw" && !is.null(e$details$changes$source_group_id)) {
       e$details$changes$source <- labels[[e$details$changes$source_group_id]]
       e$details$changes["stock_label"] <- list(stocks[[e$details$stock_id]]$label)
     } else if (e$kind %in% c("split_group","freeze",harvest_kinds,"end"))
-      e$details$changes$source <- e$owner_label
+      e$details$changes$source <- e$details$changes$rename$previous %||% e$owner_label
     e
   })
 }
@@ -408,13 +438,16 @@ culture_history <- function(db, a, inline=FALSE, with_edits=FALSE) {
 # records in one minute. Earlier transfers to sibling branches stay excluded.
 history_voids <- function(db,id) {
   sql <- paste0(membership_path("?"),"
-    SELECT v.*,p.gid,g.label FROM path p JOIN culture_groups g ON g.id=p.gid
+    SELECT v.*,p.gid,g.label,p.cutoff FROM path p JOIN culture_groups g ON g.id=p.gid
       JOIN voided_records v ON (p.cutoff IS NULL AND (v.group_id=p.gid OR
         p.gid IN (SELECT value FROM json_each(v.affected_json))))
       OR (p.cutoff IS NOT NULL AND v.group_id=p.gid AND v.position<p.cutoff AND
-        json_extract(v.record_json,'$.kind') NOT IN ('split_group','passage','thaw'))")
+        (json_extract(v.record_json,'$.kind') NOT IN ('split_group','passage','thaw') OR
+          json_extract(v.record_json,'$.details.changes.rename') IS NOT NULL))")
   lapply(records(query(db,sql,id)),function(v) {
     e <- decode_voided_record(v)
+    if (!is.null(v$cutoff) && !is.null(e$details$changes$rename) && length(e$details$children))
+      e <- inherited_rename(e)
     e$history_group_id <- v$gid
     e$history_group_label <- v$label
     e$event_order <- v$position

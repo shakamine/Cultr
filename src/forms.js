@@ -409,22 +409,56 @@ $(document).on('click', '.quantity-max', function () {
   $(field).val(field.max).trigger('input').trigger('change');
 });
 
-// Keep one vessel in the source for a single destination. Otherwise each
-// destination needs at least one, including a row still being filled out.
-$(document).on('input change shiny:bound shiny:unbound', '#split_destinations input[type=number]', function () {
-  const rows = this.closest('#split_destinations');
-  const fields = [...rows.querySelectorAll('input[type=number].shiny-bound-input')];
-  const original = Number(rows.dataset.quantity);
-  const total = Math.min(Number(rows.dataset.available ?? original), original - (fields.length === 1 ? 1 : 0));
-  const reserved = fields.map(el => Math.min(total, Math.max(1, Math.ceil(el.valueAsNumber) || 1)));
-  const used = reserved.reduce((sum, n) => sum + n, 0);
-  fields.forEach((field, i) => {
-    const maximum = Math.max(0, total - used + reserved[i]);
-    const button = document.getElementById(field.id + '-limit');
-    field.max = maximum;
-    button.textContent = 'Max ' + maximum;
-    button.disabled = maximum === 0;
-  });
+// Keep the balance local so it follows partial input and row removal immediately.
+// The service checks the inventory again when previewing and saving.
+function regroupBalance(editor) {
+  const original = editor.querySelector('#retained_label');
+  const total = Number(editor.dataset.quantity);
+  const quantities = [...editor.querySelectorAll('input[type=number]')].map(field => field.valueAsNumber);
+  const valid = quantities.every(n => Number.isInteger(n) && n > 0);
+  const left = valid ? total - quantities.reduce((sum,n) => sum+n,0) : NaN;
+  const renamed = original && original.value.trim() !== original.defaultValue;
+  const single = left === 0 && quantities.length === 1;
+  const ends = left === 0 && !single;
+  const units = total === 1 ? editor.dataset.unit : window.cultrUnitPlural(editor.dataset.unit);
+  if (original) {
+    original.readOnly = left === 0;
+    editor.querySelector('#restore_label').hidden = !(original.readOnly && renamed);
+    editor.querySelector('#retained_quantity').textContent = !valid || left < 0 ? '—' : ends ? '0 Ends' : left;
+  }
+
+  let error = '';
+  if (!valid) error = 'Enter a positive whole number for each group.';
+  else if (left < 0) error = 'Exceeds available quantity by ' + (-left) + '.';
+  else if (!left && renamed) error = 'Restore the original label or leave at least one vessel in that group.';
+  else if (!left && editor.querySelector('.recorded-rename')) error = 'Leave at least one vessel in the renamed group.';
+  else if (single && !original) error = 'Add another group or leave some in the source.';
+  else if (editor.dataset.scheduled && (single || !quantities.length))
+    error = 'This plan requires a split. To rename the group, open Regroup from More actions.';
+  const balance = editor.querySelector('#split_balance');
+  balance.classList.toggle('balance-error', !!error);
+  // Only the history editor lacks a row showing the remaining quantity.
+  let notice = error;
+  if (!notice && single) notice = 'Rename · All ' + total + ' ' + units + ' stay together.';
+  else if (!notice && (ends || !original))
+    notice = left + ' of ' + total + ' ' + units + (left === 1 ? ' remains' : ' remain') + (ends ? ' · source group ends' : '');
+  balance.textContent = notice;
+  const invalidLabel = [...editor.querySelectorAll('.group-label-field input')].some(field =>
+    !field.value.trim() || field.getAttribute('aria-invalid') === 'true');
+  const unchanged = original && !renamed && !quantities.length;
+  for (const button of editor.closest('.modal-content').querySelectorAll('#save_record, #preview'))
+    button.disabled = !!(error || invalidLabel || unchanged);
+}
+$(document).on('shiny:bound', '.split-editor #add_output, .split-editor #retained_label', function () {
+  const editor = this.closest('.split-editor');
+  if (this.id === 'add_output' && editor.querySelector('#retained_label')) return;
+  new MutationObserver(() => regroupBalance(editor))
+    .observe(editor.querySelector('#split_destinations'), {childList:true});
+  regroupBalance(editor);
+});
+$(document).on('click', '#restore_label', function () {
+  const input = document.getElementById('retained_label');
+  $(input).val(input.defaultValue).trigger('input').trigger('change');
 });
 
 function rankedMedia(choices, line, value) {
@@ -485,15 +519,18 @@ $(document).on('input', '.group-label-field input', function () {
   const suggestion = this.closest('.group-label-field').querySelector('.auto-label');
   if (suggestion) suggestion.disabled = suggestion.dataset.forLabel !== this.value.trim();
 });
+$(document).on('input change', '.split-editor input', function () {
+  regroupBalance(this.closest('.split-editor'));
+});
 
 $(function () {
-  // Only an open clock contributes a time to the record.
-  const mode = new Shiny.InputBinding();
-  mode.find = scope => $(scope).find('details.optional-time');
-  mode.getValue = el => el.open ? 'pick' : 'day';
-  mode.subscribe = (el,callback) => $(el).on('toggle.cultr',()=>callback(false));
-  mode.unsubscribe = el => $(el).off('.cultr');
-  Shiny.inputBindings.register(mode, 'cultr.optionalTime');
+  // Closed optional fields keep their draft without contributing to the record.
+  const disclosure = new Shiny.InputBinding();
+  disclosure.find = scope => $(scope).find('details.optional-time, #rename_remaining');
+  disclosure.getValue = el => el.id === 'rename_remaining' ? el.open : (el.open ? 'pick' : 'day');
+  disclosure.subscribe = (el,callback) => $(el).on('toggle.cultr',()=>callback(false));
+  disclosure.unsubscribe = el => $(el).off('.cultr');
+  Shiny.inputBindings.register(disclosure, 'cultr.disclosure');
 
   // A range has a midpoint even when unset and snaps to steps of five.
   // Keep the explicit value independent of its thumb position.
@@ -547,6 +584,7 @@ $(function () {
       status.textContent = check.message;
       input.setAttribute('aria-invalid', String(check.conflict));
       const area = input.closest('.group-label-field').querySelector('.label-suggestions');
+      if (!area) continue;
       const buttons = [];
       function suggestion(label, keep) {
         const button = document.createElement('button');
@@ -555,13 +593,18 @@ $(function () {
         button.dataset.label = label;
         if (!keep) button.dataset.forLabel = check.label;
         if (keep) button.dataset.reuseLabel = label;
-        button.textContent = label + (keep ? ' · Keep label' : ' · New label');
+        if (input.closest('.split-editor, #rename_remaining')) {
+          button.textContent = 'Auto';
+          button.setAttribute('aria-label', 'Auto · ' + label);
+        } else button.textContent = label + (keep ? ' · Keep label' : ' · New label');
         buttons.push(button);
       }
       for (const label of check.keep) suggestion(label, true);
       if (check.suggestion) suggestion(check.suggestion, false);
       area.replaceChildren(...buttons);
     }
+    const editor = document.querySelector('.split-editor');
+    if (editor) regroupBalance(editor);
   });
 });
 $(document).on('shiny:bound', '#edit_record', function () {

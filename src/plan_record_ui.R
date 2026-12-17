@@ -11,6 +11,7 @@ planned_date_hint <- function(scheduled) {
 # The ordinary Preview/Save path still validates the record and confirms the link.
 plan_record_bar <- function(db,f,scheduled) {
   if (!f$kind %in% names(plan_amount_fields)) return(NULL)
+  if (f$kind=="split_group" && f$group$quantity==1L) return(NULL)
   if (!is.null(scheduled)) {
     if (is.null(scheduled$amounts)) return(NULL)
     items <- list(scheduled)
@@ -85,7 +86,8 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
     if (!is.null(value)) updateSelectInput(session,key,selected=value)
   }
   if (item$kind=="split_group") {
-    number(paste0("dest_",ids[1],"_quantity"),a$quantity)
+    if (!length(ids)) add_destination(NULL,a)
+    else number(paste0("dest_",ids[1],"_quantity"),a$quantity)
     return(invisible(NULL))
   }
   for (key in c("quantity","vials","harvested","seed_live_per_unit",

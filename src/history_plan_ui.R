@@ -12,9 +12,9 @@ history_plan_controls <- function() {
 }
 
 history_plan_checkbox <- function(e,zone) {
-  if (is.null(e$voided) && e$kind %in% history_plan_kinds)
+  if (history_plan_eligible(e))
     tags$input(type="checkbox",class="history-select",value=e$id,
-      `aria-label`=paste("Select",history_kind(e$kind),local_time(e$occurred_at,zone),substr(e$id,1,8)))
+      `aria-label`=paste("Select",history_operation(e),local_time(e$occurred_at,zone),substr(e$id,1,8)))
 }
 
 history_plan_settings <- function(context,start) {

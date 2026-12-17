@@ -4,6 +4,15 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 4.2.0 · Regroup and partial Passage
+
+- Use **More actions → Regroup** to rename an active group, split it or do both in one entry. The original group's count updates as you allocate vessels.
+- Record a dated Rename in History while keeping the same group, episode and plan links. Search by a former label. Archive releases earlier names along with the current one when no other group or pending plan needs them.
+- During a partial Passage, use **Rename remaining** to give the retained vessels a new label. One destination can inherit the original name. Choose where pending items belong in Preview.
+- Review label changes in exports and MCP results. MCP clients can supply `retained_label` on `split_group` or `passage` to rename the original group.
+- Use the existing 4.1.1 database directly. See [database upgrades](docs/data_dictionary.md#database-upgrades) for compatibility and rollback.
+- Show icons on both workspace tabs when inline icons are enabled.
+
 ## 4.1.1 · Corrections and plan previews
 
 - Apply location corrections to groups that inherited the location through Split. Preview changes to ongoing treatments and linked End treatment records before saving or voiding.

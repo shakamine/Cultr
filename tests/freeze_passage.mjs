@@ -66,6 +66,8 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
       freezing_medium:'Frozen A',volume_per_vial_ml:'0.75',
       storage_location:'Fixture shelf',concentration:'100',volume_ml:'2',note:'Shared record',
       performed_by:'Operator',performed_clock:'15:07'})) assert.equal(await value(key),expected,key);
+  await tap('#rename_remaining > summary');
+  await set('#retained_label','G01 backup');
   await set('#dest_1_label','Combined');
   await fill('dest_1_mode','live_cells');
   await set('#dest_1_cells','160');
@@ -80,6 +82,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await screenshot('freeze-passage');
   await click('save_record');
   await review.locator('.record-warning').filter({hasText:/exceed/}).waitFor();
+  await review.locator('.review-card').filter({hasText:'G01 → G01 backup'}).waitFor();
   const stockCard = review.locator('.review-card').filter({hasText:'Frozen one'});
   assert.match(await stockCard.innerText(),/Frozen one\s+3 vials frozen\s+15 cells per vial/);
   assert.match(await stockCard.innerText(),/Freezing medium · Frozen A · 0\.75 mL per vial\s+Fixture shelf/);
@@ -91,6 +94,8 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   assert.match(await entry.locator('.history-body').textContent(),/Frozen A · 0\.75 mL per vial/);
   await tap('#details [data-event-kind=passage] [data-correct-id]');
   await page.locator('#include_freeze:checked').waitFor();
+  await page.locator('.recorded-rename').filter({hasText:'G01 → G01 backup'}).waitFor();
+  assert.equal(await page.locator('#retained_label').count(),0);
   await set('#vials','2');
   await set('#label','Revised stock');
   assert.equal(await value('freezing_medium'),'Frozen A');
@@ -133,7 +138,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await click('lineage_history');
   await selected('After thaw');
   await fill('search','G01');
-  await selected('G01');
+  await selected('G01 backup');
   assert.match(await page.locator('#details .detail-head').innerText(),/3 × Example 10 cm dish/);
   assert.equal(await entry.count(),1);
   assert.equal(await page.locator('#details [data-event-kind=freeze]').count(),0);

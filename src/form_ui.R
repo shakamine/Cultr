@@ -9,13 +9,15 @@ medium_input <- function(media,id="medium",label="Medium",value=NULL,recent_labe
     lapply(initial,function(name) tags$button(type="button",`aria-controls`=id,name))))
 }
 
-group_label_input <- function(id="label", title="Group label", base=NULL, value=NULL) {
+group_label_input <- function(id="label", title="Group label", base=NULL, value=NULL,locked=FALSE,suggest=TRUE) {
   status <- paste0(id, "_status")
   div(class="group-label-field form-group shiny-input-container", `data-source-label`=base,
     div(class="label-heading",
       tags$label(class="control-label", id=paste0(id,"-label"), `for`=id, title),
-      tags$span(class="label-suggestions")),
-    tags$input(type="text", class="form-control", id=id, value=value, maxlength=120, `aria-describedby`=status),
+      if (!locked && suggest) tags$span(class="label-suggestions")),
+    tags$input(type="text", class="form-control", id=id, value=value, maxlength=120,
+               readonly=if (locked) NA, `aria-describedby`=status),
+    if (locked) tags$small("This label is part of a recorded name change."),
     tags$small(id=status, class="label-status", role="status", `aria-live`="polite"))
 }
 
@@ -158,6 +160,10 @@ history_scope <- function(event, group) {
     return(paste(gsub("_", " ", event$scope),
       if (!is.null(event$sampled_quantity)) paste0(" · ",event$sampled_quantity," sampled out of ",event$target_quantity)))
   if (event$kind %in% branch_kinds) {
+    if (is_rename_only(event$details)) {
+      n <- event$details$changes$remaining
+      return(paste(n,unit_name(group$quantity_unit,n!=1L)))
+    }
     n <- length(event$details$children)
     return(paste(n,ngettext(n,"destination","destinations")))
   }

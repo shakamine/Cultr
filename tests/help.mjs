@@ -150,6 +150,15 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.ok(await page.locator('#details [data-history-order="asc"]').isVisible());
   assert.ok(await scope.isVisible());
 
+  await click('action_split_group');
+  await set('#retained_label','Edited name');
+  await tap('#shiny-modal .help-open');
+  await checkHelp('cultures','split');
+  assert.equal(await help.locator('#help_topic_split').innerText(),'Regroup');
+  await back();
+  assert.equal(await page.locator('#retained_label').inputValue(),'Edited name');
+  await tap('.modal-footer [data-dismiss="modal"]');
+
   await page.setViewportSize({width:390,height:568});
   await click('action_passage');
   await page.locator('#volume_ml').hover();

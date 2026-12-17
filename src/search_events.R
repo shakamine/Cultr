@@ -32,6 +32,10 @@ search_event_rows <- function(db,a) {
       e.target_quantity,v.unit AS quantity_unit,f.id AS stock_id,f.label AS stock_label,
       json_extract(d.detail_json,'$.operation.external_source') AS external_source,
       s.id AS sample_id,s.label AS sample_label,x.linked_group_ids,x.linked_labels,
+      json_extract(d.detail_json,'$.changes.rename.previous') AS previous_label,
+      json_extract(d.detail_json,'$.changes.rename.replacement') AS replacement_label,
+      coalesce(json_extract(d.detail_json,'$.changes.sources[0].remaining'),
+               json_extract(d.detail_json,'$.changes.remaining')) AS remaining,
       ",archive_original_sql," AS original_label
     FROM effective_events e JOIN ordered_events ordered ON ordered.id=e.id
     JOIN culture_groups g ON g.id=e.group_id JOIN episodes ep ON ep.id=g.episode_id
@@ -83,6 +87,10 @@ search_void_rows <- function(db,a) {
       json_extract(v.record_json,'$.kind') AS kind,json_extract(v.record_json,'$.occurred_at') AS occurred_at,
       v.voided_at,v.editor,v.reason,json_extract(v.record_json,'$.note') AS note,
       json_extract(v.record_json,'$.performed_by') AS performed_by,
+      json_extract(v.record_json,'$.details.changes.rename.previous') AS previous_label,
+      json_extract(v.record_json,'$.details.changes.rename.replacement') AS replacement_label,
+      coalesce(json_extract(v.record_json,'$.details.changes.sources[0].remaining'),
+               json_extract(v.record_json,'$.details.changes.remaining')) AS remaining,
       coalesce(json_extract(v.record_json,'$.confluence_pct'),
                json_extract(v.record_json,'$.details.operation.confluence_pct'),
                json_extract(v.record_json,'$.details.operation.freeze.confluence_pct')) AS confluence_pct,

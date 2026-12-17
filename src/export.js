@@ -123,8 +123,8 @@ $(function () {
     for (const g of groups) g.display=g.label+(repeated.has(g.label)?' · '+g.id.slice(0,8):'');
   }
   const names={register_group:'Registration',observe:'Observation',feed:'Feed',treat:'Treatment',
-    passage:'Passage',thaw:'Thaw',freeze:'Freeze',
-    split_group:'Split',end:'End',harvest_cells:'Harvest cells',
+    passage:'Passage',freeze_passage:'Freeze & Passage',thaw:'Thaw',freeze:'Freeze',
+    split_group:'Split',rename:'Rename',regroup:'Regroup',end:'End',harvest_cells:'Harvest cells',
     harvest_supernatant:'Collect supernatant',note:'Note',correct:'Correction'};
   function preview(data) {
     el('group-count').textContent=data.groups.length;

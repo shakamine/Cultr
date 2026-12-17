@@ -96,10 +96,11 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await find('#shiny-modal').waitFor({state:'detached'});
     await find('#details').getByText(/7 × Test plate/).waitFor();
     await click('action_split_group');
+    await click('add_output');
     await change('#dest_1_label','Test02');
     await save();
     await page.waitForFunction(()=>document.querySelector('#details h2')?.innerText==='Test02');
-    assert.equal(await find('#action_split_group').count(),0);
+    assert.equal(await find('#action_split_group').count(),1);
     await click('action_passage');
     await change('#dest_1_label','Test03');
     assert.equal(await find('#dest_1_ratio').inputValue(),'');

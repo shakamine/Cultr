@@ -19,7 +19,7 @@ destination_change_schema <- function() {
 # Keep the original positions for apply_branch_edit, even when an earlier row
 # is removed. New IDs must be identical in the rolled-back preview and commit.
 destination_edit <- function(db,f,changes,draft_id) {
-  if (!f$kind %in% branch_kinds)
+  if (!f$kind %in% branch_kinds || is_rename_only(f$target$detail))
     invalid("event_id","Choose a Passage or Split record to edit destinations.")
   detail <- f$target$detail
   op <- detail$operation

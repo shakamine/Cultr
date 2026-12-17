@@ -383,8 +383,9 @@ await runBrowser(url, mode, async controls => {
     };
     assert.equal(await evaluate('document.getElementById("culture_sort").value'),'last_observation_desc');
     await click('action_split_group');
+    await click('add_output');
     await fill('dest_1_label','A01'); await fill('dest_1_quantity','2');
-    await until(text('3 of 5 dishes remain'),'inline balance for a partial split');
+    assert.equal(await page.locator('#retained_quantity').innerText(),'3');
     await review('3 of 5 remain in the source group');
     await until('document.querySelector(".detail h2")?.textContent==="A01" && '+text('Earlier · G01'),'inherited observation');
     await fill('search','');
@@ -420,9 +421,10 @@ await runBrowser(url, mode, async controls => {
     await tap('.modal-footer [data-dismiss=modal]');
     await until('!document.getElementById("shiny-modal")','close passage');
     await click('action_split_group');
+    await click('add_output');
     await fill('dest_1_label','Tracked'); await direct();
     await selected('Tracked');
-    assert.equal(await page.locator('#action_split_group').count(),0);
+    assert.equal(await page.locator('#action_split_group').count(),1);
     const historyTitle = 'document.querySelector("#source_records .history-head h3")?.textContent';
     const parentLink = page.locator('#source_records [data-source-id]').first();
     const orderButton = 'document.querySelector("#source_records [data-history-order]")';
@@ -522,16 +524,18 @@ await runBrowser(url, mode, async controls => {
     await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).click();
     await selected('G01');
     await click('action_split_group');
+    await click('add_output');
     await fill('dest_1_label','G02'); await fill('dest_1_quantity','2');
-    await until(text('2 of 4 dishes remain'),'split remainder');
+    assert.equal(await page.locator('#retained_quantity').innerText(),'2');
     await click('add_output');
     await fill('dest_2_label','G03'); await fill('dest_2_quantity','2'); await save();
     await selected('G02'); await click('action_treat'); await fill('treatment','Plasmid A'); await direct();
     await page.locator('#details .history-item').filter({hasText:'Plasmid A'}).waitFor();
     await click('action_split_group');
+    await click('add_output');
     await fill('dest_1_label','Tracked dish'); await save();
     await selected('Tracked dish');
-    assert.equal(await page.locator('#action_split_group').count(),0);
+    assert.equal(await page.locator('#action_split_group').count(),1);
     await until(text('Earlier · G01')+' && '+text('Earlier · G02')+' && '+text('60% confluence')+' && '+text('Plasmid A'),
       'earlier records from both splits');
     await until('document.querySelector("#current_table").innerText.includes("From G01")','inherited Last observation');

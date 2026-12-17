@@ -1,12 +1,14 @@
 # Only a recorded archive of the current label hides a group. A hand-written
 # bracketed name is ordinary text. Reopened groups keep their labels.
-archive_original_sql <- "(SELECT json_extract(c.before_json,'$')
+archive_history_sql <- "SELECT a.group_id,a.rowid AS position,c.seq,
+    json_extract(c.before_json,'$') AS original,json_extract(c.after_json,'$') AS archived_label
   FROM events a JOIN event_corrections c ON c.correction_event_id=a.id
   JOIN event_details d ON d.event_id=a.id
-  WHERE a.group_id=g.id AND c.field='group_label'
-    AND json_extract(c.after_json,'$')=g.label COLLATE BINARY
-    AND json_extract(d.detail_json,'$.changes.archived')=1
-  ORDER BY c.seq DESC LIMIT 1)"
+  WHERE c.field='group_label' AND json_extract(d.detail_json,'$.changes.archived')=1"
+
+archive_original_sql <- paste0("(SELECT original FROM (",archive_history_sql,") a
+  WHERE a.group_id=g.id AND a.archived_label=g.label COLLATE BINARY
+  ORDER BY a.seq DESC LIMIT 1)")
 
 archive_base <- function(db,label) {
   row <- query(db,paste0("SELECT ",archive_original_sql," AS original
@@ -41,12 +43,15 @@ archive_candidates <- function(db,zone=display_zone()) {
     WHERE g.status='ended' AND ",archive_original_sql," IS NULL
     ORDER BY z.sort_at,g.label,g.id"))
   rows$ended <- local_day(rows$ended,zone)
-  taken <- c(stored_group_labels(db)$label,planned_label_keys(db))
+  stored <- stored_group_labels(db)
+  taken <- c(stored$label,planned_label_keys(db))
   rows$proposed <- archive_labels(rows$label,rows$id,taken)
   # A label becomes available only when every group using it is selected
   # and no pending plan still reserves it.
-  rows$key <- label_keys(rows$label)
-  rows$needed <- as.integer(table(taken)[rows$key])
+  stored$needed <- as.integer(table(taken)[stored$label])
+  claims <- split(stored,stored$id)[rows$id]
+  rows$previous <- vapply(claims,function(x) paste(x$name[x$previous],collapse=", "),"")
+  rows$reservations <- vapply(claims,function(x) json(x[c("label","needed")]),"")
   rows
 }
 

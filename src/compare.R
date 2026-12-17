@@ -112,6 +112,7 @@ compare_data <- function(db,group_id,zone) {
       LEFT JOIN event_details d ON d.event_id=e.id AND e.kind='treat'
       WHERE e.group_id IN (SELECT value FROM json_each(?))
         AND e.kind IN ('observe','feed','treat','split_group')
+        AND (e.kind!='split_group' OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id))
         AND json_extract(d.detail_json,'$.operation.kind') IS NOT 'end_treatment'
       ORDER BY ordered.sort_at,e.event_order",ids)
     # For an ancestor include only the transfer on this path, never an earlier

@@ -193,11 +193,17 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await click('tab_cultures');
   await click('action_passage');
   await page.locator('#use_planned').waitFor();
+  await tap('#rename_remaining > summary');
+  await fill('retained_label','Fixture A');
+  await waitText('#retained_label_status','Reserved for a planned group');
+  await fill('retained_label','Reserve dishes');
+  await waitText('#retained_label_status','available');
   await fill('dest_1_label','Fixture B');
   await fill('dest_1_quantity','6');
   await page.locator('#dest_1_label_status:not(:empty)').waitFor({state:'attached'});
   await tap('#use_planned');
   await waitValue('#dest_2_label','Fixture A');
+  assert.equal(await value('#retained_label'),'Reserve dishes');
   await waitValue('#dest_1_cells','9,100');
   assert.equal(await value('#dest_1_quantity'),'6');
   assert.equal(await value('#dest_2_quantity'),'3');
@@ -266,5 +272,33 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitValue('#vials','8');
   assert.equal(await value('#quantity'),'3');
   assert.equal(await value('#cells_per_vial'),'731');
+  await dismiss();
+
+  // A split plan supplies an amount for the first added group only. Both
+  // the form and Auto must respect the names reserved for the passage.
+  await start('split_group');
+  await change(field('quantity'),'2');
+  await savePlan();
+  await click('action_split_group');
+  await page.locator('#retained_label').waitFor();
+  assert.equal(await page.locator('.split-row').count(),0);
+  await fill('retained_label','Fixture A');
+  await waitText('#retained_label_status','Reserved for a planned group');
+  await fill('retained_label','G01');
+  await tap('#use_planned');
+  await waitValue('#dest_1_quantity','2');
+  assert.equal(await value('#retained_label'),'G01');
+  assert.equal(await value('#dest_1_label'),'');
+  await fill('dest_1_label','Fixture B');
+  await waitText('#dest_1_label_status','Reserved for a planned group');
+  assert.ok(await page.locator('#preview').isDisabled());
+  await tap('.split-editor .auto-label');
+  await waitText('#dest_1_label_status','available');
+  const plannedLabel=await value('#dest_1_label');
+  await fill('dest_1_quantity','1');
+  await tap('#use_planned');
+  await waitValue('#dest_1_quantity','2');
+  assert.equal(await value('#dest_1_label'),plannedLabel);
+  assert.equal(await page.locator('.split-row').count(),1);
   await dismiss();
 }

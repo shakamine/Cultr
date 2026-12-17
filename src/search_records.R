@@ -33,7 +33,8 @@ search_records <- function(db,a) {
   if (!is.null(a$search)) {
     # The logbook is small. Match literal text consistently across domains,
     # including UTF-8 notes. IDs and timestamps have their own filters.
-    text <- intersect(names(rows),c("label","original_label","group_label","linked_labels","source_labels",
+    text <- intersect(names(rows),c("label","original_label","previous_label","replacement_label",
+      "group_label","linked_labels","source_labels",
       "cell_line","clone","medium","freezing_medium","treatment","note","performed_by","editor",
       "field","previous","replacement","reason","stock_label","sample_label","storage_location","external_source",
       "plan_name","title","destinations","material","source","unit","area_source"))

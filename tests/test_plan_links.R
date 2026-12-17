@@ -241,7 +241,8 @@ test_plan_links <- function() {
   child <- result$children[[1]]$group_id
   save("end",group_id=child,occurred_at=at,quantity=1L)
   archive <- archive_candidates(db)
-  stopifnot(archive$needed[archive$id==child]==2L)
+  claim <- decode(archive$reservations[archive$id==child])[[1]]
+  stopifnot(claim$label=="unchanged",claim$needed==2L)
   commit_archive(db,archive,child)
   reject(check_labels(db,list(list(label="Unchanged"))),"reserved")
   plan_write(db,list(op="cancel",id=ids[3],revision=item(ids[3])$revision))

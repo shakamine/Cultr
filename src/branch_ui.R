@@ -1,7 +1,9 @@
-group_label_checks <- function(db,kind,ids,labels,base,parents,stored,planned,reserved,original=NULL) {
+group_label_checks <- function(db,kind,ids,labels,base,parents,stored,planned,reserved,original=NULL,
+                               other=character()) {
   keys <- label_keys(labels)
-  repeated <- duplicated(keys) | duplicated(keys,fromLast=TRUE)
-  used <- c(stored$label,planned)
+  other <- label_keys(other)
+  repeated <- duplicated(keys) | duplicated(keys,fromLast=TRUE) | keys %in% other
+  used <- c(stored$label,planned,other)
   keep <- vapply(parents,`[[`,"","label")
   replaced <- vapply(parents,`[[`,"","id")
   eligible <- vapply(keep,function(name)
@@ -17,7 +19,9 @@ group_label_checks <- function(db,kind,ids,labels,base,parents,stored,planned,re
         if (keys[i] %in% reserved) "reserved" else
         group_label_status(db,label,replaced,stored)
     message <- switch(status,empty="",saved="",long="Use at most 120 characters.",taken="Label already in use.",
-      reserved="Reserved for a planned group.",duplicate="Already used in another destination.",
+      reserved="Reserved for a planned group.",duplicate=if (kind=="split_group") "Already used in another row."
+        else if (kind=="passage" && ids[i]!="retained_label" && keys[i] %in% other)
+          "Already used for the remaining group." else "Already used in another destination.",
       reusable="Source label can be reused.",available="Label available.")
     if (nzchar(label) && kind!="thaw") previous <- label
     candidate <- tryCatch(next_group_label(db,previous,c(labels,proposed),used),cultr_error=function(e) NULL)
@@ -36,6 +40,29 @@ harvest_quantity_input <- function(row,pooled=FALSE,value=1L) {
   quantity_input(id,label,value,row$max_quantity %||% row$quantity,row_id=if (pooled) paste0(id,"_row"))
 }
 
+# The disclosure stays mounted when the count changes. A closed or hidden
+# field cannot rename the source or free its label for a destination.
+passage_rename_open <- function(f,input) {
+  n <- input$harvested
+  f$kind=="passage" && is.null(f$target) && isTRUE(input$rename_remaining) &&
+    isTRUE(n>0) && isTRUE(n<f$group$quantity) && n==floor(n)
+}
+
+passage_rename_input <- function(row,target) {
+  if (!is.null(target)) {
+    rename <- target$detail$changes$rename
+    if (!is.null(rename)) return(wide_field(div(class="recorded-rename","Remaining group · ",
+      tags$strong(rename_summary(rename)))))
+    return(NULL)
+  }
+  if (row$quantity<=1L) return(NULL)
+  conditionalPanel(sprintf("Number.isInteger(input.harvested) && input.harvested > 0 && input.harvested < %d",
+                           row$quantity),class="wide-field",
+    tags$details(id="rename_remaining",class="extra-fields",
+      tags$summary("Rename remaining"),
+      group_label_input("retained_label","New label (optional)",base=row$label)))
+}
+
 copy_destination <- function(input,i) {
   value <- function(key) input[[paste0("dest_",i,"_",key)]]
   mode <- value("mode")
@@ -51,7 +78,7 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
   tabPanel(title=paste("Destination",i),value=as.character(i),
     div(class=paste("vessel-scope destination",if (added) "added-destination"),
       field_grid(
-        wide_field(group_label_input(id("label"),base=source$label,value=label)),
+        wide_field(group_label_input(id("label"),base=source$label,value=label,locked=isTRUE(amounts$label_locked))),
         vessel_picker(id("vessel_id"),vessels,"Seed into",selected=amounts$vessel_id %||% source_vessel),
         vessel_quantity(id("quantity"),unit,amounts$quantity %||% 1L),
         wide_field(radioButtons(id("mode"),"Seeding method",inline=TRUE,selected=amounts$mode %||% "ratio",
@@ -94,19 +121,29 @@ split_row <- function(i,source,saved=NULL,added=FALSE) {
   prefix <- paste0("dest_",i,"_")
   div(id=paste0(prefix,"row"),class=paste("split-row",if (added) "added-destination"),
     role="group",`aria-label`=paste("Destination",i),
-    group_label_input(paste0(prefix,"label"),base=source$label,value=saved$label),
-    vessel_quantity(paste0(prefix,"quantity"),source$quantity_unit,saved$quantity %||% 1L,source$quantity-1L),
+    group_label_input(paste0(prefix,"label"),"New group label",base=source$label,value=saved$label,
+                      locked=isTRUE(saved$label_locked)),
+    quantity_input(paste0(prefix,"quantity"),tools::toTitleCase(unit_name(source$quantity_unit,TRUE)),
+                   saved$quantity %||% 1L),
     tags$button(type="button",class="group-link remove-split",`data-remove-split`=i,
       `aria-label`=paste("Remove destination",i),"Remove"))
 }
 
-split_inputs <- function(source,destinations=NULL) {
+split_inputs <- function(source,destinations=NULL,editing=FALSE,scheduled=FALSE,rename=NULL) {
   tags$section(class="destination-editor split-editor wide-field",
-    div(class="section-head",tags$h3("New groups"),actionButton("add_output","+ Add group")),
-    div(id="split_destinations",`data-quantity`=source$quantity,`data-available`=source$max_quantity,
-      if (length(destinations))
-        lapply(seq_along(destinations),function(i) split_row(i,source,destinations[[i]])) else split_row(1L,source)),
-    div(class="split-balance",`aria-live`="polite",textOutput("split_balance")))
+    `data-quantity`=source$quantity,`data-unit`=source$quantity_unit,`data-scheduled`=if (scheduled) "true",
+    div(class="section-head",tags$h3(if (editing) "Destinations" else "Groups"),
+        if (source$quantity>1L) actionButton("add_output","+ Add group")),
+    if (!is.null(rename)) div(class="recorded-rename",tags$strong(rename_summary(rename))),
+    if (!editing) div(class="retained-row",
+      group_label_input("retained_label","Original group label",base=source$label,value=source$label,suggest=FALSE),
+      div(tags$label(class="control-label",`for`="retained_quantity",
+                     tools::toTitleCase(unit_name(source$quantity_unit,TRUE))),
+          tags$output(id="retained_quantity",source$quantity)),
+      tags$button(type="button",id="restore_label",class="group-link",hidden=NA,"Restore label")),
+    div(id="split_balance",class="split-balance",role="status"),
+    div(id="split_destinations",
+      lapply(seq_along(destinations),function(i) split_row(i,source,destinations[[i]]))))
 }
 
 cell_count_table <- function(counts) {
@@ -137,18 +174,25 @@ allocation_values <- function(a) {
 
 split_balance <- function(changes) {
   paste(changes$remaining,"of",changes$quantity_before,
-        if (changes$remaining) "remain in the source group" else "remain · source group ends")
+        if (changes$remaining) ngettext(changes$remaining,"remains in the source group","remain in the source group")
+        else "remain · source group ends")
 }
 
 branch_history <- function(kind,changes) {
   allocations <- changes$allocations
   measurement <- changes$measurement
   tagList(
-    if (length(changes$sources)) data_table(c("Parent group","Harvested","Still in culture"),lapply(changes$sources,function(s)
-      tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(s$remaining)))),
+    if (length(changes$sources)) data_table(c("Parent group","Harvested","Still in culture"),
+      lapply(seq_along(changes$sources),function(i) {
+        s <- changes$sources[[i]]
+        remaining <- if (i==1L && !is.null(changes$rename))
+          paste(s$remaining,"·",changes$rename$replacement) else s$remaining
+        tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(remaining))
+      })),
     if (length(changes$successors)) data_table(c("Successor","Quantity"),lapply(changes$successors,function(s)
       tags$tr(tags$td(s$label),tags$td(s$quantity)))),
-    if (kind=="split_group") p(paste(changes$source,"·",split_balance(changes))),
+    if (kind=="split_group") p(paste(if (is.null(changes$rename)) changes$source else
+      rename_summary(changes$rename),"·",split_balance(changes))),
     if (!is.null(measurement$input$consumed_ml))
       p(paste(ml_to_microliters(measurement$input$consumed_ml), "µL taken for counting")),
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",
