@@ -30,6 +30,29 @@ write_transaction <- function(db, expr) {
   value
 }
 
+# Previews may run inside a larger write transaction. Always undo just the
+# proposed changes, including when validation aborts midway through a replay.
+with_preview <- function(db, expr) {
+  execute(db,"SAVEPOINT cultr_preview")
+  on.exit({
+    execute(db,"ROLLBACK TO cultr_preview")
+    execute(db,"RELEASE cultr_preview")
+  })
+  force(expr)
+}
+
+insert_event <- function(db,group_id,op,quantity,revision,ctx,now,medium=NULL) {
+  event <- new_id(db)
+  kind <- if (op$kind=="end_treatment") "treat" else op$kind
+  execute(db,"INSERT INTO events
+    (id,group_id,kind,occurred_at,recorded_at,actor_id,channel,client,performed_by,
+     target_quantity,revision_before,note,medium)
+    VALUES (?,?,?,?,?,'local_operator',?,?,?,?,?,?,?)",
+    event,group_id,kind,op$occurred_at %||% utc_minute(now),now,ctx$channel,ctx$client,
+    op$performed_by,quantity,revision,op$note,medium)
+  event
+}
+
 # SQLite header identifiers distinguish a current Cultr database from other
 # files before any persistent setting or application data is changed.
 cultr_id <- 0x43554c54L

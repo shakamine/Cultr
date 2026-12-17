@@ -4,6 +4,10 @@ source("src/ui.R")
 test_event_dates <- function() {
   zone <- "America/New_York"
   Sys.setenv(CULTR_TZ=zone)
+  mixed <- c("2026-01-01","2026-01-01T01:00:00Z","2026-11-01T05:30:00Z","2026-11-01T06:30:00Z",NA)
+  stopifnot(identical(local_day(mixed),c("2026-01-01","2025-12-31","2026-11-01","2026-11-01",NA)),
+            identical(local_day(mixed[1:2],"Asia/Tokyo"),rep("2026-01-01",2L)),
+            identical(local_day(character()),character()))
   stopifnot(identical(date_with_weekday(c("2026-12-18","2026-12-20")),c("2026-12-18 Fri","2026-12-20 Sun")))
   file <- tempfile(fileext=".sqlite")
   db <- open_database(file)

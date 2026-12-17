@@ -34,7 +34,7 @@ export_linked_plans <- function(db, ids, fields) {
       export_scalars,keys=c("planned_id","label"))
     item$amounts <- amounts(i$amounts,names(plan_amount_fields[[i$kind]]))
     if (i$kind=="passage" && length(i$amounts$outputs))
-      item$amounts$outputs <- lapply(i$amounts$outputs,amounts,keys=c("quantity","vessel_id","mode","dose"))
+      item$amounts$outputs <- lapply(i$amounts$outputs,amounts,keys=names(plan_output_fields))
     item
   })
 }

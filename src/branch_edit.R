@@ -175,10 +175,10 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     with_input_row(adjust(ids[i],out$quantity-old$quantity),destination=i)
     if (passage) {
       a <- ch$allocations[[i]]
-      execute(db,"UPDATE culture_groups SET vessel_id=?,medium=?,location=? WHERE id=?",
-        out$vessel_id,out$medium,out$location,ids[i])
-      if (!identical(old$treatment,out$treatment))
-        impacts <<- c(impacts,update_initial_treatment(db,ids[i],out$treatment))
+      execute(db,"UPDATE culture_groups SET vessel_id=?,medium=? WHERE id=?",
+        out$vessel_id,out$medium,ids[i])
+      for (field in c("location","treatment")) if (!identical(old[[field]],out[[field]]))
+        impacts <<- c(impacts,update_episode_condition(db,ids[i],field,out[[field]]))
       if (!identical(old$medium,out$medium)) for (child in split_medium_changes(db,ids[i])) {
         execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$id)
         impact(child,"Initial medium",child$previous,child$replacement)
@@ -191,5 +191,5 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   if (length(impacts)) fields[[1]]$impact <- impacts
   list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
        measurement=ch$measurement,allocations=ch$allocations,
-       group_ids=unique(c(group_ids,intersect(ids,old_ids),vapply(impacts,`[[`,"","group_id"))))
+       group_ids=unique(c(group_ids,intersect(ids,old_ids))))
 }

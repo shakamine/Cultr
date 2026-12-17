@@ -11,6 +11,7 @@ plan_amount_fields <- list(
   harvest_supernatant=list(quantity=int_field(),volume=positive_field,volume_unit=volume_display),
   end=list(quantity=int_field())
 )
+plan_output_fields <- destination$properties[c("quantity","vessel_id","mode","dose")]
 
 plan_amounts <- function(db,kind,value,n_destinations) {
   if (is.null(value)) return(NULL)
@@ -46,11 +47,10 @@ plan_amounts <- function(db,kind,value,n_destinations) {
     if (!is.list(outputs) || !is.null(names(outputs)) || length(outputs)!=max(1L,n_destinations))
       invalid("amounts","The destination list and planned quantities differ in length. Recheck each destination in Planned quantities.")
     # Null slots keep each entry aligned with its destination by position.
-    spec <- destination$properties[c("quantity","vessel_id","mode","dose")]
     outputs <- lapply(seq_along(outputs),function(index) {
       x <- outputs[[index]]
       if (is.null(x)) return(NULL)
-      out <- check(x,spec,paste("Destination",index))
+      out <- check(x,plan_output_fields,paste("Destination",index))
       if (!is.null(out$dose) && is.null(out$mode))
         invalid("amounts",sprintf("Choose Split ratio or Live cells as the seeding method for destination %d.",index))
       out

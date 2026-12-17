@@ -56,7 +56,7 @@ history_plan_amounts <- function(e,included) {
     register_group=list(quantity=e$target_quantity,vessel_id=e$vessel_id,seed_live_per_unit=e$details$seed_live_per_unit),
     observe=list(sampled_quantity=e$sampled_quantity),
     passage=list(harvested=op$harvested,outputs=lapply(op$outputs[included],function(d)
-      d[intersect(names(d),c("quantity","vessel_id","mode","dose"))])),
+      d[intersect(names(d),names(plan_output_fields))])),
     split_group=list(quantity=op$outputs[[1]]$quantity),
     harvest_cells=,harvest_supernatant={
       a <- list(quantity=op$quantity)

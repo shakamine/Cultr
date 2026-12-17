@@ -50,7 +50,7 @@ search_event_rows <- function(db,a) {
   rows$treatment_ids <- NULL
   rows$washed <- as.logical(rows$washed)
   rows$ongoing <- as.logical(rows$ongoing)
-  rows$day <- substr(local_time(rows$occurred_at,display_zone()),1,10)
+  rows$day <- local_day(rows$occurred_at)
   rows
 }
 
@@ -71,7 +71,7 @@ search_correction_rows <- function(db,a) {
       OR (c.field NOT IN ('passage','group_label') AND
         c.target_event_id IN (SELECT event_id FROM participants WHERE gid=?1))
     ORDER BY edit.recorded_at DESC,c.seq DESC"),a$group_id)
-  rows$day <- substr(local_time(rows$recorded_at,display_zone()),1,10)
+  rows$day <- local_day(rows$recorded_at)
   rows
 }
 
@@ -104,6 +104,6 @@ search_void_rows <- function(db,a) {
     WHERE ?1 IS NULL OR ?1 IN (SELECT value FROM json_each(v.affected_json)) OR
       ?1 IN (SELECT json_extract(value,'$.group_id') FROM json_each(v.record_json,'$.details.children'))
     ORDER BY v.voided_at DESC,v.rowid DESC",a$group_id)
-  rows$day <- substr(local_time(rows$voided_at,display_zone()),1,10)
+  rows$day <- local_day(rows$voided_at)
   rows
 }

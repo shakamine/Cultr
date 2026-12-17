@@ -204,6 +204,8 @@ help_content <- function() {
           "The time field opens if the entry has a time. For a registered group, edit its culture start. Other operation dates are fixed."),
         p("Changing the start in Register group or Thaw also changes it for groups split from that culture. ",
           label("Preview"), " lists the affected groups. Later records can limit how much of the inventory shown by ", label("Max"), " you can use."),
+        p("Location corrections follow Split groups up to the next Passage. For a treatment change, check ",
+          label("Affected records"), " for ongoing treatments and linked End treatment entries."),
         p("For Passage or Split, edit the destinations together. Adding a missed destination preserves the original date and sources. ",
           "Preview changes affecting later records or removing saved destinations. Resolve dependent records and scheduled items first.")),
       void = topic("Void a record",
@@ -310,7 +312,8 @@ help_content <- function() {
           label("Date range"), " or ", label("One plan"), ". To include undated items, use ", label("Select items"),
           " and ", label("Print selected"), ". In the preview, check ", label("Completed"), " under ", label("Include"),
           " to print completed items, even if you already selected them. Canceled items are always excluded."),
-        p("Choose the details and paper size, then use ", label("Print"), " to open the browser's print dialog. Printing leaves item status unchanged."))
+        p("The checklist keeps ", label("Ended"), " and ", label("Needs review"), " visible even when notes are hidden. ",
+          "Choose the paper size, then use ", label("Print"), " to open the browser's print dialog. Printing leaves item status unchanged."))
     ),
 
     compare = chapter("Compare",

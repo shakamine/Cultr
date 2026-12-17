@@ -537,9 +537,10 @@
       if (days.has(null)) preview.append(el('section','pe-unscheduled',el('h4','','Unscheduled'),
         div('pv-slots',...days.get(null).map(calendarItem))));
     }
-    // plan_draft_groups copies an unnamed destination only if its original
-    // passage is also copied with that destination. Follow-ups can come first.
-    function copyPreview(rows) {
+    // Resolve edited or copied destinations before displaying their follow-ups,
+    // which can appear first. Keep the original rows and save payload unchanged.
+    function previewRows(rows) {
+      if (mode==='new') return rows;
       const labels=new Map();
       rows.forEach((row,i)=>{
         const original=draft[i].source.destinations;
@@ -547,7 +548,7 @@
           if (!original?.some(o=>o.planned_id===d.planned_id && !o.label)) return;
           const source=byId(row.group_id)?.label || row.planned_label ||
             data.planned.find(g=>g.id===row.planned_id)?.label || 'Unassigned';
-          labels.set(d.planned_id,d.planned_label || destinationLabel(j,source,row.day));
+          labels.set(d.planned_id,d.planned_label || labels.get(d.planned_id) || destinationLabel(j,source,row.day));
         });
       });
       return rows.map(row=>labels.has(row.planned_id) ? {...row,planned_label:labels.get(row.planned_id)} : row);
@@ -557,7 +558,7 @@
         const items=draftItems(true);
         preview.replaceChildren(el('h3','','Calendar',el('span','pe-hint',
           items.length+(items.length===1?' draft item':' draft items'))));
-        return calendarPreview(copying ? copyPreview(items) : items);
+        return calendarPreview(previewRows(items));
       }
       const request=payload();
       const count=request.rows.length;
@@ -566,7 +567,7 @@
       preview.replaceChildren(el('h3','',name+' · '+count+(count===1?' item':' items')));
       if (mode==='new') return calendarPreview(request.rows);
       if (request.reason) preview.append(el('p','pe-hint',request.reason));
-      const after=copying ? copyPreview(request.rows) : request.rows;
+      const after=previewRows(request.rows);
       draft.forEach((r,i)=>{
         const source=div('pe-before');
         if (r.source.id) {

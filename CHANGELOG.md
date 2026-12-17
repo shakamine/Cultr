@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 4.1.1 · Corrections and plan previews
+
+- Apply location corrections to groups that inherited the location through Split. Preview changes to ongoing treatments and linked End treatment records before saving or voiding.
+- Show updated destination names on follow-up items during schedule edits. Keep **Ended** and **Needs review** visible on printed checklists.
+- Prioritize verified group IDs cited in Ask Cultr answers when several groups share a label.
+- Accept explicit default HTTP and HTTPS ports in server settings. Document how to preserve backup history and AI settings during [file-level recovery](docs/reference/recovery.md).
+
 ## 4.1.0 · Recording and navigation
 
 - Trace Thaw to the correct frozen stock in both Lineage views, including after a combined Freeze & Passage.

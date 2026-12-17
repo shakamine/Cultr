@@ -61,6 +61,8 @@ ai_pending_reads <- function(pending,calls,results) {
 ai_answer_references <- function(refs,answer) {
   if (length(refs)<=1L) return(refs)
   text <- paste0(" ",tolower(answer)," ")
+  tokens <- strsplit(text,"[^a-z0-9_-]+")[[1L]]
+  cited <- ai_values(refs,"group_id") %in% tokens
   labels <- tolower(ai_values(refs,"label"))
   matches <- lapply(unique(labels),function(label) {
     pos <- gregexpr(label,text,fixed=TRUE)[[1L]]
@@ -71,12 +73,14 @@ ai_answer_references <- function(refs,answer) {
     if (any(ok)) data.frame(label=label,start=pos[ok],end=after[ok])
   })
   hits <- do.call(rbind,matches)
-  if (is.null(hits)) return(list())
+  if (is.null(hits)) return(head(refs[cited],8L))
   # At the same start, consider "H11 [abcd1234]" before "H11". An occurrence
   # contained in an earlier match adds no new label. Keep separate mentions.
   hits <- hits[order(hits$start,-hits$end),]
   distinct <- !duplicated(cummax(hits$end))
-  head(refs[labels %in% hits$label[distinct]],8L)
+  # Full IDs take priority and disambiguate reused labels before the link limit.
+  other <- setdiff(hits$label[distinct],labels[cited])
+  head(c(refs[cited],refs[labels %in% other]),8L)
 }
 
 # One question per session. Only the final answer, its context and verified

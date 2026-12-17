@@ -108,7 +108,6 @@ apply_lifecycle <- function(db, plan, ctx, now) {
   changes <- plan$changes
   kind <- op$kind
   group_id <- op$group_id
-  event <- new_id(db)
   stock_id <- op$stock_id
   sample_id <- NULL
   children <- list()
@@ -122,9 +121,8 @@ apply_lifecycle <- function(db, plan, ctx, now) {
     children <- list(list(group_id = group_id, label = op$label, quantity = op$quantity))
   }
   quantity_before <- require_group(db, group_id)$quantity
-  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, group_id, kind, op$occurred_at %||% utc_minute(now),
-          now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity_before,
-          if (kind == "thaw") 0L else plan$expected_revision, op$note, NULL)
+  revision <- if (kind=="thaw") 0L else plan$expected_revision
+  event <- insert_event(db,group_id,op,quantity_before,revision,ctx,now)
   if (kind == "thaw") {
     if (!is.null(stock_id)) {
       execute(db, "UPDATE frozen_stocks SET remaining_vials=?, revision=revision+1 WHERE id=?", changes$vials_after, stock_id)
@@ -136,7 +134,9 @@ apply_lifecycle <- function(db, plan, ctx, now) {
         LEFT JOIN suspension_sources ss ON ss.suspension_id=s.id WHERE f.id=?",
         event,changes$source_group_id,group_id,stock_id)
     }
-  } else if (kind %in% c("correct", "harvest_supernatant")) {
+  } else if (kind=="correct") {
+    bump_edit_revisions(db,group_id,changes$impact)
+  } else if (kind=="harvest_supernatant") {
     execute(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=?", group_id)
   } else consume_parent(db, group_id, op$quantity)
 

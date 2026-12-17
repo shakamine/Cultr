@@ -67,6 +67,19 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
       if (event.message.custom?.['cultr-plan-clock']) event.preventDefault();
     });
   });
+  // Reusing a label must not make a pending item for the ended group look current.
+  const ended={group_id:'b',group_status:'ended'};
+  await render([item('old',{...ended,needs_review:true,notes}),item('current'),
+    item('kept',ended),item('review',{needs_review:true})]);
+  await tap('[data-plan-print=today]');
+  await tap('#pp-notes');
+  const labels=['Same · Ended · Needs review','Same','Same · Ended','Same · Needs review'];
+  assert.deepEqual(await find('.pp-pages .pp-group').allInnerTexts(),labels);
+  assert.equal(await find('.pp-pages .pp-note').count(),0);
+  await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
+  assert.deepEqual(await find('.pp-output .pp-group').allTextContents(),labels);
+  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+  await click('pp-close');
   await render(rows);
   // Keep the same scan line for operations and tasks, with and without badges.
   await fits(1920);

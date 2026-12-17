@@ -227,9 +227,16 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     assert.deepEqual(await targets(),[original,'Observation · Named copy · planned']);
     await click('pe-cancel');
 
-    // Shift the dates currently in the form, including newly added items.
+    // Naming an existing destination updates its follow-up only on the draft side.
     await open('Edit');
     assert.equal(await savedObservation.count(),0);
+    await change('.pe-row:first-child [name=destination_label]','B-01');
+    assert.equal(await followup.locator('.pv-group').innerText(),'B-01 · planned');
+    await click('pe-preview');
+    assert.deepEqual(await targets(),[original,'Observation · B-01 · planned']);
+    await click('pe-back');
+
+    // Shift the dates currently in the form, including newly added items.
     await tap('.pe-row:first-child .pe-clear');
     assert.equal(await first.inputValue(),'2027-01-10');
     await tap('.pe-row:nth-child(2) .pe-row-toggle');
@@ -247,6 +254,7 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await find('#plan_dialog').waitFor({state:'hidden'});
     await open('Edit');
     assert.deepEqual(await dates(),['2027-01-20','2027-01-21','2027-01-23','']);
+    assert.equal(await followup.locator('.pv-group').innerText(),'B-01 · planned');
     await click('pe-cancel');
 
     // An operator can remove the initial destination and decide on it later.

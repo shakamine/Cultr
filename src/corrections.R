@@ -202,46 +202,71 @@ plan_correction <- function(db,op,group,draft_id=NULL) {
   if (op$field %in% record_edit_fields[[target$kind]])
     return(plan_record_edit(db,op,group,target,draft_id))
   plan <- prepare_correction(db,op,group,target)
-  if (op$field %in% c(inventory_fields,"medium","occurred_at")) {
-    execute(db,"SAVEPOINT correction_review")
-    on.exit({
-      execute(db,"ROLLBACK TO correction_review")
-      execute(db,"RELEASE correction_review")
-    })
-    plan$changes$impact <- apply_correction(db,plan$changes,group$id,preview=TRUE)
+  with_preview(db,{
+    if (op$field %in% c(inventory_fields,"medium","location","occurred_at","treatment","ongoing"))
+      plan$changes$impact <- apply_correction(db,plan$changes,group$id)
+    plan$warnings <- correction_warnings(db,plan$changes)
+    plan
+  })
+}
+
+# A Split inherits earlier starts and stops. Use the same membership boundaries
+# as the inventory, including for a treatment that ended on just one branch.
+episode_treatments <- function(db,gid) {
+  groups <- records(query(db,"SELECT id,label,treatment FROM culture_groups
+    WHERE episode_id=(SELECT episode_id FROM culture_groups WHERE id=?) ORDER BY rowid",gid))
+  inventory_conditions(db,groups)
+}
+
+treatment_impacts <- function(db,gid,before,ids,include_owner=TRUE) {
+  after <- episode_treatments(db,gid)
+  selected <- function(g) Filter(function(t) t$id %in% ids,g$ongoing_treatments)
+  describe <- function(rows) {
+    if (length(rows)) paste(vapply(rows,function(t)
+      paste(t$treatment,local_time(t$occurred_at,display_zone(),disambiguate=TRUE),sep=" · "),""),
+      collapse=", ")
   }
-  plan$warnings <- correction_warnings(db,plan$changes)
-  plan
+  effects <- list()
+  for (i in seq_along(before)) {
+    g <- before[[i]]
+    if (!include_owner && g$id==gid) next
+    old <- selected(g)
+    new <- selected(after[[i]])
+    if (!identical(old,new)) effects[[length(effects)+1L]] <- list(group_id=g$id,label=g$label,
+      metric="Ongoing treatments",previous=describe(old),replacement=describe(new))
+  }
+  effects
 }
 
 # Update the current values and their read models in the same transaction as the audit entry.
 # Saved request payloads and all earlier correction entries remain immutable.
-apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=FALSE) {
+apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   id <- changes$target_event_id
   field <- changes$field
   kind <- changes$target_kind
   value <- changes$replacement
   if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
   if (field %in% c("note","confluence_pct")) return() # Supplied by the effective_* views.
+  treatment <- kind=="treat" && field %in% c("treatment","ongoing","occurred_at")
+  if (treatment) before <- episode_treatments(db,group_id)
   moved <- if (field=="occurred_at") revise_event_time(db,changes)
   if (field=="performed_by") execute(db,"UPDATE events SET performed_by=? WHERE id=?",value,id)
   if (field=="value_basis") execute(db,"UPDATE observations SET value_basis=? WHERE event_id=?",value,id)
   if (field=="scope") execute(db,"UPDATE observations SET scope=? WHERE event_id=?",value,id)
-  if (field=="location") execute(db,"UPDATE culture_groups SET location=? WHERE id=?",value,group_id)
   if (field=="medium") {
     execute(db,"UPDATE events SET medium=? WHERE id=?",value,id)
     if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)
   }
   impact <- NULL
+  if (field=="location") impact <- update_episode_condition(db,group_id,field,value)
   affects_medium <- field=="medium" || (field=="occurred_at" && kind=="feed") || "feed" %in% moved
   if (affects_medium && !defer_medium) {
-    impact <- changes$impact %||% lapply(split_medium_changes(db,group_id),function(row)
+    impact <- lapply(split_medium_changes(db,group_id),function(row)
       list(group_id=row$id,label=row$label,metric="Initial medium",
            previous=row$previous,replacement=row$replacement))
+    for (child in impact)
+      execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$group_id)
   }
-  if (preview) return(impact)
-  for (child in impact)
-    execute(db,"UPDATE culture_groups SET medium=?,revision=revision+1 WHERE id=?",child$replacement,child$group_id)
   if (field=="volume_ml") execute(db,"UPDATE harvest_samples SET volume_ml=? WHERE event_id=?",value,id)
   if (field=="sample_label") execute(db,"UPDATE harvest_samples SET label=? WHERE event_id=?",value,id)
   if (field=="stock_label") execute(db,"UPDATE frozen_stocks SET label=?,revision=revision+1 WHERE freeze_event_id=?",value,id)
@@ -275,5 +300,14 @@ apply_correction <- function(db, changes, group_id, preview=FALSE, defer_medium=
     if (field=="instrument") detail$changes$measurement$input$instrument <- value
   }
   write_detail(db,id,detail)
+  if (treatment) {
+    impact <- c(impact,treatment_impacts(db,group_id,before,id,include_owner=FALSE))
+    display <- function(x) if (field=="occurred_at") local_time(x,display_zone(),disambiguate=TRUE) else x
+    for (end in records(treatment_ends(db,id))) {
+      impact[[length(impact)+1L]] <- list(group_id=end$group_id,label=end$label,
+        metric=paste("End treatment",local_time(end$occurred_at,display_zone()),sep=" · "),
+        previous=display(changes$previous),replacement=display(value))
+    }
+  }
   impact
 }

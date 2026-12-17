@@ -130,9 +130,11 @@ quantity_rows <- array_field(schema_object(list(quantity=int_field()),"quantity"
 operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_field, event_id = id_field,
   field = string_field(values = names(edit_labels),description=paste(
     "Choose one field of the original event. Use replacement_at for culture_start on registration or occurred_at on Thaw, Observe, Feed, Treat, End treatment or Note.",
-    "For registration or Thaw, use replacement_text for group_label or initial_treatment and replacement_id for vessel_id or cell_line_id (registration or external Thaw only).",
+    "For registration or Thaw, use replacement_text for group_label, location or initial_treatment and replacement_id for vessel_id or cell_line_id (registration or external Thaw only).",
     "Use replacement_value for seed_live_per_unit on registration or cells_per_vial on Thaw.",
-    "Use destination_changes for destinations on Passage or Split.")), replacement_note = string_field(2000L),
+    "Use destination_changes for destinations on Passage or Split.",
+    "Location corrections also apply to descendants created by Split within the same episode.")),
+  replacement_note = string_field(2000L),
   replacement_pct = list(type = "number", minimum = 0, maximum = 100), reason = string_field(2000L),
   replacement_text=string_field(2000L), replacement_at=performed_field, replacement_volume_ml=positive_field,
   replacement_washed=list(type="boolean"), replacement_ongoing=list(type="boolean"),

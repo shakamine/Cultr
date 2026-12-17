@@ -260,7 +260,7 @@ treatment_starts <- function(db,ids) {
 }
 
 treatment_ends <- function(db,id) {
-  query(db,"SELECT e.id,'end_treatment' AS kind,e.occurred_at,e.sort_at,g.label
+  query(db,"SELECT e.id,e.group_id,'end_treatment' AS kind,e.occurred_at,e.sort_at,g.label
     FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
     JOIN event_details d ON d.event_id=e.id
     JOIN json_each(d.detail_json,'$.operation.treatment_ids') ids
@@ -518,8 +518,8 @@ preview_operation <- function(db, op) {
 draft_hash <- function(plan) {
   payload <- list(operation=plan$operation, revision=plan$expected_revision)
   payload$versions <- plan$versions
-  # Linked plans can change independently of the group's revision.
-  if (plan$operation$kind=="void" || !is.null(plan$edit)) payload$review <- plan$changes
+  # A linked plan or a later Split can change the effects without touching the owner.
+  if (plan$operation$kind %in% c("void","correct")) payload$review <- plan$changes
   digest::digest(json(payload),algo="sha256",serialize=FALSE)
 }
 
@@ -562,10 +562,7 @@ apply_operation <- function(db, op, revision, ctx, now) {
   } else {
     quantity <- query(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=? RETURNING quantity", id)$quantity
   }
-  event <- new_id(db)
-  stored_kind <- if (kind=="end_treatment") "treat" else kind
-  execute(db, "INSERT INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", event, id, stored_kind, op$occurred_at %||% utc_minute(now),
-          now, "local_operator", ctx$channel, ctx$client, op$performed_by, quantity, revision, op$note, op$medium)
+  event <- insert_event(db,id,op,quantity,revision,ctx,now,medium=op$medium)
   if (kind=="register_group" && !is.null(op$seed_live_per_unit))
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(seed_live_per_unit=op$seed_live_per_unit)))
   if (kind=="feed" && isTRUE(op$washed))
@@ -628,7 +625,7 @@ commit_draft <- function(db, draft_id, key, ctx) {
     if (!identical(op,plan$operation))
       cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
     history_edit <- op$kind=="void" || !is.null(plan$edit)
-    if (history_edit && draft_hash(plan)!=d$payload_hash)
+    if (op$kind %in% c("void","correct") && draft_hash(plan)!=d$payload_hash)
       cultr_error("CONFLICT","The effects of this edit changed. Preview again.","draft_id")
     change <- if (op$kind=="void") apply_planned_void(db,plan,ctx) else
       if (!is.null(plan$edit)) apply_planned_edit(db,plan,ctx) else

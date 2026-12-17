@@ -23,6 +23,14 @@ test_ai_loop <- function() {
             identical(ai_answer_references(rev(reused),"h11 [ABCD1234] ended."),reused[2]),
             identical(ai_answer_references(reused,"H11 [abcd1234] and H11."),reused),
             identical(ai_answer_references(reused,"H11 remains active."),reused[1]))
+  # An explicit ID can identify an older passage beyond the eight-link limit.
+  passages <- lapply(sprintf("%032x",1:10),function(id) list(group_id=id,label="H11"))
+  cited <- passages[[10]]$group_id
+  answer <- paste0("H13 and H11 (",toupper(cited),").")
+  stopifnot(identical(ai_answer_references(c(refs[2],passages),answer),c(passages[10],refs[2])),
+            identical(ai_answer_references(passages,cited),passages[10]),
+            identical(ai_answer_references(passages,"H11"),passages[1:8]),
+            !length(ai_answer_references(passages,paste(h13,substr(cited,1,8),paste0(cited,"0")))))
   event <- save("note",group_id=h11,occurred_at="2026-01-02",note="Draft")$event_id
   endpoint <- list(id="local",label="Local",external=FALSE)
   s <- ai_defaults()
