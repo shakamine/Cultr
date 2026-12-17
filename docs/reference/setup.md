@@ -12,6 +12,8 @@ The launcher listens on the computer running R. To work from both a computer and
 
 ## Shiny Server user directories
 
+Cultr has no built-in user login. Limit access to trusted users and devices because both the web app and MCP can change shared records.
+
 Check the [Shiny Server configuration](https://docs.posit.co/shiny-server/) for the account running R. With `user_apps` or `user_dirs` and `run_as :HOME_USER:`, the directory owner runs the app. For example, as that user on the server, run the following once.
 
 ```sh
@@ -33,6 +35,16 @@ Sys.setenv(
 ```
 
 If the server runs apps under a shared account, ask the administrator to provision a library readable by that account and a separate writable database directory for each installation. If app profiles are disabled, configure the worker's R library path and environment before launch. Restart the worker after changes.
+
+### Optional deployment from Git
+
+For a Linux server using the per-user layout above, [deploy.sh](../../scripts/deploy.sh) transfers the committed revision over SSH. The remote account needs Bash, R, tar, flock, sha256sum, sqlite3 and shiny-server on its path. The acceptance worker also uses a systemd user service. Set the live URL to the full address of the published app, including its path. The installer derives the browser origin from it.
+
+```sh
+bash scripts/deploy.sh my-server live https://shiny.example.org/users/example/cultr/
+```
+
+The [installer](../../scripts/install-server.sh) manages the `~/ShinyApps/cultr` link and keeps data and releases under `~/.local/share/cultr`. Check the destination and take a backup before updating an existing installation. For an isolated test worker, follow the [server checks](checks.md#optional-server-checks).
 
 ## Data and time zone
 

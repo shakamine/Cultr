@@ -1,6 +1,6 @@
 # Developer checks
 
-Run from the project root after R setup. The R suites use temporary databases. The two Compare unit tests use Node.js.
+Run from the project root after R setup. The R suites use temporary databases. The Compare and chat history unit tests use Node.js.
 
 ```sh
 Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); options(warnPartialMatchDollar=TRUE); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
@@ -30,14 +30,31 @@ Run `python3 tests/ai_acceptance.py` with the browser dependencies above. It sta
 
 Use `python3 tests/probe.py` for the isolated connection probe. `python3 tests/branch_acceptance.py` uses the Codex CLI to exercise a browser write, receipt replay and a worker restart.
 
+## Optional server checks
+
+Use a server you control. Replace `my-server` with the SSH alias for the deployment account and the example URLs with the corresponding browser-facing addresses.
+
+```sh
+bash scripts/deploy.sh my-server acceptance
+python3 tests/server_acceptance.py my-server
+python3 tests/server_acceptance.py --live-read-only https://shiny.example.org/users/example/cultr/
+```
+
+The first two commands use the separate acceptance worker and disposable records. The last command checks an existing app in read-only mode. Keep live URLs and output with identifying information out of Git.
+
 ## M4 operational drills
 
-| Check | macOS local worker | Shared Shiny Server |
-| --- | --- | --- |
-| Concurrent tabs | Two Chrome tabs previewed changes at the same revision. One save succeeded. The other received a stale-preview error, saw the winning edit and saved a fresh preview. | Same result on the port 3838 user-directory route. MCP history contained exactly one winning feed and one subsequent reconciled feed. |
-| MCP retry | Two independent Codex clients sent the same freeze draft and request ID. Both obtained the same receipt. One stock was created, and a different payload with the same key returned `CONFLICT`. | Same result. The same request ID and draft still returned the original receipt after restoring and reopening the DB. |
-| Point-in-time recovery | A running worker was backed up, a marker was committed afterwards and a fresh worker opened the recovered DB at the same URL. The saved inventory, thaw provenance, history and receipt matched. The later marker was absent. | A temporary sibling of the live app used its deployed release and R library with separate synthetic data. Its route was withdrawn, workers drained, its data directory switched to the restored copy and the same URL republished. Chrome and Codex reopened it. |
+Run the drills locally or with a disposable sibling of an existing server installation. The shared command takes the parent URL of the Shiny user directory. It creates a temporary app, switches its data directory during recovery and removes the test route afterward.
 
-**Recovery scope.** Production received read-only client checks. The shared-server recovery switched a synthetic database. Replacing live records, recovery after host reboot or disk loss, and restoring from off-host media remain untested. After an uncertain write, retain its draft and request ID, look up the result, and retry that same pair if necessary. On a stale preview, reload the affected record and review a fresh preview before saving.
+```sh
+python3 tests/operational_acceptance.py
+python3 tests/operational_acceptance.py --shared-server my-server https://shiny.example.org/users/example/
+```
 
-See the [recovery procedure](recovery.md) and the [verification log](../verification.md) for the test environments and results by release.
+| Check | Expected result |
+| --- | --- |
+| Concurrent tabs | Two tabs preview the same revision. After one saves, the other must review a fresh preview. |
+| MCP retry | Two clients submitting the same draft and request ID receive one receipt and create one stock. Reusing the key with different input returns `CONFLICT`. |
+| Point-in-time recovery | After restoring the copy, verify inventory, provenance, history and the original receipt. A marker written after the backup must be absent. |
+
+See the [recovery procedure](recovery.md) and [verification record](../verification.md). These drills do not test disk loss or recovery from off-host storage.

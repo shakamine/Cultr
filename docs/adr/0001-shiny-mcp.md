@@ -1,6 +1,6 @@
 # ADR 0001 • One Shiny worker for the UI and MCP
 
-Accepted for local M0 on December 11, 2026. The deployment checks are recorded in [the verification report](../verification.md).
+Accepted for local M0 on December 11, 2026. See the [developer checks](../reference/checks.md) for local and hosted verification.
 
 A browser and Codex need the same durable operation service. Shiny can dispatch an app-relative HTTP request before rendering the UI. The M0 probe wraps the app object's HTTP handler and passes other trusted requests to Shiny. A browser session, second listener and additional application server are unnecessary. The hook is tested against pinned Shiny releases because it is part of the app object's implementation.
 
@@ -8,6 +8,6 @@ The transport implements the tools subset of MCP Streamable HTTP revision 2025-1
 
 The local probe connects to an unopened UI with a real Codex app-server thread, requests its discovered tools, previews a synthetic record, commits it twice, then checks SQLite, the Shiny page and a fresh worker. A direct app-server tool call uses Codex's MCP client without sending a prompt to a model. [Codex MCP configuration](https://developers.openai.com/codex/mcp/)
 
-The live deployment follows a Shiny Server user-directory convention on port 3838. The original rollout used a dedicated loopback service on port 43838. The shared server now runs the same worker and persistent DB using an app-local R startup profile. The configured HTTP origin is allowlisted. Trusted network access to the shared listener is an operational prerequisite. The synthetic acceptance instance retains a separate loopback listener.
+Shiny Server can run Cultr from a user directory with an app-local R startup profile. The operator supplies the browser-facing origin and a persistent database path. Keep the synthetic acceptance worker on a separate loopback listener with its own data. See [server setup](../reference/setup.md#shiny-server-user-directories).
 
 Shiny Server 1.5.20 creates a fresh worker-side WebSocket and supplies its private shared secret. A browser's external Host and Origin reach the R HTTP handler on an ordinary POST. Cultr therefore requires a same-origin POST for a one-use browser ticket and checks it before mounting any reactive business handlers. The internal WebSocket must match the worker's private port, loopback peer and Shiny shared secret. The direct local WebSocket uses the public Host and Origin allowlist. The browser ticket expires after 60 seconds and the single worker retains at most 128 unconsumed tickets. The business MCP endpoint uses the original HTTP headers directly. The ticket is a browser transport check, and reachability remains the trust boundary.

@@ -1,4 +1,4 @@
-"""Check the deployed test instance through SSH, including a real idle worker exit."""
+"""Exercise a dedicated acceptance instance over SSH or check a live URL read-only."""
 import argparse
 import json
 from contextlib import contextmanager
@@ -11,6 +11,12 @@ from urllib.request import Request, urlopen
 
 from acceptance import TOOLS, check_boundary, live_browser, seed, verify
 from codex_client import codex_client, reap
+
+
+def server_url(parser, url):
+    if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*/?", url):
+        parser.error("Use an HTTP or HTTPS URL without credentials, query or fragment.")
+    return url.rstrip("/") + "/"
 
 
 @contextmanager
@@ -62,16 +68,15 @@ def check_live_authority(base):
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("ssh_host")
-    p.add_argument("--live-read-only", action="store_true",
-                   help="Check the live UI and MCP reader without creating fixtures.")
+    p = argparse.ArgumentParser(description=__doc__)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument("ssh_host", nargs="?", metavar="SSH_ALIAS",
+                      help="Write fixtures to the dedicated acceptance instance via SSH.")
+    mode.add_argument("--live-read-only", metavar="LIVE_URL",
+                      help="Check the live UI and MCP reader without creating fixtures.")
     args = p.parse_args()
-    host = args.ssh_host
-    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
-        p.error("Use an SSH alias or host name.")
-    if args.live_read_only:
-        base = "http://shiny.example.org:3838/users/example/cultr/"
+    if args.live_read_only is not None:
+        base = server_url(p, args.live_read_only)
         check_live_authority(base)
         with codex_client(base + "mcp") as client:
             assert client.discover() == TOOLS
@@ -87,6 +92,9 @@ def main():
         subprocess.run(["node", "tests/browser.mjs", base, "read-only"], check=True)
         print("PASS: live Codex discovery and inventory read.")
         return
+    host = args.ssh_host
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
+        p.error("Use an SSH alias or host name.")
     base = "http://127.0.0.1:43839/acceptance/"
     with forward(host, 43839):
         group = seed(base)

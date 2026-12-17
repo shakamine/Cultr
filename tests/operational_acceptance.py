@@ -10,8 +10,8 @@ import tempfile
 from acceptance import check_boundary, commit, preview, seed
 from codex_client import codex_client
 from probe import free_port, shiny_worker
+from server_acceptance import server_url
 
-LAB = "http://shiny.example.org:3838/users/example/"
 REQUEST = "m4-freeze"
 
 
@@ -96,7 +96,7 @@ def local():
 
 
 @contextmanager
-def shared_site(host):
+def shared_site(host, apps_url):
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.@-]*", host):
         raise ValueError("Invalid SSH host.")
     helper = Path("tests/shared_drill.py").read_text()
@@ -109,14 +109,14 @@ def shared_site(host):
     if not re.fullmatch(r"cultr-m4-[a-z0-9_]{8}", token):
         raise ValueError("Unexpected rehearsal identifier.")
     try:
-        yield LAB + token + "/", lambda action: remote(action, token)
+        yield apps_url + token + "/", lambda action: remote(action, token)
     finally:
         remote("cleanup", token)
         print("Removed the synthetic server route and rehearsal files.", flush=True)
 
 
-def shared(host):
-    with shared_site(host) as (base, remote):
+def shared(host, apps_url):
+    with shared_site(host, apps_url) as (base, remote):
         check_boundary(base)
         result = exercise(base)
         remote("backup")
@@ -127,9 +127,11 @@ def shared(host):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--shared-server", metavar="SSH_ALIAS")
+    parser.add_argument("--shared-server", nargs=2, metavar=("SSH_ALIAS", "USER_APPS_URL"),
+                        help="Create a temporary sibling app under the supplied Shiny user directory URL.")
     args = parser.parse_args()
     if args.shared_server:
-        shared(args.shared_server)
+        host, apps_url = args.shared_server
+        shared(host, server_url(parser, apps_url))
     else:
         local()
