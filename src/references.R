@@ -55,7 +55,7 @@ refresh_vessel_history <- function(db,op,old) {
       if (a$vessel_id!=id) next
       if (name_changed) a$vessel <- op$name
       if (unit_changed) a$unit <- op$unit
-      if (area_changed) {
+      if (area_changed && !identical(a$culture_mode,"suspension")) {
         density <- if (!is.null(op$area_cm2) && !is.null(a$live_per_unit)) a$live_per_unit/op$area_cm2
         if (isTRUE(is.infinite(density))) invalid("area_cm2","Density exceeds the numeric range.")
         a["live_per_cm2"] <- list(density)

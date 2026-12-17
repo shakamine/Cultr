@@ -1,4 +1,42 @@
 # Shared form controls. Vessel units come from the selected master record.
+volume_per_vessel_input <- function(id="volume_per_vessel_ml",value=NULL) {
+  field <- numericInput(id,"Volume per vessel (mL)",value %||% NA,min=0,step="any")
+  htmltools::tagQuery(field)$find("input")$addAttrs(placeholder="Optional")$allTags()
+}
+
+culture_inputs <- function(prefix="",values=NULL,source=NULL) {
+  mode <- paste0(prefix,"culture_mode")
+  volume <- paste0(prefix,"volume_per_vessel_ml")
+  default <- source$volume_per_vessel_ml
+  div(class="wide-field culture-settings",
+    `data-source-vessel`=source$vessel_id,`data-source-volume`=default,
+    field_grid(
+      checkboxInput(mode,"Suspension culture",identical(values$culture_mode,"suspension")),
+      conditionalPanel(sprintf("input.%s === true",mode),
+        volume_per_vessel_input(volume,values$volume_per_vessel_ml),
+        if (!is.null(default)) tags$button(type="button",class="group-link use-source-volume",
+          `aria-controls`=volume,hidden=NA,paste("Use source volume ·",default,"mL")))))
+}
+
+culture_values <- function(input,prefix="",inherit=FALSE,editing=FALSE) {
+  checked <- input[[paste0(prefix,"culture_mode")]]
+  if (is.null(checked)) return(object())
+  suspension <- isTRUE(checked)
+  settings <- list(culture_mode=if (suspension) "suspension" else "adherent")
+  volume <- input[[paste0(prefix,"volume_per_vessel_ml")]]
+  if (suspension && !blank(volume)) settings$volume_per_vessel_ml <- volume
+  else if (editing) settings["volume_per_vessel_ml"] <- list(NULL)
+  else if (suspension && inherit) settings$clear_volume_per_vessel_ml <- TRUE
+  settings
+}
+
+culture_description <- function(group) {
+  if (!identical(group$culture_mode,"suspension")) return("Adherent")
+  volume <- group$volume_per_vessel_ml
+  if (is.null(volume)) return("Suspension")
+  paste("Suspension ·",volume,"mL per vessel")
+}
+
 medium_input <- function(media,id="medium",label="Medium",value=NULL,recent_label="Medium suggestions") {
   field <- textInput(id,label,value %||% "")
   initial <- if (is.list(media)) head(media$default,3L) else media
@@ -153,6 +191,17 @@ count_input <- function(id,label,value=NULL) {
     tags$label(class="control-label",id=paste0(id,"-label"),`for`=id,label),
     tags$input(id=id,type="text",class="form-control cell-count",autocomplete="off",
       value=if (is.numeric(value)) json(value) else value))
+}
+
+# Choose the display from the recorded metric, including after a mode change.
+observation_reading <- function(pct,live) {
+  if (!is.null(live)) tagList(cell_count(live)," ",tags$span(class="reading-unit","live cells/mL")) else paste0(pct,"%")
+}
+
+suspension_inputs <- function(volume=NULL) {
+  div(class="suspension-reading wide-field",
+    field_grid(count_input("live_cells_ml","Live cells/mL"),
+               volume_per_vessel_input(value=volume)))
 }
 
 history_scope <- function(event, group) {

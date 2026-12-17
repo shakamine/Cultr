@@ -18,6 +18,31 @@ last_observation_joins <- paste0("
     LEFT JOIN culture_groups observed ON observed.id=last.group_id
     LEFT JOIN effective_observations o ON o.event_id=last.id")
 
+# A backdated suspension reading can be older than the last percentage.
+# Reset the prefill at a mode change, following parents only up to each split.
+# The default sorts last so a deliberately blank observation stays blank.
+observation_volume_sql <- paste0("CASE WHEN g.culture_mode='suspension' THEN (",
+  membership_path("g.id"),", mode_change AS (
+    SELECT max(edit.rowid) AS boundary FROM path p
+    JOIN event_corrections c ON c.field IN ('culture_mode','destinations')
+    JOIN events edit ON edit.id=c.correction_event_id
+    WHERE (p.cutoff IS NULL OR edit.rowid<p.cutoff) AND (
+      (c.field='culture_mode' AND edit.group_id=p.gid) OR
+      (c.field='destinations' AND EXISTS (
+        SELECT 1 FROM json_each(c.before_json) b JOIN json_each(c.after_json) a
+          ON json_extract(a.value,'$.group_id')=json_extract(b.value,'$.group_id')
+        WHERE json_extract(a.value,'$.group_id')=p.gid AND
+          json_extract(a.value,'$.culture_mode') IS NOT json_extract(b.value,'$.culture_mode'))))
+  ), candidates AS (
+    SELECT r.effective_volume_ml AS volume,e.sort_at,e.rowid AS position
+    FROM path p JOIN ordered_events e ON e.group_id=p.gid
+    JOIN effective_observations r ON r.event_id=e.id
+    WHERE r.live_cells_ml IS NOT NULL AND (p.cutoff IS NULL OR e.rowid<p.cutoff)
+      AND e.rowid>coalesce((SELECT boundary FROM mode_change),0)
+    UNION ALL SELECT g.volume_per_vessel_ml,NULL,NULL
+  ) SELECT volume FROM candidates ORDER BY sort_at DESC,position DESC LIMIT 1
+) END AS observation_volume_ml")
+
 # Each Passage destination has its own initial treatment. Use the original
 # child ID as its start ID, even after a split or an edit to other destinations.
 inventory_conditions <- function(db,rows) {
@@ -134,11 +159,15 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL) {
     if (ended && isTRUE(show_archived)) paste0(archive_original_sql," IS NOT NULL AS archived,"),
     "e.id AS episode_id, e.cell_line_id, l.name AS cell_line, l.clone,
     e.passage, e.passage_source, e.started_at, e.started_on, e.start_precision,
-    v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
+    g.vessel_id, v.name AS vessel, v.unit AS quantity_unit, v.area_cm2, g.quantity, g.treatment, g.location,
+    g.culture_mode,g.volume_per_vessel_ml,
     COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
               ORDER BY f.sort_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
     g.status, g.revision, last.occurred_at AS last_observed_at, o.scope AS last_scope,
     o.sampled_quantity AS last_sampled_quantity, o.effective_pct AS last_confluence_pct,
+    o.effective_live_cells_ml AS last_live_cells_ml,o.effective_volume_ml AS last_volume_per_vessel_ml,
+    o.total_live_cells AS last_total_live_cells,
+    ",observation_volume_sql,",
     o.value_basis AS last_value_basis, last.group_id AS last_observation_group_id,
     observed.label AS last_observation_group_label,
     (",membership_path("g.id"),", feeds(id) AS (
@@ -367,6 +396,11 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
         AND NOT EXISTS (SELECT 1 FROM visible v WHERE v.id=e.id)
   )
   SELECT e.*, d.detail_json, o.confluence_pct AS original_confluence_pct, o.effective_pct AS confluence_pct,
+    o.effective_live_cells_ml AS live_cells_ml,o.total_live_cells,
+    CASE WHEN e.kind IN ('register_group','thaw') THEN owner.culture_mode
+      WHEN o.live_cells_ml IS NOT NULL THEN 'suspension' WHEN o.confluence_pct IS NOT NULL THEN 'adherent' END AS culture_mode,
+    CASE WHEN e.kind IN ('register_group','thaw') THEN owner.volume_per_vessel_ml
+      ELSE o.effective_volume_ml END AS volume_per_vessel_ml,
     o.scope, o.sampled_quantity, o.value_basis, owner.label AS owner_label, v.rename_only,
     p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at",
     # Passage number and label edits on a shared transfer belong to one child.
@@ -483,7 +517,18 @@ group_history <- function(db,id) {
 }
 
 # A combined entry shares the group and time checks with its primary record.
+has_reading <- function(op) !is.null(op$confluence_pct) || !is.null(op$live_cells_ml)
+
 observation_defaults <- function(op,group) {
+  if (identical(group$culture_mode,"suspension")) {
+    if (!is.null(op$confluence_pct) || is.null(op$live_cells_ml))
+      invalid("live_cells_ml","Enter live cells/mL for this suspension group.")
+  } else {
+    if (!is.null(op$live_cells_ml) || is.null(op$confluence_pct))
+      invalid("confluence_pct","Enter confluence for this adherent group.")
+    if (!is.null(op$volume_per_vessel_ml))
+      invalid("volume_per_vessel_ml","Volume per vessel only applies to suspension readings.")
+  }
   if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
     invalid("sampled_quantity",inventory_limit("observe",group$label,op$occurred_at,group$quantity,op$sampled_quantity))
   op$scope <- op$scope %||% "representative"
@@ -518,6 +563,8 @@ plan_operation <- function(db, op, draft_id=NULL) {
       invalid("cell_line_id", "Select an existing cell line or add it under Reference data.")
     destination_vessel(db, op$vessel_id)
     if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Supply either a start date or a start date and time.")
+    settings <- culture_settings(op)
+    op[names(settings)] <- settings
     changes <- list(label = op$label, quantity_before = 0L, quantity_after = op$quantity)
   } else {
     group <- require_group(db, op$group_id)
@@ -526,11 +573,12 @@ plan_operation <- function(db, op, draft_id=NULL) {
     check_time(db,group,op,structural=FALSE)
     if (kind == "observe") {
       op <- observation_defaults(op,group)
-    } else if (kind %in% c("feed","treat") && !is.null(op$confluence_pct)) {
-      shared <- c("group_id","occurred_at","confluence_pct","performed_by",names(observation_options))
+    } else if (kind %in% c("feed","treat") && has_reading(op)) {
+      shared <- c("group_id","occurred_at","performed_by",observation_keys)
       observation <- observation_defaults(c(list(kind="observe"),op[intersect(shared,names(op))]),group)
-    } else if (kind=="feed" && any(names(observation_options) %in% names(op))) {
-      invalid("confluence_pct","Enter confluence to record observation details with Feed.")
+    } else if (kind %in% c("feed","treat") && any(observation_keys %in% names(op))) {
+      if (group$culture_mode=="suspension") invalid("live_cells_ml","Enter live cells/mL to record observation details.")
+      invalid("confluence_pct","Enter confluence to record observation details.")
     }
     changes <- list(label = group$label, quantity_before = group$quantity, quantity_after = group$quantity,
                     events_added = 1L + !is.null(observation),
@@ -600,8 +648,8 @@ apply_operation <- function(db, op, revision, ctx, now) {
     precision <- if (!is.null(op$started_at)) "second" else if (!is.null(op$started_on)) "date" else "unknown"
     execute(db, "INSERT INTO episodes VALUES (?,?,?,?,?,?,?)", episode, op$cell_line_id,
             op$started_at, op$started_on, precision, op[["passage"]], NULL)
-    execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)", id, episode, op$label,
-            op$vessel_id, op$quantity, op$medium, op$treatment, op$location)
+    execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)", id, episode, op$label,
+            op$vessel_id, op$quantity, op$medium, op$treatment, op$location,op$culture_mode,op$volume_per_vessel_ml)
     quantity <- op$quantity
   } else {
     quantity <- query(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=? RETURNING quantity", id)$quantity
@@ -612,14 +660,14 @@ apply_operation <- function(db, op, revision, ctx, now) {
   if (kind=="feed" && isTRUE(op$washed))
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(operation=list(kind="feed",washed=TRUE))))
   if (kind %in% c("treat","end_treatment")) {
-    op$confluence_pct <- NULL
+    op[observation_keys] <- NULL
     detail <- list(operation=op)
     if (kind=="treat") detail$changes <- list(treatment=op$treatment)
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   }
   if (kind == "observe")
-    execute(db, "INSERT INTO observations VALUES (?,?,?,?,?)", event, op$confluence_pct, op$scope,
-            op$sampled_quantity, op$value_basis)
+    execute(db, "INSERT INTO observations VALUES (?,?,?,?,?,?,?)", event, op$confluence_pct, op$scope,
+            op$sampled_quantity, op$value_basis,op$live_cells_ml,op$volume_per_vessel_ml)
   list(kind = kind, entity_id = id, event_id = event, revision = revision + 1L)
 }
 

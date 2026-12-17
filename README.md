@@ -15,7 +15,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 - **Cultures and History** — Save observations and feeds for several groups together, or record a passage from the grid or list. Track treatment duration, vessel counts and frozen stock. Preview how corrections affect later entries.
 - **Group labels** — Use Regroup to rename or split a group. During a partial passage, give the backup a new label and keep the original name on the next passage. Search by former labels and release names by archiving ended groups.
-- **Lineage and Compare** — Trace passages, splits, freezes and thaws on a timeline or family tree. Compare opens with up to three matches. Plot confluence or live cell density over time.
+- **Lineage and Compare** — Trace a culture on a timeline or family tree. Compare up to three recent matches automatically. Plot confluence or cell density for adherent groups, and live cells/mL or total live cells for suspension groups.
 - **Plans** — Reuse records from History or Compare, shift dates from Day 0 and check the draft against your calendar. Print checklists and link planned work to results.
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.
 
@@ -40,10 +40,16 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
   <img src="docs/demo/tree-phone.png" width="19%" align="top" alt="H13 in Family tree on a phone">
 </p>
 
-**Compare**
+**Compare · Adherent cultures**
 <p>
   <img src="docs/demo/compare.png" width="77%" align="top" alt="Confluence for H11 and three past groups aligned by days since start">
   <img src="docs/demo/compare-phone.png" width="20%" align="top" alt="The same confluence comparison on a phone">
+</p>
+
+**Compare · Suspension cultures**
+<p>
+  <img src="docs/demo/suspension.png" width="74%" align="top" alt="Live cells per mL in two suspension groups, C02 and C01, by elapsed day">
+  <img src="docs/demo/suspension-phone.png" width="23%" align="top" alt="Total live cells for the same groups on a phone. C02 has no total on day 2 because its volume was left blank.">
 </p>
 
 **New schedule**
@@ -76,9 +82,11 @@ The Model Context Protocol (MCP) server starts with Shiny independently. [Set up
 
 Choose **Options → Backup & restore → Load demo data** to generate fictional records and plans around today's date in the lab time zone. **This replaces the entire database for all users.** Cultr requires two confirmations and saves a **Before reset** backup first.
 
-To keep the demo separate, [generate a new SQLite file](docs/reference/setup.md#demo-database).
+To keep the demo separate, [generate a new SQLite file](docs/reference/setup.md#demo-database). Try **C02 → Compare** to switch between concentration and total live cells.
 
 ## Setup
+
+**Upgrading from Cultr 4?** Use the [offline converter included in Cultr 5](docs/reference/upgrade.md) to create a new database from a standalone backup. Keep the original for rollback.
 
 Use R 4.6.x with Firefox 121+, Google Chrome 117+, Microsoft Edge 117+ or Safari 17.4+.
 

@@ -1,5 +1,13 @@
 branch_kinds <- c("passage","split_group")
 
+culture_settings <- function(op,default_mode="adherent") {
+  settings <- list(culture_mode=op$culture_mode %||% default_mode)
+  settings$volume_per_vessel_ml <- op$volume_per_vessel_ml
+  if (!is.null(settings$volume_per_vessel_ml) && !identical(settings$culture_mode,"suspension"))
+    invalid("volume_per_vessel_ml","Volume per vessel applies only to suspension cultures.")
+  validate_fields(settings,schema_object(culture_fields))
+}
+
 is_rename_only <- function(detail) {
   !is.null(detail$changes$rename) && !length(detail$operation$outputs)
 }
@@ -56,26 +64,6 @@ previous_labels_sql <- "SELECT r.group_id,r.rowid AS position,
 
 group_has_rename <- function(db,id) {
   nrow(query(db,paste0("SELECT 1 FROM (",previous_labels_sql,") WHERE group_id=? LIMIT 1"),id))>0L
-}
-
-# Resolve a handoff once, when the children have IDs. A later Archive can
-# change the displayed label and another destination can reuse the old text.
-label_recipient_id <- function(detail,db=NULL,event=NULL) {
-  rename <- detail$changes$rename
-  if (!isTRUE(rename$transferred)) return(NULL)
-  if (!is.null(rename$recipient_id)) return(rename$recipient_id)
-  children <- detail$children
-  # For a pre-release handoff without an ID, only the original receipt
-  # still has the labels at creation. Never guess from edited names.
-  if (!is.null(event)) {
-    receipt <- query(db,"SELECT result_json FROM operation_results
-      WHERE json_extract(result_json,'$.event_id')=? AND json_extract(result_json,'$.kind')='passage'",event)
-    children <- if (nrow(receipt)) decode(receipt$result_json[1])$children
-  }
-  labels <- vapply(children,`[[`,"","label")
-  pos <- match(label_keys(rename$previous),label_keys(labels))
-  if (is.na(pos)) invalid("outputs","The original label recipient could not be identified.")
-  children[[pos]]$group_id
 }
 
 stored_group_labels <- function(db) {
@@ -239,6 +227,11 @@ missing_seeding_amounts <- function(op) {
   vapply(Filter(function(d) is.null(d$dose),op$outputs),`[[`,"","label")
 }
 
+pool_mode_warning <- function(sources) {
+  modes <- vapply(sources,function(s) s$culture_mode %||% "adherent","")
+  if (length(unique(modes))>1L) list("Mixed culture modes. Check destinations.")
+}
+
 allocation_warnings <- function(changes) {
   if (!is.null(changes$shortfall)) return(list(changes$shortfall))
   allocations <- Filter(function(a) !is.null(a$dose), changes$allocations)
@@ -285,7 +278,8 @@ passage_amounts <- function(db,op,sources) {
   allocations <- lapply(seq_along(op$outputs),function(i) with_input_row({
     d <- op$outputs[[i]]
     vessel <- destination_vessel(db,d$vessel_id)
-    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,vessel$area_cm2,concentration),
+    area <- if (!identical(d$culture_mode,"suspension")) vessel$area_cm2
+    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,area,concentration),
                         error=function(e) invalid("dose",conditionMessage(e)))
     c(d,list(vessel=vessel$name,unit=vessel$unit),amounts)
   },destination=i))
@@ -309,15 +303,27 @@ passage_amounts <- function(db,op,sources) {
   c(list(parents=parents,measurement=measured,allocations=allocations),totals)
 }
 
-# Service requests may omit the two inherited conditions. Snapshot their
-# effective values once so an edit can explicitly clear them later.
+destination_fields <- function(d) d[intersect(names(destination$properties),names(d))]
+
+# Resolve defaults once, always from the primary source. A recorded blank
+# must stay blank when a later correction recalculates the allocations.
 passage_outputs <- function(rows,source) {
   condition <- function(value,default) if (identical(value,"")) NULL else value %||% default
-  lapply(rows,function(d) {
+  lapply(seq_along(rows),function(i) with_input_row({
+    d <- rows[[i]]
     d$medium <- condition(d$medium,source$current_medium)
     d$location <- condition(d$location,source$location)
-    d[intersect(names(destination$properties),names(d))]
-  })
+    settings <- culture_settings(d,source$culture_mode %||% "adherent")
+    d$culture_mode <- settings$culture_mode
+    if (!is.null(d$clear_volume_per_vessel_ml)) {
+      if (!isTRUE(d$clear_volume_per_vessel_ml) || !is.null(d$volume_per_vessel_ml))
+        invalid("clear_volume_per_vessel_ml","To clear the volume, set the flag to true and omit the volume.")
+      d$clear_volume_per_vessel_ml <- NULL
+    } else if (d$culture_mode=="suspension" && identical(d$vessel_id,source$vessel_id)) {
+      d$volume_per_vessel_ml <- d$volume_per_vessel_ml %||% source$volume_per_vessel_ml
+    }
+    destination_fields(d)
+  },destination=i))
 }
 
 update_allocation <- function(db,child,a) {
@@ -373,7 +379,8 @@ plan_branch <- function(db,op) {
         check_time(db,parent,op)
       }
       versions[[parent$id]] <- parent$revision
-      sources[[i]] <- c(s,list(label=parent$label,remaining=parent$quantity-s$harvested))
+      sources[[i]] <- c(s,list(label=parent$label,remaining=parent$quantity-s$harvested,
+                               culture_mode=parent$culture_mode))
     }
     rename <- retained_name_change(db,g,op,sources[[1]]$remaining)
     eligible <- c(exhausted_source_ids(sources),if (!is.null(rename)) g$id)
@@ -383,9 +390,10 @@ plan_branch <- function(db,op) {
     changes <- c(list(sources=sources,destination_passage=passage_for_destination(g)),
                  passage_amounts(db,resolved,sources))
     changes$rename <- rename
-    warnings <- allocation_warnings(changes)
+    warnings <- c(allocation_warnings(changes),pool_mode_warning(sources))
     if (!is.null(op$freeze)) {
       validate_stock(db,op$freeze)
+      changes$stock_culture_mode <- g$culture_mode
       if (is.null(op$freeze$label)) warnings <- c(warnings,list("Missing stock label"))
     }
   } else if (kind=="split_group") {
@@ -412,9 +420,11 @@ insert_branch_destination <- function(db,event,detail,template,i,child=new_id(db
     insert_episode(db,episode,template$cell_line_id,detail$operation$occurred_at,passage,
       if (!is.null(template$passage)) "Parent passage + 1" else if (!is.null(passage)) "Reported at passage")
   }
-  execute(db,"INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)",child,episode,d$label,
+  settings <- culture_settings(if (seeding) d else template)
+  execute(db,"INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)",child,episode,d$label,
           d$vessel_id %||% template$vessel_id,d$quantity,if (seeding) d$medium else template$current_medium,
-          if (seeding) d$treatment else template$treatment,if (seeding) d$location else template$location)
+          if (seeding) d$treatment else template$treatment,if (seeding) d$location else template$location,
+          settings$culture_mode,settings$volume_per_vessel_ml)
   # The inherit_group_passage trigger copies a corrected passage when the
   # split relation is inserted, including an explicit unknown.
   sources <- detail$changes$sources %||% list(list(group_id=template$id))
@@ -440,8 +450,9 @@ apply_branch <- function(db,plan,ctx,now) {
   if (kind=="passage") {
     template$destination_passage <- op$destination_passage
     suspension_id <- new_id(db)
-    op$outputs <- passage_outputs(op$outputs,template)
-    conditions <- template[intersect(c("cell_line_id","passage","destination_passage","current_medium","location"),names(template))]
+    op$outputs <- lapply(changes$allocations,destination_fields)
+    conditions <- template[intersect(c("cell_line_id","passage","destination_passage","current_medium","location",
+                                       "vessel_id","culture_mode","volume_per_vessel_ml"),names(template))]
     execute(db,"INSERT INTO suspensions VALUES (?,?,?,?)",suspension_id,event,changes$parents,json(conditions))
     for (s in sources) {
       execute(db,"INSERT INTO suspension_sources VALUES (?,?,?)",suspension_id,s$group_id,s$harvested)
@@ -453,10 +464,13 @@ apply_branch <- function(db,plan,ctx,now) {
     execute(db,"UPDATE culture_groups SET label=? WHERE id=?",changes$rename$replacement,source_id)
 
   detail <- list(operation=op,changes=changes,suspension_id=suspension_id)
-  if (!is.null(op$freeze)) detail$stock_id <- insert_stock(db,event,op$freeze)
+  if (!is.null(op$freeze)) detail$stock_id <- insert_stock(db,event,op$freeze,template$culture_mode)
   detail$children <- lapply(seq_along(op$outputs),function(i) insert_branch_destination(db,event,detail,template,i))
-  if (isTRUE(changes$rename$transferred))
-    detail$changes$rename$recipient_id <- label_recipient_id(detail)
+  if (isTRUE(changes$rename$transferred)) {
+    labels <- vapply(detail$children,`[[`,"","label")
+    pos <- match(label_keys(changes$rename$previous),label_keys(labels))
+    detail$changes$rename$recipient_id <- detail$children[[pos]]$group_id
+  }
   execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   result <- list(kind=kind,entity_id=source_id,event_id=event,children=detail$children,suspension_id=suspension_id)
   result$stock_id <- detail$stock_id

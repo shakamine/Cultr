@@ -46,14 +46,22 @@ lineage_scale <- function(groups,zone) {
        ticks=format(ticks,fmt,tz=zone),dates=format(ticks,"%Y-%m-%d",tz=zone))
 }
 
-lineage_event_label <- function(e,stocks,zone) {
+lineage_event_label <- function(e,stocks,zone,formatted=FALSE) {
+  action <- if (e$kind=="passage") "Freeze & Passage" else lineage_kind(e$kind)
+  header <- paste(local_time(e$occurred_at,zone),action,sep=" · ")
+  if (e$kind=="observe") {
+    scope <- paste0(gsub("_"," ",e$scope),
+      if (!is.null(e$sampled_quantity)) paste(" ·",e$sampled_quantity,"sampled"))
+    if (formatted) return(tagList(header," · ",observation_reading(e$confluence_pct,e$live_cells_ml),
+      if (!is.null(e$volume_per_vessel_ml)) tagList(paste0(" · ",e$volume_per_vessel_ml," mL/vessel · "),
+        cell_count(e$total_live_cells)," total")," · ",scope))
+    reading <- if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"%") else paste(e$live_cells_ml,"live cells/mL")
+    return(paste(header,reading,scope,sep=" · "))
+  }
   value <- switch(e$kind,
-    observe=paste0(e$confluence_pct,"% · ",gsub("_"," ",e$scope),
-                   if (!is.null(e$sampled_quantity)) paste(" ·",e$sampled_quantity,"sampled")),
     feed=e$medium %||% "Medium unknown",
     freeze=,passage=stocks[[e$stock_id]])
-  action <- if (e$kind=="passage") "Freeze & Passage" else lineage_kind(e$kind)
-  paste(c(local_time(e$occurred_at,zone),action,value),collapse=" · ")
+  paste(c(header,value),collapse=" · ")
 }
 
 # Put descendants next to their source and draw later branches above earlier
@@ -167,7 +175,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
         if (arrival$kind=="passage" && !is.null(arrival$stock_id))
           p(paste("Frozen stock ·",stocks[[arrival$stock_id]]))),
       lapply(current$markers,function(e) record(e,p(class=paste("lineage-event",e$marker_kind),
-        e$description,if (identical(e$id,current$exit_event_id)) " · Ended"))),
+        lineage_event_label(e,stocks,zone,formatted=TRUE),if (identical(e$id,current$exit_event_id)) " · Ended"))),
       if (!is.null(current$exit_event_id) && !current$exit_event_id %in% vapply(current$markers,`[[`,"","id"))
         record(records[[current$exit_event_id]],p(culture_icon(current$exit_kind,inline=TRUE),
                                                    paste("Ended",local_time(current$exit_at,zone),
@@ -205,10 +213,11 @@ lineage_timeline <- function(groups,edges,id,zone) {
         lapply(g$markers,function(e) {
           label <- e$description
           pos <- scale$at(e$sort_at)
-          tags$span(class=paste("lineage-point",e$marker_kind,if (pos>75) "near-end"),
+          tags$span(class=paste("lineage-point",e$marker_kind),
             `data-lineage-event`=e$marker_kind,`data-stock-id`=e$stock_id,style=sprintf("left:%.7f%%",pos),title=label,
             tags$span(class="sr-only",label),
-            if (e$kind=="observe") tags$span(class="lineage-value",`aria-hidden`="true",paste0(e$confluence_pct,"%")))
+            if (e$kind=="observe") tags$span(class="lineage-value",`aria-hidden`="true",
+              observation_reading(e$confluence_pct,e$live_cells_ml)))
         })))
   })
   tagList(

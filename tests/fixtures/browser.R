@@ -30,6 +30,20 @@ browser_fixture <- function(path,scenario) {
     tomorrow <- as.character(as.Date(Sys.time(),tz=display_zone())+1L)
     plan_write(db,list(op="save",mode="new",rows=list(list(kind="task",title="Review",day=tomorrow))))
   }
+  if (scenario=="suspension-entry") {
+    group$culture_mode <- "suspension"
+    group$volume_per_vessel_ml <- 3.5
+    group$label <- "G02"
+    second <- save("register_group",group)$entity_id
+    group$volume_per_vessel_ml <- 2
+    group$label <- "G03"
+    third <- save("register_group",group)$entity_id
+    today <- as.character(as.Date(Sys.time(),tz=display_zone()))
+    plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind="observe",day=today,time="09:00",group_id=data$observation$group_id),
+      list(kind="observe",day=today,time="10:00",group_id=second,amounts=list(sampled_quantity=1L)),
+      list(kind="observe",group_id=third))))
+  }
   if (scenario=="quick-entry") {
     other <- group
     other$label <- "G02"

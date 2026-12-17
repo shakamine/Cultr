@@ -1,8 +1,14 @@
 # Cultr versions
 
-Cultr uses **major.minor.patch**. A major version marks a fundamental workflow or data model redesign, a minor version adds a feature, and a patch corrects existing behavior. Reset the lower numbers when the major or minor number changes.
+Cultr uses **major.minor.patch**. A major version marks a fundamental workflow or data model redesign. A minor version adds a feature. Bug fixes and code simplifications that preserve behavior use patch releases, such as 5.0.1. Reset the lower numbers when the major or minor number changes.
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
+
+## 5.0.0 · Suspension cultures
+
+- Choose a culture mode at registration, Thaw or each Passage destination. Correct it in History while preserving earlier readings and frozen stock.
+- Record live cells/mL and optional medium volume per vessel in Observe, Feed or Treat. Compare concentration or total live cells across groups. Review the same values in search, exports, Ask Cultr and MCP.
+- Cultr 5 opens and restores only format 2 databases. The included [offline converter](docs/reference/upgrade.md) creates a new file from a standalone Cultr 4 backup and leaves the original unchanged.
 
 ## 4.4.0 · Group views and treatment duration
 

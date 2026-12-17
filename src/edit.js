@@ -8,7 +8,8 @@ $(function () {
     const mode = form.querySelector('.thaw-edit #performed_mode');
     const thawDate = mode && (mode.matches('.edit-changed') || form.querySelector('#performed_day.edit-changed') ||
       (mode.open && mode.querySelector('.edit-changed #performed_clock')));
-    form.classList.toggle('edit-preview', saved.length < Number(form.dataset.savedRows) || !!structural || !!thawDate);
+    const culture = form.querySelector('.culture-settings .edit-changed');
+    form.classList.toggle('edit-preview', saved.length < Number(form.dataset.savedRows) || !!structural || !!thawDate || !!culture);
   }
   $(document).on('shiny:bound', '.thaw-edit details.optional-time', function () {
     const initial = this.open;

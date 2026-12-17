@@ -87,14 +87,40 @@ $(function () {
   const metric=el('div','cm-metric');
   metric.setAttribute('role','group');
   metric.setAttribute('aria-label','Chart metric');
-  function setDensity(value) {
-    session.density=value;
+  const metrics={confluence_pct:'Confluence',density:'Cell density',live_cells_ml:'Live cells/mL',total_live_cells:'Total live cells'};
+  const defaultMetric=()=>ref.culture_mode==='suspension'?'live_cells_ml':'confluence_pct';
+  function setMetric(value) {
+    session.metric=value;
+    countReadings();
     renderChart();
     renderTable(false);
   }
-  const confluence=button('Confluence',()=>setDensity(false));
-  const density=button('Cell density',()=>setDensity(true));
-  metric.append(confluence,density);
+  function hasReading(id) {
+    const e=events.get(id);
+    const field=session.metric==='density'?'confluence_pct':session.metric;
+    return e?.kind==='observe' && Number.isFinite(e[field]);
+  }
+  function countReadings() {
+    for (const g of groups.values()) g.observations=g.event_ids.filter(hasReading).length;
+  }
+  function setupMetrics() {
+    const available=new Set(ref.culture_mode==='suspension' ?
+      ['live_cells_ml','total_live_cells'] : ['confluence_pct','density']);
+    // Earlier readings keep their own units after a mode correction.
+    for (const id of ref.event_ids) {
+      const e=events.get(id);
+      if (e?.live_cells_ml!=null) { available.add('live_cells_ml'); available.add('total_live_cells'); }
+      if (e?.confluence_pct!=null) available.add('confluence_pct');
+    }
+    if (!available.has(session.metric) || session.mode!==ref.culture_mode) session.metric=defaultMetric();
+    session.mode=ref.culture_mode;
+    metric.replaceChildren(...Array.from(available,k=>{
+      const b=button(metrics[k],()=>setMetric(k));
+      b.dataset.metric=k;
+      return b;
+    }));
+    countReadings();
+  }
   const axis=el('div','cm-axis');
   axis.setAttribute('role','group');
   axis.setAttribute('aria-label','Time axis');
@@ -174,7 +200,8 @@ $(function () {
   const hint=el('div','cm-hint');
   hint.append(el('span','cm-different-key','Different from reference'),
     button('Reset to defaults',()=>{
-      session.density=false;
+      session.metric=defaultMetric();
+      countReadings();
       setOpacity('1');
       settings=defaults(); save(); renderChart(); renderTable(); renderPanel();
     },'group-link'));
@@ -367,7 +394,7 @@ $(function () {
       mark(cell,k);
     }
     const readings=tr.insertCell();
-    if (session.density) {
+    if (session.metric==='density') {
       const seed=g.density.some(p=>p.kind==='seeding');
       const end=g.density.some(p=>p.kind==='passage');
       readings.textContent=seed && end?'Both':seed?'Seeding':end?'Passage':'—';
@@ -385,8 +412,8 @@ $(function () {
     return results;
   }
   function renderTable(reset=true,results=matchingGroups()) {
-    header.lastElementChild.textContent=session.density?'Density':'Obs.';
-    header.lastElementChild.title=session.density?'Available density points':'Observation count';
+    header.lastElementChild.textContent=session.metric==='density'?'Density':'Obs.';
+    header.lastElementChild.title=session.metric==='density'?'Available density points':'Observations with '+metrics[session.metric];
     results.sort(compareRows);
     sort.value=settings.sort;
     const count=Object.keys(session.filters).length;
@@ -446,7 +473,7 @@ $(function () {
     const seen=new Set(ref.event_ids);
     for (const g of results.sort((a,b)=>compareRows(a,b,'match'))) {
       if (settings.axis==='elapsed' && hasStart(ref) && !hasStart(g)) continue;
-      if (!g.event_ids.some(id=>!seen.has(id) && events.get(id)?.kind==='observe')) continue;
+      if (!g.event_ids.some(id=>!seen.has(id) && hasReading(id))) continue;
       session.selected.set(g.id,palette[session.selected.size+1]);
       for (const id of g.event_ids) seen.add(id);
       if (session.selected.size===3) break;
@@ -455,7 +482,7 @@ $(function () {
   function emphasize(id) {
     // Keep visible curves readable when the pinned group needs Calendar.
     const visible=!id || ((!hasStart(ref) || settings.axis==='calendar' || hasStart(groups.get(id))) &&
-      (!session.density || groups.get(id).density.length));
+      (session.metric==='density'?groups.get(id).density.length:groups.get(id).observations));
     chart.highlight(visible?id:null);
     for (const item of legend.querySelectorAll('[data-series]')) {
       item.classList.toggle('cm-dim',!!id && item.dataset.series!==id);
@@ -470,9 +497,9 @@ $(function () {
       pinned=pinned===g.id?null:g.id;
       emphasize(pinned);
     },'cm-pin');
-    const count=session.density?g.density.length:g.observations;
+    const count=session.metric==='density'?g.density.length:g.observations;
     pin.title=(g.reference?'Reference · ':'')+g.display+' · '+count+
-      (session.density?' density point':' observation')+(count===1?'':'s')+' · Click to pin or release';
+      (session.metric==='density'?' density point':' observation')+(count===1?'':'s')+' · Click to pin or release';
     pin.setAttribute('aria-label','Highlight '+g.display);
     if (g.reference) item.classList.add('cm-primary');
     pin.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch') emphasize(g.id);});
@@ -496,10 +523,10 @@ $(function () {
       series.push(group);
     }
     const axis=hasStart(ref)?settings.axis:'calendar';
-    plot.setAttribute('aria-label',session.density?'Cell density':'Observed confluence');
-    confluence.setAttribute('aria-pressed',String(!session.density));
-    density.setAttribute('aria-pressed',String(session.density));
-    if (session.density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));
+    const density=session.metric==='density';
+    plot.setAttribute('aria-label',session.metric==='confluence_pct'?'Observed confluence':metrics[session.metric]);
+    for (const b of metric.children) b.setAttribute('aria-pressed',String(session.metric===b.dataset.metric));
+    if (density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));
     else key.replaceChildren(el('span','cm-measured','Measured'),el('span','cm-estimate','Estimate'));
     elapsed.disabled=!hasStart(ref);
     elapsed.setAttribute('aria-pressed',String(axis==='elapsed'));
@@ -514,11 +541,10 @@ $(function () {
       message.textContent='Start unknown · '+hidden.map(g=>g.display).join(', ')+'.';
       message.append(button('Show on calendar',()=>setAxis('calendar'),'group-link'));
     }
-    if (session.density) {
-      const missing=included.filter(g=>!g.density.length);
-      if (missing.length && missing.length<included.length) {
-        message.append(el('div','','No density data · '+missing.map(g=>g.display).join(', ')));
-      }
+    const missing=included.filter(g=>density?!g.density.length:!g.observations);
+    if (missing.length && missing.length<included.length) {
+      const reason=density?'No density data':'No matching observations';
+      message.append(el('div','',reason+' · '+missing.map(g=>g.display).join(', ')));
     }
     message.hidden=!message.childNodes.length;
     const offset=legend.scrollLeft;
@@ -527,7 +553,7 @@ $(function () {
       session.selected.clear();pinned=null;renderChart();paintRows();
     },'group-link'));
     legend.scrollLeft=offset;
-    chart.update({series:included,events,axis,zone,density:session.density,treat:settings.treat,feed:settings.feed,
+    chart.update({series:included,events,axis,zone,metric:session.metric,treat:settings.treat,feed:settings.feed,
       onOpen:id=>Shiny.setInputValue('compare_record',id,{priority:'event'})});
     emphasize(pinned);
   }
@@ -535,7 +561,7 @@ $(function () {
   document.addEventListener('cultr-count-format',()=>{
     if (!ref) return;
     renderTable(false);
-    if (session.density) renderChart();
+    if (session.metric!=='confluence_pct') renderChart();
   });
   Shiny.addCustomMessageHandler('cultr-compare',snapshot=>{
     const changed=ref?.id!==snapshot.reference;
@@ -555,9 +581,10 @@ $(function () {
     for (const e of events.values()) e.group_label=groups.get(e.group_id)?.display || e.group_label;
     const firstVisit=!sessions.has(ref.id);
     if (firstVisit) sessions.set(ref.id,{
-      selected:new Map(),opacity:'1',next:0,search:'',filters:{},expanded:false,collapsed:false,density:false
+      selected:new Map(),opacity:'1',next:0,search:'',filters:{},expanded:false,collapsed:false
     });
     session=sessions.get(ref.id);
+    setupMetrics();
     setOpacity(session.opacity);
     for (const id of session.selected.keys()) if (!groups.has(id)) session.selected.delete(id);
     if (changed || !groups.has(pinned)) pinned=null;

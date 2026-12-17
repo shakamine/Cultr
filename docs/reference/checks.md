@@ -9,6 +9,8 @@ node tests/compare_chart.mjs
 node tests/ai_history.mjs
 ```
 
+To repeat the cross-release conversion check, run `Rscript --vanilla tests/test_upgrade.R` from a full checkout. This test uses unmodified Cultr 4.4.0 from Git history to create disposable data and verify rollback. The [Cultr 5 converter](upgrade.md) itself needs only the configured release and a standalone backup. The conversion and copy checks need a temporary directory on a filesystem that permits hard links. Set `PYTHON` to your Python 3 executable if needed.
+
 ## Browser checks
 
 Install Python 3, Node.js 20+, pnpm and Google Chrome. Make sure `Rscript` and `node` are on the command path. Set `CULTR_CHROME` to the executable path for a custom Chrome installation.
@@ -19,6 +21,8 @@ python3 tests/m12_acceptance.py
 ```
 
 This runner starts a local Shiny worker and a fresh temporary database for each scenario. It covers routine entry, editing and voiding, History, branching, schedules and follow-ups, Compare, export and Help. No running app or Codex CLI is required. Use `python3 tests/m12_acceptance.py --help` to list individual scenarios. To repeat just the schedule draft from History, run `python3 tests/m12_acceptance.py history-plan`.
+
+For suspension cultures, run the individual scenarios `suspension-groups`, `suspension-entry` and `suspension-compare`. They exercise desktop and phone layouts.
 
 Set `CULTR_TRACES` to a local directory to capture a failed scenario or `CULTR_SCREENSHOTS` for supported layout checks. Diagnostic files can contain page contents and requests. Use disposable data. To inspect a saved trace, run `pnpm --dir tests exec playwright show-trace ../.local/traces/history-plan.zip` with the path to your trace.
 

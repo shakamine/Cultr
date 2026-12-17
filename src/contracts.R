@@ -13,8 +13,16 @@ performed_field <- string_field(25L, paste("Local date YYYY-MM-DD, or", instant_
 date_field <- string_field(10L, "Calendar date, YYYY-MM-DD.")
 note_fields <- list(note = string_field(2000L), performed_by = string_field())
 confluence_field <- list(type = "number", minimum = 0L, maximum = 100L)
+positive_field <- list(type = "number", exclusiveMinimum = 0)
+nonnegative_field <- list(type = "number", minimum = 0)
+culture_fields <- list(culture_mode=string_field(values=c("adherent","suspension")),
+  volume_per_vessel_ml=c(positive_field,list(description="Optional default medium volume per suspension vessel in mL.")))
+suspension_reading <- list(
+  live_cells_ml=c(nonnegative_field,list(description="Live cells/mL for a suspension group. On Feed or Treat, adds a separate observation.")),
+  volume_per_vessel_ml=c(positive_field,list(description="Medium volume per vessel at this observation, in mL. Omit if unknown.")))
 observation_options <- list(scope = string_field(values = c("representative", "group_estimate")),
   sampled_quantity = int_field(), value_basis = string_field(values = c("estimate", "measured")))
+observation_keys <- c("confluence_pct",names(suspension_reading),names(observation_options))
 optional_confluence <- c(confluence_field, list(description = paste(
   "If supplied, also save a separate observation. The default is a representative estimate.",
   "The note belongs only to the primary record.")))
@@ -32,14 +40,14 @@ operation_schemas <- list(
   register_group = operation_schema("register_group", c(list(label = string_field(), cell_line_id = id_field,
     vessel_id = id_field, quantity = int_field(), passage = int_field(0L),
     started_at = instant_field, started_on = date_field, medium = string_field(),
-    treatment = string_field(), location = string_field()), note_fields),
+    treatment = string_field(), location = string_field()), culture_fields, note_fields),
     c("label", "cell_line_id", "vessel_id", "quantity")),
   observe = operation_schema("observe", c(list(group_id = id_field, occurred_at = performed_field,
-    confluence_pct = confluence_field), observation_options, note_fields),
-    c("group_id", "occurred_at", "confluence_pct")),
+    confluence_pct = confluence_field), suspension_reading, observation_options, note_fields),
+    c("group_id", "occurred_at")),
   feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = performed_field,
     medium = string_field(), washed = list(type="boolean",default=FALSE),
-    confluence_pct = optional_confluence), observation_options, note_fields), c("group_id", "occurred_at")),
+    confluence_pct = optional_confluence), suspension_reading, observation_options, note_fields), c("group_id", "occurred_at")),
   note = operation_schema("note", c(list(group_id = id_field, occurred_at = performed_field),
     note_fields), c("group_id", "occurred_at", "note"))
 )
@@ -50,8 +58,7 @@ for (type in c("cell_line","vessel")) {
     c(list(reference_id=id_field,reason=string_field(2000L)),original$properties[-1]),
     c("reference_id",setdiff(unlist(original$required),"kind")))
 }
-positive_field <- list(type = "number", exclusiveMinimum = 0)
-nonnegative_field <- list(type = "number", minimum = 0)
+operation_schemas$observe$oneOf <- list(list(required=list("confluence_pct")),list(required=list("live_cells_ml")))
 array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItems = min, maxItems = max, items = items)
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
   mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, medium = string_field(),
@@ -59,6 +66,9 @@ destination <- schema_object(list(label = string_field(), vessel_id = id_field, 
   ongoing = list(type="boolean",description="Keep this destination's initial treatment active until End treatment. Defaults to false.")),
   c("label","vessel_id","quantity","mode"))
 inherited_destination_fields <- c("medium","location")
+destination$properties <- c(destination$properties,culture_fields,
+  list(clear_volume_per_vessel_ml=list(type="boolean",enum=list(TRUE),
+    description="Set true to suppress the same-vessel default. Omit volume_per_vessel_ml when clearing it.")))
 for (field in inherited_destination_fields) {
   destination$properties[[field]]$minLength <- 0L
   destination$properties[[field]]$description <- "Omit to inherit from the source. Use an empty string to clear."
@@ -84,7 +94,7 @@ operation_schemas$treat <- operation_schema("treat", c(source_fields,list(
   treatment=string_field(description="One treatment entry. Repeated treatments are separate events."),
   ongoing=list(type="boolean",default=FALSE,description="Keep this entry active until End treatment."),
   confluence_pct=optional_confluence),
-  note_fields),c(names(source_fields),"treatment"))
+  suspension_reading, observation_options, note_fields),c(names(source_fields),"treatment"))
 operation_schemas$end_treatment <- operation_schema("end_treatment", c(source_fields,list(
   treatment_ids=array_field(c(id_field,list(description="An ongoing_treatments entry ID for this group.")))),
   note_fields),c(names(source_fields),"treatment_ids"))
@@ -105,7 +115,7 @@ operation_schemas$thaw <- operation_schema("thaw", c(list(stock_id = id_field,
   cell_line_id = id_field, passage = int_field(0L), occurred_at = performed_field,
   vials = int_field(), label = string_field(), vessel_id = id_field, quantity = int_field(),
   cells_per_vial = nonnegative_field, medium = string_field(), treatment = string_field(), location = string_field()),
-  counter_fields, note_fields),
+  culture_fields, counter_fields, note_fields),
   c("occurred_at", "vials", "label", "vessel_id", "quantity"))
 operation_schemas$thaw$oneOf <- list(
   list(required = list("stock_id"), `not` = list(anyOf = lapply(c("external_source","cell_line_id","passage"),
@@ -120,6 +130,7 @@ for (kind in harvest_kinds) {
 }
 operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field()), "quantity")
 edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
+  culture_mode="Culture mode",live_cells_ml="Live cells/mL",volume_per_vessel_ml="Volume per vessel (mL)",
   occurred_at="Performed at",value_basis="Value basis",
   medium="Medium",washed="Washed",location="Culture location",treatment="Treatment",ongoing="Keep active",
   instrument="Counter or method",
@@ -138,6 +149,7 @@ operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_fi
     "Choose one field of the original event. Use replacement_at for culture_start on registration or occurred_at on Thaw, Observe, Feed, Treat, End treatment or Note.",
     "For registration or Thaw, use replacement_text for group_label, location or initial_treatment and replacement_id for vessel_id or cell_line_id (registration or external Thaw only).",
     "Use replacement_value for seed_live_per_unit on registration or cells_per_vial on Thaw.",
+    "For registration or Thaw use replacement_text for culture_mode. On observations use replacement_value for live_cells_ml. Use replacement_volume_ml or clear_value for volume_per_vessel_ml.",
     "Use destination_changes for destinations on Passage or Split.",
     "Location corrections also apply to descendants created by Split within the same episode.")),
   replacement_note = string_field(2000L),
@@ -209,7 +221,8 @@ read_catalog <- list(
            passage_min = int_field(0L), passage_max = int_field(0L),
            started_from = date_field, started_to = date_field,
            fields=array_field(string_field(values=c("id","label","cell_line","clone","passage","status",
-             "vessel","quantity","quantity_unit","started_on","started_at","last_observed_at",
+             "vessel","vessel_id","quantity","quantity_unit","started_on","started_at","last_observed_at",
+             "culture_mode","volume_per_vessel_ml","last_live_cells_ml","last_volume_per_vessel_ml","last_total_live_cells",
              "last_confluence_pct","last_feed_at","medium","treatment","recent_treatments",
              "ongoing_treatments","location"))),
            sort=string_field(values=unname(culture_sorts))), page_fields)),

@@ -86,6 +86,7 @@ stock_source <- function(stock,zone,sources=NULL) {
       tagList(if (i>1L) " + ",link(sources[[i]]$id,sources[[i]]$label))))
     else link(stock$source_group_id,stock$source_label),
     tags$span(title="Passage at freezing",paste(if (pooled) "Pooled ·" else "·",short_passage(stock))),
+    if (identical(stock$culture_mode,"suspension")) tags$small("Suspension culture at Freeze"),
     tags$small("Frozen ",tags$time(datetime=day,date_with_weekday(day))))
 }
 
@@ -197,7 +198,7 @@ lifecycle_history <- function(kind, detail, unit) {
       paste(c("External vials",ch$source,paste(ch$vials_used,"thawed")),collapse=" · ") else
       paste(stock_display(ch$stock_label, detail$operation$stock_id), "·", ch$vials_before, "vials before thaw →", ch$vials_after, "remaining")
     return(tagList(p(origin), p(paste(ch$destination, "·", ch$occupied_units,
-      unit_name(ch$quantity_unit, ch$occupied_units != 1))),
+      unit_name(ch$quantity_unit, ch$occupied_units != 1),"·",culture_description(ch))),
       vial_count_details(ch)))
   }
   if (kind == "freeze")

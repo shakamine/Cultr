@@ -70,7 +70,7 @@ export_correction <- function(ch, events, group_ids, fields, destination_rows=NU
   if (is.null(target)) return(NULL)
   out <- export_scalars(ch,c("target_event_id","field","reason","previous_unit","replacement_unit"))
   if (field=="destinations") {
-    keep <- c("group_id","label","vessel_id","quantity","mode","dose","medium",
+    keep <- c("group_id","label","vessel_id","quantity","mode","dose","medium",names(culture_fields),
               if (fields$storage) "location",if (fields$treatment) c("treatment","ongoing"))
     visible <- function(rows) lapply(Filter(function(x) x$group_id %in% group_ids,rows),export_scalars,keys=keep)
     out$previous <- visible(ch$previous)
@@ -121,7 +121,7 @@ export_measurement <- function(m) {
 }
 
 export_conditions <- function(group,fields) {
-  out <- list(medium=group$medium)
+  out <- export_scalars(group,c("medium",names(culture_fields)))
   if (fields$treatment) out$treatment <- group$treatment
   if (fields$storage) out$location <- group$location
   out
@@ -171,7 +171,7 @@ export_records <- function(db, events, group_ids, fields) {
   destination_rows <- export_destination_rows(db,ids,fields)
   # A transfer at the boundary can have an owner outside the selected paths.
   owners <- vapply(events,`[[`,"","group_id")
-  meta <- query(db,"SELECT g.id,g.medium,g.treatment,g.location,v.unit AS quantity_unit
+  meta <- query(db,"SELECT g.id,g.medium,g.treatment,g.location,g.culture_mode,g.volume_per_vessel_ml,v.unit AS quantity_unit
     FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id
     WHERE g.id IN (SELECT value FROM json_each(?))",json(as.list(unique(c(group_ids,owners)))))
   groups <- records(meta)
@@ -207,7 +207,8 @@ export_records <- function(db, events, group_ids, fields) {
       out$live_basis <- "recorded"
     }
     if (kind=="observe") out <- c(out,export_scalars(e,
-      c("confluence_pct","value_basis","scope","sampled_quantity")))
+      c("confluence_pct","live_cells_ml","volume_per_vessel_ml","total_live_cells","value_basis","scope","sampled_quantity")))
+    if (!is.null(e$stock_culture_mode)) out$stock_culture_mode <- e$stock_culture_mode
     if (kind=="feed") {
       out["medium"] <- list(e$medium)
       out$washed <- isTRUE(op$washed)
@@ -258,6 +259,10 @@ export_field_definitions <- function() list(
   washed="Whether a wash was recorded with this feed.",
   treatment="Initial condition or dated treatment. For ongoing entries, treatment_ids on end_treatment references the Passage destination group ID or the Treat event ID. Repeated entries are distinct.",
   confluence_pct="Confluence as a percentage from 0 to 100. A freeze can record confluence with well equivalents.",
+  culture_mode="Adherent or suspension at group setup. The stock_culture_mode field records the mode at Freeze.",
+  live_cells_ml="Live cells per mL. An observation is independent of a transfer counter reading.",
+  volume_per_vessel_ml="Medium volume per vessel in mL. Group defaults and observation values are separate.",
+  total_live_cells="Observation concentration times volume per vessel times target_quantity. Missing volume leaves the total unknown.",
   scope="A representative sample or a group estimate. sampled_quantity counts vessels observed when known.",
   value_basis="Measured observations use measured. Estimates use estimate. An estimate is still a source record.",
   seed_live_per_unit="Live cells per vessel entered at registration, including an explicit zero.",

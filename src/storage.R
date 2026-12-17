@@ -63,11 +63,14 @@ insert_event <- function(db,group_id,op,quantity,revision,ctx,now,medium=NULL) {
 # SQLite header identifiers distinguish a current Cultr database from other
 # files before any persistent setting or application data is changed.
 cultr_id <- 0x43554c54L
-schema_version <- 1L
+schema_version <- 2L
 
 check_database_format <- function(db) {
-  if (!identical(query(db,"PRAGMA application_id")[[1]],cultr_id) ||
-      !identical(query(db,"PRAGMA user_version")[[1]],schema_version))
+  app <- query(db,"PRAGMA application_id")[[1]]
+  version <- query(db,"PRAGMA user_version")[[1]]
+  if (identical(app,cultr_id) && identical(version,1L))
+    invalid("backup","This is a Cultr 4 database. Run scripts/upgrade-db.R in Cultr 5 on a standalone backup, then use the converted file.")
+  if (!identical(app,cultr_id) || !identical(version,schema_version))
     stop("Unsupported database format. Choose a new Cultr database or a current backup.")
 }
 

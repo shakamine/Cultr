@@ -21,8 +21,8 @@ editable_fields <- function(kind, operation) {
 
 replacement_key <- function(field) {
   switch(field, note="replacement_note", confluence_pct="replacement_pct",
-    occurred_at=,culture_start="replacement_at", volume_ml=,volume_per_vial_ml="replacement_volume_ml",
-    vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,cells_per_vial="replacement_value",
+    occurred_at=,culture_start="replacement_at", volume_ml=,volume_per_vessel_ml=,volume_per_vial_ml="replacement_volume_ml",
+    vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,live_cells_ml=,cells_per_vial="replacement_value",
     measurement="replacement_measurement",destinations="destination_changes",freeze="replacement_freeze",
     ongoing="replacement_ongoing", washed="replacement_washed",
     quantity=,vials=,sampled_quantity="replacement_quantity", passage="replacement_passage",
@@ -43,6 +43,7 @@ group_creation_event <- function(db,id) {
 edit_target <- function(db, id, group, child_passage=FALSE) {
   rows <- records(query(db, "SELECT e.id,e.kind,e.occurred_at,e.event_order,e.effective_note AS note,
     e.performed_by,e.medium,e.target_quantity,o.effective_pct AS confluence_pct,o.value_basis,
+    o.effective_live_cells_ml AS live_cells_ml,o.effective_volume_ml AS volume_per_vessel_ml,
     o.sampled_quantity,o.scope,d.detail_json,s.storage_location
     FROM effective_events e LEFT JOIN effective_observations o ON o.event_id=e.id
     LEFT JOIN event_details d ON d.event_id=e.id
@@ -65,6 +66,8 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   if (event$kind=="treat") event$ongoing <- isTRUE(op$ongoing)
   if (event$kind=="feed") event$washed <- isTRUE(op$washed)
   event$fields <- editable_fields(event$kind, op)
+  if (event$kind=="observe" && !is.null(event$live_cells_ml))
+    event$fields <- c(names(suspension_reading),setdiff(event$fields,"confluence_pct"))
   if (event$kind %in% c("register_group","thaw")) event$renamed <- group_has_rename(db,group$id)
   event$passage <- group$passage
   event$quantity <- if (event$kind=="register_group") event$target_quantity else op$quantity
@@ -140,7 +143,7 @@ prepare_correction <- function(db, op, group, target=edit_target(db,op$event_id,
   if (clear) {
     if (target$kind=="note") invalid("field","A standalone note requires text and a date.")
     optional <- c("note","performed_by","location","stock_label","storage_location","vial_contents","instrument","passage","sample_label",
-                  "medium","volume_ml","external_source","sampled_quantity",names(freezing_fields))
+                  "medium","volume_ml","volume_per_vessel_ml","external_source","sampled_quantity",names(freezing_fields))
     if (!field %in% optional) input_error("field","This field is required. Enter a value before saving.",label)
     after <- NULL
   } else if (field=="vial_contents") {
@@ -254,7 +257,7 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   kind <- changes$target_kind
   value <- changes$replacement
   if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
-  if (field %in% c("note","confluence_pct")) return() # Supplied by the effective_* views.
+  if (field %in% c("note","confluence_pct",names(suspension_reading))) return() # Supplied by the effective_* views.
   treatment <- kind=="treat" && field %in% c("treatment","ongoing","occurred_at")
   if (treatment) before <- episode_treatments(db,group_id)
   moved <- if (field=="occurred_at") revise_event_time(db,changes)

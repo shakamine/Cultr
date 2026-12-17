@@ -33,7 +33,7 @@ search_stock_rows <- function(db,group_id) {
       e.group_id,s.source_label AS group_label,coalesce(src.labels,s.source_label) AS source_labels,
       s.cell_line_id,s.cell_line,l.clone,s.passage,s.storage_location,s.initial_vials,s.remaining_vials,
       CASE WHEN s.remaining_vials=0 THEN 'exhausted' ELSE 'available' END AS status,
-      s.cells_per_vial,s.wells_per_vial,s.confluence_pct,s.freezing_medium,s.volume_per_vial_ml
+      s.culture_mode,s.cells_per_vial,s.wells_per_vial,s.confluence_pct,s.freezing_medium,s.volume_per_vial_ml
     FROM stocks s JOIN effective_events e ON e.id=s.freeze_event_id
     JOIN ordered_events o ON o.id=e.id JOIN cell_lines l ON l.id=s.cell_line_id
     LEFT JOIN sources src ON src.event_id=e.id

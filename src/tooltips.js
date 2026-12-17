@@ -26,7 +26,7 @@
     masters: 'Add or edit the cell lines and vessels shared by culture records.',
     new_group: 'Add an existing culture and its starting details to the active inventory.',
     external_thaw: 'Create a group from vials outside Cultr’s frozen stock.',
-    observe: 'Record one confluence value and which vessels it represents.',
+    observe: 'Record confluence or live cells/mL and which vessels the reading represents.',
     feed: 'Record a medium change for the group.',
     action_passage: 'Record the vessels collected and the new groups seeded from them.',
     action_treat: 'Add a treatment to the group’s history.',
@@ -57,9 +57,12 @@
     performed_by: 'Optional name of the person who carried out this work or edit.',
     note: 'Optional context to keep with this record.',
     confluence_pct: confluence,
+    culture_mode: 'Use live cells/mL for new observations. Existing readings keep their original units.',
+    volume_per_vessel_ml: 'Optional medium volume per vessel at this reading. The group default stays unchanged.',
+    live_cells_ml: 'Live cells per mL. Use K for thousands or M for millions. Enter 0 for a measured zero.',
     scope: 'Which vessels the value represents, such as a sample, the whole group.',
     sampled_quantity: 'How many vessels were observed for this single reading.',
-    value_basis: 'On the Confluence chart, an open circle marks an estimate and a filled circle marks a measurement.',
+    value_basis: 'On observation charts, an open circle marks an estimate and a filled circle marks a measurement.',
     harvested: 'Number of vessels from this group included in the suspension.',
     destination_passage: 'Enter the reported passage number for the new groups if the source number is unknown.',
     count_mode: 'Choose whether the reading counts live cells or all cells, or leave it uncounted.',
@@ -93,7 +96,7 @@
     lineage_feed: 'Show or hide medium change markers in this view.',
     previous_group: 'Return to the previous group in this view.',
     group_history: 'Open records for the selected group.',
-    group_compare: 'Compare confluence or cell density with the selected group as the reference.',
+    group_compare: 'Compare growth with the selected group as the reference.',
     group_lineage: 'Trace the source groups of this culture.',
     compare_export: 'Start an export with the reference and all selected comparison groups.',
     'export-scope': 'Choose how far back to follow source groups from the current episode.',
@@ -136,7 +139,7 @@
     Entry: 'The input channel (Shiny or MCP), the performer if supplied and the time the record was saved.',
     Passage: passage,
     'Time since start': 'Time since the culture started. Date-only starts use calendar days.',
-    'Last observation': 'Most recent recorded confluence, including readings inherited from a source group.',
+    'Last observation': 'Most recent reading, including observations inherited from a source group.',
     'Remaining / frozen': 'Vials still available out of the number originally frozen.',
     Successor: 'A new group that received vessels from the source during a split.',
     'Still in culture': 'How many vessels remain active in the source after this operation.',
@@ -208,7 +211,8 @@
     ['.cm-estimate', 'Open circles show observations recorded as estimates.'],
     ['.cm-seed', 'Open circles show the initial density. Hover over a point to check for a target.'],
     ['.cm-passage', 'Filled circles show the density from the vessels counted at passage.'],
-    ['.cm-metric button:last-child', 'Compare live cells per cm² at seeding and passage.'],
+    ['.cm-metric [data-metric="density"]', 'Compare live cells per cm² at seeding and passage.'],
+    ['.cm-metric [data-metric="total_live_cells"]', 'Uses the volume and group size recorded at each observation.'],
     ['.cm-remove', 'Remove this group from the chart. Its records stay in Cultures.'],
     ['.cm-axis button:last-child', 'Place points on their recorded calendar dates.'],
     ['.cm-check input', 'Show or hide these events below the plot.'],
@@ -251,6 +255,8 @@
     }
     if (key === 'volume' || (key.endsWith('volume_ml') && control.closest('.record-form')?.querySelector('#volume_unit, #edit_volume_unit')))
       return 'Amount collected in the selected unit. Leave blank if unknown.';
+    if (control.closest('.culture-settings') && key.endsWith('volume_per_vessel_ml'))
+      return 'Default medium volume per vessel. Observe starts with this volume until you record a reading.';
     if (key === 'dose') return control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value === 'ratio' ?
       hints.ratio : hints.cells;
     if (key.startsWith('harvest_')) return hints.harvested;

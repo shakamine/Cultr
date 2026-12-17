@@ -134,14 +134,57 @@ Cultr 4.4.0 starts with the inventory and opens group details on demand. Keep qu
 
 Check [desktop and phone navigation](../../tests/grid.mjs), [group details and treatment dates](../../tests/test_group_header.R), [parent navigation](../../tests/lineage.mjs), [planned work](../../tests/plan_today.mjs) and [filter isolation](../../tests/test_view_scope.R).
 
+## M17 · Suspension cultures
+
+Implemented and [verified locally](../verification.md#m17-suspension-cultures) with disposable databases. Use the [upgrade guide](upgrade.md) for the separate production cutover.
+
+**Decided · Observation and comparison.** Keep the existing **Observe** action. For suspension cultures, record **Live cells/mL** and an optional **Volume per vessel (mL)**. In **Compare**, let the user switch between **Live cells/mL** and **Total live cells**. A missing volume leaves the concentration available and the total unknown. A measured zero with a recorded volume gives a total of zero.
+
+**Decided · Multiple vessels.** Calculate **Total live cells** as live cells/mL × volume per vessel in mL × the group's recorded vessel count for that observation (`events.target_quantity`). **Vessels observed** describes the sample only. Later inventory changes leave earlier totals intact. A correction to the concentration, volume or applicable historical vessel count updates the affected totals. Keep pre-split totals associated with the group observed at the time.
+
+**Decided · Reusing medium volume.** Keep a default culture medium volume per vessel for each suspension group. This is separate from the total suspension volume used for counting and the volume per frozen vial.
+
+| Action | Volume per vessel (mL) |
+| --- | --- |
+| Register, Thaw or switch to suspension | Start blank and allow an optional starting value. A managed Thaw can inherit the stock's culture mode, but always resets the volume. External Thaw also starts blank. |
+| Observe | Prefill the previous suspension observation's volume for this group. Use the group default for the first observation after starting or switching to suspension. Allow the operator to change or clear the value. Store the value with that observation, leaving the group default and earlier readings intact. Prefilling alone must never create a record. |
+| Passage from suspension to suspension | For each destination, compare the selected vessel type with the source by vessel ID. For the same type, prefill the source group's default. For a different type, start blank and offer the source default with one click if available. An Observe override never replaces the source default. Each destination's saved value becomes its own default. |
+| Regroup | Copy the source group's mode and default volume to each new group at the split. Preserve access to the previous observation on each branch. Renaming a group keeps its settings. |
+
+**Check · Vessel changes.** Test a Passage with one unchanged vessel type and one different type, including two distinct reference entries that both use the unit `flask`. Switching vessel type must not leave an automatically filled volume in the changed destination. Applying a suggestion affects only that destination. With no source default, leave the field blank and omit the suggestion.
+
+**Decided · Pooled sources.** Use the group from which Passage was opened as the primary source, as for Medium and Location. Default each destination to its culture mode. For suspension destinations, apply the vessel rules above using only the primary source's default volume. If that value is missing, leave the field blank even if another source has a value. Keep each destination editable.
+
+If the sources include both adherent and suspension cultures, show one nonblocking warning in Preview, “Mixed culture modes. Check destinations.” A difference in volume alone does not trigger this warning. Existing checks for cell line, vessel type and passage number still apply.
+
+**Decided · Mode corrections.** Allow a culture mode correction even when observations already exist. Use the corrected mode for new observations. Keep each saved observation's value, metric and unit in History. Editing an earlier reading uses its original input type. Never convert percentages to cell counts or vice versa. In Compare, plot only readings that support the selected metric. A missing matching reading is not zero.
+
+**Decided · Where to edit.** Use **History → Edit** on Register group, Thaw or a Passage destination to correct the culture mode or default volume. Changing only the default leaves previous observation volumes intact. Observe still prefers the previous reading's volume. A future Passage uses the corrected default.
+
+**Decided · Passage with multiple destinations.** When opening Edit from a destination's History, select its tab by group ID, even after a rename or label reuse. Keep every destination tab editable. When there is no matching destination, keep the usual first tab. Preview lists the old and new settings for each changed group. Saving leaves untouched destinations alone.
+
+**Decided · Regroup and Rename.** These operations change membership or labels only. Omit mode and volume controls from both entry and Edit. A split copies the settings at that time and has no separate culture settings correction. Renaming a group or the remaining vessels after a partial Passage preserves the group ID and its settings. Only explicitly edited group IDs change. Parents, siblings, existing descendants (including split groups) and frozen stock snapshots retain their settings. Future splits, passages and freezes use the corrected settings.
+
+**Check · Independent branches.** Passage H01 into H02 and H03. Split off H04 from H02 and retain some vessels in H02. Open the original Passage from H02 and verify that its tab is selected. Correct only H02 to suspension. H01, H03, H04 and any existing stock keep their settings. A later same-vessel Passage from H02 should prefill the corrected mode and default volume. A later Freeze should capture the new mode, and Thaw should still start with a blank volume.
+
+### Implementation and checks
+
+**Release sequence.** Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). Rehearse conversion and rollback on disposable databases before switching a live installation.
+
+1. **M17-1 · Storage and conversion.** Define SQLite format 2. Keep the mode and default volume on each group and the mode at Freeze on each stock. Store exactly one reading per observation, either a percentage or live cells/mL. Allow an optional per-vessel volume only for the latter. Use the recorded metric for corrections and calculate totals from effective readings and historical quantities. Keep the existing Passage seeding method and counter fields independent.
+   - **Cultr 5 converter.** Ship a [standalone script](../../scripts/upgrade-db.R) that verifies a format 1 backup from Cultr 4.1.1 through 4.4.0 and writes a new format 2 file. Leave the source untouched. Set existing groups and stocks to adherent, leave volumes empty and preserve percentages. Preserve IDs, event row order, correction history, balances, plans and committed receipts. Resolve any missing M16 handoff IDs from the original receipt or stop without guessing. Discard uncommitted previews in the copy.
+   - **Cultr 5 application.** Use the same format 2 schema for fresh and converted databases. Require format 2 for opening and restoring. Direct users with format 1 files to the separate converter. Remove the M16 receipt fallback from the app. Align the [database checker](../../scripts/check-db.R), [copy utility](../../scripts/copy-db.py) and installer checks.
+   - **Exit check.** On synthetic populated data, compare schema definitions, integrity, foreign keys and the preserved records. Test an interrupted conversion, an unsupported input, replay of a committed request, startup after conversion and a backup/restore round trip. Verify that the original still opens in 4.x.
+2. **M17-2 · Group setup and correction.** Add **Suspension culture** to the existing optional fields for Register group, external and managed Thaw, and each Passage destination. Reuse the destination tabs in Edit. Apply the same defaults, validation and correction scope in Shiny and MCP.
+   - **Exit check.** Exercise the independent branches and vessel changes above. Open Edit from the second destination after a rename and label reuse. Check one changed destination, two changed destinations and a note-only edit. Test partial Passage, both choices of primary source in a mixed pool, and Freeze & Passage followed by Thaw. Verify that Regroup and Rename offer no mode or volume controls.
+3. **M17-3 · Recording.** Share observation validation and calculations across quick entry, full forms, Plans, Feed, Treat, corrections and MCP. Reuse count entry and formatting preferences. Show readings with units in Grid, List, group details, History and Lineage. Reserve the ring for percentages.
+   - **Exit check.** In a mixed batch, check Prev, Next, Reset, blank, zero, corrections, Void and inherited observations. Prevent values or units leaking between panels. A prefilled volume alone must neither save an observation nor complete a scheduled observation. Check independent edits to paired events and preservation of the original input type after mode changes.
+4. **M17-4 · Compare and data access.** Add the two suspension metrics. Use the same effective readings in Compare, search, exports, MCP and read-only Ask Cultr. Keep observation values separate from transfer measurements and vial labels. Exclude area-based density for suspension cultures.
+   - **Exit check.** Compare mixed modes for one cell line, automatic matches, chart links and groups without matching readings. Check that adding, changing or clearing a volume updates the total. Verify that later withdrawals leave earlier totals intact and historical quantity corrections update them. Compare UI values with exported and API values.
+5. **M17-5 · Local acceptance and release documentation.** Update the synthetic demo, Help, README, data dictionary, MCP reference, change log and [recovery instructions](recovery.md). Run the local Shiny workflows on desktop and phone layouts. Check how clearly the first observation prompt indicates the metric before adding a badge. Repeat the [conversion and rollback rehearsal](checks.md#developer-checks) with unmodified 4.4.0 and the Cultr 5 release.
+   - **Cutover.** Pause writers before the final backup. Verify the converted copy before switching. Retain the old application and database together, preserve the backup catalog and AI settings, and verify inventory, history, plans and receipts before resuming writes. Keep live conversion separate from development and testing.
+
 ## Pending work
-
-### Suspension cultures (high priority)
-
-- Add **Suspension culture** under **More options** for Thaw and Passage. Keep adherent culture as the default for existing records. Preselect the source mode on Passage and the frozen culture's mode on managed Thaw. Allow an override. Preserve the mode through Regroup, including splits, and keep the stock's mode independent of later changes to the live branch.
-- For suspension groups, replace confluence with a cell count in Observe, including quick entry, combined Feed or Treat and corrections. Decide whether to record live cells/mL, total live cells, or both with optional volume. Keep units explicit and missing values distinct from zero.
-- Review registration, external Thaw, pooled sources with different modes, mixed-mode destinations, combined Freeze & Passage, and corrections to the mode after observations exist. Check that older databases and backups still open without reinterpreting past observations.
-- Review Grid, List, History, Lineage, Compare, Plans, search, exports, MCP, AI and Help together. Compare like units and avoid area-based density for suspension cultures. Try a value with units first. Add a suspension mark only if it helps people identify the mode, especially before the first reading.
 
 ### Lineage readability (lower priority)
 
@@ -165,7 +208,7 @@ Explore ways to scan active cultures and reach a group's details or History with
 
 ### Release checks
 
-Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). Before the next major release, ensure any pre-release M16 label handoffs have a recipient ID, then retire the receipt lookup for those records. Databases created by 4.1.1 have no such handoffs.
+Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). The Cultr 5 offline converter resolves missing M16 label recipients. The application requires the resulting IDs and no longer looks them up in receipts.
 
 Review the release tree, Git history, author metadata, screenshots, demo records and example configuration before publication. Keep credentials, site-specific deployment records, live databases and private check results outside the repository.
 

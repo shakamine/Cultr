@@ -10,6 +10,7 @@ ai_system_prompt <- paste(
   "Start with compact results. Include group IDs and labels. Request only needed fields.",
   "For complete results, follow next_offset or possible_next_offset as offset.",
   "Search events for performed work, plans for schedules and culture start dates only for starts.",
+  "For observations compare like units. Request confluence_pct or live_cells_ml and total_live_cells. Totals use volume_per_vessel_ml and target_quantity at the observation.",
   "Cite relevant group labels and dates. Distinguish missing values from zero and plans from actual work.",
   "Never invent records or links. If limited, briefly report what you verified and what remains unchecked."
 )
