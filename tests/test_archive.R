@@ -37,8 +37,9 @@ test_archive <- function(path="") {
   commit <- function(rows,ids) commit_archive(db,rows,ids,"Test editor",zone)
   rejected <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
   rows <- candidates()
+  shared <- lapply(rows$reservations[rows$label %in% c("H01","H03")],decode)
   stopifnot(nrow(rows)==5L,manual %in% rows$id,!current %in% rows$id,
-            all(rows$needed[rows$label %in% c("H01","H03")]==2L),
+            length(shared)==3L,all(vapply(shared,function(x) length(x)==1L && x[[1]]$needed==2L,TRUE)),
             rows$ended[rows$id==other]=="2026-11-07",rows$ended[rows$id==first]=="2026-11-05")
   stopifnot(identical(archive_labels(c("A","a"),c("aabbccdd1","aabbccdd2"),"a [aabbccdd]"),
                       c("A [aabbccdd-2]","a [aabbccdd-3]")))

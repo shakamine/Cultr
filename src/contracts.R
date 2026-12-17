@@ -69,10 +69,14 @@ counter_fields <- list(count_mode = string_field(values=c("live","total")), conc
   uncorrected_dilution = list(type="number",minimum=1), instrument = string_field(), consumed_ml = nonnegative_field)
 counter_kinds <- c("passage","freeze","thaw")
 operation_schemas$passage <- operation_schema("passage", c(source_fields, list(harvested = int_field(),
+  retained_label=string_field(description=paste("Optional new name for the unharvested vessels of the primary source.",
+    "Only for partial Passage. One output may then use the source's original label.")),
   destination_passage = int_field(0L),
   additional_pooled_sources = array_field(schema_object(list(group_id=id_field, harvested=int_field()), c("group_id","harvested")))),
   counter_fields, list(outputs = array_field(destination)), note_fields), c(names(source_fields),"harvested","outputs"))
-operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(outputs=array_field(split_destination)),note_fields),
+operation_schemas$split_group <- operation_schema("split_group", c(source_fields,list(
+  retained_label=string_field(description="New label for the original group. Omit to keep its name. Use outputs=[] for Rename alone."),
+  outputs=array_field(split_destination,min=0L)),note_fields),
   c(names(source_fields),"outputs"))
 operation_schemas$treat <- operation_schema("treat", c(source_fields,list(
   treatment=string_field(description="One treatment entry. Repeated treatments are separate events."),
@@ -181,13 +185,13 @@ culture_sorts <- c("Last observation · newest first"="last_observation_desc",
 # Each search domain returns its record ID and these columns by default.
 # Notes and audit values require an explicit field selection.
 search_defaults <- list(
-  events=c("group_id","label","cell_line","day","kind","linked_labels"),
+  events=c("group_id","label","cell_line","day","kind","linked_labels","previous_label","replacement_label"),
   plans=c("plan_name","label","group_id","day","kind","status"),
   stocks=c("label","group_id","cell_line","day","remaining_vials"),
   samples=c("label","group_id","cell_line","day","material"),
   cell_lines=c("label","clone"), vessels=c("label","unit"),
   corrections=c("group_id","label","day","target_event_id","field"),
-  voids=c("group_id","label","day","kind"))
+  voids=c("group_id","label","day","kind","previous_label","replacement_label"))
 
 read_catalog <- list(
   list_cultures = define_tool("list_cultures", paste(
@@ -197,7 +201,7 @@ read_catalog <- list(
     "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
     "recent_treatments shows the latest two Treat records. ongoing_treatments lists active entries by ID.",
     "Use fields to return selected columns, e.g. label and passage. Use search_records for performed dates."),
-    c(list(search = string_field(description = "Substring of the label, cell line, clone or location."),
+    c(list(search = string_field(description = "Substring of a current or former label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
            cell_line = string_field(), clone = string_field(),
            passage_min = int_field(0L), passage_max = int_field(0L),
@@ -212,7 +216,8 @@ read_catalog <- list(
     "plans for scheduled items, corrections or voids for changes. Date bounds are inclusive lab days.",
     "Filter a schedule by plan_id. Status applies to plans (pending, completed, canceled) or stocks (available, exhausted).",
     "Start with compact matches. summary_only returns the count and available field names.",
-    "Use ids and fields for details, including note or excerpt. Shared transfers appear once, under the owner."),
+    "Use ids and fields for details, including note or excerpt. Shared transfers appear once, under the owner.",
+    "In events and voids, split_group and passage records that renamed the source include searchable previous_label and replacement_label."),
     c(list(domain=string_field(values=names(search_defaults)),
            search=string_field(240L,"Literal substring in names, notes and other text."),
            group_id=id_field,plan_id=id_field,ids=array_field(id_field,max=100L),
@@ -266,7 +271,7 @@ validation_label <- function(key,values=NULL) {
     dose=if (identical(values[["mode"]],"live_cells")) "Live cells per vessel" else "Split ratio",
     area_cm2="Culture area (cm²)", vessel_id="Vessel type", cell_line_id="Cell line",
     quantity="Number of vessels", harvested="Harvested vessels", outputs="Destinations",
-    treatment_ids="Ongoing treatments",
+    treatment_ids="Ongoing treatments", retained_label=if (kind=="passage") "Remaining group label" else "Original group label",
     additional_pooled_sources="Additional source groups", mode="Seeding method",
     vials=if (kind=="thaw") "Vials thawed" else if (kind=="freeze") "Vials frozen" else "Number of vials",
     wells_per_vial="Well equivalents per vial", cells_per_vial="Cells per vial",

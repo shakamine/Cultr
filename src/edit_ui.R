@@ -45,7 +45,8 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
     lines <- target$masters$cell_lines
     vessel <- Filter(function(v) v$id==birth$vessel_id,target$masters$vessels)[[1]]
     return(div(class=if (kind=="thaw") "wide-field vessel-scope thaw-edit" else "wide-field vessel-scope",field_grid(
-      textInput("edit_group_label","Group label",birth$label),
+      if (isTRUE(target$renamed)) div(tags$label("Current group label"),div(birth$label))
+      else textInput("edit_group_label","Group label",birth$label),
       if (kind=="register_group" || is.null(target$detail$stock_id))
         selectInput("edit_line","Cell line",stats::setNames(vapply(lines,`[[`,"","id"),
           vapply(lines,function(l) paste(c(l$name,l$clone),collapse=" / "),"")),selected=birth$cell_line_id,selectize=FALSE),
@@ -71,7 +72,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
   target <- f$target
   values <- list(editor=edit_text(input$editor_name,"performed_by"),reason=edit_text(input$reason,"reason",2000L))
   if (!is.null(target$group)) {
-    group <- list(group_label=input$edit_group_label,vessel_id=input$edit_vessel,
+    group <- list(group_label=if (isTRUE(target$renamed)) target$group$label else input$edit_group_label,vessel_id=input$edit_vessel,
                   initial_treatment=edit_text(input$edit_initial_treatment,"treatment"))
     if (target$kind=="register_group" || is.null(target$detail$stock_id)) group$cell_line_id <- input$edit_line
     if (target$kind=="register_group") {
@@ -88,7 +89,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
     values["measurement"] <- list(if (length(reading)) reading)
   }
   fields <- target$fields
-  if (f$kind %in% branch_kinds) {
+  if (f$kind %in% branch_kinds && !is_rename_only(target$detail)) {
     op <- form_operation(f,input,zone,dest_ids,pool_ids)
     values$branch <- validate_fields(op,operation_schemas[[f$kind]])
     values$dest_ids <- dest_ids
@@ -164,12 +165,12 @@ void_button <- function(db,f) {
 void_dialog <- function(preview,zone) {
   event <- preview$record
   show_review("Void record?",topic="void",
-    review_card(paste(title_for[[event$kind]],"·",event$owner_label),local_time(event$occurred_at,zone,disambiguate=TRUE),
+    review_card(paste(history_operation(event),"·",event$owner_label),local_time(event$occurred_at,zone,disambiguate=TRUE),
       p(history_headline(event,event,zone)),
       if (event$kind!="note" && !blank(event$note)) p(event$note)),
     review_impact(preview$impact,zone),
     if (length(preview$later)) tags$details(tags$summary("Affected records"),
-      lapply(preview$later,function(e) p(paste(e$label,title_for[[e$kind]],local_time(e$occurred_at,zone),sep=" · ")))),
+      lapply(preview$later,function(e) p(paste(e$label,history_kind(e$display_kind %||% e$kind),local_time(e$occurred_at,zone),sep=" · ")))),
     if (!is.null(preview$linked)) p(plan_link_label(preview$linked)," · Completed → Pending",
                                     if (isTRUE(preview$unassigned)) " · Unassigned"),
     p(class="record-warning","This cannot be undone. The saved record will remain in change history.",

@@ -141,6 +141,9 @@ export_transfer <- function(e, groups, group_ids, fields) {
     out$stock_id <- d$stock_id
     out$freeze <- export_passage_stock(d$operation$freeze,fields)
   } else out$remaining <- ch$remaining
+  # A boundary Passage can seed a selected group from an out-of-scope parent.
+  if (!is.null(ch$rename) && e$group_id %in% group_ids)
+    out$rename <- export_scalars(ch$rename,c("previous","replacement"))
   indices <- which(vapply(d$children,function(child) child$group_id %in% group_ids,TRUE))
   out$destinations <- lapply(indices,function(i) {
     child <- d$children[[i]]
@@ -186,6 +189,8 @@ export_records <- function(db, events, group_ids, fields) {
     out <- export_scalars(e,c("id","kind","group_id","occurred_at","recorded_at"))
     out$applies_to <- e$applies_to
     if (fields$operator) out$performed_by <- e$performed_by
+    if (isTRUE(e$rename_only))
+      return(c(out,list(rename_only=TRUE,rename=ch$rename,remaining=ch$remaining,quantity_unit=group$quantity_unit)))
     if (kind=="correct") {
       edit <- export_correction(ch,by_id,group_ids,fields,destination_rows[[e$id]])
       if (is.null(edit)) return(NULL)
@@ -257,6 +262,8 @@ export_field_definitions <- function() list(
   seed_live_per_unit="Live cells per vessel entered at registration, including an explicit zero.",
   sources="Source groups in scope. harvested counts vessels used. The passage total and correction totals previous_harvested and replacement_harvested cover the entire pool.",
   destinations="Groups created by the event within scope. A split continues the episode. Destinations of one passage share a suspension_id.",
+  rename="The group identified by group_id changed its label from previous to replacement. For passage, see that group's remaining quantity in sources. For split_group, if remaining equals target_quantity, only the label changed.",
+  rename_only="Only a source label change applies to the selected branch. The recorded kind and ID identify the original transfer. Its other destinations and notes are omitted.",
   measurement="Recorded counter inputs. concentration is live or total cells/mL per count_mode. viability_pct is percent. uncorrected_dilution is a multiplier. consumed_ml is the volume used for counting.",
   counts="Derived live, total and dead counts from the measurement. Names ending in _cells_ml use cells/mL and _cells cover the full suspension at passage, freezing or thaw.",
   dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, the target live cells per vessel.",

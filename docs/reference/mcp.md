@@ -94,7 +94,11 @@ Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. 
 
 Use `get_reference_data`, `list_cultures` and `get_culture_history` to read. `get_reference_data` includes frozen stock balances, reference IDs and supported operations. History and inventory results are paginated.
 
-Archived groups remain in ended results under their updated labels. Look them up by the original name and use the full group ID to distinguish repeated names. Archiving is available only from **Ended cultures** in Shiny.
+`list_cultures` matches current and former names. Archived groups remain in ended results under their updated labels. Use the full group ID to distinguish repeated names. Archiving is available only from **Ended cultures** in Shiny.
+
+For `search_records` on events or voids, rename results include `previous_label` and `replacement_label` by default. A text search matches either name. Request `remaining` for the primary source count after the operation. In History, look for `details.changes.rename` on a `split_group` or `passage` event.
+
+In inherited History, `rename_only: true` means only the source name change applies to this branch. The event retains its original ID and kind. Read the original group's History for the full transfer. Do not count this entry as another split or passage.
 
 For each write, send one `operation` to `preview_operation`, review the changes, then pass the draft ID and a new request ID to `commit_operation`. After a lost response, use `get_operation_result` or retry the same draft and request ID. The tool schemas describe all arguments.
 
@@ -103,6 +107,18 @@ For each write, send one `operation` to `preview_operation`, review the changes,
 | Reference data | `register_cell_line`, `register_vessel`, `edit_cell_line`, `edit_vessel` |
 | Groups and routine entries | `register_group`, `observe`, `feed`, `treat`, `end_treatment`, `note`, `passage`, `split_group` |
 | Inventory and corrections | `freeze`, `thaw`, `harvest_cells`, `harvest_supernatant`, `end`, `correct`, `void` |
+
+**Regroup** uses `split_group` with the source `group_id`, `occurred_at` and an `outputs` array. Each new group needs a `label` and a positive integer `quantity`.
+
+- For Rename alone, supply `retained_label` and `outputs: []`. The group ID, episode, quantity and scheduled items stay the same.
+- For a split, supply new groups in `outputs`. Omit `retained_label` to keep the original name, or supply a new one if at least one vessel remains.
+- Moving the entire quantity to a single new name records a Rename. A full split into multiple groups ends the source. Check `changes.rename`, `changes.remaining` and `changes.successors` in the preview before committing.
+
+The original name stays reserved until Archive. A standalone Rename cannot complete a scheduled Split or accept destination edits. After a rename, use Regroup for a further name change. The creation record's label is locked. Void the latest rename to undo it before Archive.
+
+**Partial Passage** accepts an optional `retained_label` for the primary source when `harvested` is below its available count. For example, if H3 has two vessels, submit a single `passage` with `harvested: 1`, `retained_label: "H3-backup"` and one output labeled H3. Include the usual destination fields. The original ID belongs to H3-backup and the H3 destination receives a new ID. Check `changes.sources`, `changes.rename` and `changes.allocations` before confirming. A later Passage can continue that label.
+
+Omit `retained_label` to leave the remaining group unchanged. Additional pooled sources keep their names. The same option works with `freeze`. Edits must preserve the recorded name transfer and at least one retained vessel at the time of the Passage. Void reverses the whole event when its dependencies allow it.
 
 A `feed` or `treat` with `confluence_pct` also saves an observation. For `feed`, include `sampled_quantity`, `scope` or `value_basis` only with `confluence_pct`. These fields describe the observation.
 

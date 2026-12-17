@@ -259,7 +259,8 @@
         let problem='';
         if (check && !name) problem='Enter a label for the new planned group.';
         else if (check && labels.filter(x=>x===name).length>1) problem='This label is already in the draft. Select the group under “New in this plan” or use a different label.';
-        else if (check && data.groups.some(g=>normalized(g.label)===name)) problem='A group in Cultures already uses this label. Enter a different label.';
+        else if (check && (data.previous_label_keys.includes(name) || data.groups.some(g=>normalized(g.label)===name)))
+          problem='A group in Cultures already uses this label. Enter a different label.';
         else if (check && reserved.some(g=>normalized(g.label)===name)) problem='This label is already in use. Select the group under “Planned groups” or use a different label.';
         label.setCustomValidity(problem);
         label.setAttribute('aria-invalid',String(!!problem));
@@ -685,8 +686,8 @@
     renderPreview();
     draft[0].kind.autofocus=true;
     return latest=>{
-      const changed=JSON.stringify([data.groups,data.planned,data.vessels])!==
-        JSON.stringify([latest.groups,latest.planned,latest.vessels]);
+      const changed=JSON.stringify([data.groups,data.previous_label_keys,data.planned,data.vessels])!==
+        JSON.stringify([latest.groups,latest.previous_label_keys,latest.planned,latest.vessels]);
       data=latest;
       if (changed) {
         for (const r of draft) for (const t of [r.target,...r.outputs]) t.refreshChoices();

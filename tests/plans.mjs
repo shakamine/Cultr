@@ -426,4 +426,25 @@ export async function exercisePlans(controls) {
   assert.ok(await page.locator('[data-plan-grouping=culture][aria-pressed=true]').isVisible());
   await tap(view('calendar'));
   assert.deepEqual(await planDays(),savedWeek);
+
+  // The former label must be flagged as soon as it is typed, before blur or save.
+  await click('tab_cultures');
+  await click('action_split_group');
+  await fill('retained_label','G02');
+  await click('save_record');
+  await page.locator('#details').getByRole('heading',{name:'G02',exact:true}).waitFor();
+  await tap('#details [data-schedule]');
+  await page.locator(row(1,'group')+' option:checked').filter({hasText:/^G02$/}).waitFor({state:'attached'});
+  await set(row(1,'kind'),'passage');
+  await set(row(1,'group'),'new');
+  for (const [field,unused] of [['planned_label','G03'],['destination_label','G04']]) {
+    const input=page.locator(row(1,field));
+    const status=page.locator('.pe-new:has([name='+field+']) .pe-label-status');
+    await input.fill(' g01 ');
+    assert.match(await status.textContent(),/Cultures.*different label/);
+    assert.equal(await input.getAttribute('aria-invalid'),'true');
+    await input.fill(unused);
+    assert.equal(await input.getAttribute('aria-invalid'),'false');
+  }
+  await click('pe-cancel');
 }

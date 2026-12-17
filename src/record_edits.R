@@ -131,6 +131,8 @@ edit_birth <- function(db,f,after) {
     field <- ch$field
     value <- ch$replacement
     if (field=="group_label") {
+      if (group_has_rename(db,g$id))
+        invalid(field,"This group was renamed. Use Regroup to change its current label.")
       name <- value
       stored <- stored_group_labels(db)
       stored <- stored[stored$id!=g$id,,drop=FALSE]

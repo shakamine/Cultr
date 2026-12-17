@@ -1,30 +1,49 @@
+rename_summary <- function(rename) paste(rename$previous,"→",rename$replacement)
+
+passage_rename_summary <- function(changes) {
+  paste0("Source ",rename_summary(changes$rename)," (",changes$sources[[1]]$remaining," remaining)")
+}
+
 # The summary stays short even for a passage with many destinations.
 # Each disclosure uses the full width for its tables and audit metadata.
 history_headline <- function(e,group,zone) {
   d <- e$details
   ch <- d$changes
   if (e$kind %in% branch_kinds) {
+    if (is_rename_only(d)) return(rename_summary(ch$rename))
     from <- if (length(ch$sources)) paste(vapply(ch$sources,function(x) x$label,""),collapse=" + ") else
       ch$source
     # Reused labels are common. Match the recorded destination by ID, including
     # a destination whose history is inherited through a split.
     dest <- match(e$history_group_id %||% group$id,vapply(d$children,function(x) x$group_id,""))
     count <- ch$measurement$counts$live_cells
+    renamed <- if (!is.null(ch$rename)) {
+      if (e$kind=="passage") paste(" ·",passage_rename_summary(ch))
+      else paste(" · Source renamed to",ch$rename$replacement)
+    }
     if (!is.na(dest)) {
       n <- d$children[[dest]]$quantity
       allocation <- if (length(ch$allocations)) ch$allocations[[dest]]
       unit <- allocation$unit %||% group$quantity_unit
       return(tagList(paste("From",from,"·",n,unit_name(unit,n!=1L)),
+        renamed,
         if (!blank(allocation$live_per_unit)) tagList(" · ",cell_count(allocation$live_per_unit),
           paste0(" live cells/",unit,if (allocation$mode=="live_cells") " (target)")),
         if (!blank(count)) tagList(" · ",cell_count(count)," live cells in suspension")))
     }
     to <- paste(vapply(d$children,function(x) paste(x$label,"×",x$quantity),""),collapse=", ")
+    if (!is.null(ch$rename) && e$kind=="split_group")
+      return(paste(rename_summary(ch$rename),"·",ch$remaining,"remaining · Split off",to))
     if (!is.null(d$operation$freeze)) {
       lot <- d$operation$freeze
       to <- paste(to,paste(lot$vials,ngettext(lot$vials,"vial frozen","vials frozen")),sep=" · ")
     }
-    return(tagList(paste(from,"→",to),if (e$kind=="split_group" && ch$remaining>0)
+    # With a reused label, distinguish the seeded group from the renamed
+    # source instead of showing the same name on both ends of an arrow.
+    transfer <- if (is.null(ch$rename)) paste(from,"→",to)
+      else if (length(ch$sources)>1L) paste("Pooled",from,"· Seeded",to)
+      else paste("Seeded",to)
+    return(tagList(transfer,renamed,if (e$kind=="split_group" && ch$remaining>0)
       paste(" · ",ch$remaining,"remaining in",from),if (!blank(count)) tagList(" · ",cell_count(count)," live cells")))
   }
   switch(e$kind,
@@ -53,8 +72,15 @@ history_headline <- function(e,group,zone) {
     end=paste(ch$affected_units,unit_name(group$quantity_unit,ch$affected_units!=1L),"ended ·",ch$quantity_after,"remaining"))
 }
 
+history_type <- function(e) {
+  if (isTRUE(e$rename_only)) return("rename")
+  if (e$kind!="split_group" || is.null(e$details$changes$rename)) return(e$kind)
+  if (is_rename_only(e$details)) "rename" else "regroup"
+}
+
 history_kind <- function(kind) {
   switch(kind,observe="Observation",feed="Feed",register_group="Group registered",
+         split_group="Split",rename="Rename",regroup="Regroup",
          title_for[[kind]])
 }
 
@@ -113,7 +139,7 @@ history_changes <- function(e,zone,id) {
 }
 
 history_operation <- function(e) {
-  if (!is.null(e$details$operation$freeze)) "Freeze & Passage" else history_kind(e$kind)
+  if (!is.null(e$details$operation$freeze)) "Freeze & Passage" else history_kind(history_type(e))
 }
 
 history_body <- function(e,group,zone) {
@@ -121,7 +147,8 @@ history_body <- function(e,group,zone) {
   entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
                    local_time(e$recorded_at,zone)),collapse=" · ")
   div(class="history-body",
-    if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
+    if (isTRUE(e$rename_only)) p("Source label change only. See the original group for the full record.")
+    else if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
     if (e$kind=="end_treatment") lapply(e$details$starts,function(start)
       p(start$treatment,"· Started",local_time(start$occurred_at,zone,disambiguate=TRUE))),
     if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
@@ -140,6 +167,7 @@ history_body <- function(e,group,zone) {
 
 history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
   void <- !is.null(e$voided)
+  type <- history_type(e)
   if (void) {
     # Keep the viewed group's identity for inherited rows, but use the vessel saved at Void.
     group$vessel <- e$vessel
@@ -150,13 +178,13 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
   edited <- length(e$edits)>0L
   changes_id <- paste0(prefix,"-changes-",e$id)
   tags$article(class=if (void) "history-item history-voided" else "history-item",
-    `data-event-id`=e$id,`data-event-kind`=e$kind,`data-event-group`=e$group_id,
+    `data-event-id`=e$id,`data-event-kind`=type,`data-event-group`=e$group_id,
     hidden=if (void && !archive) NA,
     history_plan_checkbox(e,zone),
     tags$details(class="history-event",
       tags$summary(
         tags$time(class="history-time",datetime=e$occurred_at,local_time(e$occurred_at,zone)),
-        tags$strong(class="history-kind",culture_icon(e$kind,inline=TRUE),history_operation(e)),
+        tags$strong(class="history-kind",culture_icon(type,inline=TRUE),history_operation(e)),
         tags$span(class="history-text",
           tags$span(class=if (e$kind=="note") "history-headline standalone-note" else "history-headline",
             if (archive) tags$span(class="history-origin",paste(e$owner_label,"·",substr(e$group_id,1,8)))
@@ -168,7 +196,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
       if (void && edited) tags$span("Voided"),
       if (edited || void) tags$button(type="button",class="group-link history-edited",
         `aria-controls`=changes_id,`aria-expanded`="false",title="Change history",if (edited) "Edited" else "Voided"),
-      if (!void) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
+      if (!void && !isTRUE(e$rename_only)) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
     if (edited || void) history_changes(e,zone,changes_id))
 }
 
@@ -220,7 +248,7 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
   if (!oldest) events <- rev(events)
   prefix <- if (source) "source-history" else "history"
   filter_id <- paste0(prefix,"-filters")
-  kinds <- unique(vapply(events,`[[`,"","kind"))
+  kinds <- unique(vapply(events,history_type,""))
   kinds <- kinds[order(vapply(kinds,history_kind,""))]
   empty <- !any(vapply(events,function(e) is.null(e$voided),TRUE))
   jump <- function(target,direction,label) {

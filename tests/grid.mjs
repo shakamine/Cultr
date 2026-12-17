@@ -70,10 +70,13 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
 
   await until(pressed('grid') + ' && ' + visible(cards) + ' && ' + detail,'default grid');
   const historyIcon = page.locator('#details .history-kind .operation-icon').first();
+  const tabIcons = page.locator('#tab_cultures .operation-icon:visible, #tab_plans .operation-icon:visible');
+  assert.equal(await tabIcons.count(),2);
   assert.ok(await historyIcon.isVisible());
   assert.ok(await page.locator('#inline_icons').isChecked());
   await tap('.display-options > summary');
   await click('inline_icons');
+  assert.equal(await tabIcons.count(),0);
   assert.ok(!await historyIcon.isVisible());
   await tap('.display-options > summary');
   await view('list');
@@ -86,6 +89,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await click('inline_icons');
   await tap('.display-options > summary');
   assert.ok(await historyIcon.isVisible());
+  assert.equal(await tabIcons.count(),2);
   const searchFill = 'getComputedStyle(document.getElementById("search")).backgroundColor';
   const idleFill = await evaluate(searchFill);
   const highlighted = searchFill + '!==' + JSON.stringify(idleFill);
@@ -124,7 +128,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await tap('.more-actions > summary');
   await until(visible('#action_split_group'),'expanded More actions');
   for (const [id,label] of Object.entries({
-    observe:'Observe',feed:'Feed',action_passage:'Passage',action_split_group:'Split',action_treat:'Treat',
+    observe:'Observe',feed:'Feed',action_passage:'Passage',action_split_group:'Regroup',action_treat:'Treat',
     action_freeze:'Freeze',action_harvest_cells:'Harvest cells',action_harvest_supernatant:'Collect supernatant',
     action_note:'Note',action_end:'End'
   })) {
@@ -142,6 +146,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.equal(await evaluate(el('.more-actions')+'.open'),false);
   assert.equal(await evaluate('document.activeElement === '+el('.more-actions > summary')),true);
   await click('action_split_group');
+  await click('add_output');
   await fill('dest_1_label','G02');
   await click('add_output');
   await fill('dest_2_label','G03');

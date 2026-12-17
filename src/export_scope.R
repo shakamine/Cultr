@@ -47,7 +47,8 @@ export_scope_events <- function(db,paths) {
       SELECT e.id,m.root_id FROM members m JOIN events e ON e.group_id=m.gid
       JOIN culture_groups g ON g.id=m.gid JOIN culture_groups selected ON selected.id=m.root_id
       WHERE e.kind!='correct' AND (m.cutoff IS NULL OR
-        (e.rowid<m.cutoff AND e.kind NOT IN ('passage','split_group')
+        (e.rowid<m.cutoff AND e.kind!='passage'
+          AND (e.kind!='split_group' OR NOT EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id))
           AND (e.kind!='freeze' OR selected.episode_id=g.episode_id)))
       UNION
       SELECT e.id,p.root_id FROM paths p JOIN events e ON e.rowid=p.cutoff
@@ -64,11 +65,18 @@ export_scope_events <- function(db,paths) {
         JOIN events edit ON edit.id=c.correction_event_id
         WHERE c.field NOT IN ('passage','group_label') OR EXISTS (
           SELECT 1 FROM members m WHERE m.root_id=v.root_id AND m.gid=edit.group_id)
+    ), scoped AS (
+      SELECT id,root_id,0 AS rename_only FROM visible
+      UNION ALL
+      SELECT e.id,m.root_id,1 FROM members m JOIN events e ON e.group_id=m.gid AND e.rowid<m.cutoff
+        JOIN event_details d ON d.event_id=e.id
+        WHERE e.kind IN ('passage','split_group') AND json_extract(d.detail_json,'$.changes.rename') IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM visible v WHERE v.id=e.id AND v.root_id=m.root_id)
     ), grouped AS (
-      SELECT id,json_group_array(root_id) AS applies_to FROM visible GROUP BY id
+      SELECT id,json_group_array(root_id) AS applies_to,min(rename_only) AS rename_only FROM scoped GROUP BY id
     )
     SELECT e.*,d.detail_json,o.effective_pct AS confluence_pct,
-      o.scope,o.sampled_quantity,o.value_basis,v.applies_to
+      o.scope,o.sampled_quantity,o.value_basis,v.applies_to,v.rename_only
     FROM grouped v JOIN effective_events e ON e.id=v.id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     JOIN ordered_events ordered ON ordered.id=e.id

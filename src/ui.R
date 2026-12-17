@@ -154,7 +154,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
 title_for <- c(note="Note",register_cell_line = "Register cell line", register_vessel = "Register vessel",
                edit_cell_line="Edit cell line",edit_vessel="Edit vessel",
                register_group = "Register group", observe = "Record observation", feed = "Record feed", passage="Passage",
-               split_group="Split group", treat="Treat", end_treatment="End treatment", lifecycle_titles)
+               split_group="Regroup", treat="Treat", end_treatment="End treatment", lifecycle_titles)
 record_footer <- function(kind,steps=FALSE,void_action=NULL) tagList(void_action,modalButton("Cancel"),
   if (steps) tags$button(type="button", class="btn btn-primary step-next",
                         `data-passage-step`="seeding", "Next: seeding"),
@@ -257,6 +257,13 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
     op <- c(op,stock_values(input))
   }
   if (kind %in% c("split_group","passage")) {
+    keys <- setdiff(keys,"retained_label")
+    if (kind=="split_group" && is.null(f$target)) {
+      label <- checked_text(input$retained_label,"retained_label",120L)
+      if (!identical(label,f$group$label)) op$retained_label <- label
+    }
+    if (passage_rename_open(f,input) && !blank(input$retained_label))
+      op$retained_label <- checked_text(input$retained_label,"retained_label",120L)
     fields <- if (kind=="split_group") split_destination$properties else destination$properties
     # Only new destinations inherit omitted conditions. Edits already have resolved values.
     keep_blank <- if (kind=="passage" && is.null(f$target)) inherited_destination_fields
@@ -526,7 +533,7 @@ mount_workspace <- function(input, output, session, db, zone) {
             culture_action("passage"),culture_action("note"),
             tags$details(class="more-actions", tags$summary(class="btn btn-default",`aria-label`="More actions","More actions"),
               div(class="actions",
-                if (r$quantity>1) culture_action("split_group","Split"),
+                culture_action("split_group"),
                 lapply(c("treat","freeze","harvest_cells","harvest_supernatant","end"),culture_action))))),
       if (r$status=="active") tagList(ongoing_treatments_ui(r,zone),plan_next(r$id)),
       history_list(events,r,zone,order=history_order()))
@@ -807,7 +814,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (view_id!=row$id || !target$kind %in% c("register_group","thaw"))
       target$fields <- setdiff(target$fields,"passage")
-    if (target$kind %in% branch_kinds) {
+    target$display_kind <- history_type(list(kind=target$kind,details=target$detail))
+    if (target$kind %in% branch_kinds && target$display_kind!="rename") {
       moved <- if (target$kind=="passage") target$detail$operation$harvested else
         target$target_quantity-target$detail$changes$remaining
       row$max_quantity <- moved+row$quantity
@@ -818,7 +826,10 @@ mount_workspace <- function(input, output, session, db, zone) {
       branch_form(target$kind,row,target=target)
     } else {
       begin_form("correct",row,event_id=target$id,target=target,version=change_version(db))
-      record_modal(paste("Edit",title_for[[target$kind]],"·",row$label),topic="corrections",
+      record_modal(paste("Edit",if (target$display_kind=="rename") "Rename" else title_for[[target$kind]],
+                         "·",row$label),topic="corrections",
+                   if (target$display_kind=="rename")
+                     wide_field(tags$strong(class="recorded-rename",rename_summary(target$detail$changes$rename))),
                    record_edit_inputs(target,zone,
                      if (!is.null(target$group) && is.null(target$detail$stock_id)) media_by_line(db)
                      else media_by_line(db,row$cell_line_id),recent_freezing_media(db,row$cell_line_id)),
@@ -846,6 +857,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       forget_removed_groups(result$removed_groups)
       refresh_versions()
       if (result$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
+      rename <- preview$record$details$changes$rename
+      if (!is.null(rename) && identical(shown$id,result$group_id) && identical(input$search,shown$label))
+        show_saved_group(result$group_id,rename$previous,shown$status)
       pending(NULL)
       form(NULL)
       removeModal()
@@ -870,41 +884,62 @@ mount_workspace <- function(input, output, session, db, zone) {
   observe({
     f <- req(form())
     ids <- switch(f$kind,register_group=,thaw="label",
-      passage=,split_group=paste0("dest_",dest_ids(),"_label"))
+      passage=,split_group=paste0("dest_",dest_ids(),"_label",recycle0=TRUE))
+    regroup <- f$kind=="split_group" && is.null(f$target)
+    if (regroup) ids <- c("retained_label",ids)
     if (!length(ids)) return()
     labels <- vapply(ids,function(id) normalize_text(input[[id]] %||% ""),"")
     base <- input$label_context
     if (blank(base)) base <- "Group"
+    stored <- stored_labels()
     parents <- list()
+    retained <- character()
+    retained_checks <- list()
     if (f$kind=="passage") {
-      if (isTRUE(input$harvested == f$group$quantity)) parents <- list(f$group)
+      if (passage_rename_open(f,input)) {
+        # A name reserved by this Passage may be used for seeding only.
+        # The remaining group never receives a Keep label suggestion.
+        retained <- normalize_text(input$retained_label %||% "")
+        retained_checks <- group_label_checks(db,"passage","retained_label",retained,f$group$label,
+          list(),stored,planned_labels(),planned_labels(),other=labels)
+        if (label_keys(retained)==label_keys(f$group$label)) {
+          retained_checks[[1]]$message <- "Choose a different label for the remaining group."
+          retained_checks[[1]]$conflict <- TRUE
+        }
+        if (nzchar(retained) && !retained_checks[[1]]$conflict) parents <- list(f$group)
+      } else if (isTRUE(input$harvested == f$group$quantity) && is.null(f$target$detail$changes$rename))
+        parents <- list(f$group)
       for (id in pool_ids()) {
         parent <- pool_options()[[id]]
         if (isTRUE(input[[paste0("harvest_",id)]] == parent$quantity))
           parents <- c(parents,list(parent))
       }
     }
-    stored <- stored_labels()
-    original <- NULL
+    original <- if (regroup) label_keys(f$group$label)
     if (length(f$destination_ids)) {
       children <- f$target$detail$children
       original <- label_keys(vapply(children,`[[`,"","label"))[dest_ids()]
-      stored <- stored[!stored$id %in% f$destination_ids,,drop=FALSE]
+      editable <- setdiff(f$destination_ids,f$renamed_ids)
+      stored <- stored[stored$previous | !stored$id %in% editable,,drop=FALSE]
       stored$status[stored$id %in% vapply(parents,`[[`,"","id")] <- "active"
     }
     checks <- group_label_checks(db,f$kind,ids,labels,f$group$label %||% base,parents,
-                                 stored,planned_labels(),reserved_labels(),original)
-    session$sendCustomMessage("cultr-labels",checks)
+                                 stored,planned_labels(),reserved_labels(),original,other=retained)
+    session$sendCustomMessage("cultr-labels",c(retained_checks,checks))
   })
   branch_form <- function(kind,row=req(selected()),scheduled=NULL,target=NULL,draft=NULL) {
     req(kind %in% branch_kinds)
     editing <- !is.null(target)
     op <- target$detail$operation %||% draft
-    if (kind=="split_group" && row$quantity<=1L) {
-      info("Split requires at least two vessels.")
-      return()
-    }
     destinations <- if (editing) op$outputs else scheduled$destinations
+    destination_ids <- renamed_ids <- character()
+    if (editing) {
+      destination_ids <- vapply(target$detail$children,`[[`,"","group_id")
+      renamed_ids <- intersect(destination_ids,
+        query(db,paste0("SELECT DISTINCT group_id FROM (",previous_labels_sql,")"))$group_id)
+      renamed_ids <- union(renamed_ids,label_recipient_id(target$detail,db,target$id))
+      for (i in which(destination_ids %in% renamed_ids)) destinations[[i]]$label_locked <- TRUE
+    }
     vessels <- source_vessel <- NULL
     if (kind=="passage") {
       vessels <- reference_vessels(db)
@@ -932,15 +967,15 @@ mount_workspace <- function(input, output, session, db, zone) {
       parents <- Filter(function(x) x$id!=row$id,parents)
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
     }
-    unit <- row$quantity_unit %||% "vessel"
-    begin_form(kind,row,vessels=vessels,source_unit=unit,source_vessel=source_vessel,
+    begin_form(kind,row,vessels=vessels,source_vessel=source_vessel,
                target=target,event_id=target$id,version=if (editing) change_version(db),
-               destination_ids=if (editing) vapply(target$detail$children,`[[`,"","group_id"))
-    initial <- max(1L,length(destinations))
+               destination_ids=destination_ids,renamed_ids=renamed_ids)
+    initial <- if (kind=="passage") max(1L,length(destinations)) else length(destinations)
     dest_ids(seq_len(initial))
     next_row(initial+1L)
+    action <- if (editing) history_kind(target$display_kind) else title_for[[kind]]
     title <- tagList(if (editing) "Edit ",if (kind=="passage") tags$span(class="freeze-prefix","Freeze & "),
-                     paste(title_for[[kind]],row$label,sep=" · "))
+                     paste(action,row$label,sep=" · "))
     performed <- if (editing) wide_field(p(paste("Performed",local_time(target$occurred_at,zone,disambiguate=TRUE)))) else
       performed_input(zone,draft$occurred_at)
     modal <- function(...,wide=FALSE,steps=FALSE) {
@@ -952,13 +987,15 @@ mount_workspace <- function(input, output, session, db, zone) {
         wide=wide,steps=steps)
     }
     if (kind=="split_group") {
-      modal(performed,split_inputs(row,destinations))
+      modal(performed,split_inputs(row,destinations,editing,scheduled=!is.null(scheduled),
+                                  rename=target$detail$changes$rename))
       return()
     }
     collect <- tags$section(id="collection_section",class="collection-section",
       tags$h3("Collection and count"),
       field_grid(performed,
         harvest_quantity_input(row,value=op$harvested %||% 1L),
+        passage_rename_input(row,target),
         if (editing) lapply(unname(pool_options()),function(s) harvest_quantity_input(s,TRUE,s$harvested)),
         if (!editing && is.null(row$passage)) extra_fields("Passage options",
           wide_field(numericInput("destination_passage","Passage number for new groups (optional)",NA,min=0,max=1000000,step=1))),
@@ -994,18 +1031,6 @@ mount_workspace <- function(input, output, session, db, zone) {
                                                  freeze_plan=TRUE)))
     },cultr_error=record_error)
   })
-  output$split_balance <- renderText({
-    f <- req(form())
-    req(f$kind=="split_group")
-    row <- f$group
-    quantities <- vapply(dest_ids(),function(i) input[[paste0("dest_",i,"_quantity")]] %||% NA_real_,0)
-    if (anyNA(quantities) || any(quantities<1 | quantities!=floor(quantities))) return("Enter a positive whole number for each group.")
-    remaining <- row$quantity-sum(quantities)
-    if (remaining<0) return(paste("Exceeds available quantity by",-remaining))
-    if (!remaining && length(quantities)==1L) return("Add another group or leave some in the source.")
-    paste(row$label,"·",remaining,"of",row$quantity,unit_name(f$source_unit,TRUE),
-          if (remaining) "remain" else "remain · source group ends")
-  })
   # Leave existing inputs mounted, including empty or partially typed numbers.
   observeEvent(input$extra_parents, {
     req(form()$kind=="passage",is.null(form()$target))
@@ -1027,10 +1052,11 @@ mount_workspace <- function(input, output, session, db, zone) {
       f$destination_ids[i] <- new_id(db)
       form(f)
     }
-    if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,added=editing))
+    if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,amounts,added=editing))
     else appendTab("destination_tabs",destination_tab(i,f$vessels,f$source_vessel,f$group,label,amounts,
                    use_conditions=copied,added=editing,media=media_by_line(db,f$group$cell_line_id)),select=select)
-    if (copied) session$onFlushed(function() session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
+    if (copied || f$kind=="split_group") session$onFlushed(function()
+      session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
   }
   observeEvent(input$add_output,add_destination())
   observeEvent(input$duplicate_output,{
@@ -1058,7 +1084,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     req(form()$kind=="split_group")
     ids <- dest_ids()
     i <- input$remove_split
-    if (!i %in% ids || length(ids)<=1L) return()
+    if (!i %in% ids || (length(ids)==1L && !is.null(form()$target))) return()
     dest_ids(setdiff(ids,i))
     removeUI(paste0("#dest_",i,"_row"))
   })
@@ -1112,7 +1138,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (!preview && !result$required && is.null(omission)) return(commit_record())
         return(show_review(paste("Preview edit ·",f$group$label),
                            if (!is.null(result$shortfall)) p(class="record-warning",role="alert",result$shortfall),
-                           review_context(f$target$occurred_at,values$editor,zone,f$target$kind),
+                           review_context(f$target$occurred_at,values$editor,zone,f$target$display_kind),
                            review_edit_ui(result,zone),
                            plan_link_controls(result$links),omission=omission))
       }
@@ -1134,11 +1160,13 @@ mount_workspace <- function(input, output, session, db, zone) {
                    return_to=if (preview) "preview" else "save_record"))
       required <- !is.null(draft$changes$shortfall) || f$kind %in% reference_edits ||
         (f$kind=="correct" && length(draft$changes$impact)>0L)
+      action <- if (f$kind=="split_group") history_operation(list(kind=f$kind,details=draft)) else
+        if (!is.null(op$freeze)) "Freeze & Passage" else title_for[[f$kind]]
       if (!preview && !required) {
         if (is.null(links) && is.null(omission)) return(commit_record())
-        return(show_review(paste("Confirm ·",title_for[[f$kind]]),plan_link_controls(links),omission=omission))
+        return(show_review(paste("Confirm ·",action),plan_link_controls(links),omission=omission))
       }
-      show_review(paste("Preview ·", if (!is.null(op$freeze)) "Freeze & Passage" else title_for[[f$kind]]),
+      show_review(paste("Preview ·",action),
         lapply(draft$warnings,function(w) p(class="record-warning",role="alert",w)),
         record_review_ui(f,draft,zone,all_masters()),
         plan_link_controls(links),omission=omission)
@@ -1190,7 +1218,14 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(draft$day)) session$userData$last_record_day <- draft$day
       if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
       if (saved$kind == "register_group") show_saved_group(saved$entity_id,draft$label)
-      if (saved$kind=="split_group" && length(saved$children)) {
+      if (saved$kind=="passage" && !is.null(saved$retained_label) && identical(shown$id,saved$entity_id)) {
+        # Keep the selected source by ID, even if a new group took its old
+        # label. Keep the operator's filter when it still includes the source.
+        search <- if (saved$entity_id %in% groups()$order) input$search else saved$retained_label
+        show_saved_group(saved$entity_id,search)
+      } else if (saved$kind=="split_group" && !is.null(saved$retained_label)) {
+        show_saved_group(saved$entity_id,saved$retained_label)
+      } else if (saved$kind=="split_group" && length(saved$children)) {
         first <- saved$children[[1]]
         show_saved_group(first$group_id,first$label)
       }

@@ -120,14 +120,37 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 | M15-5 | Show vessel and vial icons beside exact quantities in Preview. Group large counts with a multiplier and show the remainder. Respect the inline icon preference. | [One, two, ten and twelve vials](../../tests/freeze_passage.mjs) |
 | M15-6 | Show the final operation, local end date, successor groups, stock, sample or disposal reason in Ended cultures. Open related records by ID. | [Exit events and archived labels](../../tests/test_ended.R) and [desktop and phone links](../../tests/ended.mjs) |
 
+## M16 · Group labels
+
+**M16-1 · Regroup** is available under **More actions**. Rename an active group, split it, or do both in one save. Preserve the source ID and plan links on rename, keep earlier names searchable, and release reservations at Archive. See the [workflow](specification-v0.1.md#regroup), [write and correction checks](../../tests/test_regroup.R), [name reservations](../../tests/test_regroup_labels.R), [read paths](../../tests/test_regroup_reads.R) and [browser coverage](../../tests/form_layout.mjs).
+
+**M16-2 · Partial Passage** lets the operator rename unharvested vessels and pass the source name to one destination. Preserve the source ID and record a single Passage, including any simultaneous Freeze. See [name transfer, plan assignment, corrections and Void](../../tests/test_passage_remaining.R).
+
 ## Pending work
 
-### Group labels and partial Passage
+### Workspace navigation
 
-Design these together. Implement the general rename operation first so the partial workflow can reuse the same label checks.
+Review the full path from the overview or Plans to a selected group, its History, Lineage and Compare, plus returns from Reference data, Backup & restore and Help. Test the same navigation model on desktop and phone before choosing a layout.
 
-7. **Rename a group from More actions.** Preserve its stable ID, history and plan links. Decide which groups can be renamed, how to find earlier labels and when a label becomes available again. Distinguish renaming from correcting an entry and [archiving an ended group](../../src/archive.R).
-8. **Keep a backup dish during Passage.** When Harvested dishes is below Max, consider an optional label for the remaining group under **Collection and count**. For example, keep the original label on the destination and give the retained dish a new label. Compare renaming the remainder in place with an integrated Split. Verify IDs, quantities, pending plan ownership, name conflicts, Preview, corrections and Void, including restoration of the original label.
+- Compare a shared group header with History, Lineage and Compare tabs against a list and detail layout with a persistent group selector on wide screens. Keep the phone version usable without the side pane.
+- Distinguish returning to the list from revisiting a previous group. Try a left-aligned return link naming the list and a separate previous-group link naming its target. Preserve the selected group, filters, page, scroll position and applicable view settings. Check paths through Plans and auxiliary screens as well as direct visits. Keep the logo as a shortcut to Current cultures.
+- Check the inconsistent Cultures tab behavior when leaving Compare. Include reused labels, sources outside the current filter and unsaved drafts. Coordinate this work with browser Back and Forward.
+
+### Lineage readability (lower priority)
+
+- **Family tree.** Automatically highlight the selected group's ancestor paths, including each contributing parent. Keep siblings and unrelated paths neutral. Label the connectors between panels with the operation, such as Passage, so the direction is clear. Use operation icons for Freeze and other markers in place of generic squares.
+- **Timeline.** For several destinations from one Passage, draw one shared vertical branch with a separate horizontal arm into each destination. Do not imply that one sibling is the parent of the next. Gently highlight the selected group's direct ancestry and connecting lines.
+- **Pooling.** Use **Pooled passage** only for two or more distinct source group IDs. Several vessels harvested from one group count as **Passage**. The current suspension parent count measures vessels. Use source identities for the display and keep the count for calculations.
+- **Since last Thaw.** Offer an optional range starting at the most recent Thaw, inclusive, in both views. Keep the selected group and event visibility when switching views. Check how to handle pooled paths with different Thaw dates and groups with no recorded Thaw.
+
+### Current cultures overview
+
+Explore ways to scan active cultures and reach a group's details or History with less scrolling. Keep a shared layout, information hierarchy and actions across desktop and phone. Favor responsive components to avoid maintaining two separate interfaces. Compare the following ideas before changing the default layout.
+
+- **Group by lineage.** Try related groups together in Grid, List or both. Check whether branches are easier to recognize and individual groups remain easy to select. Include pooled groups and reused labels in the examples.
+- **Sorting and space.** Compare the current **Last observation** order with other ways of arranging the overview, with and without grouping. Try a compact sort control and check how many cultures remain visible at a glance.
+- **Desktop layout.** Compare the current stacked view with the culture list on the left and the selected group's details and History on the right. Check whether switching groups preserves the selection and scroll position, and whether enough width remains for readable History and quick actions.
+- **Phone navigation.** Explore how the same list and detail areas can adapt to a narrow screen. Compare an in-page jump with opening the selected detail area one at a time. Test finding the latest observation, reaching History, switching groups and returning to the same place in the list. Keep the current selection, filters and scroll position clear. Check that quick entry still works from the overview.
 
 ### Finding and navigating past work
 
@@ -135,6 +158,8 @@ Design these together. Implement the general rename operation first so the parti
 10. **Support browser Back and Forward.** Decide which page and group changes should create history entries once the navigation paths are settled. Restore the selection, filters and scroll position. Protect unsaved drafts and keep record submission out of browser history.
 
 ### Release checks
+
+Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). Before the next major release, ensure any pre-release M16 label handoffs have a recipient ID, then retire the receipt lookup for those records. Databases created by 4.1.1 have no such handoffs.
 
 Review the release tree, Git history, author metadata, screenshots, demo records and example configuration before publication. Keep credentials, site-specific deployment records, live databases and private check results outside the repository.
 

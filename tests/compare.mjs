@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 export async function exerciseCompare({page, click, fill, save, tap, screenshot}) {
   // G02 shares the original reading with G01. Editing it must target its owner.
   await click('action_split_group');
+  await click('add_output');
   await fill('dest_1_label','G02');
   await click('add_output');
   await fill('dest_2_label','G03');

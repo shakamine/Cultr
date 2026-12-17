@@ -47,11 +47,20 @@ export_snapshot <- function(db, ids, scope="current", passages=NULL, fields=expo
   })
 }
 
-export_summary <- function(snapshot) {
+# A source-only export can omit every destination of a real split. Use the
+# recorded balance for display, keeping the original kind in JSON and MCP.
+export_display_kind <- function(e) {
+  if (isTRUE(e$rename_only)) return("rename")
+  if (e$kind=="passage" && !is.null(e$freeze)) return("freeze_passage")
+  if (e$kind!="split_group" || is.null(e$rename)) return(e$kind)
+  if (e$remaining==e$target_quantity) "rename" else "regroup"
+}
+
+export_summary <- function(snapshot,display=FALSE) {
   events <- snapshot$records
   dates <- vapply(events,'[[',"","occurred_at")
   days <- local_day(dates,snapshot$time_zone)
-  counts <- table(vapply(events,'[[',"","kind"))
+  counts <- table(if (display) vapply(events,export_display_kind,"") else vapply(events,'[[',"","kind"))
   list(groups=lapply(snapshot$groups,function(g) g[c("id","label","cell_line","clone","passage")]),
        count=length(events),dates=if (length(days)) as.list(range(days)) else list(),
        breakdown=lapply(names(counts),function(k) list(kind=k,count=as.integer(counts[[k]]))))
@@ -74,6 +83,7 @@ export_markdown <- function(snapshot) {
     gsub("\n","<br>",text,fixed=TRUE)
   }
   title <- function(key) {
+    if (key=="freeze_passage") return("Freeze & Passage")
     label <- gsub("_"," ",key,fixed=TRUE)
     label <- paste0(toupper(substr(label,1L,1L)),substring(label,2L))
     gsub("\\bId(s?)\\b","ID\\1",label,ignore.case=TRUE)
@@ -106,8 +116,13 @@ export_markdown <- function(snapshot) {
     section("Groups",snapshot$groups,function(g) literal(g$label)),
     section("Lineage links",snapshot$links,function(edge)
       paste(group_name(edge$parent_id),"→",group_name(edge$child_id),"·",title(edge$relation))),
-    section("Records",snapshot$records,function(e)
-      paste(title(e$kind),"·",group_name(e$group_id),"·",literal(e$occurred_at))),
+    section("Records",snapshot$records,function(e) {
+      label <- if (is.null(e$rename)) group_name(e$group_id) else
+        paste(literal(e$rename$previous),"→",literal(e$rename$replacement))
+      if (e$kind=="passage" && !is.null(e$rename) && !isTRUE(e$rename_only))
+        label <- paste0("Source ",label," (",e$sources[[1]]$remaining," remaining)")
+      paste(title(export_display_kind(e)),"·",label,"·",literal(e$occurred_at))
+    }),
     "## Reading this file","",fields(snapshot$guide),"")
   paste(lines,collapse="\n")
 }

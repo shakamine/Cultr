@@ -88,6 +88,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.locator('#details [data-event-kind=feed] .history-headline').filter({hasText:'Fixture change'}).waitFor();
   await click('action_split_group');
+  await click('add_output');
   await fill('dest_1_label','G02');
   await click('add_output');
   await fill('dest_2_label','G03');
@@ -210,6 +211,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await save();
   await page.locator('#details [data-passage-group]').filter({hasText:'P3'}).waitFor();
   await click('action_split_group');
+  await click('add_output');
   await fill('dest_1_label','G04');
   await fill('dest_1_quantity','2');
   await click('add_output');

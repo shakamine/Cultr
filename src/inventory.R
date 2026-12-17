@@ -133,7 +133,8 @@ reconcile_passage_amounts <- function(db,detail,impact) {
 
 # Membership changes follow insertion order even for backdated observations.
 later_inventory_records <- function(db,gid,position) {
-  records(query(db,paste0("SELECT e.id,e.group_id,",record_kind_sql," AS kind,e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
+  records(query(db,paste0("SELECT e.id,e.group_id,",record_kind_sql," AS kind,",record_action_sql," AS display_kind,
+      e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
     FROM events e LEFT JOIN observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     WHERE e.rowid>? AND e.kind!='correct' AND (e.group_id=? OR
     (e.kind='passage' AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
@@ -141,8 +142,15 @@ later_inventory_records <- function(db,gid,position) {
 }
 
 inventory_record_label <- function(e) {
-  label <- time_action(e$kind)
+  label <- time_action(e$display_kind)
   paste(label,local_time(e$occurred_at,display_zone()),substr(e$id,1,8),sep=" · ")
+}
+
+# A saved Passage rename describes vessels left on the primary source.
+# Every correction path must keep that group present at that point in time.
+check_retained_quantity <- function(ch,index,remaining,field) {
+  if (index==1L && !is.null(ch$rename) && remaining<1L)
+    invalid(field,sprintf('This Passage must leave at least one vessel in "%s".',ch$rename$replacement))
 }
 
 adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_change=FALSE,record_later=NULL) {
@@ -152,7 +160,7 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
   for (e in later_inventory_records(db,gid,position)) {
     record <- if (!is.null(e$detail_json)) decode(e$detail_json)
     ch <- record$changes
-    action <- function() inventory_action(if (!is.null(record$operation$freeze)) "freeze_passage" else e$kind,
+    action <- function() inventory_action(if (!is.null(record$operation$freeze)) "freeze_passage" else e$display_kind,
                                          g$label,e$occurred_at)
     conflict <- function(needed,available) {
       invalid("quantity",sprintf("%s needs %s. This change would leave %d. Check the quantity or edit that record first.",
@@ -162,7 +170,7 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
     qty <- if (primary) e$target_quantity+delta
     if (primary) {
       if (qty<1 || qty<(e$sampled_quantity %||% 0L)) {
-        needed <- switch(e$kind,passage=ch$sources[[1]]$harvested,split_group=e$target_quantity-ch$remaining,
+        needed <- switch(e$kind,passage=ch$sources[[1]]$harvested,split_group=max(1L,e$target_quantity-ch$remaining),
                          ch$affected_units %||% e$sampled_quantity %||% 1L)
         conflict(needed,qty)
       }
@@ -177,13 +185,14 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
                                    action(),e$target_quantity,qty))
       remaining <- ch$remaining <- ch$remaining+delta
       if (remaining<0L) conflict(qty-remaining,qty)
-      if (!remaining && (!allow_split_change || length(record$children)<2L))
+      if (!remaining && (!allow_split_change || length(record$children)<2L || !is.null(ch$rename)))
         invalid("quantity",sprintf("%s would move %s and leave none in the source. Keep at least one vessel in the source.",
                                    action(),vessel_count(qty)))
     } else if (e$kind=="passage") {
       i <- which(vapply(ch$sources,function(s) s$group_id==gid,logical(1)))
       remaining <- ch$sources[[i]]$remaining <- ch$sources[[i]]$remaining+delta
       if (remaining<0) conflict(ch$sources[[i]]$harvested,ch$sources[[i]]$harvested+remaining)
+      check_retained_quantity(ch,i,remaining,"quantity")
     } else if (!is.null(ch$affected_units)) {
       if (ch$affected_units>qty) conflict(ch$affected_units,qty)
       remaining <- ch$quantity_after <- ch$quantity_after+delta
@@ -204,9 +213,13 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
   qty <- g$quantity+delta
   if (qty<0) invalid("quantity",sprintf('Group "%s" has %s left. This change would remove %d.',g$label,vessel_count(g$quantity),-delta))
   if (qty>0 && g$status=="ended") {
-    active <- query(db,"SELECT label FROM culture_groups WHERE status='active'")$label
-    if (label_keys(g$label) %in% label_keys(active))
-      invalid("quantity",sprintf('Reopening "%s" would duplicate the active group label. Rename one group first.',g$label))
+    # A successor may have inherited the name and subsequently been renamed.
+    labels <- stored_group_labels(db)
+    same <- labels$id!=gid & labels$label==label_keys(g$label)
+    if (prior_label_reserved(db,g$label,gid,labels))
+      invalid("quantity",sprintf('Reopening "%s" would reuse a label reserved by another group.',g$label))
+    if (any(same & !labels$previous & labels$status=="active"))
+      invalid("quantity",sprintf('Reopening "%s" would duplicate the active group label.',g$label))
   }
   execute(db,"UPDATE culture_groups SET quantity=?,status=? WHERE id=?",qty,if (qty) "active" else "ended",gid)
 }
@@ -313,6 +326,7 @@ reconcile_inventory <- function(db,changes,group_id) {
       if (field=="source_quantities") {
         s <- d$changes$sources[[i]]
         if (delta>s$remaining) limit(n,s$harvested+s$remaining,changes$labels[[i]])
+        check_retained_quantity(d$changes,i,s$remaining-delta,"source_quantities")
         adjust(s$group_id,-delta)
         d$changes$sources[[i]]$remaining <- s$remaining-delta
         d$changes$sources[[i]]$harvested <- n

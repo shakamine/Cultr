@@ -217,6 +217,18 @@ test_plans <- function() {
   act(timed,"keep")
   stopifnot(item(timed)$needs_review==0L,item(day)$needs_review==1L,
             nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+
+  # A previous name stays reserved through End without becoming a group choice.
+  record("split_group",group_id=actual,occurred_at="2026-12-11",retained_label="X2",outputs=list())
+  snapshot <- decode(json(plan_snapshot(db,zone)))
+  stopifnot(identical(snapshot$previous_label_keys,list("x1")),
+    identical(vapply(Filter(function(g) g$id==actual,snapshot$groups),`[[`,"","label"),"X2"))
+  reject(create(task("Taken",planned_label=" x1 ")),"already uses")
+  record("end",group_id=actual,occurred_at="2026-12-12",quantity=1L)
+  stopifnot(identical(plan_snapshot(db,zone)$previous_label_keys,list("x1")))
+  commit_archive(db,archive_candidates(db),actual)
+  stopifnot(identical(plan_snapshot(db,zone)$previous_label_keys,list()))
+  create(task("Released",planned_label="X1"))
   cat("PASS: plans, group assignment, bulk edits, duplication, overdue, audit, undo and review.\n")
 }
 

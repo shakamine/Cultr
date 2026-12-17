@@ -126,6 +126,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   // Transfer another item to a newly created successor by its preview position.
   await schedule('observe');
   await click('action_split_group');
+  await click('add_output');
   await preview('dest_1_label','G02');
   await page.locator('#record-review select[id^=plan_route_]').filter({hasText:/Move to G02/}).selectOption('move_1');
   await commit();

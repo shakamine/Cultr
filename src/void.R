@@ -23,7 +23,7 @@ check_destination_removal <- function(db,group_id,event_id,void=FALSE,retained=F
     EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.child_id=?))",
     event_id,group_id,group_id)
   if (!nrow(created)) invalid("record","The destination no longer belongs to this record.")
-  dependent <- records(query(db,paste0("SELECT e.id,",record_kind_sql," AS kind,e.occurred_at FROM events e WHERE e.id!=?
+  dependent <- records(query(db,paste0("SELECT e.id,",record_action_sql," AS kind,e.occurred_at FROM events e WHERE e.id!=?
     AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?))
     AND NOT EXISTS (SELECT 1 FROM event_corrections c LEFT JOIN event_details d ON d.event_id=e.id
       WHERE c.correction_event_id=e.id AND c.target_event_id=?
@@ -115,6 +115,15 @@ void_context <- function(db,id) {
     invalid("record","This record cannot be voided.")
   if (kind=="treat" && isTRUE(record$details$operation$ongoing))
     check_treatment_removal(db,id,"record")
+  rename <- record$details$changes$rename
+  if (!is.null(rename)) {
+    if (nrow(query(db,paste0("SELECT 1 FROM (",archive_history_sql,") WHERE group_id=? AND position>? LIMIT 1"),
+                   record$group_id,record$event_order)))
+      invalid("record","Archive already released this group's earlier labels.")
+    if (nrow(query(db,paste0("SELECT 1 FROM (",previous_labels_sql,") WHERE group_id=? AND position>? LIMIT 1"),
+                   record$group_id,record$event_order)))
+      invalid("record","Void the later rename first.")
+  }
   relations <- query(db,"SELECT parent_id,child_id FROM group_relations WHERE event_id=?",id)
   affected <- unique(c(record$group_id,relations$parent_id))
   removed <- if (kind %in% c("register_group","thaw")) record$group_id else unique(relations$child_id)
@@ -184,6 +193,7 @@ apply_void <- function(db,context) {
   }
   record_later <- function(e,g) {
     later[[e$id]] <<- list(id=e$id,kind=e$kind,occurred_at=e$occurred_at,label=g$label)
+    if (e$kind=="split_group") later[[e$id]]$display_kind <<- e$display_kind
   }
   restore <- function(group_id,n) {
     if (!isTRUE(n>0)) invalid("record","The original inventory change is unavailable.")
@@ -214,9 +224,17 @@ apply_void <- function(db,context) {
     impact(group,"Group removed",group$quantity,0L)
     withdraw_group(db,group)
   }
+  # Reopening must check the restored name. A later Passage may still
+  # have an active successor under the name we are undoing.
+  rename <- detail$changes$rename
+  if (!is.null(rename)) {
+    group <- group_snapshot(db,gid)
+    impact(group,"Group label",group$label,rename$previous)
+    execute(db,"UPDATE culture_groups SET label=? WHERE id=?",rename$previous,gid)
+  }
   if (kind=="passage")
     for (s in detail$changes$sources) restore(s$group_id,s$harvested)
-  if (kind=="split_group") restore(gid,record$target_quantity-detail$changes$remaining)
+  if (kind=="split_group" && !is_rename_only(detail)) restore(gid,record$target_quantity-detail$changes$remaining)
   if (kind %in% c("freeze","harvest_cells","end")) restore(gid,detail$changes$affected_units)
   moved <- refresh_day_order(db,record$event_order,record$occurred_at,"record")
   if (kind=="feed" || "feed" %in% moved) for (child in split_medium_changes(db,gid)) {

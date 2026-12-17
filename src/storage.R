@@ -20,6 +20,13 @@ record_kind_sql <- "CASE WHEN e.kind='treat' THEN
   (SELECT json_extract(detail_json,'$.operation.kind') FROM event_details WHERE event_id=e.id)
   ELSE e.kind END"
 
+# User-facing chronology and dependency messages follow the History labels.
+# Service results and scheduled items keep the stored operation kind.
+record_action_sql <- paste0("CASE WHEN e.kind='split_group' THEN
+  (SELECT CASE WHEN json_extract(detail_json,'$.changes.rename') IS NULL THEN 'split_group'
+    WHEN json_array_length(detail_json,'$.children')=0 THEN 'rename' ELSE 'regroup' END
+    FROM event_details WHERE event_id=e.id) ELSE ",record_kind_sql," END")
+
 write_transaction <- function(db, expr) {
   DBI::dbExecute(db, "BEGIN IMMEDIATE")
   complete <- FALSE

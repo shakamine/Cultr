@@ -141,6 +141,7 @@ plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_it
 plan_snapshot <- function(db,zone,at=Sys.time()) {
   today <- format(at,"%Y-%m-%d",tz=zone)
   clock <- format(at,"%H:%M",tz=zone)
+  stored <- stored_group_labels(db)
   list(today=today,now=clock,zone=zone,kinds=plan_kinds,
     items=lapply(plan_records(query(db,paste(plan_select,"ORDER BY i.day IS NULL,i.day,i.time,i.rowid"))),function(i) {
       i$title <- i$title %||% plan_kinds[[i$kind]]
@@ -152,6 +153,7 @@ plan_snapshot <- function(db,zone,at=Sys.time()) {
     vessels=lapply(reference_vessels(db),`[`,c("id","name","unit")),
     groups=records(query(db,"SELECT g.id,g.label,g.status,g.quantity,g.vessel_id,v.unit
       FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id ORDER BY g.status,g.label COLLATE NOCASE")),
+    previous_label_keys=as.list(unique(stored$label[stored$previous])),
     planned=records(query(db,paste(plan_placeholders,"ORDER BY p.label COLLATE NOCASE"))))
 }
 

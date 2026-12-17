@@ -237,8 +237,10 @@ test_inventory_edits <- function() {
     additional_pooled_sources=list(list(group_id=b$entity_id,harvested=1L)),outputs=list(output("Another pool"))),
     'Cannot pool "Pool A" and "Pool B"',"passage numbers differ (0 and 4)",field="additional_pooled_sources")
   single <- register("Single",1L)
-  reject(draft("split_group",group_id=single$entity_id,occurred_at=at,outputs=list(list(label="Only",quantity=1L))),
-    'Split for "Single"',stamp,"at least 2 vessels","Only 1 is available",field="outputs")
+  rename <- draft("split_group",group_id=single$entity_id,occurred_at=at,outputs=list(list(label="Only",quantity=1L)))
+  stopifnot(is_rename_only(rename),rename$changes$remaining==1L,rename$changes$rename$replacement=="Only")
+  reject(draft("split_group",group_id=single$entity_id,occurred_at=at,outputs=list(list(label="Only",quantity=2L))),
+    'Split for "Single"',stamp,"1 vessel available","entered 2",field="outputs")
   frozen <- save("freeze",group_id=single$entity_id,quantity=1L,vials=1L,occurred_at=at)
   commit(edit(single,"quantity",replacement_quantity=2L))
   commit(edit(frozen,"vials",replacement_quantity=2L))

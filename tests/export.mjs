@@ -6,6 +6,7 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot})
   const details = page.locator('#details .detail');
   const source = await details.getAttribute('data-group-id');
   await click('action_split_group');
+  await click('add_output');
   await fill('dest_1_label','G02');
   await click('add_output');
   await fill('dest_2_label','G03');

@@ -6,6 +6,8 @@ Ask Cultr is an optional, read-only assistant for finding and comparing records.
 
 Start with “Which HEK groups did I work on last month?” Search by the performed date in the lab time zone, including ended and archived groups. A group started earlier can qualify. A scheduled task or a later correction alone does not count as work. Keep the existing culture start filters for questions about when a culture started.
 
+For “What is H01 called now?”, search current and former labels with `list_cultures`. Match the group ID to `previous_label` and `replacement_label` in event results. A name can be reused after Archive, so distinguish matches by ID and date. Ask Cultr can explain a rename. To change a label, use **More actions → Regroup** or the [MCP write workflow](mcp.md).
+
 1. Extract a validated read-only subset of the [tool contracts](../../src/contracts.R) and [service](../../src/service.R). Call the same R functions directly from Shiny and through MCP. Preserve existing MCP defaults and write paths. Ask Cultr has no access to drafts, commits, receipts, backups, restore, reset, arbitrary SQL or server configuration.
 2. Return compact matches with stable IDs, labels, dates and the matching operation. Support selected fields, short text matches, counts and paging. Fetch details by ID only when relevant. Reuse [history and review](../../src/review.R), [Lineage](../../src/lineage.R) and [Compare](../../src/compare.R) rules for corrected values, shared ancestry and missing observations.
 3. Cover notes, treatments, reference data, stocks, samples and [plans](../../src/plans.R), including pending, canceled, unassigned and completed items. Make edits and void history available on request. Keep voided entries out of normal results.

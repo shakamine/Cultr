@@ -6,6 +6,7 @@ plan_matching_events <- function(db,item,event_id=NULL) {
     JOIN culture_groups g ON g.id=e.group_id
     LEFT JOIN frozen_stocks f ON f.freeze_event_id=e.id
     WHERE (",record_kind_sql,"=? OR (?='freeze' AND e.kind='passage' AND f.id IS NOT NULL))
+      AND (e.kind!='split_group' OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id))
       AND (? IS NULL OR e.id=?)
       AND (? IS NULL OR e.group_id=? OR (e.kind='passage'
         AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
@@ -55,7 +56,7 @@ plan_link_scope <- function(draft) {
   sources <- op$group_id
   if (op$kind=="passage") sources <- vapply(ch$sources,`[[`,"","group_id")
   affected <- targets <- character()
-  if (op$kind %in% c("passage","split_group")) {
+  if (op$kind %in% branch_kinds && !is_rename_only(draft)) {
     affected <- sources
     targets <- vapply(op$outputs,`[[`,"","label")
   } else if (identical(ch$status_after,"ended")) affected <- sources
@@ -91,6 +92,10 @@ edit_plan_preview <- function(db,scope) {
 }
 
 plan_link_preview <- function(db,draft,preferred=NULL) {
+  if (is_rename_only(draft)) {
+    if (!is.null(preferred)) invalid("schedule","This plan requires a split. To rename the group, open Regroup from More actions.")
+    return(NULL)
+  }
   scope <- plan_link_scope(draft)
   kind <- draft$operation$kind
   types <- c(kind,if (!is.null(draft$operation$freeze)) "freeze")
@@ -115,8 +120,11 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
        ORDER BY i.day IS NULL,i.day,i.time,i.id"),json(as.list(planned))))
     followups <- split(items,vapply(items,`[[`,"","planned_id"))
   }
-  list(candidates=candidates,observations=observations,preferred=preferred,affected=affected,
-       targets=scope$targets,followups=followups)
+  links <- list(candidates=candidates,observations=observations,preferred=preferred,affected=affected,
+                targets=scope$targets,followups=followups)
+  if (!is.null(draft$changes$rename))
+    links$retained <- list(id=draft$operation$group_id,label=draft$changes$rename$replacement)
+  links
 }
 
 plan_link_label <- function(i) {
@@ -182,9 +190,11 @@ plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=displ
     lapply(links$affected,function(i) {
       key <- paste0("plan_route_",i$id)
       moves <- if (length(targets)) stats::setNames(paste0("move_",seq_along(targets)),paste("Move to",targets))
+      keep <- if (!is.null(links$retained) && identical(i$group_id,links$retained$id))
+        paste("Keep on",links$retained$label) else "Keep on source"
       control <- shiny::tagList(
         shiny::selectInput(key,labels[[i$id]],c("Decide later · Needs review"="later",
-          "Keep on source"="keep",moves,if (length(targets)>1L) c("Copy to several…"="copy"),
+          stats::setNames("keep",keep),moves,if (length(targets)>1L) c("Copy to several…"="copy"),
           "Cancel item"="cancel"),selectize=FALSE,width="100%"),
         if (length(targets)>1L) shiny::conditionalPanel(paste0("input.",key," === 'copy'"),
           shiny::checkboxGroupInput(paste0(key,"_targets"),"Choose two or more destinations",

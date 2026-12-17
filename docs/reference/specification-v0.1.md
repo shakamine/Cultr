@@ -40,7 +40,7 @@ An episode spans a biological start (seeding or thawing) through passage or term
 | --- | --- |
 | Passage/reseed | Create new destination episodes. Link the actual source groups and quantities used. Unused parents continue. |
 | Thaw | Start a new episode linked to the source vial or vial group. |
-| Administrative split | Redistribute quantity within the same episode. Preserve passage and start time. Keep any unassigned vessels in the original group. End the group when all vessels move to successors. A single vessel can form a group. |
+| Regroup | Rename an active group, split it or do both in the same episode. Preserve passage and start time. End the original group only when all vessels move to multiple successors. A single vessel can form a group. |
 | Feed, observe, treat | Record each action as a separate event within the episode. Each Treat shows the entered name, with its time and any note. Keep repeated entries and allow individual corrections. Split groups share earlier history. A new episode accepts its own initial treatment. |
 | Cell collection | End only consumed units. The unused remainder can continue. |
 | Supernatant collection | Record sample provenance and volume. The cultured vessels continue. |
@@ -366,14 +366,14 @@ Keep structure where it supports retrieval, comparison, scheduling, group identi
 | Flow | Operations | Form actions |
 | --- | --- | --- |
 | Direct save | Observe, Feed, Treat, Note, Collect supernatant, Register group, new reference entries and minor corrections | Cancel, **Save** |
-| Optional preview | Passage, Split, Freeze, Thaw, Harvest cells and End | Cancel, Save, **Preview** |
+| Optional preview | Passage, Regroup, Freeze, Thaw, Harvest cells and End | Cancel, Save, **Preview** |
 | Required preview | Corrections that affect later records, removal of a saved destination and record cancellation | Cancel, **Preview** |
 
 Whenever Preview is available, place it at the far right and give it the primary highlight. For optional preview, keep Save visible as a secondary action. Preview shows the proposed result without saving. From the preview, allow the user to return to the form with all entries intact or explicitly save the record.
 
 **Preview layout.** Show the performed date and optional time above the result. Group sources, measurements, destinations and frozen stock into cards that stack on small screens. Keep quantities, remaining balances and requested amounts visible. Show **/ cm²** beside known density values in Preview, History and Compare details. Use **Counter reading** and **Entered values** for additional details. For changes, show the old and new values together and identify affected records. Preserve the calendar for schedule previews and the page layout for print previews.
 
-**Quantity limits.** For vessel counts and managed vial withdrawals with an inventory limit, show **Max** and the available quantity beside the field. Selecting it fills the field. In History edits, explain in the tooltip that later records may impose a lower limit. Recalculate Split limits as the other destinations change. Keep user-entered values intact when the limit changes and validate the complete record on preview or save.
+**Quantity limits.** For vessel counts and managed vial withdrawals with an inventory limit, show **Max** and the available quantity beside the field. Selecting it fills the field. In History edits, explain in the tooltip that later records may impose a lower limit. Regroup shows a shared remainder instead of individual Max buttons. Keep user-entered values intact when the limit changes and validate the complete record on preview or save.
 
 **Validation and decisions.** Run the same validation, conflict checks and duplicate protection on both save paths. If a choice is still needed, such as which scheduled item to complete, ask for that choice before committing. Avoid unnecessary warnings about omitted optional details. MCP writes continue to require preview and explicit commit.
 
@@ -383,7 +383,17 @@ Whenever Preview is available, place it at the far right and give it the primary
 
 **Culture groups.** Use groups for all records, including groups of one. The operator can write the group label on the vessel to maintain the physical association. Create no IDs or identification timestamps for individual physical vessels. Apply the normal inventory correction and downstream consistency checks to every group without a special one-vessel restriction.
 
-**Split.** Show all destinations together in an editable list. Each row has a group label, a **New label** name suggestion and a positive whole vessel count. Allow adding and removing rows. Recalculate the remainder as the counts change. Keep the remainder under the source label, even when only one vessel remains. Reject allocations above the available count. A full split requires at least two destinations. Hide Split when the source has only one vessel. Save all destinations together in one Split event.
+###### Regroup
+
+Offer **More actions → Regroup** for every active group. The first row starts with the original label and a calculated count. **+ Add group** appears for groups with at least two vessels. Start each new row at one vessel. Allow removing added rows. Validate positive whole counts, the total, label conflicts between rows and reservations held by existing groups or pending plans.
+
+- **Rename** records the performed date, optional time and old and new names. Retain the group ID, episode, quantity, observations, treatment state and plan links. Add no Lineage or Compare branch. Moving every vessel to a single new label has this same effect.
+- **Split** creates a group per added row. With a positive remainder, preserve the original group. With zero remaining and multiple destinations, end it. Reject renaming a row with no vessels left. Reject saving an unchanged form.
+- **Regroup** in History identifies a split and rename saved together. Apply them atomically and show both effects in Preview. Only a real split can complete a planned Split, prompt for new assignments or appear as a Split in Reuse in Plans.
+
+Keep former names searchable. Reserve them for the same group through further renames and ending. Archive releases that group's current and earlier names together, subject to other reservations. After a rename lock the label in the creation record. A later correction to quantities or other fields must preserve the current name. Void restores the preceding label and reverses any split in the same record, subject to the usual dependency checks. Require reverse order for multiple renames and prevent voiding a rename predating Archive.
+
+When a continuing source later splits, include its earlier name changes in the child's History and export. Show only the name change from a transfer to a sibling. Omit the sibling's details, notes and scheduling actions. If the selection includes the full transfer, export that event once.
 
 **History.** Each group created by Split keeps the source episode, passage, start date and relevant earlier history. Preserve the scope, target group size and sampled quantity of earlier observations. A change in group size never reclassifies earlier readings. Keep plan links attached to their original group IDs.
 
@@ -427,10 +437,14 @@ Handle a missed destination through [History and corrections](#m12-2-history-and
 
 **Passage group labels.** Show the suggested names beside each **Group label** field as buttons, for example **H01 · Keep label** and **H04 · New label**. A label covers the whole destination group regardless of vessel count. Let the operator choose which branch continues a name or type any valid label. Start with the planned destination name when supplied. Otherwise leave the field blank. Only an explicit selection or edit changes the field. Refreshing suggestions must preserve planned and typed names.
 
-- **Keep label** offers the source label only when the source will end and no other destination has claimed it. The successor receives its own group ID. Recompute eligibility when source quantities or destination labels change.
+- **Keep label** offers the source name when that source ends or the operator gives its remaining vessels a new name. Only one destination may inherit it. The successor receives its own group ID. Recompute eligibility when counts or labels change.
 - **New label** follows the existing **Auto** numbering rule. Increment the trailing number, preserving zero padding, or append `-1` if there is no trailing number. Use the original name when starting from an archived label. Skip names used by active or ended groups, pending planned groups and other destinations in the draft. Compare without regard to case or surrounding whitespace. A planned destination can still use its own proposed name.
 
 Check a selected suggestion immediately, even for short names. Recheck availability before saving. If a name becomes unavailable, preserve the draft for editing. Keep the existing explicit assignment of planned follow-ups by ID.
+
+**Partial Passage.** Show **Rename remaining** below the primary harvested count when a positive count is below the available quantity. Opening it reveals an optional label. Ignore the field when closed or fully harvested. Check the new name against current and reserved labels and every destination. Additional pooled sources keep their usual rules.
+
+Record one Passage, including any simultaneous Freeze. The remaining vessels keep their ID, episode, treatment state and History. Show both names and counts in Preview. Use the new source name for **Keep on** and destination names for **Move to**. Unresolved items stay on the same ID with **Needs review**. Allow the inheriting group to pass its name on again. Preserve the recorded transfer on edits and require a positive remainder at this event. Void restores the source label and balance after removing unused destinations and stock, subject to the normal dependency and Archive checks.
 
 **Freeze inventory.** Use one stock record for one or more vials. Record separately labeled vials as separate stocks with one vial each. Keep the number of source vessels separate from the number of vials frozen. Keep the stock label and storage location optional. Preserve the existing dated **Unlabeled** display and short IDs for duplicate display names.
 

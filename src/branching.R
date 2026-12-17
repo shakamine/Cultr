@@ -1,5 +1,23 @@
 branch_kinds <- c("passage","split_group")
 
+is_rename_only <- function(detail) {
+  !is.null(detail$changes$rename) && !length(detail$operation$outputs)
+}
+
+normalize_regroup <- function(op,g) {
+  if (identical(op$retained_label,g$label)) op$retained_label <- NULL
+  # Moving everything to one name keeps the same group and all its links.
+  if (length(op$outputs)==1L && op$outputs[[1]]$quantity==g$quantity) {
+    if (!is.null(op$retained_label))
+      invalid("retained_label","Leave at least one vessel in the group to rename it.")
+    op$retained_label <- op$outputs[[1]]$label
+    op$outputs <- list()
+  }
+  if (!length(op$outputs) && (is.null(op$retained_label) || identical(op$retained_label,g$label)))
+    invalid("retained_label","Change the group label or add a group.")
+  op
+}
+
 group_snapshot <- function(db, id) {
   rows <- records(query(db, "SELECT g.*, e.cell_line_id, e.passage,e.started_at,e.started_on,e.start_precision,
     COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
@@ -10,25 +28,72 @@ group_snapshot <- function(db, id) {
 }
 
 check_time <- function(db,g,op,structural=TRUE) {
-  # Routine entries may be backdated within the current set of vessels.
-  # A transfer also has to follow the group's readings and notes.
-  prior <- query(db,paste0("SELECT ",record_kind_sql," AS kind,e.occurred_at,e.sort_at,g.label
+  # A rename follows earlier names and membership changes. Readings and
+  # notes can be entered on either side of a standalone rename.
+  rename <- op$kind=="split_group" && !length(op$outputs)
+  prior <- query(db,paste0("SELECT ",record_action_sql," AS kind,e.occurred_at,e.sort_at,g.label
     FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
     WHERE (e.group_id=? AND (e.kind IN ('thaw','freeze','harvest_cells','end')
+      OR (? AND e.kind='split_group')
       OR (? AND e.kind NOT IN ('register_group','correct'))))
     OR e.id IN (SELECT event_id FROM group_relations
       WHERE child_id=? OR (parent_id=? AND relation!='thaw'))
-    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1"),g$id,structural,g$id,g$id)
-  kind <- if (is.null(op$freeze)) op$kind else "freeze_passage"
+    ORDER BY e.sort_at DESC,e.rowid DESC LIMIT 1"),g$id,rename,structural && !rename,g$id,g$id)
+  kind <- if (rename) "rename" else if (op$kind=="split_group" && !is.null(op$retained_label)) "regroup" else
+    if (is.null(op$freeze)) op$kind else "freeze_passage"
   check_not_before(g,kind,op$occurred_at,prior,"occurred_at")
 }
 
 label_keys <- function(labels) tolower(normalize_text(labels))
 
+# Regroup and Passage can rename the source. Corrections to an original
+# label and voided records do not reserve earlier names.
+previous_labels_sql <- "SELECT r.group_id,r.rowid AS position,
+    json_extract(d.detail_json,'$.changes.rename.previous') AS label,
+    coalesce(json_extract(d.detail_json,'$.changes.rename.transferred'),0) AS transferred
+  FROM events r JOIN event_details d ON d.event_id=r.id
+  WHERE r.kind IN ('split_group','passage') AND json_extract(d.detail_json,'$.changes.rename.previous') IS NOT NULL"
+
+group_has_rename <- function(db,id) {
+  nrow(query(db,paste0("SELECT 1 FROM (",previous_labels_sql,") WHERE group_id=? LIMIT 1"),id))>0L
+}
+
+# Resolve a handoff once, when the children have IDs. A later Archive can
+# change the displayed label and another destination can reuse the old text.
+label_recipient_id <- function(detail,db=NULL,event=NULL) {
+  rename <- detail$changes$rename
+  if (!isTRUE(rename$transferred)) return(NULL)
+  if (!is.null(rename$recipient_id)) return(rename$recipient_id)
+  children <- detail$children
+  # For a pre-release handoff without an ID, only the original receipt
+  # still has the labels at creation. Never guess from edited names.
+  if (!is.null(event)) {
+    receipt <- query(db,"SELECT result_json FROM operation_results
+      WHERE json_extract(result_json,'$.event_id')=? AND json_extract(result_json,'$.kind')='passage'",event)
+    children <- if (nrow(receipt)) decode(receipt$result_json[1])$children
+  }
+  labels <- vapply(children,`[[`,"","label")
+  pos <- match(label_keys(rename$previous),label_keys(labels))
+  if (is.na(pos)) invalid("outputs","The original label recipient could not be identified.")
+  children[[pos]]$group_id
+}
+
 stored_group_labels <- function(db) {
-  groups <- query(db,"SELECT id,status,label FROM culture_groups")
+  # Archive releases the names held up to that point, even if the group is
+  # reopened later. Prefer the current name, then the latest change so an
+  # earlier case-only rename cannot hide a subsequent Passage handoff.
+  groups <- query(db,paste0("SELECT id,status,label,NULL AS position,0 AS transferred FROM culture_groups
+    UNION ALL
+    SELECT g.id,g.status,p.label,p.position,p.transferred FROM (",previous_labels_sql,") p
+    JOIN culture_groups g ON g.id=p.group_id
+    WHERE NOT EXISTS (SELECT 1 FROM (",archive_history_sql,") a
+      WHERE a.group_id=p.group_id AND a.position>p.position)
+    ORDER BY position DESC NULLS FIRST"))
+  groups$previous <- !is.na(groups$position)
+  groups$transferred <- as.logical(groups$transferred)
+  groups$name <- groups$label
   groups$label <- label_keys(groups$label)
-  groups
+  groups[!duplicated(groups[c("id","label")]),,drop=FALSE]
 }
 
 planned_label_keys <- function(db) {
@@ -77,11 +142,23 @@ next_group_label <- function(db,base,others=character(),
   }
 }
 
+# Only a group already holding the name can Keep it or reopen under it.
+# After a handoff, that group must be the recipient or a later Passage
+# successor. An older ended parent can have the same label too.
+prior_label_reserved <- function(db,label,id,stored=stored_group_labels(db)) {
+  held <- stored$previous & stored$label==label_keys(label)
+  if (!any(held)) return(FALSE)
+  if (!all(stored$transferred[held])) return(TRUE)
+  !nrow(query(db,"SELECT 1 FROM allocations a JOIN events e ON e.id=a.event_id
+    WHERE a.child_id=? AND e.rowid>=?",id,max(stored$position[held])))
+}
+
 group_label_status <- function(db, label, replaced_parents=character(), stored=stored_group_labels(db)) {
   matches <- stored$label == label_keys(label)
   if (!any(matches)) return("available")
-  active <- stored$id[matches & stored$status == "active"]
-  if (length(active) == 1L && active %in% replaced_parents) return("reusable")
+  active <- stored$id[matches & !stored$previous & stored$status == "active"]
+  if (length(active) == 1L && active %in% replaced_parents &&
+      !prior_label_reserved(db,label,active,stored)) return("reusable")
   "taken"
 }
 
@@ -110,11 +187,32 @@ check_label_availability <- function(db,labels,replaced_parents=character(),sour
     if (label_keys(label) %in% reserved)
       conflict(i,sprintf('"%s" is reserved for a planned group. Choose a different label.',label))
     if (group_label_status(db, label, replaced_parents, stored) == "taken") {
-      hint <- if (length(sources)) "Only a fully harvested parent can pass its label to a destination."
+      hint <- if (length(sources)) "The source must be fully harvested or its remaining vessels renamed."
               else "Choose a different label."
       conflict(i,sprintf('A group already uses "%s". %s',label,hint))
     }
   }
+}
+
+retained_name_change <- function(db,g,op,remaining) {
+  label <- op$retained_label
+  if (is.null(label)) return(NULL)
+  if (!remaining) invalid("retained_label","Leave at least one vessel in the group to rename it.")
+  key <- label_keys(label)
+  outputs <- label_keys(vapply(op$outputs,`[[`,"","label"))
+  if (key %in% outputs)
+    invalid("retained_label",sprintf('Another row uses "%s". Choose a different label.',label))
+  if (key==label_keys(g$label)) {
+    if (op$kind=="passage") invalid("retained_label","Choose a different label for the remaining group.")
+  } else {
+    if (key %in% planned_label_keys(db))
+      cultr_error("CONFLICT",sprintf('"%s" is reserved for a planned group.',label),"retained_label")
+    if (group_label_status(db,label)=="taken")
+      cultr_error("CONFLICT",sprintf('A group already uses "%s". Choose a different label.',label),"retained_label")
+  }
+  change <- list(previous=g$label,replacement=label)
+  if (op$kind=="passage" && label_keys(g$label) %in% outputs) change$transferred <- TRUE
+  change
 }
 
 measurement_input <- function(op) {
@@ -245,6 +343,7 @@ plan_branch <- function(db,op) {
   if (!kind %in% branch_kinds) invalid("kind","Unsupported operation.")
   g <- group_snapshot(db,op$group_id)
   if (g$status!="active") cultr_error("CONFLICT",sprintf('Group "%s" has ended. Choose an active group.',g$label),"group_id")
+  if (kind=="split_group") op <- normalize_regroup(op,g)
   check_time(db,g,op)
   changes <- list(source=g$label, quantity_before=g$quantity)
   versions <- list()
@@ -276,19 +375,23 @@ plan_branch <- function(db,op) {
       versions[[parent$id]] <- parent$revision
       sources[[i]] <- c(s,list(label=parent$label,remaining=parent$quantity-s$harvested))
     }
-    check_labels(db,op$outputs,exhausted_source_ids(sources),names(versions))
+    rename <- retained_name_change(db,g,op,sources[[1]]$remaining)
+    eligible <- c(exhausted_source_ids(sources),if (!is.null(rename)) g$id)
+    check_labels(db,op$outputs,eligible,names(versions))
     resolved <- op
     resolved$outputs <- passage_outputs(op$outputs,g)
     changes <- c(list(sources=sources,destination_passage=passage_for_destination(g)),
                  passage_amounts(db,resolved,sources))
+    changes$rename <- rename
     warnings <- allocation_warnings(changes)
     if (!is.null(op$freeze)) {
       validate_stock(db,op$freeze)
       if (is.null(op$freeze$label)) warnings <- c(warnings,list("Missing stock label"))
     }
   } else if (kind=="split_group") {
-    check_labels(db,op$outputs)
+    if (length(op$outputs)) check_labels(db,op$outputs)
     remaining <- split_remaining(g$quantity,op$outputs,g$label,op$occurred_at)
+    changes$rename <- retained_name_change(db,g,op,remaining)
     changes <- c(changes,list(remaining=remaining, successors=op$outputs,episode_id=g$episode_id))
   }
   list(operation=op,expected_revision=g$revision,changes=changes,versions=versions,warnings=warnings)
@@ -345,12 +448,18 @@ apply_branch <- function(db,plan,ctx,now) {
       consume_parent(db,s$group_id,s$harvested)
     }
   } else consume_parent(db,source_id,template$quantity-changes$remaining)
+  # The old name must be free before inserting an inheriting destination.
+  if (!is.null(changes$rename))
+    execute(db,"UPDATE culture_groups SET label=? WHERE id=?",changes$rename$replacement,source_id)
 
   detail <- list(operation=op,changes=changes,suspension_id=suspension_id)
   if (!is.null(op$freeze)) detail$stock_id <- insert_stock(db,event,op$freeze)
   detail$children <- lapply(seq_along(op$outputs),function(i) insert_branch_destination(db,event,detail,template,i))
+  if (isTRUE(changes$rename$transferred))
+    detail$changes$rename$recipient_id <- label_recipient_id(detail)
   execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   result <- list(kind=kind,entity_id=source_id,event_id=event,children=detail$children,suspension_id=suspension_id)
   result$stock_id <- detail$stock_id
+  result$retained_label <- changes$rename$replacement
   result
 }

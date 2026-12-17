@@ -19,19 +19,35 @@
   overflow-wrap: anywhere;
 }
 .label-suggestions button:is(:hover,:focus-visible) { border-color: var(--teal); }
-.split-row {
+.split-row, .retained-row {
   display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(155px,31%) auto;
+  grid-template-columns: minmax(0,1fr) minmax(125px,27%) 68px;
   gap: 10px;
   align-items: baseline;
 }
-.split-row + .split-row { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.split-row:only-child .remove-split { visibility: hidden; }
-.split-row > * { min-width: 0; }
-.split-row .remove-split { align-self: center; font-size: 13px; }
+.split-row {
+  margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
+}
+.record-form[data-saved-rows] .split-row:only-child .remove-split { visibility: hidden; }
+:is(.retained-row,.split-row) > * { min-width: 0; }
+.split-row .remove-split, #restore_label { align-self: center; font-size: 13px; }
+.split-editor .label-heading, .split-editor :is(.retained-row,.split-row) > div > label {
+  display: flex; align-items: center; min-height: 26px; margin: 0 0 4px;
+}
+.split-editor .label-heading > * { margin-bottom: 0; }
+.split-editor .label-suggestions button { padding-block: 1px; }
+#retained_quantity {
+  padding: 6px 12px; min-height: 34px; background: var(--subtle); border-radius: 4px;
+  color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.split-balance:empty { margin-top: 0; }
+.split-balance.balance-error { color: var(--danger); }
+.recorded-rename { overflow-wrap: anywhere; }
 @media (max-width: 490px) {
-  .split-row { grid-template-columns: minmax(0,1fr) auto; gap: 5px 12px; }
-  .split-row .group-label-field { grid-column: 1 / -1; }
-  .split-row .remove-split { align-self: end; min-height: 40px; }
+  .split-row, .retained-row { grid-template-columns: minmax(0,1fr) 86px; gap: 0 10px; align-items: start; }
+  .split-editor .group-label-field { grid-row: span 2; }
+  .split-row .remove-split, #restore_label { grid-column: 2; min-height: 38px; }
+  .split-editor .label-heading, .split-editor :is(.retained-row,.split-row) > div > label { min-height: 32px; }
+  #retained_quantity { min-height: 40px; }
   .label-heading .label-suggestions button { min-height: 32px; }
 }

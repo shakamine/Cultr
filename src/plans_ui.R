@@ -1,7 +1,7 @@
 plans_nav <- function() {
   tags$nav(class="workspace-nav",`aria-label`="Workspace",
     tags$button(type="button",id="tab_cultures",`aria-current`="page",
-                `aria-controls`="culture_workspace","Cultures"),
+                `aria-controls`="culture_workspace",culture_icon("dish",inline=TRUE),"Cultures"),
     tags$button(type="button",id="tab_plans",`aria-controls`="plans_view",culture_icon("plan",inline=TRUE),"Plans"),
     tags$button(type="button",id="plans_count",`aria-controls`="plans_view",hidden="hidden",
                 title="Show today's pending items"))

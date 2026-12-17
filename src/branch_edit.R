@@ -61,6 +61,9 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       !identical(op$group_id,original$group_id))
     invalid("record","Reopen the original record.")
   op <- validate_fields(op,operation_schemas[[f$kind]])
+  if (is_rename_only(detail) || !length(op$outputs))
+    invalid("outputs","Keep at least one destination when editing a split.")
+  op$retained_label <- original$retained_label
   op$occurred_at <- original$occurred_at
   op$destination_passage <- original$destination_passage
   target <- query(db,"SELECT rowid AS pos,target_quantity FROM events WHERE id=?",event)
@@ -90,6 +93,14 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   record("destinations",previous,replacement)
   labels <- vapply(op$outputs,`[[`,"","label")
   check_destination_labels(labels)
+  # Keep a recorded handoff tied to the same destination through row edits.
+  recipient <- label_recipient_id(detail,db,event)
+  if (!is.null(recipient)) {
+    pos <- match(recipient,ids)
+    if (is.na(pos) || is.na(index[pos]) || !identical(labels[pos],before[[index[pos]]]$label))
+      invalid("outputs","Keep the destination that inherited the original label. Use Regroup for a new name.")
+    detail$changes$rename$recipient_id <- recipient
+  }
   changed <- is.na(index)
   for (i in which(!is.na(index))) {
     old <- before[[index[i]]]
@@ -125,6 +136,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       if (delta>s$remaining)
         with_input_row(invalid("harvested",inventory_limit(if (is.null(op$freeze)) "passage" else "freeze_passage",
           label,op$occurred_at,s$harvested+s$remaining,entered[[i]]$harvested)),source=pooled)
+      check_retained_quantity(ch,i,s$remaining-delta,"harvested")
       if (!s$remaining && delta<0 && label_keys(label) %in% label_keys(labels))
         with_input_row(invalid("label",sprintf('This change would reopen "%s". Choose a different destination label.',label)),
                        destination=match(label_keys(label),label_keys(labels)))
@@ -155,6 +167,8 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   } else {
     if (any(changed)) check_label_availability(db,labels[changed],positions=which(changed))
     remaining <- split_remaining(target$target_quantity,op$outputs,f$group$label,op$occurred_at)
+    if (!remaining && !is.null(ch$rename))
+      invalid("outputs","Leave at least one vessel in the renamed group.")
     adjust(op$group_id,remaining-ch$remaining)
     record("remaining",ch$remaining,remaining)
     ch$remaining <- remaining
@@ -171,7 +185,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     if (is.na(index[i])) return(insert_branch_destination(db,event,detail,template,i,ids[i]))
     out <- op$outputs[[i]]
     old <- before[[index[i]]]
-    execute(db,"UPDATE culture_groups SET label=? WHERE id=?",out$label,ids[i])
+    if (changed[i]) execute(db,"UPDATE culture_groups SET label=? WHERE id=?",out$label,ids[i])
     with_input_row(adjust(ids[i],out$quantity-old$quantity),destination=i)
     if (passage) {
       a <- ch$allocations[[i]]

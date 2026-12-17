@@ -2,11 +2,15 @@
 # filters or display direction. New schedule drafts never reference audit rows.
 history_plan_kinds <- c(setdiff(names(plan_kinds),"task"),"note")
 
+history_plan_eligible <- function(e) {
+  is.null(e$voided) && e$kind %in% history_plan_kinds && !is_rename_only(e$details)
+}
+
 history_plan_context <- function(db,group_id,ids,zone) {
   ids <- unique(ids)
   if (!is.character(ids) || !length(ids) || anyNA(ids)) invalid("history","Select one or more records.")
   rows <- history_events(db,list(group_id=group_id),inline=TRUE,ids=ids)
-  rows <- Filter(function(e) e$kind %in% history_plan_kinds,rows)
+  rows <- Filter(history_plan_eligible,rows)
   if (length(rows)!=length(ids)) invalid("history","A selected record is no longer available for scheduling. Select the records again in History.")
   owners <- unique(vapply(rows,`[[`,"","group_id"))
   groups <- query(db,"SELECT g.id,g.label,g.status,g.vessel_id FROM culture_groups g

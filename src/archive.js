@@ -9,9 +9,11 @@ $(function () {
     const counts = new Map();
     let released = 0;
     for (const {dataset} of checked) {
-      const n = (counts.get(dataset.key) || 0) + 1;
-      counts.set(dataset.key, n);
-      if (n === Number(dataset.needed)) released++;
+      for (const {label, needed} of JSON.parse(dataset.reservations)) {
+        const n = (counts.get(label) || 0) + 1;
+        counts.set(label, n);
+        if (n === needed) released++;
+      }
     }
     const hidden = checked.filter(row => row.hidden).length;
     const groups = checked.length === 1 ? '1 group' : checked.length + ' groups';

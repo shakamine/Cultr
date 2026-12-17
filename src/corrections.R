@@ -5,7 +5,7 @@ editable_fields <- function(kind, operation) {
     if (kind %in% c("register_group","freeze","thaw","harvest_cells","harvest_supernatant","end")) "quantity",
     if (kind %in% c("freeze","thaw")) "vials",
     if (kind=="passage") "source_quantities",
-    if (kind %in% branch_kinds) "destination_quantities",
+    if (kind %in% branch_kinds && length(operation$outputs)) "destination_quantities",
     "passage",
     switch(kind,
       register_group=c("medium","location"),
@@ -56,7 +56,7 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   if (event$kind=="passage") {
     sources <- detail$changes$sources
     labels <- source_group_labels(db,vapply(sources,`[[`,"","group_id"))
-    detail$changes$sources <- label_passage_sources(sources,labels)
+    detail$changes$sources <- label_passage_sources(sources,labels,detail$changes$rename)
   }
   event$detail_json <- NULL
   event$detail <- detail
@@ -65,6 +65,7 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   if (event$kind=="treat") event$ongoing <- isTRUE(op$ongoing)
   if (event$kind=="feed") event$washed <- isTRUE(op$washed)
   event$fields <- editable_fields(event$kind, op)
+  if (event$kind %in% c("register_group","thaw")) event$renamed <- group_has_rename(db,group$id)
   event$passage <- group$passage
   event$quantity <- if (event$kind=="register_group") event$target_quantity else op$quantity
   event$vials <- op$vials
@@ -85,12 +86,12 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
 
 check_edit_time <- function(db, group, event, at) {
   # Observations, feeds, treatments and notes may move within the same membership interval.
-  bounds <- query(db, "SELECT e.kind,e.occurred_at,e.sort_at,e.rowid AS position,g.label
+  bounds <- query(db, paste0("SELECT ",record_action_sql," AS kind,e.occurred_at,e.sort_at,e.rowid AS position,g.label
     FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
     WHERE e.kind IN ('split_group','passage','thaw','freeze','harvest_cells','end')
-    AND (e.group_id=? OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id
+    AND ((e.group_id=? AND e.kind!='split_group') OR EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id
       AND (r.child_id=? OR (r.parent_id=? AND r.relation!='thaw'))))
-    ORDER BY e.rowid DESC",group$id,group$id,group$id)
+    ORDER BY e.rowid DESC"),group$id,group$id,group$id)
   check_not_before(group,event$kind,at,bounds[bounds$position<event$event_order,],"replacement_at")
   check_not_after(group,event$kind,at,bounds[bounds$position>event$event_order,],"replacement_at")
   if (event$kind=="end_treatment")
