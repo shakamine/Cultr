@@ -105,6 +105,7 @@ test_branch_edits <- function() {
   v$branch$volume_ml <- 3
   commit_edit(db,f,v,ctx)
   stopifnot(remaining(primary)==3L,remaining(secondary)==3L,
+    query(db,"SELECT parents FROM suspensions WHERE event_id=?",passage$event_id)$parents==4L,
     !nrow(query(db,"PRAGMA foreign_key_check")))
 
   # Only the fully harvested pooled source can pass its label to a destination.

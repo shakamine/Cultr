@@ -2,7 +2,15 @@ $(function () {
   // Adjacent readings can share a pixel on long timelines. Keep the full
   // records in the selected group's list and count overlapping marks.
   const view = document.getElementById('lineage_view');
+  // Read formatted counts from the accessible labels. Collapse whitespace
+  // around inline tags without changing user-entered medium or stock names.
+  function markerTitle(point) {
+    const observation = point.dataset.lineageEvent === 'observe';
+    return Array.from(point.querySelectorAll('.sr-only'), ({textContent}) =>
+      observation ? textContent.trim().replace(/\s+/g, ' ') : textContent).join('\n');
+  }
   function fitMarkers() {
+    for (const mark of view.querySelectorAll('.tree-mark')) mark.title = markerTitle(mark);
     const width = view.querySelector('.lineage-track')?.clientWidth;
     if (!width) return;
     for (const track of view.querySelectorAll('.lineage-track')) {
@@ -12,7 +20,7 @@ $(function () {
         const kind = point.dataset.lineageEvent;
         const x = parseFloat(point.style.left) * width / 100;
         const prior = previous.get(kind);
-        point.title = point.querySelector('.sr-only').textContent;
+        point.title = markerTitle(point);
         point.classList.remove('compact', 'merged');
         delete point.dataset.count;
         if (prior && x - prior.x < 21) {
@@ -44,8 +52,9 @@ $(function () {
     }
   }
   function fitView() {
+    fitMarkers();
     const viewport = view.querySelector('.tree-viewport');
-    if (!viewport) return fitMarkers();
+    if (!viewport) return;
     const group = viewport.querySelector('[aria-current=true]');
     if (!group || !viewport.clientWidth) return;
     // Scroll the diagram only. Keep the mode and scope controls in place.

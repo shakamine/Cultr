@@ -4,6 +4,14 @@ See [Developer checks](reference/checks.md) for reproducible commands. The resul
 
 ## M17 suspension cultures
 
+### 5.0.1
+
+The patch opened a 5.0.0 demo database without conversion. The schema, all 32 tables and all 12 group histories matched. Compare returned the same data apart from the removed observation count. The 4.4.0 conversion and restore checks also passed. After a Shiny restart, both MCP response formats preserved fractional totals in searches of voided observations.
+
+Chrome checks covered [editing one sibling from another's Compare view](../tests/density.mjs) and [changing the cell count format for overlapping Lineage markers](../tests/suspension_entry.mjs) in Timeline and Family tree. The latter checked tooltips and accessible names.
+
+### 5.0.0
+
 All 77 R suites and the three Node.js checks passed. A local HTTP MCP check registered a suspension group, saved a Feed with an observation and corrected its volume. The group summary, event search and saved receipt remained consistent after restarting Shiny.
 
 The Windows development build passed the [4.4.0 to 5.0.0 rehearsal](reference/checks.md#developer-checks) on temporary databases. The test used unmodified Cultr 4.4.0 from Git history to create the backup and verify rollback. The Cultr 5 converter left the format 1 backup unchanged, recovered missing label recipient IDs from the original receipts and preserved committed records and row order. The checks also covered interrupted conversion, committed request replay, schema equivalence with a fresh database and restore.

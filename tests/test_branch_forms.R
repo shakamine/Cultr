@@ -35,7 +35,7 @@ test_branch_forms <- function() {
     checks("a",FALSE)[[1]]$conflict,!checks("a")[[1]]$conflict,
     !length(checks(c("A",""))[[2]]$keep),checks("a-2")[[1]]$conflict,
     !checks("a-3")[[1]]$conflict)
-  html <- as.character(destination_editor(list(list(id=vessel,name="Example",unit="dish")),vessel,source))
+  html <- as.character(destination_editor(list(list(id=vessel,name="Example",unit="dish")),source))
   stopifnot(grepl('value="Current"',html),grepl('value="Room 1"',html),grepl('duplicate_output',html),
     !grepl('Physical label|value="500000"|value="10"',html),
     !grepl('split_mode|destination_tabs',as.character(split_inputs(source))))

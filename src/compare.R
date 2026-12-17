@@ -139,7 +139,6 @@ compare_data <- function(db,group_id,zone) {
     media <- events$medium[at]
     if (any(!is.na(media))) row$medium <- tail(media[!is.na(media)],1L)
     row["treatment"] <- list(combined(c(row$treatment,events$treatment[at])))
-    row$observations <- sum(events$kind[at]=="observe")
     row$event_ids <- as.list(events$id[at])
     row$density <- if (row$culture_mode=="suspension") list() else
       c(seeds[[groups$seed_origin[i]]],passages[[row$id]]) %||% list()

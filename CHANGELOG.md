@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.0.1 · Corrections and maintenance
+
+- Open the selected Passage destination when editing a seeding point from Compare.
+- Preserve fractional cell counts in searches of voided observations. Use the selected cell count format in Lineage tooltips.
+- Simplify group creation, Passage edits, Compare and database restore. Existing Cultr 5 databases need no migration.
+
 ## 5.0.0 · Suspension cultures
 
 - Choose a culture mode at registration, Thaw or each Passage destination. Correct it in History while preserving earlier readings and frozen stock.

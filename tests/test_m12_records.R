@@ -21,6 +21,11 @@ test_group_records <- function() {
   event <- function(id) Filter(function(e) e$id==id,entries())[[1]]
   current <- function() call("list_cultures")$cultures[[1]]
   compare <- function() compare_data(db,group,zone)
+  observed <- function() {
+    chart <- compare()
+    points <- Filter(function(e) e$kind=="observe" && e$id %in% chart$groups[[1]]$event_ids,chart$events)
+    vapply(points,`[[`,"","id")
+  }
   lineage <- function() lineage_data(db,group,observe=TRUE,feed=TRUE)
   edit <- function(id,field,...) save("correct",group_id=group,event_id=id,field=field,...)
   observe <- function(...) draft("observe",group_id=group,occurred_at=day,...)
@@ -39,9 +44,9 @@ test_group_records <- function() {
   first <- event(saved$event_id)
   stopifnot(is.null(first$sampled_quantity),first$target_quantity==4L,
             first$confluence_pct==0,first$note=="Checked")
-  commit(observe(confluence_pct=25,scope="group_estimate",sampled_quantity=3L,value_basis="measured"))
+  second <- commit(observe(confluence_pct=25,scope="group_estimate",sampled_quantity=3L,value_basis="measured"))
   stopifnot(current()$last_sampled_quantity==3L,current()$last_value_basis=="measured",
-            compare()$groups[[1]]$observations==2L)
+            identical(observed(),c(first$id,second$event_id)))
 
   # Clearing a slider omits the field entirely, including after selecting 0%.
   for (kind in c("feed","treat")) {
@@ -57,7 +62,7 @@ test_group_records <- function() {
     stopifnot(is.null(d$observation),d$changes$events_added==1L,d$changes$observations_added==0L,
               is.null(op$confluence_pct),is.null(op$sampled_quantity),op$note=="Kept")
     commit(d)
-    stopifnot(current()$last_confluence_pct==25,compare()$groups[[1]]$observations==2L)
+    stopifnot(current()$last_confluence_pct==25,identical(observed(),c(first$id,second$event_id)))
   }
   reject(draft("feed",group_id=group,occurred_at=day,confluence_pct=101))
   reject(draft("feed",group_id=group,occurred_at=day,sampled_quantity=1L))
@@ -86,7 +91,7 @@ test_group_records <- function() {
             primary$kind=="feed",primary$note=="Primary only",is.null(extra$note),
             extra$kind=="observe",extra$confluence_pct==0,extra$occurred_at==timed,
             extra$performed_by=="User",primary$performed_by==extra$performed_by,
-            current()$last_confluence_pct==0,compare()$groups[[1]]$observations==3L)
+            current()$last_confluence_pct==0,identical(observed(),c(first$id,second$event_id,extra$id)))
   edit(primary$id,"medium",replacement_text="Edited")
   edit(extra$id,"confluence_pct",replacement_pct=35)
   stopifnot(event(primary$id)$medium=="Edited",current()$last_confluence_pct==35)
@@ -100,7 +105,7 @@ test_group_records <- function() {
   stopifnot(length(links$candidates)==0L,length(links$observations)==1L,
     grepl("plan_observation_link",as.character(plan_link_controls(links))),
     is.null(plan_link_inputs(links,list(plan_observation_link="none"))))
-  commit(d)
+  unscheduled <- commit(d)
   stopifnot(plan_item(db,scheduled)$status=="pending")
   treatment <- add("treat")
   d <- draft("treat",group_id=group,occurred_at="2026-12-04",treatment="Two",
@@ -119,7 +124,7 @@ test_group_records <- function() {
     event(result$event_id)$note=="Treatment only",is.null(event(result$observation_event_id)$note),
     is.null(event(result$event_id)$details$operation$confluence_pct),
     event(result$observation_event_id)$occurred_at=="2026-12-04",current()$last_confluence_pct==45,
-    compare()$groups[[1]]$observations==5L)
+    identical(observed(),c(first$id,second$event_id,extra$id,unscheduled$observation_event_id,result$observation_event_id)))
 
   reject(draft("note",group_id=group,occurred_at=day,note=" \u3000\n"))
   reject(draft("note",occurred_at=day,note="No group"))

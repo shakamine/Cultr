@@ -48,6 +48,15 @@ with_preview <- function(db, expr) {
   force(expr)
 }
 
+insert_culture_group <- function(db,id,episode,group) {
+  execute(db,"INSERT INTO culture_groups
+    (id,episode_id,label,vessel_id,quantity,medium,treatment,location,status,revision,
+     culture_mode,volume_per_vessel_ml)
+    VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)",
+    id,episode,group$label,group$vessel_id,group$quantity,group$medium,group$treatment,
+    group$location,group$culture_mode,group$volume_per_vessel_ml)
+}
+
 insert_event <- function(db,group_id,op,quantity,revision,ctx,now,medium=NULL) {
   event <- new_id(db)
   kind <- if (op$kind=="end_treatment") "treat" else op$kind

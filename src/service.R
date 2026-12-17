@@ -648,8 +648,7 @@ apply_operation <- function(db, op, revision, ctx, now) {
     precision <- if (!is.null(op$started_at)) "second" else if (!is.null(op$started_on)) "date" else "unknown"
     execute(db, "INSERT INTO episodes VALUES (?,?,?,?,?,?,?)", episode, op$cell_line_id,
             op$started_at, op$started_on, precision, op[["passage"]], NULL)
-    execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)", id, episode, op$label,
-            op$vessel_id, op$quantity, op$medium, op$treatment, op$location,op$culture_mode,op$volume_per_vessel_ml)
+    insert_culture_group(db,id,episode,op)
     quantity <- op$quantity
   } else {
     quantity <- query(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=? RETURNING quantity", id)$quantity

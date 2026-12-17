@@ -33,10 +33,10 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
     req(scalar_text(id))
     data <- snapshot()
     for (event in data$events) if (event$id==id) return(event)
-    # Opening a point uses its unique key. Editing uses the source event ID,
-    # shared by the passage and all of its destination seed points.
+    # A passage and its seed points share an event ID. Resolve a density
+    # point by its unique key both when opening it and when editing it.
     for (group in data$groups) for (point in group$density) {
-      if (point$key==id || point$id==id) return(point)
+      if (point$key==id) return(point)
     }
     req(FALSE)
   }
@@ -75,13 +75,14 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
     showModal(modalDialog(title=help_title(title,"chart"),fade=FALSE,easyClose=TRUE,
       field_pairs(values),footer=div(class="compare-record",
         modalButton("Close"),tags$button(type="button",class="btn btn-primary",
-          `data-correct-id`=e$id,"Edit record"))))
+          `data-correct-id`=e$id,`data-compare-point`=e$key,"Edit record"))))
   })
   # Keep the viewed group distinct from the owner, just as History does.
   # Editing a shared reading must not offer a passage change on its parent.
   function(id) {
     event <- event_at(id)
+    destination <- if (event$kind=="seeding" && event$event_kind=="passage") sub("^seeding:","",event$key)
     if (!is.null(event$event_kind)) event$kind <- event$event_kind
-    list(id=focus(),events=list(event))
+    list(id=focus(),events=list(event),destination_id=destination)
   }
 }

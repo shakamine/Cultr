@@ -106,6 +106,9 @@ correct_passages <- function(db,group_id,value,impact) {
 # Compare the saved allocation with the final result of all edits to this
 # destination. A changed input need not change every calculated amount.
 revise_allocation <- function(db,id,before,after,impact) {
+  # Labels and culture conditions are recorded separately from these columns.
+  columns <- c("quantity","mode","dose","fraction_per_unit","ml_per_unit","live_per_unit","live_per_cm2")
+  if (json(before[columns])==json(after[columns])) return()
   group <- list(id=id,label=after$label)
   compare <- function(key,metric) {
     if (json(before[[key]])!=json(after[[key]]))

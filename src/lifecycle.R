@@ -121,9 +121,7 @@ apply_lifecycle <- function(db, plan, ctx, now) {
     episode <- new_id(db)
     insert_episode(db, episode, changes$cell_line_id,
             op$occurred_at, changes$passage, changes$passage_source)
-    execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)", group_id, episode, op$label,
-            op$vessel_id, op$quantity, op$medium, op$treatment, op$location,
-            op$culture_mode,op$volume_per_vessel_ml)
+    insert_culture_group(db,group_id,episode,op)
     children <- list(list(group_id = group_id, label = op$label, quantity = op$quantity))
   }
   quantity_before <- require_group(db, group_id)$quantity

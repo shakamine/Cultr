@@ -46,17 +46,15 @@ lineage_scale <- function(groups,zone) {
        ticks=format(ticks,fmt,tz=zone),dates=format(ticks,"%Y-%m-%d",tz=zone))
 }
 
-lineage_event_label <- function(e,stocks,zone,formatted=FALSE) {
+lineage_event_label <- function(e,stocks,zone,details=FALSE) {
   action <- if (e$kind=="passage") "Freeze & Passage" else lineage_kind(e$kind)
   header <- paste(local_time(e$occurred_at,zone),action,sep=" · ")
   if (e$kind=="observe") {
     scope <- paste0(gsub("_"," ",e$scope),
       if (!is.null(e$sampled_quantity)) paste(" ·",e$sampled_quantity,"sampled"))
-    if (formatted) return(tagList(header," · ",observation_reading(e$confluence_pct,e$live_cells_ml),
-      if (!is.null(e$volume_per_vessel_ml)) tagList(paste0(" · ",e$volume_per_vessel_ml," mL/vessel · "),
+    return(tagList(header," · ",observation_reading(e$confluence_pct,e$live_cells_ml),
+      if (details && !is.null(e$volume_per_vessel_ml)) tagList(paste0(" · ",e$volume_per_vessel_ml," mL/vessel · "),
         cell_count(e$total_live_cells)," total")," · ",scope))
-    reading <- if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"%") else paste(e$live_cells_ml,"live cells/mL")
-    return(paste(header,reading,scope,sep=" · "))
   }
   value <- switch(e$kind,
     feed=e$medium %||% "Medium unknown",
@@ -175,7 +173,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
         if (arrival$kind=="passage" && !is.null(arrival$stock_id))
           p(paste("Frozen stock ·",stocks[[arrival$stock_id]]))),
       lapply(current$markers,function(e) record(e,p(class=paste("lineage-event",e$marker_kind),
-        lineage_event_label(e,stocks,zone,formatted=TRUE),if (identical(e$id,current$exit_event_id)) " · Ended"))),
+        lineage_event_label(e,stocks,zone,details=TRUE),if (identical(e$id,current$exit_event_id)) " · Ended"))),
       if (!is.null(current$exit_event_id) && !current$exit_event_id %in% vapply(current$markers,`[[`,"","id"))
         record(records[[current$exit_event_id]],p(culture_icon(current$exit_kind,inline=TRUE),
                                                    paste("Ended",local_time(current$exit_at,zone),
@@ -211,11 +209,10 @@ lineage_timeline <- function(groups,edges,id,zone) {
           style=sprintf("left:%.7f%%;width:%.7f%%",scale$starts[i],max(0,scale$ends[i]-scale$starts[i])),
           culture_icon(g$entry_kind,inline=TRUE)),
         lapply(g$markers,function(e) {
-          label <- e$description
           pos <- scale$at(e$sort_at)
           tags$span(class=paste("lineage-point",e$marker_kind),
-            `data-lineage-event`=e$marker_kind,`data-stock-id`=e$stock_id,style=sprintf("left:%.7f%%",pos),title=label,
-            tags$span(class="sr-only",label),
+            `data-lineage-event`=e$marker_kind,`data-stock-id`=e$stock_id,style=sprintf("left:%.7f%%",pos),
+            tags$span(class="sr-only",e$description),
             if (e$kind=="observe") tags$span(class="lineage-value",`aria-hidden`="true",
               observation_reading(e$confluence_pct,e$live_cells_ml)))
         })))

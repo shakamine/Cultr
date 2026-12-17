@@ -133,7 +133,7 @@ backup_preview <- function(store, path=NULL, reset=NULL) {
   })
 }
 
-restore_rows <- function(db,candidate) {
+restore_rows <- function(db) {
   # Use only the live database's trusted definitions. Existing records must
   # not reapply insertion triggers when their dependent rows already exist.
   triggers <- query(db, "SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' ORDER BY rowid")
@@ -145,7 +145,8 @@ restore_rows <- function(db,candidate) {
     name <- quote_id(table)
     # Preserve chronological ties. New columns take their schema defaults
     # when importing a verified backup from an earlier format.
-    columns <- paste(quote_id(c("rowid", DBI::dbListFields(candidate, table))), collapse=",")
+    fields <- DBI::dbListFields(db, DBI::Id(schema="staged", table=table))
+    columns <- paste(quote_id(c("rowid", fields)), collapse=",")
     execute(db, paste0("DELETE FROM main.", name))
     execute(db, paste0("INSERT INTO main.", name, " (", columns,
                        ") SELECT rowid,* FROM staged.", name))
@@ -174,7 +175,7 @@ restore_install <- function(store, candidate, preview) {
     safety <- if (is.null(preview$reset)) "before_restore" else "before_reset"
     before <- tryCatch(backup_create(store, safety), error=function(e)
       invalid("backup", "Could not save a verified safety backup. Your data is unchanged. Check the backup warning."))
-    restore_rows(db,candidate)
+    restore_rows(db)
     backup_check(db)
     if (!identical(restore_schema(db), restore_schema(candidate)) ||
         !identical(backup_revision(db), backup_revision(candidate)))
