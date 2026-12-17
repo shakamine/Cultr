@@ -92,7 +92,9 @@ button.card-observation { width: 100%; text-align: left; min-height: 48px; paddi
 button.card-observation:hover { border-color: var(--teal); background: var(--hover); }
 .card-reading { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .card-reading strong { font-weight: 650; color: var(--ink); font-size: 14px; }
-.card-reading time, .card-origin { display: block; }
+.card-reading time, .card-origin, .card-metric { display: block; }
+.card-reading .cell-count { font-variant-numeric: tabular-nums; }
+.card-reading .reading-unit { display: inline-block; font-size: 12px; font-weight: 500; }
 .observation-link { color: var(--teal); font-weight: 600; display: inline-flex; gap: 4px;
   align-items: center; }
 .card-ring { flex: none; width: 22px; height: 22px; border-radius: 50%;

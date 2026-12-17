@@ -1,6 +1,8 @@
 # Database recovery
 
-For routine backups and restores, use **Help → Backup & restore** in Cultr. The steps below cover file-level recovery when the app cannot start and the managed deployment used in the [M4 drills](checks.md#m4-operational-drills).
+Cultr 5 requires format 2. For a format 1 backup, [run the offline converter included in Cultr 5](upgrade.md) and restore the verified output. Retain the original for rollback.
+
+For routine backups and restores, use **Options → Backup & restore** in Cultr. The steps below cover file-level recovery when the app cannot start and the managed deployment used in the [M4 drills](checks.md#m4-operational-drills).
 
 ## Back up and restore to a separate database
 

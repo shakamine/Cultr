@@ -244,7 +244,11 @@ apply_void <- function(db,context) {
   }
   if (kind=="observe") {
     after <- episode_observations(db,gid)
-    reading <- function(r) if (!is.null(r$event_id)) paste0(r$effective_pct,"% · ",r$occurred_at)
+    reading <- function(r) if (!is.null(r$event_id)) {
+      value <- if (is.null(r$effective_pct)) paste(format(r$effective_live_cells_ml,digits=3,scientific=TRUE),"live cells/mL")
+               else paste0(r$effective_pct,"%")
+      paste(value,"·",r$occurred_at)
+    }
     for (i in seq_along(before)) {
       if (!identical(before[[i]]$event_id,after[[i]]$event_id))
         impact(before[[i]],"Last observation",reading(before[[i]]),reading(after[[i]]))
@@ -267,7 +271,7 @@ apply_void <- function(db,context) {
 # An observation cannot change membership. The same episode rows appear in
 # the same order on both sides of the rollback-only preview and the commit.
 episode_observations <- function(db,gid) {
-  records(query(db,paste("SELECT g.id,g.label,last.id AS event_id,last.occurred_at,o.effective_pct
+  records(query(db,paste("SELECT g.id,g.label,last.id AS event_id,last.occurred_at,o.effective_pct,o.effective_live_cells_ml
     FROM culture_groups g",last_observation_joins,"
     WHERE g.episode_id=(SELECT episode_id FROM culture_groups WHERE id=?) ORDER BY g.rowid"),gid))
 }

@@ -20,11 +20,16 @@ $(function () {
           prior.point.dataset.count = String(++prior.count);
           prior.point.title += '\n' + point.title;
         } else {
-          if (prior && x - prior.x < 92) {
+          const label = point.querySelector('.lineage-value');
+          const span = label ? label.offsetWidth + 16 : 0;
+          const left = span > width - x;
+          point.classList.toggle('near-end',left);
+          if (left && span > x) point.classList.add('compact');
+          if (prior && x - prior.x < prior.right + (left ? span : 8)) {
             prior.point.classList.add('compact');
             point.classList.add('compact');
           }
-          previous.set(kind, {x, point, count: 1});
+          previous.set(kind, {x, point, count: 1, right:left ? 8 : span});
         }
         if (kind === 'freeze') freezes.set(point.dataset.stockId, previous.get(kind).point.style.left);
       }
@@ -49,6 +54,7 @@ $(function () {
   }
   new ResizeObserver(fitView).observe(view);
   new MutationObserver(fitView).observe(view, {childList: true});
+  document.addEventListener('cultr-count-format', fitMarkers);
 
   const inventory = document.getElementById('inventory_page');
   const table = document.getElementById('current_table');

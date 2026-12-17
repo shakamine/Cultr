@@ -48,8 +48,10 @@ history_headline <- function(e,group,zone) {
   }
   switch(e$kind,
     register_group=tagList(paste(e$target_quantity,"×",group$vessel),
+      if (identical(e$culture_mode,"suspension")) paste("·",culture_description(e)),
       if (!is.null(d$seed_live_per_unit)) tagList(" · ",cell_count(d$seed_live_per_unit),paste(" live cells /",group$quantity_unit))),
-    observe=paste0(e$confluence_pct,"% confluence"," (",e$value_basis,")"),
+    observe=if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"% confluence (",e$value_basis,")")
+      else tagList(observation_reading(NULL,e$live_cells_ml),paste0(" (",e$value_basis,")")),
     feed=paste(c(e$medium %||% "Medium unknown",if (isTRUE(d$operation$washed)) "Washed"),collapse=" · "),
     note=e$note,
     treat=paste(c(d$operation$treatment %||% ch$treatment,if (isTRUE(d$operation$ongoing)) "Started"),collapse=" · "),
@@ -107,16 +109,18 @@ change_value <- function(value,field,zone,unit=NULL) {
       name <- names(value)[i]
       key <- if (identical(name,"dose") && identical(value$mode,"live_cells")) "live_per_unit" else name
       tagList(if (i>1L) if (is.null(name)) tags$br() else " · ",
-        if (!is.null(name)) if (name=="volume_per_vial_ml") "volume per vial " else paste0(gsub("_"," ",name)," "),
+        if (!is.null(name)) switch(name,volume_per_vial_ml="volume per vial ",
+          volume_per_vessel_ml="volume per vessel ",paste0(gsub("_"," ",name)," ")),
         change_value(value[[i]],key %||% field,zone))
     })))
   }
   if (field %in% c("occurred_at","started_at","culture_start"))
     return(local_time(value,zone,disambiguate=TRUE))
   if (field=="confluence_pct") return(paste0(value,"%"))
-  if (field %in% c("volume_ml","volume_per_vial_ml"))
+  if (field %in% c("volume_ml","volume_per_vial_ml","volume_per_vessel_ml"))
     return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
-  if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial")) return(cell_count(value))
+  if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial","live_cells_ml"))
+    return(cell_count(value))
   if (field %in% c("vessel_id","cell_line_id","group_id")) return(tags$span(title=value,substr(value,1,8)))
   as.character(value)
 }
@@ -152,8 +156,14 @@ history_body <- function(e,group,zone) {
     if (e$kind=="end_treatment") lapply(e$details$starts,function(start)
       p(start$treatment,"· Started",local_time(start$occurred_at,zone,disambiguate=TRUE))),
     if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
+    if (identical(e$details$changes$stock_culture_mode,"suspension")) p("Suspension culture at Freeze"),
     if (e$kind %in% lifecycle_kinds) lifecycle_history(e$kind,e$details,group$quantity_unit),
     div(class="history-meta",
+      if (e$kind=="observe" && !is.null(e$live_cells_ml)) tagList(
+        tags$span(tags$strong("Volume per vessel"),
+          if (is.null(e$volume_per_vessel_ml)) "Unknown" else paste(e$volume_per_vessel_ml,"mL")),
+        tags$span(tags$strong("Total live cells"),cell_count(e$total_live_cells),
+          paste0(" · ",e$target_quantity," ",ngettext(e$target_quantity,"vessel","vessels")))),
       if (!is.null(e$voided) && e$kind=="register_group") tagList(
         tags$span(tags$strong("Cell line"),paste(c(e$cell_line,e$clone),collapse=" / ")),
         tags$span(tags$strong("Culture start"),local_time(e$started_at %||% e$started_on,zone,disambiguate=TRUE)),
@@ -228,7 +238,8 @@ passage_link <- function(group) {
 history_identity <- function(group,parents,source=FALSE) {
   labels <- vapply(parents,`[[`,"","label")
   repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
-  conditions <- c(group$medium,group$location,if (!is.null(group$initial_treatment))
+  conditions <- c(if (!is.null(group$culture_mode)) culture_description(group),
+    group$medium,group$location,if (!is.null(group$initial_treatment))
     paste("Initial treatment",group$initial_treatment))
   div(class="history-identity",
     if (!source) card_vessel(group),

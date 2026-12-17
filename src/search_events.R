@@ -19,6 +19,12 @@ search_event_rows <- function(db,a) {
     SELECT e.id,e.group_id,g.label,l.name AS cell_line,l.clone,",record_kind_sql," AS kind,
       e.occurred_at,e.recorded_at,e.performed_by,e.effective_note AS note,
       CASE WHEN f.freeze_event_id=e.id THEN f.confluence_pct ELSE o.effective_pct END AS confluence_pct,
+      CASE WHEN e.kind IN ('register_group','thaw') THEN g.culture_mode
+           WHEN o.live_cells_ml IS NOT NULL THEN 'suspension'
+           WHEN o.confluence_pct IS NOT NULL THEN 'adherent' END AS culture_mode,
+      o.effective_live_cells_ml AS live_cells_ml,o.total_live_cells,
+      CASE WHEN e.kind IN ('register_group','thaw') THEN g.volume_per_vessel_ml
+           ELSE o.effective_volume_ml END AS volume_per_vessel_ml,
       o.value_basis,o.scope,o.sampled_quantity,
       CASE WHEN e.kind IN ('register_group','thaw') THEN g.medium
            WHEN e.kind='passage' THEN x.medium ELSE e.medium END AS medium,
@@ -87,6 +93,9 @@ search_void_rows <- function(db,a) {
       json_extract(v.record_json,'$.kind') AS kind,json_extract(v.record_json,'$.occurred_at') AS occurred_at,
       v.voided_at,v.editor,v.reason,json_extract(v.record_json,'$.note') AS note,
       json_extract(v.record_json,'$.performed_by') AS performed_by,
+      json_extract(v.record_json,'$.live_cells_ml') AS live_cells_ml,
+      json_extract(v.record_json,'$.volume_per_vessel_ml') AS volume_per_vessel_ml,
+      json_extract(v.record_json,'$.total_live_cells') AS total_live_cells,
       json_extract(v.record_json,'$.details.changes.rename.previous') AS previous_label,
       json_extract(v.record_json,'$.details.changes.rename.replacement') AS replacement_label,
       coalesce(json_extract(v.record_json,'$.details.changes.sources[0].remaining'),

@@ -102,7 +102,18 @@ edit_birth <- function(db,f,after) {
   target <- f$target
   before <- list(group_label=g$label,vessel_id=g$vessel_id,cell_line_id=g$cell_line_id,
                  initial_treatment=g$treatment,seed_live_per_unit=target$detail$seed_live_per_unit,
+                 culture_mode=g$culture_mode,volume_per_vessel_ml=g$volume_per_vessel_ml,
                  culture_start=utc_minute(g$started_at %||% g$started_on))
+  # Changing back to adherent also removes the default. Review and audit
+  # both values, then write them together to keep the group consistent.
+  settings <- names(culture_fields)
+  if (any(settings %in% names(after))) {
+    if (identical(after$culture_mode,"adherent") && is.null(after$volume_per_vessel_ml))
+      after["volume_per_vessel_ml"] <- list(NULL)
+    updated <- culture_settings(after,g$culture_mode)
+    if (!"volume_per_vessel_ml" %in% names(after)) updated$volume_per_vessel_ml <- g$volume_per_vessel_ml
+    if ("culture_mode" %in% names(after)) after$culture_mode <- updated$culture_mode
+  }
   if (is.null(g$started_at %||% g$started_on)) before$culture_start <- NULL
   if (target$kind=="thaw") {
     before$cells_per_vial <- target$detail$operation$cells_per_vial
@@ -125,11 +136,18 @@ edit_birth <- function(db,f,after) {
     JOIN culture_groups g ON g.id=r.child_id JOIN ordered_events e ON e.id=r.event_id
     WHERE r.parent_id=? ORDER BY e.sort_at,e.rowid,r.rowid LIMIT 1",g$id)
   detail <- target$detail
+  if (any(vapply(fields,function(ch) ch$field %in% settings,TRUE))) {
+    execute(db,"UPDATE culture_groups SET culture_mode=?,volume_per_vessel_ml=? WHERE id=?",
+      updated$culture_mode,updated$volume_per_vessel_ml,g$id)
+    if (target$kind=="thaw") for (key in settings)
+      detail$operation[[key]] <- detail$changes[[key]] <- updated[[key]]
+  }
   impact <- list()
   for (i in seq_along(fields)) {
     ch <- fields[[i]]
     field <- ch$field
     value <- ch$replacement
+    if (field %in% settings) next
     if (field=="group_label") {
       if (group_has_rename(db,g$id))
         invalid(field,"This group was renamed. Use Regroup to change its current label.")

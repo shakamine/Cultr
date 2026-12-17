@@ -120,7 +120,13 @@ The original name stays reserved until Archive. A standalone Rename cannot compl
 
 Omit `retained_label` to leave the remaining group unchanged. Additional pooled sources keep their names. The same option works with `freeze`. Edits must preserve the recorded name transfer and at least one retained vessel at the time of the Passage. Void reverses the whole event when its dependencies allow it.
 
-A `feed` or `treat` with `confluence_pct` also saves an observation. For `feed`, include `sampled_quantity`, `scope` or `value_basis` only with `confluence_pct`. These fields describe the observation.
+Use `culture_mode` (`adherent` or `suspension`) on registration, Thaw or each Passage destination. A managed Thaw inherits the stock's mode and resets the volume. A suspension Passage inherits the primary group's default `volume_per_vessel_ml` for the same vessel ID. To suppress this default, send `clear_volume_per_vessel_ml: true` without a volume. Regroup and Rename preserve settings.
+
+For `observe`, supply exactly one reading. Use `confluence_pct` for adherent groups or `live_cells_ml` for suspension groups. For the latter, optionally supply a positive `volume_per_vessel_ml`. A `feed` or `treat` with a reading also saves a separate observation. Only include observation fields such as `sampled_quantity`, `scope` and `value_basis` with a reading.
+
+Select `culture_mode`, `last_live_cells_ml`, `last_volume_per_vessel_ml` and `last_total_live_cells` in `list_cultures`. For historical values, request `live_cells_ml`, `volume_per_vessel_ml`, `target_quantity` and `total_live_cells` from `search_records` in the events domain. Missing volume means the total is unknown. A zero reading with known volume gives zero. Readings retain their original units after a mode correction.
+
+Use `correct` with `replacement_value` for `live_cells_ml`, or `replacement_volume_ml` or `clear_value` for `volume_per_vessel_ml`. For registration or Thaw use `replacement_text` for `culture_mode`. On Passage use `destination_changes` with each changed child ID. The seeding method (`mode`) and the culture mode are independent.
 
 A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`.
 

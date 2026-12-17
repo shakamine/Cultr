@@ -28,11 +28,12 @@ quick_session <- function(db,groups,scheduled=list()) {
 quick_data <- function(f,zone) {
   groups <- lapply(f$groups,function(r) {
     previous <- if (!is.null(r$last_observed_at))
-      paste0("Last · ",r$last_confluence_pct,"% · ",relative_time(r$last_observed_at,zone),
+      paste0(relative_time(r$last_observed_at,zone),
              if (!is.null(r$last_observation_group_id) && r$last_observation_group_id!=r$id)
                paste0(" · From ",r$last_observation_group_label))
-    else "No previous observation"
     list(id=r$id,label=r$label,quantity=r$quantity,medium=r$medium,line=r$cell_line_id,previous=previous,
+         suspension=identical(r$culture_mode,"suspension"),volume=r$observation_volume_ml,
+         lastPct=r$last_confluence_pct,lastLive=r$last_live_cells_ml,
          unit=r$quantity_unit,units=unit_name(r$quantity_unit %||% "vessel",TRUE),
          context=paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "),
          lastFeed=paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)),
@@ -70,7 +71,8 @@ quick_modal <- function(db,f,r,zone,feed) {
         if (navigation) button("quick_next","Next ›")),
       performed_input(zone),
       div(class="quick-reading",confluence_slider("confluence_pct","Confluence",optional=TRUE),
-          tags$small(class="field-hint")),
+          suspension_inputs(),
+          tags$small(class="field-hint quick-previous")),
       div(class="quick-feed",
           checkboxInput("quick_feed",tagList(culture_icon("feed"),"Feed"),feed),
           tags$small(class="field-hint")),
@@ -103,7 +105,7 @@ quick_links <- function(f,r,values,op) {
       invalid("schedule","Choose a matching scheduled item or clear the link.")
     item[c("id","revision")]
   }
-  obs <- if (!is.null(op$confluence_pct)) choose("observe","observe_link")
+  obs <- if (has_reading(op)) choose("observe","observe_link")
   if (op$kind=="feed") list(link=choose("feed","feed_link"),observation=obs)
   else list(link=obs)
 }
@@ -111,7 +113,7 @@ quick_links <- function(f,r,values,op) {
 # Never start a second transaction for a companion observation or a plan.
 # A failure on any panel rolls back all drafts, events and plan completions.
 save_quick_entries <- function(db,f,entries,zone,ctx) {
-  if (!length(entries)) invalid("record","Enter confluence or select Feed.")
+  if (!length(entries)) invalid("record","Enter a reading or select Feed.")
   ids <- vapply(entries,`[[`,"","id")
   if (anyDuplicated(ids) || !all(ids %in% names(f$groups)))
     invalid("record","Check the groups and reopen the form.")

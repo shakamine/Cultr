@@ -3,7 +3,8 @@
 saved_entries <- function(db,ids) {
   if (!length(ids)) return(list())
   rows <- records(query(db,"SELECT e.*,g.label,v.name AS vessel,v.unit AS quantity_unit,
-      o.effective_pct AS confluence_pct,o.value_basis,d.detail_json
+      o.effective_pct AS confluence_pct,o.effective_live_cells_ml AS live_cells_ml,
+      o.value_basis,d.detail_json
     FROM json_each(?) saved JOIN effective_events e ON e.id=saved.value
     JOIN culture_groups g ON g.id=e.group_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN effective_observations o ON o.event_id=e.id
@@ -25,7 +26,7 @@ saved_groups_ui <- function(entries,zone,batch=FALSE) {
     ch <- e$details$changes
     detail <- if (!is.null(ch$rename) && e$kind=="passage") passage_rename_summary(ch)
       else if (!is.null(ch$rename)) rename_summary(ch$rename)
-      else if (e$kind=="observe") paste0(e$confluence_pct,"%")
+      else if (e$kind=="observe") observation_reading(e$confluence_pct,e$live_cells_ml)
       else if (e$kind=="note" && nchar(e$note)>120L) paste0(substr(e$note,1,119),"…")
       else if (!e$kind %in% branch_kinds) history_headline(e,e,zone)
     div(class="saved-entry",

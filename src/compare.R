@@ -4,7 +4,7 @@ compare_groups <- function(db,group_id) {
   roots <- "group_id FROM group_episodes WHERE cell_line_id=(
     SELECT cell_line_id FROM group_episodes WHERE group_id=?)"
   groups <- query(db,paste0(membership_path(roots),"
-    SELECT g.id,g.label,g.status,g.quantity,l.name AS cell_line,l.clone,ep.passage,
+    SELECT g.id,g.label,g.status,g.quantity,g.culture_mode,l.name AS cell_line,l.clone,ep.passage,
       ep.started_at,ep.started_on,v.name AS vessel,v.unit,origin.medium,g.treatment,
       origin.id AS seed_origin,entry.id AS seed_event,entry.kind AS seed_kind,entry.group_id AS seed_owner,
       coalesce(a.quantity,entry.target_quantity) AS seed_quantity,v.area_cm2 AS seed_area,
@@ -105,7 +105,8 @@ compare_data <- function(db,group_id,zone) {
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
         ordered.sort_at,e.target_quantity,e.effective_note AS note,e.medium,
         json_extract(d.detail_json,'$.operation.treatment') AS treatment,
-        o.effective_pct AS confluence_pct,o.value_basis,o.scope,o.sampled_quantity
+        o.effective_pct AS confluence_pct,o.value_basis,o.scope,o.sampled_quantity,
+        o.effective_live_cells_ml AS live_cells_ml,o.effective_volume_ml AS volume_per_vessel_ml,o.total_live_cells
       FROM effective_events e JOIN culture_groups g ON g.id=e.group_id
       JOIN ordered_events ordered ON ordered.id=e.id
       LEFT JOIN effective_observations o ON o.event_id=e.id
@@ -140,7 +141,8 @@ compare_data <- function(db,group_id,zone) {
     row["treatment"] <- list(combined(c(row$treatment,events$treatment[at])))
     row$observations <- sum(events$kind[at]=="observe")
     row$event_ids <- as.list(events$id[at])
-    row$density <- c(seeds[[groups$seed_origin[i]]],passages[[row$id]]) %||% list()
+    row$density <- if (row$culture_mode=="suspension") list() else
+      c(seeds[[groups$seed_origin[i]]],passages[[row$id]]) %||% list()
     row
   })
   list(reference=group_id,zone=zone,groups=groups,events=records(events))

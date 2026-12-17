@@ -6,6 +6,7 @@ window.cultrCompareChart = function(host) {
   const names = {feed:'Medium change',treat:'Treat',split_group:'Split',seeding:'Seeding',passage:'Passage'};
   const pointKey = e => e.key ?? e.id;
   const count = n => n===0?'0':window.cultrCounts.format(n);
+  const reading = e => e[settings.metric];
   const paths = {
     feed:'M12 2s-7 8-7 13a7 7 0 1 0 14 0c0-5-7-13-7-13ZM9 14c0 2 1 3 3 4',
     treat:'M4 13.5 13.5 4a4.6 4.6 0 1 1 6.5 6.5L10.5 20A4.6 4.6 0 1 1 4 13.5ZM8.75 8.75l6.5 6.5',
@@ -30,7 +31,8 @@ window.cultrCompareChart = function(host) {
     return el;
   }
   function collect() {
-    const {series,events,axis,feed,treat,density} = settings;
+    const {series,events,axis,feed,treat} = settings;
+    const density=settings.metric==='density';
     const marks=new Map(), segments=new Map();
     for (const group of series) {
       if (axis==='elapsed' && !group.start_label) continue;
@@ -38,7 +40,8 @@ window.cultrCompareChart = function(host) {
       const records=group.event_ids.map(id=>events.get(id));
       if (density) records.push(...group.density);
       for (const e of records) {
-        if (!e || (density && e.kind==='observe') || (e.kind==='feed' && !feed) || (e.kind==='treat' && !treat)) continue;
+        if (!e || (e.kind==='observe' && !Number.isFinite(reading(e))) ||
+            (e.kind==='feed' && !feed) || (e.kind==='treat' && !treat)) continue;
         const id=pointKey(e);
         let mark=marks.get(id);
         if (!mark) {
@@ -167,12 +170,17 @@ window.cultrCompareChart = function(host) {
         cells+' · '+e.quantity+' × '+e.area_cm2+' cm²',origin,shared].filter(Boolean);
     }
     const owner=groups.find(g=>g.id===e.group_id)?.display || e.group_label || groups[0].display;
-    const value=p.reading ? e.confluence_pct+'% · '+(e.value_basis==='measured'?'Measured':'Estimate') : names[e.kind];
+    const total=settings.metric==='total_live_cells';
+    const amount=()=>e.live_cells_ml==null ? e.confluence_pct+'%' :
+      total ? count(e.total_live_cells)+' live cells' : count(e.live_cells_ml)+' live cells/mL';
+    const value=p.reading ? amount()+' · '+(e.value_basis==='measured'?'Measured':'Estimate') : names[e.kind];
+    const volume=e.volume_per_vessel_ml==null?null:
+      [total?count(e.live_cells_ml)+' live cells/mL':null,e.target_quantity+' × '+e.volume_per_vessel_ml+' mL'].filter(Boolean).join(' · ');
     const scope=e.scope?.replaceAll('_',' ');
     const sampled=e.sampled_quantity!=null ? e.sampled_quantity+(e.target_quantity?' of '+e.target_quantity:'')+' sampled' : null;
     const detail=p.reading ? [scope,sampled].filter(Boolean).join(' · ')
       : e.kind==='feed' ? e.medium : e.treatment;
-    return [owner+' · '+value,time.filter(Boolean).join(' · '),detail,shared,e.note].filter(Boolean);
+    return [owner+' · '+value,time.filter(Boolean).join(' · '),volume,detail,shared,e.note].filter(Boolean);
   }
   function closePopup(restore=false) {
     const target=opener;
@@ -295,11 +303,13 @@ window.cultrCompareChart = function(host) {
   }
 
   function verticalScale(marks) {
-    if (!settings.density) return {label:'Confluence',max:100,format:n=>n+'%'};
-    const peak=Math.max(...marks.map(p=>p.e.density??0));
+    if (settings.metric==='confluence_pct')
+      return {label:'Confluence',max:100,format:n=>n+'%'};
+    const peak=Math.max(...marks.map(p=>reading(p.e)??0));
     const rough=(peak || 1)/4;
     const power=10**Math.floor(Math.log10(rough));
     const step=[1,1.25,1.5,2,2.5,3,4,5,6,8,10].map(n=>n*power).find(n=>n>=rough);
+    if (settings.metric!=='density') return {label:settings.metric==='live_cells_ml'?'Live cells/mL':'Total live cells',max:4*step,format:count};
     const title=marks.some(p=>p.e.estimated_cells!=null)?'Cell density':'Live cell density';
     return {label:title+' (cells/cm²)',max:4*step,format:count};
   }
@@ -340,11 +350,13 @@ window.cultrCompareChart = function(host) {
     layers=[];
     if (!settings || width<100 || height<90) return;
     const {marks,segments}=collect();
+    const density=settings.metric==='density';
     const empty=!marks.some(p=>p.reading);
     if (empty) text(host,'div',!settings.series.length && settings.axis==='elapsed' ?
-      'Switch to Calendar for groups without a start date.' : settings.density ?
-      'No density data. Check the vessel area and cell count.' : 'No observations to plot.').className='cp-plot-empty';
-    if (!marks.length || (empty && settings.density)) return;
+      'Switch to Calendar for groups without a start date.' : density ?
+      'No density data. Check the vessel area and cell count.' : settings.metric==='total_live_cells' ?
+      'No totals to plot. Check the observation volumes.' : 'No observations to plot.').className='cp-plot-empty';
+    if (!marks.length || (empty && density)) return;
     const vertical=verticalScale(marks);
     const values=[0,1,2,3,4].map(i=>vertical.max*i/4);
     const left=Math.max(49,...values.map(v=>vertical.format(v).length*7+15)),right=width-18,top=26;
@@ -387,21 +399,21 @@ window.cultrCompareChart = function(host) {
     }
     // A split marks a time and has no reading of its own.
     for (const p of marks) {
-      p.y=p.reading?y(p.e.density??p.e.confluence_pct):bottom+17+p.lane*22;
+      p.y=p.reading?y(reading(p.e)):bottom+17+p.lane*22;
       p.description=describe(p);
       if (p.e.kind==='split_group') {
         const el=svg(root,'line',{x1:p.x,x2:p.x,y1:top,y2:bottom+6,class:'cp-separation'});
         layers.push({el,groups:p.groups});
       }
     }
-    const paths=settings.density?segments:connectors(segments,marks);
+    const paths=density?segments:connectors(segments,marks);
     for (const {from,to,groups} of paths.reverse()) {
       const el=svg(root,'line',{x1:from.x,y1:from.y,x2:to.x,y2:to.y,class:'cp-segment',
         'stroke-width':groups[0].reference?3:2});
-      if (settings.density) el.setAttribute('stroke-dasharray','6 5');
+      if (density) el.setAttribute('stroke-dasharray','6 5');
       layers.push({el,groups});
     }
-    if (settings.density) labelPassages(root,marks,segments,left,top,bottom);
+    if (density) labelPassages(root,marks,segments,left,top,bottom);
     // Keep every point at its recorded position. If hit areas overlap, offer
     // a chooser instead of jittering points or making a record inaccessible.
     let start=0;

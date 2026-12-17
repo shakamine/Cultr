@@ -49,6 +49,14 @@ $(function () {
     return Number.isFinite(n) ? n : text;
   }
   window.cultrCounts={format:formatCount,formatInput,parse:parseCount};
+  $(document).on('input change', '#live_cells_ml,#edit_live_cells_ml', function () {
+    const value = parseCount(this);
+    let error = '';
+    if (value == null && this.id === 'edit_live_cells_ml') error = 'Enter live cells/mL.';
+    if (value != null && (!Number.isFinite(value) || value < 0))
+      error = 'Enter a nonnegative count, such as 250,000 or 250K.';
+    this.setCustomValidity(error);
+  });
   function display(el) {
     if (el.matches('input.cell-count')) {
       const n = parseCount(el);
@@ -222,7 +230,7 @@ document.addEventListener('click', event => {
   const button = event.target.closest('#save_record, #preview, #history_plan_open, #freeze_to_passage, #archive_select, #duplicate_output');
   if (!button) return;
   const fields = button.id === 'duplicate_output' ? '.tab-pane.active .destination input[type="number"]'
-    : `${calendarField}, input[type="number"]`;
+    : `${calendarField}, input[type="number"], #live_cells_ml, #edit_live_cells_ml`;
   for (const field of button.closest('.modal-content').querySelectorAll(fields)) {
     // Inactive Shiny conditions do not contribute to the record. Collapsed
     // details and inactive destination tabs still contain values to save.
@@ -230,7 +238,7 @@ document.addEventListener('click', event => {
     if (field.disabled || inactive) continue;
     if (field.matches(calendarField)) {
       checkCalendarDate(field);
-    } else if (!field.matches('.confluence-number') && !field.validity.badInput) {
+    } else if (field.type === 'number' && !field.matches('.confluence-number') && !field.validity.badInput) {
       // Activating a button need not blur the field. Flush Shiny's pending
       // number update before the action reads the previous value.
       if (field === document.activeElement) $(field).trigger('change');
@@ -339,6 +347,34 @@ $(document).on('change shiny:bound', 'select.vessel-picker, .vessel-scope select
   displayVesselUnit(this);
 });
 
+// Keep each tab independent. Vessel names and units can be shared by
+// different reference entries, so only the selected ID can inherit volume.
+const destinationVessels = new WeakMap();
+$(document).on('change shiny:bound', '.destination select.vessel-picker', function (event) {
+  const settings = this.closest('.destination').querySelector('.culture-settings');
+  const suggestion = settings?.querySelector('.use-source-volume');
+  if (!suggestion) return;
+  const same = this.value === settings.dataset.sourceVessel;
+  suggestion.hidden = same;
+  // As planned may resend the existing vessel ID. Preserve an explicit
+  // blank or accepted suggestion when only the quantities changed.
+  const previous = destinationVessels.get(this);
+  destinationVessels.set(this, this.value);
+  if (event.type !== 'change' || previous === this.value ||
+      !settings.querySelector('input[type=checkbox]').checked) return;
+  const volume = settings.querySelector('input[type=number]');
+  if (same && !volume.value) $(volume).val(settings.dataset.sourceVolume).trigger('change');
+  if (!same && volume.valueAsNumber === Number(settings.dataset.sourceVolume))
+    $(volume).val('').trigger('change');
+});
+$(document).on('click', '.use-source-volume', function () {
+  const settings = this.closest('.culture-settings');
+  $(settings.querySelector('input[type=number]')).val(settings.dataset.sourceVolume).trigger('change');
+});
+$(document).on('change', '.culture-settings input[type=checkbox]', function () {
+  if (!this.checked) $(this.closest('.culture-settings').querySelector('input[type=number]')).val('').trigger('change');
+});
+
 // Compact screens show one side of the passage form at a time. Both sides
 // remain mounted so crossing between them preserves all Shiny input values.
 $(document).on('click', '[data-passage-step]', function () {
@@ -358,7 +394,8 @@ function nameDestinationTabs() {
   if (!tabs) return;
   tabs.querySelectorAll('a[data-value]').forEach((link, index) => {
     const label = document.getElementById('dest_' + link.dataset.value + '_label');
-    link.textContent = label?.value.trim() || 'Destination ' + (index + 1);
+    link.textContent = label?.closest('.destination')?.dataset.currentLabel ||
+      label?.value.trim() || 'Destination ' + (index + 1);
     link.title = link.textContent;
   });
 }

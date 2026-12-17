@@ -97,7 +97,8 @@ lineage_events <- function(db, groups, edges, observe, feed) {
           ((? AND e.kind='observe') OR (? AND e.kind='feed')))
     )
     SELECT e.id,e.group_id,e.kind,e.occurred_at,e.sort_at,e.target_quantity,e.medium,
-      o.effective_pct AS confluence_pct,o.scope,o.sampled_quantity,o.value_basis,
+      o.effective_pct AS confluence_pct,o.effective_live_cells_ml AS live_cells_ml,
+      o.effective_volume_ml AS volume_per_vessel_ml,o.total_live_cells,o.scope,o.sampled_quantity,o.value_basis,
       COALESCE(f.id,t.stock_id) AS stock_id,
       CASE WHEN e.kind='passage' AND f.id IS NOT NULL THEN (
         SELECT json_group_array(source_id) FROM frozen_passages p

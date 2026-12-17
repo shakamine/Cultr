@@ -23,9 +23,9 @@ create_demo <- function(path) {
   plate <- vessel("Plate B","plate")
   flask <- vessel("Flask C","flask")
   operator <- "shakamine"
-  group <- function(label,line,vessel,start,n,p)
+  group <- function(label,line,vessel,start,n,p,...)
     save("register_group",label=label,cell_line_id=line,vessel_id=vessel,started_on=day(start),
-         quantity=n,passage=p,location=paste("Shelf",substr(label,1,1)),performed_by=operator)$entity_id
+         quantity=n,passage=p,location=paste("Shelf",substr(label,1,1)),performed_by=operator,...)$entity_id
   event <- function(id,kind,when,...) save(kind,group_id=id,occurred_at=when,performed_by=operator,...)
   observe <- function(id,when,pct) event(id,"observe",when,confluence_pct=pct)
 
@@ -71,14 +71,18 @@ create_demo <- function(path) {
   event(h13,"treat",at(-1,8),treatment="Demo A",ongoing=TRUE,confluence_pct=59)
   latest <- observe(h11,at(-1,9),65)
 
-  # A second family links the active and frozen inventories.
-  c01 <- group("C01",cho,flask,-16,2L,8L)
-  observe(c01,day(-14),45)
+  # Two fictional suspension runs share a stock, with independent volumes.
+  suspension <- function(id,when,count,...) event(id,"observe",when,live_cells_ml=count,value_basis="measured",...)
+  c01 <- group("C01",cho,flask,-16,2L,8L,culture_mode="suspension",volume_per_vessel_ml=10)
+  suspension(c01,day(-15),120000,volume_per_vessel_ml=10)
+  suspension(c01,day(-14),185000,volume_per_vessel_ml=10)
+  suspension(c01,day(-12),390000,volume_per_vessel_ml=10)
   stock <- event(c01,"freeze",day(-11),quantity=2L,vials=4L,label="CHO-X (Demo) archive",storage_location="Box C")
   c02 <- save("thaw",stock_id=stock$stock_id,occurred_at=day(-6),vials=1L,
-              label="C02",vessel_id=flask,quantity=2L,performed_by=operator)$entity_id
-  observe(c02,day(-4),32)
-  observe(c02,at(-2,13),57)
+              label="C02",vessel_id=flask,quantity=2L,volume_per_vessel_ml=8,performed_by=operator)$entity_id
+  suspension(c02,day(-5),110000,volume_per_vessel_ml=8)
+  suspension(c02,day(-4),173000)
+  suspension(c02,at(-2,13),365000,volume_per_vessel_ml=8)
   u01 <- group("U01",u9,plate,-4,3L,2L)
   event(u01,"freeze",at(-2,9),quantity=1L,vials=2L)
   observe(u01,at(-2,11),36)

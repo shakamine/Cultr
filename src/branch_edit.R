@@ -7,6 +7,8 @@ branch_edit_template <- function(db,detail) {
   source$current_medium <- first$medium
   source$location <- first$location
   source$treatment <- first$treatment
+  source$culture_mode <- first$culture_mode
+  source$volume_per_vessel_ml <- first$volume_per_vessel_ml
   source
 }
 
@@ -20,11 +22,11 @@ branch_source_values <- function(sources,labels) {
 
 # A frozen destination uses the passage's own event ID. Keep the stock ID
 # stable across corrections, especially after vials have been drawn.
-edit_frozen_destination <- function(db,event,stock_id,stock,source,impact) {
+edit_frozen_destination <- function(db,event,stock_id,stock,source,impact,stock_mode) {
   if (!is.null(stock)) validate_stock(db,stock,event)
   if (is.null(stock_id)) {
     impact(source,"Vials remaining",0L,stock$vials)
-    return(insert_stock(db,event,stock))
+    return(insert_stock(db,event,stock,stock_mode))
   }
   old <- records(query(db,paste(stock_select,"WHERE s.id=?"),stock_id))[[1]]
   if (is.null(stock)) {
@@ -69,6 +71,17 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   target <- query(db,"SELECT rowid AS pos,target_quantity FROM events WHERE id=?",event)
   passage <- f$kind=="passage"
   before <- original$outputs
+  if (passage) {
+    # Converted records predate culture_mode. A note-only edit on one of
+    # these records must not add a spurious destinations correction.
+    normalized <- function(rows) lapply(seq_along(rows),function(i) with_input_row({
+      d <- rows[[i]]
+      d$culture_mode <- culture_settings(d)$culture_mode
+      destination_fields(d)
+    },destination=i))
+    before <- normalized(before)
+    op$outputs <- normalized(op$outputs)
+  }
   old_ids <- vapply(detail$children,`[[`,"","group_id")
   ids <- unname(f$destination_ids[dest_ids])
   if (!identical(old_ids,unname(head(f$destination_ids,length(old_ids)))) ||
@@ -90,16 +103,18 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   }
   adjust <- function(id,delta)
     adjust_group_inventory(db,id,delta,target$pos,impact,allow_split_change=TRUE)
+  edited <- which(vapply(seq_along(ids),function(i)
+    !is.na(index[i]) && json(previous[[index[i]]])!=json(replacement[[i]]),TRUE))
+  # Historical quantity corrections use positions in the complete snapshot.
   record("destinations",previous,replacement)
   labels <- vapply(op$outputs,`[[`,"","label")
   check_destination_labels(labels)
   # Keep a recorded handoff tied to the same destination through row edits.
-  recipient <- label_recipient_id(detail,db,event)
+  recipient <- detail$changes$rename$recipient_id
   if (!is.null(recipient)) {
     pos <- match(recipient,ids)
     if (is.na(pos) || is.na(index[pos]) || !identical(labels[pos],before[[index[pos]]]$label))
       invalid("outputs","Keep the destination that inherited the original label. Use Regroup for a new name.")
-    detail$changes$rename$recipient_id <- recipient
   }
   changed <- is.na(index)
   active_before <- list()
@@ -167,10 +182,12 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     record("measurement",measurement_input(original),amounts$measurement$input)
     if (json(original$freeze)!=json(op$freeze)) {
       record("freeze",original$freeze,op$freeze)
-      detail$stock_id <- edit_frozen_destination(db,event,detail$stock_id,op$freeze,f$group,impact)
+      ch$stock_culture_mode <- if (!is.null(op$freeze)) sources[[1]]$culture_mode %||% "adherent"
+      detail$stock_id <- edit_frozen_destination(db,event,detail$stock_id,op$freeze,f$group,impact,
+                                                 ch$stock_culture_mode)
     }
     ch[names(amounts)] <- amounts
-    group_ids <- parents
+    group_ids <- if (any(vapply(fields,function(ch) ch$field=="source_quantities",TRUE))) parents
   } else {
     if (any(changed)) check_label_availability(db,labels[changed],positions=which(changed))
     remaining <- split_remaining(target$target_quantity,op$outputs,f$group$label,op$occurred_at)
@@ -196,15 +213,17 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     with_input_row(adjust(ids[i],out$quantity-old$quantity),destination=i)
     if (passage) {
       a <- ch$allocations[[i]]
-      execute(db,"UPDATE culture_groups SET vessel_id=?,medium=? WHERE id=?",
-        out$vessel_id,out$medium,ids[i])
+      if (i %in% edited)
+        execute(db,"UPDATE culture_groups SET vessel_id=?,medium=?,culture_mode=?,volume_per_vessel_ml=? WHERE id=?",
+          out$vessel_id,out$medium,out$culture_mode,out$volume_per_vessel_ml,ids[i])
       for (field in c("location","treatment")) if (!identical(old[[field]],out[[field]]))
         impacts <<- c(impacts,update_episode_condition(db,ids[i],field,out[[field]]))
       if (!identical(old$medium,out$medium)) for (child in split_medium_changes(db,ids[i])) {
         execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",child$replacement,child$id)
         impact(child,"Initial medium",child$previous,child$replacement)
       }
-      revise_allocation(db,ids[i],prior_allocations[[index[i]]],a,impact)
+      if (json(prior_allocations[[index[i]]])!=json(a))
+        revise_allocation(db,ids[i],prior_allocations[[index[i]]],a,impact)
     }
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })
@@ -214,5 +233,6 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   if (length(impacts)) fields[[1]]$impact <- impacts
   list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
        measurement=ch$measurement,allocations=ch$allocations,
-       group_ids=unique(c(group_ids,intersect(ids,old_ids))))
+       warnings=pool_mode_warning(sources),
+       group_ids=unique(c(group_ids,ids[edited])))
 }

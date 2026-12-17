@@ -23,6 +23,8 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       vials=quantity_input(id,label,value,target$vial_limit),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
+      live_cells_ml=count_input(id,label,value),
+      volume_per_vessel_ml=volume_per_vessel_input(id,value),
       ongoing=ongoing_input(id,value),
       washed=checkboxInput(id,label,isTRUE(value)),
       medium=medium_input(media,id,label,value),
@@ -38,8 +40,8 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
   more <- intersect(c("scope","sampled_quantity","value_basis","location",
                       if (kind %in% c("register_group","thaw")) "medium"),fields)
   main <- setdiff(fields,c(more,"note","performed_by"))
-  order <- c("occurred_at","confluence_pct","quantity","vials","stock_label","storage_location",
-             "sample_label","volume_ml",names(freezing_fields),"vial_contents")
+  order <- c("occurred_at","confluence_pct",names(suspension_reading),"quantity","vials",
+             "stock_label","storage_location","sample_label","volume_ml",names(freezing_fields),"vial_contents")
   birth <- target$group
   if (!is.null(birth)) {
     lines <- target$masters$cell_lines
@@ -57,7 +59,7 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       lapply(setdiff(main,"quantity"),control),
       if (kind=="thaw") tagList(thaw_label_input(target$detail$operation$cells_per_vial),
         counter_inputs(target$detail$operation)),
-      edit_notes(target,lapply(more,control),
+      edit_notes(target,culture_inputs("edit_",birth),lapply(more,control),
         if (kind=="register_group") count_input("edit_initial",tagList("Initial live cells per ",unit_text(vessel$unit)),
                                                 target$detail$seed_live_per_unit),
         textInput("edit_initial_treatment","Initial treatment",birth$treatment %||% "")))))
@@ -82,7 +84,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
       group$occurred_at <- performed_value(input,zone)
       group["cells_per_vial"] <- list(if (!blank(input$cells_per_vial)) input$cells_per_vial)
     }
-    values$birth <- group
+    values$birth <- c(group,culture_values(input,"edit_",editing=TRUE))
   }
   if (target$kind %in% c("freeze","thaw")) {
     reading <- counter_values(input,original=target$detail$operation)
@@ -136,9 +138,29 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
   }))
 }
 
-review_edit_ui <- function(result,zone) {
+review_destination_edits <- function(ch,zone,current_labels=NULL) {
+  ids <- function(rows) vapply(rows,`[[`,"","group_id")
+  original <- ids(ch$previous)
+  revised <- ids(ch$replacement)
+  lapply(union(original,revised),function(id) {
+    old <- if (id %in% original) ch$previous[[match(id,original)]]
+    new <- if (id %in% revised) ch$replacement[[match(id,revised)]]
+    if (json(old)==json(new)) return(NULL)
+    base <- function(row) row[setdiff(names(row),names(culture_fields))]
+    only_settings <- json(base(old))==json(base(new))
+    describe <- function(row) {
+      if (only_settings) return(culture_description(row))
+      change_value(row,"destinations",zone)
+    }
+    label <- current_labels[[id]] %||% new$label %||% old$label
+    review_change(paste(label,"·",substr(id,1,8)),describe(old),describe(new))
+  })
+}
+
+review_edit_ui <- function(result,zone,current_labels=NULL) {
   warnings <- lapply(result$warnings,function(w) p(class="record-warning",role="alert",w))
   tagList(warnings,if (length(result$fields)) review_grid(lapply(result$fields,function(ch) {
+    if (ch$field=="destinations") return(review_destination_edits(ch,zone,current_labels))
     label <- if (ch$field=="occurred_at" && identical(ch$target_kind,"thaw"))
       "Thaw and culture start" else change_label(ch$field)
     review_change(label,change_display(ch,"previous",zone),change_display(ch,"replacement",zone))

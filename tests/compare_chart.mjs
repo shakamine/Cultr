@@ -49,7 +49,7 @@ const b={...a,id:'B',display:'B',reference:false,color:'blue',
   event_ids:['first','common','feed','split','treat','fork','b']};
 const c={...b,id:'C',display:'C',color:'orange',event_ids:[...b.event_ids.slice(0,-1),'c']};
 let opened;
-const render=(series,options={})=>chart.update({series,events,axis:'elapsed',zone:'UTC',
+const render=(series,options={})=>chart.update({series,events,axis:'elapsed',zone:'UTC',metric:'confluence_pct',
   treat:true,feed:true,onOpen:id=>opened=id,...options});
 
 render([a]);
@@ -114,7 +114,7 @@ const seed=reading('seeding','seed',1,0);
 const early=reading('passage','early',4,220);
 const late=reading('passage','late',6,350);
 const sibling=reading('passage','other',7,310);
-render([{...a,density:[seed,early,late]},{...b,density:[seed,sibling]}],{density:true});
+render([{...a,density:[seed,early,late]},{...b,density:[seed,sibling]}],{metric:'density'});
 assert.equal(points().length,0);
 assert.equal(nodes('cp-mark').filter(n=>n['data-kind']==='seeding').length,1);
 assert.equal(lines().length,3);
@@ -125,22 +125,40 @@ assert.ok(lines().every(l=>l.x1===lines()[0].x1 && l.y1===lines()[0].y1 &&
 assert.match(mark('seed')['aria-label'],/0 cells\/cm².*Shared by A, B/);
 mark('late').dispatchEvent(new Event('click'));
 assert.equal(opened,late.key);
-render([{...a,density:[early,late]}],{density:true});
+render([{...a,density:[early,late]}],{metric:'density'});
 assert.equal(lines().length,0);
-render([{...a,density:[seed]}],{density:true});
+render([{...a,density:[seed]}],{metric:'density'});
 assert.ok(!mark('seed').transform.includes('NaN'));
 const thaw={...seed,event_kind:'thaw',basis:'thaw_measured',basis_label:'Measured at thaw'};
-render([{...a,density:[thaw]}],{density:true});
+render([{...a,density:[thaw]}],{metric:'density'});
 assert.match(mark('seed')['aria-label'],/Measured at thaw.*0 cells\/cm².*0 live cells/);
 const estimate={...thaw,basis:'vial_label',basis_label:'Vial label (estimate)',
   density:15,estimated_cells:150,live_cells:null};
-render([{...a,density:[estimate]}],{density:true});
+render([{...a,density:[estimate]}],{metric:'density'});
 mark('seed').dispatchEvent(new Event('pointerenter'));
 const tooltip=nodes('cp-tooltip')[0].children.map(n=>n.textContent).join(' ');
 assert.match(tooltip,/Vial label \(estimate\).*15 cells\/cm².*150 estimated cells/);
 assert.doesNotMatch(tooltip+' '+nodes('cp-y-label')[0].textContent,/live/i);
-render([{...a,density:[]}],{density:true});
+render([{...a,density:[]}],{metric:'density'});
 assert.equal(nodes('cp-plot-empty').length,1);
+// Three concentration readings, two known totals and a historical percentage.
+for (const [date,id,live,volume] of [[2,'zero',0,2],[3,'missing',10,null],[4,'known',20,2]]) {
+  record(id,date,'observe');
+  Object.assign(events.get(id),{live_cells_ml:live,volume_per_vessel_ml:volume,
+    target_quantity:3,total_live_cells:volume==null?null:live*volume*3});
+}
+const mixed={...a,event_ids:['first','zero','missing','known']};
+render([mixed],{metric:'live_cells_ml'});
+assert.equal(points().length,3);
+assert.match(mark('missing')['aria-label'],/10 live cells\/mL/);
+render([mixed],{metric:'total_live_cells'});
+assert.equal(points().length,2);
+assert.equal(mark('missing'),undefined);
+assert.match(mark('zero')['aria-label'],/0 live cells/);
+assert.match(mark('known')['aria-label'],/120 live cells/);
+render([mixed]);
+assert.equal(points().length,1);
+assert.match(mark('first')['aria-label'],/11%/);
 chart.destroy();
 assert.equal(host.children.length,0);
 console.log('PASS: shared SVG connectors, nested splits, density endpoints, record markers and controls.');

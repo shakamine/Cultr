@@ -14,8 +14,15 @@ restore_validate <- function(db, live, size) {
   execute(db, "PRAGMA foreign_keys=ON")
   check_database_format(db)
   if (!identical(query(db,"PRAGMA encoding"),query(live,"PRAGMA encoding")) ||
-      size != as.double(query(db,"PRAGMA page_count")[[1]]) * query(db,"PRAGMA page_size")[[1]] ||
       !identical(restore_schema(db),restore_schema(live)))
+    stop("Incompatible Cultr database.")
+  prepare_backup_rows(db,size)
+}
+
+# Restore and offline upgrade each verify the expected schema before
+# preparing the rows in a private working copy.
+prepare_backup_rows <- function(db,size) {
+  if (size != as.double(query(db,"PRAGMA page_count")[[1]]) * query(db,"PRAGMA page_size")[[1]])
     stop("Incompatible Cultr database.")
   backup_check(db)
   change_version(db)
@@ -126,7 +133,7 @@ backup_preview <- function(store, path=NULL, reset=NULL) {
   })
 }
 
-restore_rows <- function(db) {
+restore_rows <- function(db,candidate) {
   # Use only the live database's trusted definitions. Existing records must
   # not reapply insertion triggers when their dependent rows already exist.
   triggers <- query(db, "SELECT name,sql FROM main.sqlite_schema WHERE type='trigger' ORDER BY rowid")
@@ -136,8 +143,9 @@ restore_rows <- function(db) {
   for (name in triggers$name) execute(db, paste0("DROP TRIGGER main.", quote_id(name)))
   for (table in tables) {
     name <- quote_id(table)
-    # Rowids order records that have the same performed time.
-    columns <- paste(quote_id(c("rowid", DBI::dbListFields(db, table))), collapse=",")
+    # Preserve chronological ties. New columns take their schema defaults
+    # when importing a verified backup from an earlier format.
+    columns <- paste(quote_id(c("rowid", DBI::dbListFields(candidate, table))), collapse=",")
     execute(db, paste0("DELETE FROM main.", name))
     execute(db, paste0("INSERT INTO main.", name, " (", columns,
                        ") SELECT rowid,* FROM staged.", name))
@@ -166,7 +174,7 @@ restore_install <- function(store, candidate, preview) {
     safety <- if (is.null(preview$reset)) "before_restore" else "before_reset"
     before <- tryCatch(backup_create(store, safety), error=function(e)
       invalid("backup", "Could not save a verified safety backup. Your data is unchanged. Check the backup warning."))
-    restore_rows(db)
+    restore_rows(db,candidate)
     backup_check(db)
     if (!identical(restore_schema(db), restore_schema(candidate)) ||
         !identical(backup_revision(db), backup_revision(candidate)))

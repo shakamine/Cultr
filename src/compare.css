@@ -36,6 +36,7 @@
 .cm-plot-tools, .cm-tools, .cm-tools-right, .cm-key, .cm-axis, .cm-metric, .cm-hint, .cm-check,
 .cm-legend, .cm-chip, .cm-settings, .cm-row-label { display: flex; align-items: center; }
 .cm-plot-tools { padding: 11px 16px 0; flex-wrap: wrap; gap: 9px 18px; }
+.cm-metric { flex-wrap: wrap; max-width: 100%; }
 .cm-markers, .cm-plot-actions { display: flex; align-items: center; column-gap: inherit; }
 .cm-plot-actions { margin-left: auto; }
 .cm-btn, .cm-control, .cm-collapse, .cm-pin, .cm-remove {

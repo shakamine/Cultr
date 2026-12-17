@@ -36,12 +36,12 @@ stock_description <- function(stock) {
   sprintf('stock from "%s" (%s)',stock$source_label,local_time(stock$frozen_at,display_zone(),disambiguate=TRUE))
 }
 
-insert_stock <- function(db,event,stock) {
+insert_stock <- function(db,event,stock,culture_mode) {
   id <- new_id(db)
   execute(db,"INSERT INTO frozen_stocks (id,freeze_event_id,label,storage_location,initial_vials,remaining_vials,
-    revision,cells_per_vial,wells_per_vial,confluence_pct) VALUES (?,?,?,?,?,?,1,?,?,?)",
+    revision,cells_per_vial,wells_per_vial,confluence_pct,culture_mode) VALUES (?,?,?,?,?,?,1,?,?,?,?)",
     id,event,stock$label,stock$storage_location,stock$vials,stock$vials,
-    stock$cells_per_vial,stock$wells_per_vial,stock$confluence_pct)
+    stock$cells_per_vial,stock$wells_per_vial,stock$confluence_pct,culture_mode)
   id
 }
 
@@ -70,8 +70,12 @@ plan_thaw <- function(db, op) {
   }
   check_labels(db, list(op))
   vessel <- destination_vessel(db,op$vessel_id)
+  # Frozen stocks retain the mode at Freeze. The vial and counting volumes
+  # never describe the new culture's medium volume.
+  settings <- culture_settings(op,if (is.null(op$stock_id)) "adherent" else stock$culture_mode)
+  op$culture_mode <- settings$culture_mode
   changes <- c(origin, list(vials_used=op$vials, destination=op$label, occupied_units=op$quantity,
-                            quantity_unit=vessel$unit))
+                            quantity_unit=vessel$unit),settings)
   changes$cells_per_vial <- op$cells_per_vial
   changes$measurement <- measurement(op)
   list(operation=op, expected_revision=revision, changes=changes)
@@ -91,6 +95,7 @@ plan_lifecycle <- function(db, op, draft_id=NULL) {
                   affected_units = op$quantity, quantity_after = remaining, status_after = if (remaining) "active" else "ended")
   if (op$kind == "freeze") {
     validate_stock(db,op)
+    changes$stock_culture_mode <- group$culture_mode
     changes$measurement <- measurement(op)
     changes <- c(changes, list(stock_label = op$label, vials_frozen = op$vials, storage_location = op$storage_location),
                  op[intersect(names(c(freezing_fields,vial_fields)), names(op))])
@@ -116,8 +121,9 @@ apply_lifecycle <- function(db, plan, ctx, now) {
     episode <- new_id(db)
     insert_episode(db, episode, changes$cell_line_id,
             op$occurred_at, changes$passage, changes$passage_source)
-    execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1)", group_id, episode, op$label,
-            op$vessel_id, op$quantity, op$medium, op$treatment, op$location)
+    execute(db, "INSERT INTO culture_groups VALUES (?,?,?,?,?,?,?,?,'active',1,?,?)", group_id, episode, op$label,
+            op$vessel_id, op$quantity, op$medium, op$treatment, op$location,
+            op$culture_mode,op$volume_per_vessel_ml)
     children <- list(list(group_id = group_id, label = op$label, quantity = op$quantity))
   }
   quantity_before <- require_group(db, group_id)$quantity
@@ -140,7 +146,7 @@ apply_lifecycle <- function(db, plan, ctx, now) {
     execute(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=?", group_id)
   } else consume_parent(db, group_id, op$quantity)
 
-  if (kind == "freeze") stock_id <- insert_stock(db,event,op)
+  if (kind == "freeze") stock_id <- insert_stock(db,event,op,changes$stock_culture_mode)
   if (kind %in% c("harvest_cells", "harvest_supernatant")) {
     sample_id <- new_id(db)
     execute(db, "INSERT INTO harvest_samples VALUES (?,?,?,?,?,?)", sample_id, event, op$label,

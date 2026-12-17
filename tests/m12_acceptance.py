@@ -13,6 +13,8 @@ from probe import free_port, shiny_worker
 SCENARIOS = {
     "routine": ("m12.mjs", None),
     "quick-entry": ("quick_entry.mjs", "fixtures/browser.R"),
+    "suspension-entry": ("suspension_entry.mjs", "fixtures/browser.R"),
+    "suspension-groups": ("suspension_groups.mjs", "test_suspension_groups.R"),
     "saved-notice": ("saved_notice.mjs", "fixtures/browser.R"),
     "reference": ("reference.mjs", "fixtures/browser.R"),
     "recovery": ("recovery.mjs", "fixtures/browser.R"),
@@ -48,6 +50,7 @@ SCENARIOS = {
     "plan-amounts": ("browser.mjs", "fixtures/browser.R"),
     "compare": ("browser.mjs", "fixtures/browser.R"),
     "density": ("browser.mjs", "fixtures/density.R"),
+    "suspension-compare": ("suspension_compare.mjs", "fixtures/suspension_compare.R"),
     "match-fields": ("m12_compare.mjs", "fixtures/browser.R"),
     "export": ("browser.mjs", "fixtures/browser.R"),
     "help": ("browser.mjs", "fixtures/browser.R"),

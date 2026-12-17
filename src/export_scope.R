@@ -20,6 +20,7 @@ export_scope_groups <- function(db,ids,members) {
     SELECT g.id,g.label,ep.cell_line_id,l.name AS cell_line,l.clone,g.episode_id,
       ep.passage,ep.passage_source,ep.started_at,ep.started_on,ep.start_precision,
       g.vessel_id,v.name AS vessel,v.unit AS quantity_unit,v.area_cm2,
+      g.culture_mode,g.volume_per_vessel_ml,
       g.medium AS entry_medium,g.entry_event_id,g.entry_kind,g.entry_quantity,g.quantity,g.status
     FROM group_entries g JOIN group_episodes ep ON ep.group_id=g.id
     JOIN cell_lines l ON l.id=ep.cell_line_id JOIN vessels v ON v.id=g.vessel_id
@@ -76,9 +77,12 @@ export_scope_events <- function(db,paths) {
       SELECT id,json_group_array(root_id) AS applies_to,min(rename_only) AS rename_only FROM scoped GROUP BY id
     )
     SELECT e.*,d.detail_json,o.effective_pct AS confluence_pct,
+      o.effective_live_cells_ml AS live_cells_ml,o.effective_volume_ml AS volume_per_vessel_ml,o.total_live_cells,
+      s.culture_mode AS stock_culture_mode,
       o.scope,o.sampled_quantity,o.value_basis,v.applies_to,v.rename_only
     FROM grouped v JOIN effective_events e ON e.id=v.id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
+    LEFT JOIN frozen_stocks s ON s.freeze_event_id=e.id
     JOIN ordered_events ordered ON ordered.id=e.id
     ORDER BY ordered.sort_at,e.event_order",json(paths))
   lapply(records(events),function(e) {

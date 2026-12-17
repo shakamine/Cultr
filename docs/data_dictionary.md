@@ -6,9 +6,9 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 
 ## Database upgrades
 
-Cultr 4.1.1 through 4.4.0 use SQLite application ID `0x43554C54` and format version 1. Regroup, partial Passage and active initial treatments add optional fields to existing event details. Opening a 4.1.1 database requires no migration or rewrite. Keep a pre-upgrade backup for rollback. An older application may open the same format without understanding the newer operations.
+Cultr 5 uses SQLite application ID `0x43554C54` and format version 2. Cultr 4.1.1 through 4.4.0 use the same ID and format version 1. [Run the Cultr 5 converter](reference/upgrade.md) on a standalone format 1 backup to create a new format 2 file. It sets existing groups and stocks to adherent, leaves volumes empty and preserves recorded percentages. Keep the original file for rollback.
 
-For future format changes, ship the migration in the final minor release of the outgoing major version. Back up first, run the migration there and verify the result before starting the next major version. The next major version can require the prepared format and remove the previous upgrade code. Reject an unprepared database with instructions for the required intermediate release. Test upgrading a populated database and restoring a backup before release.
+When a major version introduces a new format, ship a standalone converter with that version. It must work from a backup without the previous application or Git history. Startup and restore accept only the current format and direct users with older files to the converter. Before release, test conversion of a populated backup, restore and rollback.
 
 ## Groups and reference data
 
@@ -19,7 +19,7 @@ For future format changes, ship the migration in the final minor release of the 
 | `reference_edits` | Before and after values, reference ID, timestamp, channel, client and optional reason. |
 | `counter_presets` | Named defaults for the count form. Saved records retain their own inputs. |
 | `episodes` | Cell line, culture start and initial passage with provenance. The start may be timed, date-only or unknown. |
-| `culture_groups` | Episode, vessel, current label, quantity, entry conditions, status and revision. Active group labels are unique. Rename keeps the group ID and episode. An ended group has zero vessels. Archiving changes the label and revision while preserving the group ID and status. |
+| `culture_groups` | Episode, vessel, current label, quantity, entry conditions, status and revision. Each group owns its `culture_mode` and optional suspension default `volume_per_vessel_ml`. A split copies both. Rename keeps the group ID and episode. Active group labels are unique. An ended group has zero vessels. Archiving changes the label and revision while preserving the group ID and status. |
 | `group_passages`, `group_episodes` | A group correction overrides the episode passage, including an explicit unknown. The view returns the effective value and provenance. |
 | `group_relations` | Event, parent and child IDs for Passage, Split and managed Thaw. Split children share the source episode and inherit eligible earlier history. |
 
@@ -32,14 +32,16 @@ For future format changes, ship the migration in the final minor release of the 
 | `events` | One operation on a group. Includes the kind, timestamps, performer, channel, group size at entry and optional note. A standalone Note requires text. |
 | `event_details` | Operation inputs, resulting changes and destination IDs. Passage, Freeze and Thaw store the counter input and calculated counts in `changes.measurement` and use the operation date and optional time. |
 | `event_day_order`, `ordered_events` | Ordering keys place date-only entries alongside timed entries while preserving their recorded precision. |
-| `observations` | One row per observation. Confluence ranges from 0 to 100. Scope defaults to `representative`, value basis to `estimate`. Sampled quantity is optional. |
+| `observations` | Exactly one of `confluence_pct` (0–100) or `live_cells_ml` (nonnegative). Only a concentration can have a positive `volume_per_vessel_ml`. Scope defaults to `representative`, value basis to `estimate`. Sampled quantity is optional. |
 | `suspensions`, `suspension_sources` | Each Passage has a source snapshot, a total vessel count and one row per contributing group. |
 | `allocations` | One row per Passage destination. Vessel count and mode are required. An omitted amount and any results that depend on it stay unknown. |
-| `frozen_stocks` | One stock per Freeze or combined Freeze & Passage. The stock tracks initial and remaining vials, optional unique label, location, contents and revision. |
+| `frozen_stocks` | One stock per Freeze or combined Freeze & Passage. The stock tracks the primary source's culture mode at Freeze, initial and remaining vials, optional unique label, location, contents and revision. A managed Thaw inherits the mode and starts with a blank volume. |
 | `thaw_draws` | Managed stock, Thaw event, prior balance, vials used and destination group. An external Thaw has no stock draw. |
 | `harvest_samples` | Sample ID, event, material, affected count, optional volume and optional repeatable label. Collect supernatant leaves the group count unchanged. |
 
-Feed or Treat with a confluence value creates two independently editable events in one transaction. The note stays on the primary record. The latest observation, medium and dated treatments follow performed order within the group's membership history.
+Feed or Treat with a reading creates two independently editable events in one transaction. The note stays on the primary record. The latest observation, medium and dated treatments follow performed order within the group's membership history.
+
+The observation total is `effective_live_cells_ml × effective_volume_ml × events.target_quantity`. Missing volume leaves the total unknown. The recorded group size applies even after a split. A quantity correction can change the historical group size. The sample size and current inventory never enter this calculation. Observations retain their original metric when the group mode changes. The Passage counter, seeding method, group volume and vial volume are independent fields.
 
 A Passage destination with `operation.outputs[i].ongoing` set to true starts an active initial treatment at the Passage time. An absent flag leaves the initial condition outside the active list. End treatment stores the original destination group ID for this start and the event ID for a regular Treat. This keeps starts distinct across destinations, even if names repeat or destination positions change. The Passage remains a single record.
 
@@ -59,7 +61,7 @@ Passage retains the entered targets if their calculated demand exceeds the avail
 | --- | --- |
 | `event_corrections` | A correction references the original event and records one field's previous and replacement values. The correction event identifies the editor. A `group_label` correction with `changes.archived` in its event details identifies the archived label for that group. |
 | `edit_batches`, `correction_groups` | Batch IDs group fields saved together. Group links identify affected histories. |
-| `effective_events`, `effective_observations` | Views apply the latest note and confluence corrections. |
+| `effective_events`, `effective_observations` | Views apply the latest note, confluence, concentration and observation volume corrections, including an explicitly cleared volume. |
 | `voided_records` | Read-only archive of the canceled event, prior edits, original position, affected groups, editor, cancellation time and optional reason. |
 
 Regroup uses a dated `split_group` event. A name change stores `operation.retained_label` and `changes.rename` with `previous` and `replacement` in the event details. A standalone Rename has empty `outputs` and `children`, no relation rows and unchanged quantity. A combined Regroup records the rename and the split in a single event. The retained group is never one of its own children.

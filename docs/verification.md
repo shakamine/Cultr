@@ -2,6 +2,14 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## M17 suspension cultures
+
+All 77 R suites and the three Node.js checks passed. A local HTTP MCP check registered a suspension group, saved a Feed with an observation and corrected its volume. The group summary, event search and saved receipt remained consistent after restarting Shiny.
+
+The Windows development build passed the [4.4.0 to 5.0.0 rehearsal](reference/checks.md#developer-checks) on temporary databases. The test used unmodified Cultr 4.4.0 from Git history to create the backup and verify rollback. The Cultr 5 converter left the format 1 backup unchanged, recovered missing label recipient IDs from the original receipts and preserved committed records and row order. The checks also covered interrupted conversion, committed request replay, schema equivalence with a fresh database and restore.
+
+Local Shiny checks in Chrome covered [group settings and destination edits](../tests/suspension_groups.mjs), [mixed observation entry](../tests/suspension_entry.mjs) and [Compare](../tests/suspension_compare.mjs) at desktop and phone widths. The C01 and C02 demo showed six concentration readings and five totals. The missing volume omitted one total, while [service tests](../tests/test_suspension_readings.R) preserved a measured zero, corrected historical readings and checked exports, MCP and Ask Cultr. The checks used synthetic records and browser viewports. Live migration, physical phones and hosted environments remain separate deployment checks.
+
 ## M12 local verification
 
 The Windows development build passed 15 browser scenarios, both Node.js comparison checks and 39 R suites. The scenarios covered routine records, draft previews, edits, voids, schedule links and Help. These checks preceded the change to a fresh database format.

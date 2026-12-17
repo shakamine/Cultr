@@ -1,7 +1,7 @@
 group_views <- function(group) {
   tags$span(class="group-views",lineage_button(group),
     tags$button(type="button",class="btn btn-default compare-open",`data-compare-id`=group$id,
-                title=paste("Compare confluence and cell density for",group$label),
+                title=paste("Compare growth for",group$label),
                 culture_icon("compare",inline=TRUE),"Compare"))
 }
 
@@ -57,7 +57,10 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
         if (e$event_kind=="passage") values$Source <- paste("Passage from",g$label)
       }
     } else if (e$kind=="observe") {
-      values <- c(values,list(Confluence=paste0(target$confluence_pct,"%"),
+      reading <- if (!is.null(e$live_cells_ml)) list(`Live cells/mL`=e$live_cells_ml,
+        `Volume per vessel (mL)`=e$volume_per_vessel_ml,`Total live cells`=e$total_live_cells)
+        else list(Confluence=paste0(target$confluence_pct,"%"))
+      values <- c(values,reading,list(
         Basis=target$value_basis,Scope=gsub("_"," ",target$scope),
         Sampled=target$sampled_quantity,Quantity=target$target_quantity))
     } else if (e$kind=="treat") values$Treatment <- target$treatment

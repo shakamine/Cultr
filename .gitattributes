@@ -1,2 +1,3 @@
 src/schema.sql text eol=lf
 *.sh text eol=lf
+tests/test_upgrade.R export-ignore

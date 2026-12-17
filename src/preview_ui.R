@@ -59,13 +59,24 @@ review_count <- function(measurement) {
     if (!is.null(counts)) tags$details(class="extra-fields",tags$summary("Counter reading"),cell_count_table(counts)))
 }
 
-review_stock <- function(stock,at,zone) {
+review_observation <- function(op,n) {
+  if (is.null(op$live_cells_ml))
+    return(review_card("Observation",paste0(op$confluence_pct,"% confluence")))
+  volume <- op$volume_per_vessel_ml
+  total <- if (!is.null(volume)) as.double(op$live_cells_ml) * volume * n
+  review_card("Observation",observation_reading(NULL,op$live_cells_ml),
+    review_metrics(list("Volume per vessel"=if (is.null(volume)) "Unknown" else paste(volume,"mL"),
+                        "Total live cells"=cell_count(total))))
+}
+
+review_stock <- function(stock,at,zone,culture_mode=stock$culture_mode) {
   contents <- vial_description(stock)
   n <- stock$vials %||% stock$initial_vials
   review_card(stock_display(stock$label,stock$id,at,zone),
     review_quantity(n,"vial",paste(n,ngettext(n,"vial frozen","vials frozen"))),
     if (!is.null(stock$remaining_vials)) p(paste(stock$remaining_vials,"remaining · Frozen",local_time(at,zone))),
     if (!is.null(contents)) p(contents),
+    if (identical(culture_mode,"suspension")) tags$small("Suspension culture at Freeze"),
     freezing_description(stock, tags$small),
     if (!is.null(stock$storage_location)) tags$small(culture_icon("location",inline=TRUE),stock$storage_location))
 }
@@ -110,7 +121,8 @@ review_lifecycle <- function(op,ch,group,values,zone) {
         review_metrics(list("Vials thawed"=review_quantity(ch$vials_used,"vial"),
           "Vials remaining"=if (managed) paste(ch$vials_after,"of",ch$vials_before),
           "Cells/vial (label)"=if (!is.null(ch$cells_per_vial)) cell_count(ch$cells_per_vial)))),
-      review_card(ch$destination,review_vessels(ch$occupied_units,ch$quantity_unit,values$vessel),p("New culture"),
+      review_card(ch$destination,review_vessels(ch$occupied_units,ch$quantity_unit,values$vessel),
+        p("New culture · ",culture_description(ch)),
         tags$small(paste(c(values$cell_line,if (!is.null(ch$passage)) short_passage(ch)),collapse=" · "))),
       review_count(ch$measurement)))
   }
@@ -122,7 +134,7 @@ review_lifecycle <- function(op,ch,group,values,zone) {
       review_metrics(stats::setNames(list(review_quantity(ch$affected_units,group$quantity_unit,units),balance),
                                     c(action,"Still active"))),
       if (!is.null(op$reason)) p(op$reason)),
-    if (op$kind=="freeze") review_stock(op,op$occurred_at,zone),
+    if (op$kind=="freeze") review_stock(op,op$occurred_at,zone,ch$stock_culture_mode),
     if (op$kind %in% harvest_kinds && (!is.null(ch$sample) || !is.null(ch$volume_ml)))
       review_card(ch$sample %||% "Sample",collection_volume(ch)),
     review_count(ch$measurement))
@@ -164,7 +176,7 @@ record_review_ui <- function(f,draft,zone,masters) {
     review_context(op$occurred_at,op$performed_by,zone),
     if (kind %in% branch_kinds) review_branch(kind,ch,f$group)
     else if (kind %in% lifecycle_kinds) review_lifecycle(op,ch,f$group,values,zone),
-    if (!is.null(op$freeze)) review_stock(op$freeze,op$occurred_at,zone),
+    if (!is.null(op$freeze)) review_stock(op$freeze,op$occurred_at,zone,ch$stock_culture_mode),
     if (kind %in% c(branch_kinds,lifecycle_kinds))
       tags$details(class="extra-fields",tags$summary("Entered values"),field_pairs(values,review_field_label))
     else field_pairs(values))

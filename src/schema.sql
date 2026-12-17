@@ -36,6 +36,8 @@ CREATE TABLE culture_groups (
   label TEXT NOT NULL COLLATE NOCASE, vessel_id TEXT NOT NULL REFERENCES vessels(id),
   quantity INTEGER NOT NULL CHECK(quantity >= 0), medium TEXT, treatment TEXT, location TEXT,
   status TEXT NOT NULL CHECK(status IN ('active','ended')), revision INTEGER NOT NULL CHECK(revision > 0),
+  culture_mode TEXT NOT NULL DEFAULT 'adherent' CHECK(culture_mode IN ('adherent','suspension')),
+  volume_per_vessel_ml REAL CHECK(volume_per_vessel_ml IS NULL OR (volume_per_vessel_ml > 0 AND culture_mode='suspension')),
   CHECK((status='active' AND quantity>0) OR (status='ended' AND quantity=0))
 ) STRICT;
 CREATE TABLE group_passages (
@@ -76,10 +78,13 @@ CREATE TABLE group_relations (
   PRIMARY KEY(event_id,parent_id,child_id)
 ) STRICT;
 CREATE TABLE observations (
-  event_id TEXT PRIMARY KEY REFERENCES events(id), confluence_pct REAL NOT NULL CHECK(confluence_pct BETWEEN 0 AND 100),
+  event_id TEXT PRIMARY KEY REFERENCES events(id), confluence_pct REAL CHECK(confluence_pct BETWEEN 0 AND 100),
   scope TEXT NOT NULL CHECK(scope IN ('representative','group_estimate')),
   sampled_quantity INTEGER CHECK(sampled_quantity > 0),
-  value_basis TEXT NOT NULL CHECK(value_basis IN ('estimate','measured'))
+  value_basis TEXT NOT NULL CHECK(value_basis IN ('estimate','measured')),
+  live_cells_ml REAL CHECK(live_cells_ml>=0),
+  volume_per_vessel_ml REAL CHECK(volume_per_vessel_ml IS NULL OR (volume_per_vessel_ml>0 AND live_cells_ml IS NOT NULL)),
+  CHECK((confluence_pct IS NULL) != (live_cells_ml IS NULL))
 ) STRICT;
 
 CREATE TABLE event_corrections (
@@ -99,9 +104,19 @@ CREATE VIEW effective_events AS SELECT e.*, e.rowid AS event_order,
   CASE WHEN c.seq IS NULL THEN e.note ELSE json_extract(c.after_json, '$') END AS effective_note
   FROM events e LEFT JOIN event_corrections c ON c.seq=(
     SELECT max(n.seq) FROM event_corrections n WHERE n.target_event_id=e.id AND n.field='note');
-CREATE VIEW effective_observations AS SELECT o.*, COALESCE((
-  SELECT json_extract(c.after_json, '$') FROM event_corrections c
-  WHERE c.target_event_id=o.event_id AND c.field='confluence_pct' ORDER BY c.seq DESC LIMIT 1), o.confluence_pct) AS effective_pct FROM observations o;
+CREATE VIEW effective_observations AS
+  WITH readings AS (
+    SELECT o.*,
+      coalesce((SELECT CAST(json_extract(c.after_json,'$') AS REAL) FROM event_corrections c
+        WHERE c.target_event_id=o.event_id AND c.field='confluence_pct' ORDER BY c.seq DESC LIMIT 1),o.confluence_pct) AS effective_pct,
+      coalesce((SELECT CAST(json_extract(c.after_json,'$') AS REAL) FROM event_corrections c
+        WHERE c.target_event_id=o.event_id AND c.field='live_cells_ml' ORDER BY c.seq DESC LIMIT 1),o.live_cells_ml) AS effective_live_cells_ml,
+      CASE WHEN v.seq IS NULL THEN o.volume_per_vessel_ml ELSE CAST(json_extract(v.after_json,'$') AS REAL) END AS effective_volume_ml
+    FROM observations o LEFT JOIN event_corrections v ON v.seq=(
+      SELECT max(c.seq) FROM event_corrections c WHERE c.target_event_id=o.event_id AND c.field='volume_per_vessel_ml')
+  )
+  SELECT r.*,r.effective_live_cells_ml*r.effective_volume_ml*e.target_quantity AS total_live_cells
+  FROM readings r JOIN events e ON e.id=r.event_id;
 CREATE TABLE voided_records (
   id TEXT PRIMARY KEY,
   group_id TEXT NOT NULL,
@@ -138,6 +153,7 @@ CREATE TABLE frozen_stocks (
   cells_per_vial REAL CHECK(cells_per_vial > 0),
   wells_per_vial REAL CHECK(wells_per_vial > 0),
   confluence_pct REAL CHECK(confluence_pct BETWEEN 0 AND 100),
+  culture_mode TEXT NOT NULL DEFAULT 'adherent' CHECK(culture_mode IN ('adherent','suspension')),
   CHECK((wells_per_vial IS NULL) = (confluence_pct IS NULL)),
   CHECK(cells_per_vial IS NULL OR wells_per_vial IS NULL)
 ) STRICT;

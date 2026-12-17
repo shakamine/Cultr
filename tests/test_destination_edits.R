@@ -93,7 +93,7 @@ test_destination_edits <- function() {
   receipt <- commit(draft)
   detail <- read_detail(db,passage$event_id)
   stopifnot(identical(child_ids(receipt$added),added),identical(child_ids(detail$children),c(e,f,added)),
-            identical(detail$operation$outputs[[1]],row("Renamed")),
+            identical(detail$operation$outputs[[1]],c(row("Renamed"),list(culture_mode="adherent"))),
             detail$operation$note=="Original record",group_snapshot(db,parent)$quantity==2L,
             group_snapshot(db,f)$medium=="Edited",group_snapshot(db,f)$location=="Room A",
             group_snapshot(db,f)$vessel_id==other,detail$operation$outputs[[2]]$mode=="live_cells",

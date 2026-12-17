@@ -103,10 +103,7 @@ test_passage_labels <- function() {
   closed <- close_group(inherited)
   commit_archive(db,archive_candidates(db),inherited)
   detail <- read_detail(db,transfer$event_id)
-  stopifnot(detail$changes$rename$recipient_id==inherited,
-    label_recipient_id(detail)==inherited,detail$children[[1]]$label!="Given")
-  detail$changes$rename$recipient_id <- NULL
-  stopifnot(label_recipient_id(detail,db,transfer$event_id)==inherited)
+  stopifnot(detail$changes$rename$recipient_id==inherited,detail$children[[1]]$label!="Given")
   void(closed)
   reject(correction(transfer,list(group_id=inherited,label="Changed")))
   close_group(given)
@@ -122,7 +119,7 @@ test_passage_labels <- function() {
   close_group(unlinked)
   commit_archive(db,archive_candidates(db),unlinked)
   correction(no_transfer,list(group_id=child(no_transfer),label="Free"))
-  stopifnot(is.null(label_recipient_id(read_detail(db,no_transfer$event_id),db,no_transfer$event_id)))
+  stopifnot(is.null(read_detail(db,no_transfer$event_id)$changes$rename$recipient_id))
   correction(no_transfer,list(group_id=child(no_transfer),label="Another"))
 
   # The original source reopens under its old label. A later successor

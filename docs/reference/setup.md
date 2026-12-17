@@ -1,5 +1,7 @@
 # Starting Cultr
 
+For an existing Cultr 4 installation, set up Cultr 5 in a separate directory and [convert a backup with its offline script](upgrade.md) before starting the app. Keep the old installation and database together for rollback.
+
 Run the [setup command](../../README.md#setup) once from the checkout on the machine that runs R. Repeat it after changing R or [renv.lock](../../renv.lock). Setup needs CRAN access and may need build tools and development headers on Linux, including libcurl when building the R package `curl` from source.
 
 [Setup](../../scripts/setup.R) restores the pinned packages into `.local/library/<platform>/<R major.minor>`. To use a different library, set `CULTR_LIBRARY` to the same absolute path during setup and startup.

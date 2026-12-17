@@ -9,9 +9,10 @@ destination_change_schema <- function() {
   # A replacement can remove 50 existing rows and add 50 new rows.
   schema <- array_field(schema_object(fields),max=100L)
   schema$description <- paste(
-    "Change each child at most once. Unmentioned destinations and fields stay unchanged.",
+    "Change each child at most once. Unmentioned destinations stay unchanged.",
     "New rows require label and quantity. Split accepts only those two values.",
-    "New Passage rows also require vessel_id and mode. They inherit the recorded medium and location unless overridden or cleared.",
+    "New Passage rows also require vessel_id and mode. They inherit the primary source's recorded culture mode, medium and location, and its default volume for the same suspension vessel type.",
+    "Switching to adherent clears the volume. When changing vessel type, supply a volume to retain it or use clear_volume_per_vessel_ml to leave it blank.",
     "To clear an optional value, set its clear_* flag to true and omit the corresponding value.")
   schema
 }
@@ -53,7 +54,7 @@ destination_edit <- function(db,f,changes,draft_id) {
     if (new) {
       if (!scalar_text(draft_id) || !nzchar(draft_id))
         invalid("draft_id","Preview again before adding a destination.")
-      if (length(setdiff(clear,inherited_destination_fields)))
+      if (length(setdiff(clear,c(inherited_destination_fields,"volume_per_vessel_ml"))))
         invalid("destination_changes","Only inherited values can be cleared on a new destination.")
       row <- change
       if (f$kind=="passage") {
@@ -69,7 +70,19 @@ destination_edit <- function(db,f,changes,draft_id) {
       if (!is.null(change$mode) && change$mode!=row$mode && !is.null(row$dose) &&
           is.null(change$dose) && !"dose" %in% clear)
         invalid("dose","Changing the method changes the units. Supply a new dose or set clear_dose.")
+      # Mirror the vessel picker for a saved suspension destination. Keep
+      # a distinct operator-entered volume unless the patch overrides it.
+      if (identical(row$culture_mode,"suspension") && !is.null(change$vessel_id) &&
+          change$vessel_id!=row$vessel_id && is.null(change$volume_per_vessel_ml)) {
+        if (is.null(template)) template <- branch_edit_template(db,detail)
+        if (identical(change$vessel_id,template$vessel_id))
+          row$volume_per_vessel_ml <- row$volume_per_vessel_ml %||% template$volume_per_vessel_ml
+        else if (isTRUE(row$volume_per_vessel_ml==template$volume_per_vessel_ml))
+          row$volume_per_vessel_ml <- NULL
+      }
       row[names(change)] <- change
+      if (identical(change$culture_mode,"adherent") && is.null(change$volume_per_vessel_ml))
+        row$volume_per_vessel_ml <- NULL
     }
     row[clear] <- NULL
     if ("treatment" %in% clear && is.null(change$ongoing)) row$ongoing <- NULL

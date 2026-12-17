@@ -67,19 +67,25 @@ copy_destination <- function(input,i) {
   value <- function(key) input[[paste0("dest_",i,"_",key)]]
   mode <- value("mode")
   # Copy the active method only. The new label still uses the usual suggestions.
-  list(vessel_id=value("vessel_id"),quantity=value("quantity"),mode=mode,
+  c(list(vessel_id=value("vessel_id"),quantity=value("quantity"),mode=mode,
        dose=value(if (identical(mode,"live_cells")) "cells" else "ratio"),
-       medium=value("medium"),location=value("location"),treatment=value("treatment"),ongoing=value("ongoing"))
+       medium=value("medium"),location=value("location"),treatment=value("treatment"),ongoing=value("ongoing")),
+    culture_values(input,paste0("dest_",i,"_")))
 }
 
 destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,use_conditions=FALSE,added=FALSE,media=character()) {
   id <- function(key) paste0("dest_",i,"_",key)
   unit <- if (is.null(source_vessel)) vessels[[1]]$unit else source$quantity_unit
+  vessel <- amounts$vessel_id %||% source_vessel
+  settings <- if (use_conditions) amounts else source
+  if (!use_conditions && !identical(vessel,source_vessel)) settings$volume_per_vessel_ml <- NULL
   tabPanel(title=paste("Destination",i),value=as.character(i),
     div(class=paste("vessel-scope destination",if (added) "added-destination"),
+      `data-current-label`=amounts$current_label,
       field_grid(
-        wide_field(group_label_input(id("label"),base=source$label,value=label,locked=isTRUE(amounts$label_locked))),
-        vessel_picker(id("vessel_id"),vessels,"Seed into",selected=amounts$vessel_id %||% source_vessel),
+        wide_field(group_label_input(id("label"),base=source$label,value=label,locked=isTRUE(amounts$label_locked)),
+          if (!is.null(amounts$current_label)) tags$small(paste("Current label ·",amounts$current_label))),
+        vessel_picker(id("vessel_id"),vessels,"Seed into",selected=vessel),
         vessel_quantity(id("quantity"),unit,amounts$quantity %||% 1L),
         wide_field(radioButtons(id("mode"),"Seeding method",inline=TRUE,selected=amounts$mode %||% "ratio",
           choiceNames=list("1:r split ratio",tagList("Live cells per ",unit_text(unit))),
@@ -94,6 +100,7 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
           count_input(id("cells"),tagList("Live cells per ",unit_text(unit)),
             if (identical(amounts$mode,"live_cells")) amounts$dose)),
         extra_fields("Conditions",
+          culture_inputs(paste0("dest_",i,"_"),settings,source),
           medium_input(media,id("medium"),value=if (use_conditions) amounts$medium else source$medium),
           textInput(id("location"),"Location",(if (use_conditions) amounts$location else source$location) %||% ""),
           textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""),
@@ -102,7 +109,7 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
 }
 
 destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE,media=character(),
-                               freeze=NULL,freezing_media=character(),parents=list()) {
+                               freeze=NULL,freezing_media=character(),parents=list(),selected=1L) {
   tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
     destination_tab(i,vessels,source_vessel,source,if (length(destinations)) destinations[[i]]$label,
                     if (editing) destinations[[i]],use_conditions=editing,media=media))
@@ -114,7 +121,7 @@ destination_editor <- function(vessels,source_vessel,source,destinations=NULL,ed
       div(class="actions",actionButton("add_output","+ Add destination"),
           if (!editing) actionButton("duplicate_output","Duplicate",
             title="Copy this destination with a blank group label"))),
-    do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills"))),
+    do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills",selected=as.character(selected)))),
     actionButton("remove_output","Remove this destination",class="remove-row"),
     div(class="freeze-destination",
       checkboxInput("include_freeze",tagList(culture_icon("freeze")," Freeze from this suspension"),
@@ -174,7 +181,8 @@ allocation_values <- function(a) {
        "Volume to seed"=seed_volume(a$ml_per_unit,a$unit),
        "Live cells"=tagList(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
                             if (target && !is.null(a$dose)) tags$small("Target")),
-       "Live cells/cm²"=tagList(cell_density(a$live_per_cm2),if (target && !is.null(a$live_per_cm2)) tags$small("Target")))
+       "Live cells/cm²"=if (!identical(a$culture_mode,"suspension"))
+         tagList(cell_density(a$live_per_cm2),if (target && !is.null(a$live_per_cm2)) tags$small("Target")))
 }
 
 split_balance <- function(changes) {
@@ -185,7 +193,7 @@ split_balance <- function(changes) {
 
 destination_conditions <- function(a) {
   treatment <- if (isTRUE(a$ongoing)) paste(a$treatment,"(Keep active)") else a$treatment
-  paste(c(a$medium,treatment,a$location),collapse=" · ")
+  paste(c(culture_description(a),a$medium,treatment,a$location),collapse=" · ")
 }
 
 branch_history <- function(kind,changes) {
@@ -211,6 +219,8 @@ branch_history <- function(kind,changes) {
       cell_count_table(measurement$counts)),
     if (length(allocations)) {
       fields <- lapply(allocations,allocation_values)
+      if (all(vapply(fields,function(row) is.null(row[["Live cells/cm²"]]),TRUE)))
+        fields <- lapply(fields,function(row) row[names(row)!="Live cells/cm²"])
       data_table(c("Destination","Quantity",names(fields[[1]])),Map(function(a,values) {
         cells <- c(list(tagList(a$label,tags$small(destination_conditions(a))),
                         paste(a$quantity,"×",a$vessel)),unname(values))

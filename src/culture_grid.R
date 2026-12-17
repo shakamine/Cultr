@@ -139,13 +139,19 @@ quick_button <- function(r,kind,...,class=NULL) {
 
 card_observation <- function(r,zone,detail=FALSE) {
   at <- r$last_observed_at
-  pct <- if (!is.null(at)) paste0(r$last_confluence_pct,"%")
+  pct <- if (!is.null(at)) r$last_confluence_pct
+  live <- r$last_live_cells_ml
   reading <- tagList(
-    tags$span(class="card-ring",style=if (!is.null(pct)) paste0("--observed:",pct),`aria-hidden`="true"),
+    if (!is.null(pct)) tags$span(class="card-ring",style=paste0("--observed:",pct,"%"),`aria-hidden`="true"),
     tags$span(class="card-reading",
-      if (is.null(at)) "No observation" else tagList(
-        tags$strong(pct),if (detail) "Confluence",inventory_time(at,zone),
-        if (r$last_observation_group_id!=r$id)
+      if (is.null(at)) tagList("No observation",tags$span(class="card-metric",
+        if (identical(r$culture_mode,"suspension")) "Live cells/mL" else "Confluence"))
+      else tagList(
+        tags$strong(observation_reading(pct,live)),if (detail && !is.null(pct)) "Confluence",
+        if (detail && !is.null(r$last_volume_per_vessel_ml)) tags$span(class="card-metric",
+          paste(r$last_volume_per_vessel_ml,"mL/vessel · "),cell_count(r$last_total_live_cells)," total"),
+        inventory_time(at,zone),
+        if (!is.null(r$last_observation_group_id) && r$last_observation_group_id!=r$id)
           tags$span(class="card-origin",paste("From",r$last_observation_group_label)))))
   link <- tags$span(class="observation-link",`aria-hidden`=if (!detail) "true",
                     culture_icon("observe"),tags$span("Observe"))
@@ -228,7 +234,7 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL) {
           tags$td(ended_destination(exit,zone)),tags$td(group_views(r)))
       })))
   }
-  data_table(c("Group / cell line","Vessels","Confluence","Last feed","Record"),
+  data_table(c("Group / cell line","Vessels","Last observation","Last feed","Record"),
     lapply(rows,function(r) tags$tr(class=if (identical(r$id,selected_id)) "chosen" else "",
       group_cell(r),tags$td(paste(r$quantity,"×",r$vessel),card_treatment(r,zone)),
       tags$td(card_observation(r,zone)),tags$td(inventory_time(r$last_feed_at,zone,TRUE)),
