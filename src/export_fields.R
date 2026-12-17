@@ -71,7 +71,7 @@ export_correction <- function(ch, events, group_ids, fields, destination_rows=NU
   out <- export_scalars(ch,c("target_event_id","field","reason","previous_unit","replacement_unit"))
   if (field=="destinations") {
     keep <- c("group_id","label","vessel_id","quantity","mode","dose","medium",
-              if (fields$storage) "location",if (fields$treatment) "treatment")
+              if (fields$storage) "location",if (fields$treatment) c("treatment","ongoing"))
     visible <- function(rows) lapply(Filter(function(x) x$group_id %in% group_ids,rows),export_scalars,keys=keep)
     out$previous <- visible(ch$previous)
     out$replacement <- visible(ch$replacement)
@@ -154,6 +154,7 @@ export_transfer <- function(e, groups, group_ids, fields) {
       return(dest)
     }
     a <- ch$allocations[[i]]
+    if (fields$treatment && isTRUE(a$ongoing)) dest$ongoing <- TRUE
     amounts <- export_scalars(a,c("mode","dose","fraction_per_unit","ml_per_unit","live_per_unit","live_per_cm2"))
     if (!is.null(a$dose)) amounts$live_basis <- if (a$mode=="live_cells") "target" else "from_count"
     c(dest,export_conditions(group,fields),amounts)
@@ -255,7 +256,7 @@ export_field_definitions <- function() list(
   quantity="Vessels affected or created, in quantity_unit. quantity_after and remaining count vessels left in the source.",
   medium="Initial medium at registration, thaw or seeding, or medium recorded at a feed. An unknown feed medium does not replace the last known one.",
   washed="Whether a wash was recorded with this feed.",
-  treatment="Initial condition or dated treatment. An ongoing Treat stays active until an end_treatment record names its ID in treatment_ids. Repeated entries are distinct.",
+  treatment="Initial condition or dated treatment. For ongoing entries, treatment_ids on end_treatment references the Passage destination group ID or the Treat event ID. Repeated entries are distinct.",
   confluence_pct="Confluence as a percentage from 0 to 100. A freeze can record confluence with well equivalents.",
   scope="A representative sample or a group estimate. sampled_quantity counts vessels observed when known.",
   value_basis="Measured observations use measured. Estimates use estimate. An estimate is still a source record.",

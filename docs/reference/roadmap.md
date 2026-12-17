@@ -126,13 +126,22 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 
 **M16-2 · Partial Passage** lets the operator rename unharvested vessels and pass the source name to one destination. Preserve the source ID and record a single Passage, including any simultaneous Freeze. See [name transfer, plan assignment, corrections and Void](../../tests/test_passage_remaining.R).
 
+**Passage conditions.** Suggest the selected sources' initial treatments without preselecting one. Each destination can keep its own entry active until End treatment. See [branch and correction checks](../../tests/test_passage_treatment.R).
+
 ## Pending work
+
+### Suspension cultures (high priority)
+
+- Add **Suspension culture** under **More options** for Thaw and Passage. Keep adherent culture as the default for existing records. Preselect the source mode on Passage and the frozen culture's mode on managed Thaw. Allow an override. Preserve the mode through Regroup, including splits, and keep the stock's mode independent of later changes to the live branch.
+- For suspension groups, replace confluence with a cell count in Observe, including quick entry, combined Feed or Treat and corrections. Decide whether to record live cells/mL, total live cells, or both with optional volume. Keep units explicit and missing values distinct from zero.
+- Review registration, external Thaw, pooled sources with different modes, mixed-mode destinations, combined Freeze & Passage, and corrections to the mode after observations exist. Check that older databases and backups still open without reinterpreting past observations.
+- Review Grid, List, History, Lineage, Compare, Plans, search, exports, MCP, AI and Help together. Compare like units and avoid area-based density for suspension cultures. Try a value with units first. Add a suspension mark only if it helps people identify the mode, especially before the first reading.
 
 ### Workspace navigation
 
-Review the full path from the overview or Plans to a selected group, its History, Lineage and Compare, plus returns from Reference data, Backup & restore and Help. Test the same navigation model on desktop and phone before choosing a layout.
+Start from **Current cultures**. Keep quick entry on the overview. Open the selected group's details with History, Lineage and Compare tabs. Keep a compact list alongside the details on wide screens. On phones, return to the same list to change groups. Review paths from Plans and returns from Reference data, Backup & restore and Help.
 
-- Compare a shared group header with History, Lineage and Compare tabs against a list and detail layout with a persistent group selector on wide screens. Keep the phone version usable without the side pane.
+- Reuse the overview card's identity, vessel count, passage, labeled reading, observation age and last feed in the detail header. Keep Observe, Feed, Passage, Note and More actions easy to reach. Test access to End treatment when applicable.
 - Distinguish returning to the list from revisiting a previous group. Try a left-aligned return link naming the list and a separate previous-group link naming its target. Preserve the selected group, filters, page, scroll position and applicable view settings. Check paths through Plans and auxiliary screens as well as direct visits. Keep the logo as a shortcut to Current cultures.
 - Check the inconsistent Cultures tab behavior when leaving Compare. Include reused labels, sources outside the current filter and unsaved drafts. Coordinate this work with browser Back and Forward.
 
@@ -149,8 +158,7 @@ Explore ways to scan active cultures and reach a group's details or History with
 
 - **Group by lineage.** Try related groups together in Grid, List or both. Check whether branches are easier to recognize and individual groups remain easy to select. Include pooled groups and reused labels in the examples.
 - **Sorting and space.** Compare the current **Last observation** order with other ways of arranging the overview, with and without grouping. Try a compact sort control and check how many cultures remain visible at a glance.
-- **Desktop layout.** Compare the current stacked view with the culture list on the left and the selected group's details and History on the right. Check whether switching groups preserves the selection and scroll position, and whether enough width remains for readable History and quick actions.
-- **Phone navigation.** Explore how the same list and detail areas can adapt to a narrow screen. Compare an in-page jump with opening the selected detail area one at a time. Test finding the latest observation, reaching History, switching groups and returning to the same place in the list. Keep the current selection, filters and scroll position clear. Check that quick entry still works from the overview.
+- **Responsive layout.** Verify the [workspace navigation](#workspace-navigation) with short and long labels on both screen sizes. Check that History stays readable and going back restores the filters and scroll position.
 
 ### Finding and navigating past work
 

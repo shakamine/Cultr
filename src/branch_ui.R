@@ -69,7 +69,7 @@ copy_destination <- function(input,i) {
   # Copy the active method only. The new label still uses the usual suggestions.
   list(vessel_id=value("vessel_id"),quantity=value("quantity"),mode=mode,
        dose=value(if (identical(mode,"live_cells")) "cells" else "ratio"),
-       medium=value("medium"),location=value("location"),treatment=value("treatment"))
+       medium=value("medium"),location=value("location"),treatment=value("treatment"),ongoing=value("ongoing"))
 }
 
 destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NULL,use_conditions=FALSE,added=FALSE,media=character()) {
@@ -96,15 +96,20 @@ destination_tab <- function(i,vessels,source_vessel,source,label=NULL,amounts=NU
         extra_fields("Conditions",
           medium_input(media,id("medium"),value=if (use_conditions) amounts$medium else source$medium),
           textInput(id("location"),"Location",(if (use_conditions) amounts$location else source$location) %||% ""),
-          wide_field(textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""))))))
+          textInput(id("treatment"),"Initial treatment",amounts$treatment %||% ""),
+          ongoing_input(id("ongoing"),amounts$ongoing),
+          div(class="treatment-suggestions wide-field",role="group",`aria-label`="Source initial treatments")))))
 }
 
 destination_editor <- function(vessels,source_vessel,source,destinations=NULL,editing=FALSE,media=character(),
-                               freeze=NULL,freezing_media=character()) {
+                               freeze=NULL,freezing_media=character(),parents=list()) {
   tabs <- lapply(seq_len(max(1L,length(destinations))),function(i)
     destination_tab(i,vessels,source_vessel,source,if (length(destinations)) destinations[[i]]$label,
                     if (editing) destinations[[i]],use_conditions=editing,media=media))
+  # Edits use raw group snapshots. On inventory rows, treatment can refer to a later Treat.
+  treatments <- lapply(c(list(main=source),parents),function(g) if (editing) g$treatment else g$initial_treatment)
   tags$section(class="destination-editor",id="seeding_section",
+    `data-source-treatments`=json(Filter(Negate(is.null),treatments)),
     div(class="section-head",tags$h3("Seeding destinations"),
       div(class="actions",actionButton("add_output","+ Add destination"),
           if (!editing) actionButton("duplicate_output","Duplicate",
@@ -178,6 +183,11 @@ split_balance <- function(changes) {
         else "remain · source group ends")
 }
 
+destination_conditions <- function(a) {
+  treatment <- if (isTRUE(a$ongoing)) paste(a$treatment,"(Keep active)") else a$treatment
+  paste(c(a$medium,treatment,a$location),collapse=" · ")
+}
+
 branch_history <- function(kind,changes) {
   allocations <- changes$allocations
   measurement <- changes$measurement
@@ -202,7 +212,7 @@ branch_history <- function(kind,changes) {
     if (length(allocations)) {
       fields <- lapply(allocations,allocation_values)
       data_table(c("Destination","Quantity",names(fields[[1]])),Map(function(a,values) {
-        cells <- c(list(tagList(a$label,tags$small(paste(c(a$medium,a$treatment,a$location),collapse=" · "))),
+        cells <- c(list(tagList(a$label,tags$small(destination_conditions(a))),
                         paste(a$quantity,"×",a$vessel)),unname(values))
         do.call(tags$tr,lapply(cells,tags$td))
       },allocations,fields))

@@ -6,7 +6,7 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 
 ## Database upgrades
 
-Cultr 4.1.1 and 4.2.0 both use SQLite application ID `0x43554C54` and format version 1. Regroup and partial Passage add optional fields to existing event details. Opening a 4.1.1 database requires no migration or rewrite. Keep a pre-upgrade backup for rollback. An older application may open the same format without understanding the newer operations.
+Cultr 4.1.1 through 4.3.0 use SQLite application ID `0x43554C54` and format version 1. Regroup, partial Passage and active initial treatments add optional fields to existing event details. Opening a 4.1.1 database requires no migration or rewrite. Keep a pre-upgrade backup for rollback. An older application may open the same format without understanding the newer operations.
 
 For future format changes, ship the migration in the final minor release of the outgoing major version. Back up first, run the migration there and verify the result before starting the next major version. The next major version can require the prepared format and remove the previous upgrade code. Reject an unprepared database with instructions for the required intermediate release. Test upgrading a populated database and restoring a backup before release.
 
@@ -40,6 +40,8 @@ For future format changes, ship the migration in the final minor release of the 
 | `harvest_samples` | Sample ID, event, material, affected count, optional volume and optional repeatable label. Collect supernatant leaves the group count unchanged. |
 
 Feed or Treat with a confluence value creates two independently editable events in one transaction. The note stays on the primary record. The latest observation, medium and dated treatments follow performed order within the group's membership history.
+
+A Passage destination with `operation.outputs[i].ongoing` set to true starts an active initial treatment at the Passage time. An absent flag leaves the initial condition outside the active list. End treatment stores the original destination group ID for this start and the event ID for a regular Treat. This keeps starts distinct across destinations, even if names repeat or destination positions change. The Passage remains a single record.
 
 Freeze and Thaw store the whole suspension reading separately from `operation.cells_per_vial`. A managed Thaw copies the label value into the form for review. It never copies the Freeze measurement. Compare uses the live count measured at Thaw, including zero. If unavailable, the estimated count is the label value times the number of vials thawed. The original destination quantity determines the per-vessel value.
 

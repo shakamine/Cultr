@@ -55,7 +55,9 @@ nonnegative_field <- list(type = "number", minimum = 0)
 array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItems = min, maxItems = max, items = items)
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
   mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, medium = string_field(),
-  treatment = string_field(), location = string_field()), c("label","vessel_id","quantity","mode"))
+  treatment = string_field(), location = string_field(),
+  ongoing = list(type="boolean",description="Keep this destination's initial treatment active until End treatment. Defaults to false.")),
+  c("label","vessel_id","quantity","mode"))
 inherited_destination_fields <- c("medium","location")
 for (field in inherited_destination_fields) {
   destination$properties[[field]]$minLength <- 0L
@@ -199,7 +201,7 @@ read_catalog <- list(
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
     "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
-    "recent_treatments shows the latest two Treat records. ongoing_treatments lists active entries by ID.",
+    "recent_treatments shows the latest two Treat records. ongoing_treatments includes active Passage initial treatments. Use the returned IDs to end entries.",
     "Use fields to return selected columns, e.g. label and passage. Use search_records for performed dates."),
     c(list(search = string_field(description = "Substring of a current or former label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
@@ -377,6 +379,11 @@ validate_fields <- function(value, schema, context=NULL) {
       if (spec$type=="integer") x <- as.integer(x)
     }
     result[[key]] <- x
+  }
+  if (identical(schema,destination)) {
+    if (isTRUE(result$ongoing) && is.null(result$treatment))
+      fail("treatment","Enter an initial treatment or turn off Keep active.")
+    if (!isTRUE(result$ongoing)) result$ongoing <- NULL
   }
   result
 }

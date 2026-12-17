@@ -39,6 +39,8 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     assert.match(await find('#quantity-label').innerText(),/plates/);
     await change('#label','Test01');
     await change('#quantity','8');
+    await tap('.extra-fields:has(#treatment) > summary');
+    await change('#treatment','Parent condition');
     await save();
     await tap('.saved-notice [data-saved-edit]');
     assert.equal(await find('#edit_group_label').inputValue(),'Test01');
@@ -104,16 +106,32 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await click('action_passage');
     await change('#dest_1_label','Test03');
     assert.equal(await find('#dest_1_ratio').inputValue(),'');
+    // A Split keeps the original initial condition. The later "Example"
+    // Treat must not replace the suggestion or automatically start a treatment.
+    await tap('.destination details:has(#dest_1_treatment) > summary');
+    const initial = find('#dest_1_treatment');
+    const active = find('#dest_1_ongoing');
+    assert.equal(await initial.inputValue(),'');
+    assert.ok(await active.isDisabled());
+    const suggestions = find('.treatment-suggestions button[aria-controls=dest_1_treatment]');
+    await suggestions.click();
+    assert.equal(await initial.inputValue(),'Parent condition');
+    assert.ok(!await active.isChecked());
+    await change('#dest_1_treatment','Child condition');
+    await active.check();
     await click('save_record');
     await find('.important-omission').waitFor();
     assert.match(await find('.important-omission').innerText(),/Test03/);
     await click('edit_record');
     assert.equal(await find('#dest_1_label').inputValue(),'Test03');
+    assert.ok(await active.isChecked());
     await click('preview');
     await find('.important-omission').waitFor();
+    assert.match(await find('#record-review').innerText(),/Child condition \(Keep active\)/);
     await click('commit');
     await tap('.saved-notice [data-saved-view]');
     await page.waitForFunction(()=>document.querySelector('#details h2')?.innerText==='Test03');
+    await find('#details .ongoing-strip').filter({hasText:'Child condition'}).waitFor();
     await click('operator_open');
     await change('#operator_value','');
     await tap('#operator_dialog button[type=submit]');
@@ -152,6 +170,8 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     const passage = find('#details [data-event-kind=passage]').first();
     await passage.locator('[data-correct-id]').click();
     await find('#dest_1_label').waitFor();
+    assert.equal(await initial.inputValue(),'Child condition');
+    assert.ok(await active.isChecked());
     assert.equal(await find('#duplicate_output').count(),0);
     // The missing amount was already confirmed. A note needs no new warning.
     await note('Updated text only');
@@ -160,6 +180,8 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await passage.locator('[data-correct-id]').click();
     await click('add_output');
     await change('#dest_2_label','Test04');
+    assert.equal(await find('#dest_2_treatment').inputValue(),'');
+    assert.ok(!await find('#dest_2_ongoing').isChecked());
     await click('pick_void');
     await click('edit_record');
     assert.equal(await find('#dest_2_label').inputValue(),'Test04');
@@ -182,8 +204,28 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await find('#record-review').getByText(/Test04/).first().waitFor();
     await click('commit');
     await find('#shiny-modal').waitFor({state:'detached'});
+    await click('action_end_treatment');
+    assert.ok(await find('#treatment_ids input').isChecked());
+    await save();
+    await find('#details .ongoing-strip').waitFor({state:'detached'});
+
+    // Changing pooled sources updates the choices, leaving the draft alone.
+    await click('action_passage');
+    await tap('.destination details:has(#dest_1_treatment) > summary');
+    assert.deepEqual(await suggestions.allTextContents(),['Child condition']);
+    await change('#dest_1_treatment','Draft');
+    await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+    const pool = method => find('#extra_parents').evaluate((select,method) => {
+      const picker = select.selectize;
+      picker[method](Object.values(picker.options).find(o => o.label==='Updated01').value);
+    },method);
+    await pool('addItem');
+    assert.deepEqual(await suggestions.allTextContents(),['Child condition','Parent condition']);
+    await pool('removeItem');
+    assert.deepEqual(await suggestions.allTextContents(),['Child condition']);
+    assert.equal(await initial.inputValue(),'Draft');
     assert.deepEqual(errors,[]);
-    console.log('PASS: operator, registration, notes, combined and standalone observations, warnings, Split and Passage.');
+    console.log('PASS: operator, registration, notes, observations, warnings, Split, Passage and initial treatment.');
   } catch (error) {
     console.error((await find('body').innerText()).slice(-1050), errors);
     throw error;

@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 4.3.0 · Initial treatments at Passage
+
+- Pick an initial treatment from the source groups or enter a new name under **Conditions**. Choose **Keep active** independently for each destination to show it until **End treatment**.
+- Review and correct these starts on the original Passage. Existing databases need no migration.
+
 ## 4.2.0 · Regroup and partial Passage
 
 - Use **More actions → Regroup** to rename an active group, split it or do both in one entry. The original group's count updates as you allocate vessels.

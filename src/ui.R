@@ -276,6 +276,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
         value <- input[[paste0(prefix,k)]]
         if (!blank(value) || (key %in% keep_blank && scalar_text(value))) row[[key]] <- value
       }
+      if (!isTRUE(row$ongoing) || blank(row$treatment)) row$ongoing <- NULL
       row
     })
   }
@@ -956,10 +957,12 @@ mount_workspace <- function(input, output, session, db, zone) {
       original <- branch_edit_template(db,target$detail)
       row$medium <- original$current_medium
       row$location <- original$location
-      parents <- lapply(target$detail$changes$sources[-1L],function(s)
+      parents <- lapply(target$detail$changes$sources[-1L],function(s) {
+        parent <- require_group(db,s$group_id)
         list(id=s$group_id,label=s$label,quantity=s$harvested+s$remaining,
-             max_quantity=s$harvested+require_group(db,s$group_id)$quantity,
-             quantity_unit=row$quantity_unit,harvested=s$harvested))
+             max_quantity=s$harvested+parent$quantity,treatment=parent$treatment,
+             quantity_unit=row$quantity_unit,harvested=s$harvested)
+      })
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
       pool_ids(names(pool_options()))
     } else if (kind=="passage") {
@@ -1011,7 +1014,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
       div(class="passage-columns",collect,destination_editor(vessels,source_vessel,row,destinations,editing,
-          media_by_line(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id)))),
+          media_by_line(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id),pool_options()))),
       wide=TRUE,steps=TRUE)
   }
   observeEvent(input$freeze_to_passage,{

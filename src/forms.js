@@ -499,9 +499,35 @@ $(document).on('input shiny:bound', '.medium-field input', function () {
 $(document).on('shiny:bound change', '#cell_line_id, #edit_line', function () {
   showMediaForLine(this.closest('.record-form'), this.value);
 });
-$(document).on('click', '.recent-media button', function () {
+$(document).on('click', '.recent-media button, .treatment-suggestions button', function () {
   const input = document.getElementById(this.getAttribute('aria-controls'));
   $(input).val(this.textContent).trigger('input').trigger('change');
+});
+
+// Edits have fixed parents. New records follow the current pool without changing typed values.
+function suggestInitialTreatments(input) {
+  const sources = JSON.parse(input.closest('#seeding_section').dataset.sourceTreatments);
+  const pool = document.getElementById('extra_parents');
+  const ids = pool ? ['main', ...($(pool).val() || [])] : Object.keys(sources);
+  const names = new Set(ids.map(id => sources[id]).filter(Boolean));
+  const panel = input.closest('.destination').querySelector('.treatment-suggestions');
+  panel.replaceChildren(...Array.from(names, name => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = name;
+    button.setAttribute('aria-controls', input.id);
+    return button;
+  }));
+}
+const initialTreatment = '.destination input[id$="_treatment"]';
+$(document).on('change', '#extra_parents', function () {
+  document.querySelectorAll(initialTreatment).forEach(suggestInitialTreatments);
+});
+$(document).on('input change shiny:bound', initialTreatment, function (event) {
+  if (event.type === 'shiny:bound') suggestInitialTreatments(this);
+  const keep = this.closest('.destination').querySelector('.keep-active input');
+  keep.disabled = !this.value.trim();
+  if (keep.disabled && keep.checked) $(keep).prop('checked',false).trigger('change');
 });
 
 $(document).on('shiny:bound', '.group-label-field input', function () {
