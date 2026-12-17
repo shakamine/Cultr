@@ -15,6 +15,7 @@ browser_fixture <- function(path,scenario) {
   group <- data$group
   group$cell_line_id <- save("register_cell_line",data$cell_line)$entity_id
   group$vessel_id <- save("register_vessel",data$vessel)$entity_id
+  if (scenario=="lineage") group$quantity <- 6L
   if (scenario=="branch") {
     group$passage <- 3L
     group$seed_live_per_unit <- 500000

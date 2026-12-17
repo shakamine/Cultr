@@ -184,13 +184,14 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 5. **M17-5 · Local acceptance and release documentation.** Update the synthetic demo, Help, README, data dictionary, MCP reference, change log and [recovery instructions](recovery.md). Run the local Shiny workflows on desktop and phone layouts. Check how clearly the first observation prompt indicates the metric before adding a badge. Repeat the [conversion and rollback rehearsal](checks.md#developer-checks) with unmodified 4.4.0 and the Cultr 5 release.
    - **Cutover.** Pause writers before the final backup. Verify the converted copy before switching. Retain the old application and database together, preserve the backup catalog and AI settings, and verify inventory, history, plans and receipts before resuming writes. Keep live conversion separate from development and testing.
 
+**5.0.2 · Lineage source labels.** Lineage and exported links count source groups to identify a pooled Passage, including links from a frozen stock to a later Thaw. Several vessels from one group remain a single source. Calculations still use the vessel count. See the [service checks](../../tests/test_lineage.R) and [browser scenario](../../tests/lineage.mjs).
+
 ## Pending work
 
 ### Lineage readability (lower priority)
 
 - **Family tree.** Automatically highlight the selected group's ancestor paths, including each contributing parent. Keep siblings and unrelated paths neutral. Label the connectors between panels with the operation, such as Passage, so the direction is clear. Use operation icons for Freeze and other markers in place of generic squares.
 - **Timeline.** For several destinations from one Passage, draw one shared vertical branch with a separate horizontal arm into each destination. Do not imply that one sibling is the parent of the next. Gently highlight the selected group's direct ancestry and connecting lines.
-- **Pooling.** Use **Pooled passage** only for two or more distinct source group IDs. Several vessels harvested from one group count as **Passage**. The current suspension parent count measures vessels. Use source identities for the display and keep the count for calculations.
 - **Since last Thaw.** Offer an optional range starting at the most recent Thaw, inclusive, in both views. Keep the selected group and event visibility when switching views. Check how to handle pooled paths with different Thaw dates and groups with no recorded Thaw.
 
 ### Current cultures overview
@@ -201,10 +202,9 @@ Explore ways to scan active cultures and reach a group's details or History with
 - **Sorting and space.** Compare the current **Last observation** order with other ways of arranging the overview, with and without grouping. Try a compact sort control and check how many cultures remain visible at a glance.
 - **Responsive layout.** Verify the [workspace navigation](#workspace-navigation) with short and long labels on both screen sizes. Check that History stays readable and going back restores the filters and scroll position.
 
-### Finding and navigating past work
+### Finding past work
 
-9. **Explore an Ended cultures Lineage view.** After trying the revised list, assess which groups are still hard to locate. Consider one-month and two-month views alongside the list, using the same end dates and links. Reuse the corrected Freeze / Thaw display.
-10. **Support browser Back and Forward.** Decide which page and group changes should create history entries once the navigation paths are settled. Restore the selection, filters and scroll position. Protect unsaved drafts and keep record submission out of browser history.
+**Explore an Ended cultures Lineage view.** After trying the revised list, assess which groups are still hard to locate. Consider one-month and two-month views alongside the list, using the same end dates and links. Reuse the corrected Freeze / Thaw display.
 
 ### Release checks
 
@@ -217,6 +217,10 @@ Review the release tree, Git history, author metadata, screenshots, demo records
 - **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
 - **AI recording and scheduling assistance (formerly M14-6).** Review actual [Ask Cultr](ask-cultr.md) use before deciding whether to propose write capabilities. The current assistant stays read-only. Revisit automatic conversation summaries only if the current history limits prove restrictive.
 - **Multilingual interface.** Revisit additional languages after the interface settles. No implementation is scheduled.
+
+### Browser Back and Forward (last priority)
+
+Revisit browser navigation last, once the other workflows have settled. Decide which page and group changes should create history entries. Restore the selection, filters and scroll position. Protect unsaved drafts and keep record submission out of browser history.
 
 ## Thaw date correction
 

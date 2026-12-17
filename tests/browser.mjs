@@ -119,8 +119,9 @@ await runBrowser(url, mode, async controls => {
     await click('tab_cultures');
     await until('document.querySelector("#inventory_title")?.getClientRects().length && document.querySelector("#inventory_title").textContent === "Ended cultures"', 'return to the same inventory');
   } else {
-    await until(['G01', '60%', '5 ×'].map(text).join(' && '),
-      'the five-dish culture and its last observation');
+    const quantity = mode === 'lineage' ? 6 : 5;
+    await until(['G01', '60%', quantity+' ×'].map(text).join(' && '),
+      'the starting culture and its last observation');
   }
   if (mode === 'verify') {
     await page.locator('#current_table').getByRole('button',{name:'UI group',exact:true}).click();

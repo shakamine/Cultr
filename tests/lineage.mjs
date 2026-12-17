@@ -91,6 +91,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await click('action_split_group');
   await click('add_output');
   await fill('dest_1_label','G02');
+  await fill('dest_1_quantity','2');
   await click('add_output');
   await fill('dest_2_label','G03');
   await performAfterObservation(3);
@@ -98,6 +99,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await until(el('#details h2') + '?.textContent==="G02"', 'first split child');
   const parent = await evaluate(detailId);
   await click('action_passage');
+  await set('#harvested','2');
   await tap('[data-reuse-label]');
   await page.locator('#dest_1_label_status').filter({hasText:'can be reused'}).waitFor();
   await fill('dest_1_ratio','10');
@@ -112,7 +114,12 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     'Lineage tab for the selected group');
   await checkMode('timeline', child, 'ancestors', false, false);
   assert.deepEqual(await groupIds(),[root,parent,child]);
+  // Two dishes from G02 are a single source in both views.
+  assert.equal(await page.locator('.lineage-link.passage').count(),1);
+  assert.equal(await page.locator('.lineage-key .pool').count(),0);
   await switchMode('tree', child, 'ancestors', false, false);
+  assert.equal((await page.locator(lane(child)+' .tree-operation').innerText()).trim(),'Passage');
+  assert.equal(await page.locator('.lineage-tree path.passage').count(),1);
   await switchMode('timeline', child, 'ancestors', false, false);
   await click('lineage_observe'); await checkEvents(true,false);
   await switchMode('tree', child, 'ancestors', true, false);
@@ -208,7 +215,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   assert.equal(await evaluate(detailId),parent);
 
   // Selecting a far branch should scroll only the chart, including after
-  // switching away and back. G01 still has three of its five dishes.
+  // switching away and back. G01 still has three of its six dishes.
   await tap('#back_to_cultures');
   await page.locator('#inventory_page').waitFor();
   assert.equal(await page.locator('#inventory').inputValue(),'ended');
