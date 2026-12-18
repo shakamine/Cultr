@@ -178,6 +178,12 @@ For a duplicate or erroneous record, preview `kind: "void"` with its owning `gro
 
 ### Review records
 
+Filter `list_cultures` by the group's current `culture_mode` using `"adherent"` or `"suspension"`. The `search` argument matches names and locations. For example, to list active suspension groups and their latest readings, use
+
+```json
+{"culture_mode":"suspension","fields":["id","label","last_observed_at","last_live_cells_ml"]}
+```
+
 Use `list_cultures` to find group IDs. The default is `active`. Use `status="all"` to include ended groups. Combine the existing substring search with exact `cell_line` and `clone` filters, `passage_min` and `passage_max`, and `started_from` and `started_to` in the lab time zone. Either bound can stand alone. The bounds are inclusive and use the current corrected passage. A range excludes groups missing that value. For example, these arguments search both active and ended groups.
 
 ```json

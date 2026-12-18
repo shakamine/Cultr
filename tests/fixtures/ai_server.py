@@ -5,6 +5,11 @@ import sys
 import time
 
 
+def tool_call(name, args, call_id="lookup"):
+    return {"content": None, "tool_calls": [{"id": call_id, "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)}}]}
+
+
 def model_reply(request):
     if not request.get("tools"):
         return {"content": f"Synthetic reply from {request['model']}."}
@@ -21,6 +26,20 @@ def model_reply(request):
         return {"content": "H11, H13 and", "finish_reason": "length"}
     if context["question"] == "Private question":
         return {"content": "Private reply"}
+    if context["question"] == "How have live cells/mL changed in active suspension groups?":
+        if messages[-1]["role"] != "tool":
+            props = tools["list_cultures"]["parameters"]["properties"]
+            assert set(props["culture_mode"]["enum"]) == {"adherent", "suspension"}
+            return tool_call("list_cultures", {"culture_mode": "suspension", "status": "active"})
+        result = json.loads(messages[-1]["content"])
+        if messages[-1]["tool_call_id"] == "lookup":
+            group, = result["cultures"]
+            assert group["culture_mode"] == "suspension" and group["status"] == "active"
+            return tool_call("get_culture_history", {"group_id": group["id"], "order": "asc"}, "history")
+        assert messages[-1]["tool_call_id"] == "history"
+        observations = [e for e in result["events"] if e["kind"] == "observe"]
+        readings = [f"{e['live_cells_ml']:,.0f} live cells/mL on {e['occurred_at'][:10]}" for e in observations]
+        return {"content": observations[0]["history_group_label"] + " recorded " + ", then ".join(readings) + "."}
     latest = context["question"] in ("When was this group last observed?", "When was H11 last observed?")
     invalid_kind = context["question"] == "Check for observations."
     if messages[-1]["role"] == "tool":
@@ -54,8 +73,7 @@ def model_reply(request):
     else:
         name = "list_cultures"
         args = {"search": "H1", "fields": ["id", "label"]}
-    return {"content": None, "tool_calls": [{"id": "lookup", "type": "function",
-            "function": {"name": name, "arguments": json.dumps(args)}}]}
+    return tool_call(name, args)
 
 
 class ModelAPI(BaseHTTPRequestHandler):

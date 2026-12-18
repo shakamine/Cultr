@@ -6,6 +6,8 @@ Ask Cultr is an optional, read-only assistant for finding and comparing records.
 
 For “When was this group last observed?”, use `list_cultures` with the page's `group_id` and `status="all"`. Request `id` and `label` for the History link, plus `last_observed_at` and the relevant reading. These values include corrections and observations inherited across splits. If only a name is available, check exact matches and clarify any ambiguity. Stop once the requested facts are verified.
 
+For “How are the suspension cultures growing?”, use `list_cultures` with `culture_mode="suspension"`. Start with active groups unless the question specifies another scope. Read each group's History by ID and compare at least two dated observations in the same units when available. If there is only one reading, say that the trend is unknown. Describe the change and cite any benchmark used to assess it.
+
 Start with “Which HEK groups did I work on last month?” Search by the performed date in the lab time zone, including ended and archived groups. A group started earlier can qualify. A scheduled task or a later correction alone does not count as work. Keep the existing culture start filters for questions about when a culture started.
 
 For “What is H01 called now?”, search current and former labels with `list_cultures`. Match the group ID to `previous_label` and `replacement_label` in event results. A name can be reused after Archive, so distinguish matches by ID and date. Ask Cultr can explain a rename. To change a label, use **More actions → Regroup** or the [MCP write workflow](mcp.md).

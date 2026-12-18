@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.4.2 · Growth trends by culture mode
+
+- Ask Cultr and MCP can filter groups by `culture_mode` in `list_cultures`. Ask Cultr also receives the current mode in its default group results.
+- For growth questions, Ask Cultr now checks for comparable readings over time and reports measured changes. Assessments require an explicit benchmark.
+
 ## 5.4.1 · Latest observations in Ask Cultr
 
 - Ask Cultr can look up the open group's latest reading directly, including corrections and observations inherited across splits. The same exact `group_id` filter is available in MCP through `list_cultures`.

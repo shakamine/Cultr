@@ -117,6 +117,7 @@ inventory_filters <- function(a,hide_archived=FALSE) {
   }
   if (!identical(a$status,"all")) add("g.status=?",a$status %||% "active")
   if (!is.null(a$group_id)) add("g.id=?",a$group_id)
+  if (!is.null(a$culture_mode)) add("g.culture_mode=?",a$culture_mode)
   if (hide_archived) add(paste(archive_original_sql,"IS NULL"))
   # Both master columns use COLLATE NOCASE. group_episodes includes passage corrections.
   if (!is.null(a$cell_line)) add("l.name=?",a$cell_line)

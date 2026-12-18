@@ -31,6 +31,7 @@ test_ai_tools <- function() {
   recent <- decode(call("list_cultures",fields=list("recent_treatments"))$content)$cultures[[1]]
   entry <- list(event_id=treated$event_id,treatment="Example",occurred_at="2026-01-02")
   stopifnot(!cultures$incomplete,identical(cultures$references,refs),
+            identical(decode(cultures$content)$cultures[[1]]$culture_mode,"adherent"),
             !grepl("Hidden by default",cultures$content),
             !"recent_treatments" %in% names(decode(cultures$content)$cultures[[1]]),
             identical(names(recent),"recent_treatments"),identical(recent$recent_treatments,list(entry)),

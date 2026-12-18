@@ -213,6 +213,7 @@ read_catalog <- list(
   list_cultures = define_tool("list_cultures", paste(
     "Read current group details and the latest observation, feed or treatment. Active groups by default, newest observation first.",
     "Use group_id for an exact match and status='all' to include ended groups. All filters apply together before paging.",
+    "Filter suspension or adherent groups by culture_mode. Text search only matches names and locations.",
     "For the latest observation select fields id, label, last_observed_at, last_confluence_pct and/or last_live_cells_ml.",
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
@@ -222,6 +223,7 @@ read_catalog <- list(
     c(list(group_id = id_field,
            search = string_field(description = "Substring of a current or former label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
+           culture_mode = culture_fields$culture_mode,
            cell_line = string_field(), clone = string_field(),
            passage_min = int_field(0L), passage_max = int_field(0L),
            started_from = date_field, started_to = date_field,
