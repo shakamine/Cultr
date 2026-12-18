@@ -178,6 +178,21 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await headline.filter({hasText:'500K live cells/mL (measured)'}).waitFor();
   assert.match(await headline.innerText(),/92\.5% viability/);
   assert.match(await headline.innerText(),/\b5M total live cells/);
+  const desktop = page.viewportSize();
+  await tap('.dismiss-saved');
+  await format('grouped');
+  await headline.filter({hasText:'5,000,000 total live cells'}).waitFor();
+  for (const width of [900,320,desktop.width]) {
+    await page.setViewportSize({width,height:desktop.height});
+    await observed.evaluate(el => el.scrollIntoView({block:'center'}));
+    assert.ok(await headline.evaluate(el => {
+      const row = el.closest('.history-item').getBoundingClientRect();
+      return !el.closest('details').open && row.left>=0 && row.right<=innerWidth &&
+        el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1;
+    }),'The collapsed observation must fit at '+width+'px');
+    if (width!==desktop.width) await screenshot('suspension-history-'+width);
+  }
+  await format('compact');
   await history('observe').locator('summary').click();
   assert.match(await history('observe').innerText(),/2 sampled out of 5/);
   await history('treat').locator('[data-correct-id]').click();

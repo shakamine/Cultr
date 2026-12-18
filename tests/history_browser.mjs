@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, openGroup}) => {
+await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, openGroup, screenshot}) => {
   await openGroup('Child');
   const panel = page.locator('#details .history-browser');
   await panel.waitFor().catch(async error => {
@@ -121,10 +121,22 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   assert.equal(await review.count(),0);
   await tap('#start_unknown');
   await change('#performed_day input','2026-12-02');
+  const note = 'Worksheet\n' + 'AB1234'.repeat(10);
+  await change('#note',note);
   await click('save_record');
   await review.waitFor();
+  const rows = review.locator('.edit-change');
+  assert.equal(await rows.count(),2);
+  const start = rows.filter({hasText:'Culture start'});
+  assert.equal(await start.locator('.edit-after').innerText(),'2026-12-02');
+  const added = rows.filter({hasText:'Note'});
+  assert.equal(await added.locator('.edit-before').innerText(),'(empty)');
+  assert.equal(await added.locator('.edit-after').innerText(),note);
+  assert.ok(await review.locator('.modal-body, .edit-diff').evaluateAll(elements =>
+    elements.every(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth + 1)));
   assert.deepEqual(await review.locator('.review-impact td').allTextContents(),
     ['Child','Culture start','Unknown','2026-12-02']);
+  await screenshot('phone-edit-preview');
   await cancel();
   await tap('#details [data-event-kind=split_group] [data-correct-id]');
   await openVoid.click();

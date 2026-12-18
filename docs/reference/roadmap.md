@@ -212,11 +212,13 @@ Keep List as the default for Ended cultures. Lineage shows groups by their local
 - **Suspension History.** Show total live cells alongside live cells/mL in the Observation summary without opening the details. Use the total for that observation, including corrections. Omit the total when it is unknown and show a measured zero.
 - **Passage summaries.** Use “Total source · 2.12E7 live cells” for the measured total in the harvested suspension before allocation. Keep this distinct from each destination's cells per vessel or target. Check both source and destination History, including pooled and combined Freeze & Passage records, and any corresponding summaries used by AI. Preserve the selected count format and existing calculations.
 
+## M22-1 · Compact edit previews
+
+**Cultr 5.4.0.** Show the previous and proposed values of each changed field. Match destinations and pooled sources by group ID, even after a rename or a change in row order. Omit unchanged siblings and settings. Show the contents of added and removed destinations. On narrow screens, put the field name above the two values. Keep warnings, affected records and plan choices visible. Preserve existing confirmation rules and stored history.
+
+Check [compound edits](../../tests/test_edit_preview.R), [mobile layout](../../tests/history_browser.mjs) and [Thaw date corrections](../../tests/thaw_counts.mjs).
+
 ## Pending work
-
-### Preview edit
-
-Simplify the edit preview so the changes are easy to spot. Review which details can be removed or condensed while keeping the previous and proposed values clear.
 
 ### Observation fields after further use
 

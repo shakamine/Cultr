@@ -127,45 +127,135 @@ edit_omission <- function(values,changes=NULL) {
 impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
   if (!length(impact)) return(NULL)
   data_table(c("Group","Change","Before","After"),lapply(impact,function(i) {
+    metric <- i$metric
+    if (metric=="mL per unit" && seed_volume(i$previous)!=seed_volume(i$replacement))
+      metric <- "Volume per vessel"
     display <- function(x) {
+      if (metric=="Volume per vessel") return(seed_volume(x))
       if (i$metric=="Culture start") return(local_time(x,zone,disambiguate=TRUE))
       if (i$metric=="Live cells per cm²") return(cell_density(x))
       if (i$metric=="Live cells per unit") return(cell_count(x))
       x %||% "—"
     }
     tags$tr(tags$td(i$label,if (show_ids) tags$small(substr(i$group_id,1,8))),
-            tags$td(i$metric,if (!is.null(i$plan_item_id)) tags$small(substr(i$plan_item_id,1,8))),
+            tags$td(metric,if (!is.null(i$plan_item_id)) tags$small(substr(i$plan_item_id,1,8))),
             tags$td(display(i$previous)),tags$td(display(i$replacement)))
   }))
 }
 
-review_destination_edits <- function(ch,zone,current_labels=NULL) {
-  ids <- function(rows) vapply(rows,`[[`,"","group_id")
-  original <- ids(ch$previous)
-  revised <- ids(ch$replacement)
-  lapply(union(original,revised),function(id) {
-    old <- if (id %in% original) ch$previous[[match(id,original)]]
-    new <- if (id %in% revised) ch$replacement[[match(id,revised)]]
-    if (json(old)==json(new)) return(NULL)
-    base <- function(row) row[setdiff(names(row),names(culture_fields))]
-    only_settings <- json(base(old))==json(base(new))
-    describe <- function(row) {
-      if (only_settings) return(culture_description(row))
-      change_value(row,"destinations",zone)
+edit_change_row <- function(label,before,after) {
+  tags$tr(class="edit-change",tags$td(class="edit-field",label),
+    tags$td(class="edit-before",`data-column`="Before",before),
+    tags$td(class="edit-after",`data-column`="After",after))
+}
+
+edit_reference <- function(rows,id) {
+  for (row in rows) if (identical(row$id,id)) return(row)
+  NULL
+}
+
+# Compare the final concentration shown in the editor. The original record
+# retains its raw reading and multiplier for the change history.
+edit_measurement_display <- function(reading) {
+  if (!is.null(reading$concentration)) {
+    reading$concentration <- counter_concentration(reading)
+    reading$uncorrected_dilution <- NULL
+  }
+  reading
+}
+
+# The audit record keeps whole objects. Compare their individual inputs here,
+# keeping the seeding method and its dose together even if only the method changed.
+edit_detail_rows <- function(title,old,new,zone,f,kind) {
+  if (kind=="measurement") {
+    old <- edit_measurement_display(old)
+    new <- edit_measurement_display(new)
+  }
+  status <- if (!length(old)) "Added" else if (!length(new)) "Removed"
+  keys <- setdiff(union(names(old),names(new)),"group_id")
+  changed <- Filter(function(key) json(old[[key]])!=json(new[[key]]),keys)
+  if (kind=="destinations" && !is.null(status))
+    changed <- setdiff(changed,"label") # Already in the heading.
+  if (any(changed %in% c("mode","dose")))
+    changed <- c(setdiff(changed,c("mode","dose")),"seeding")
+  if (!length(changed)) return(NULL)
+
+  source <- kind=="source_quantities"
+  vessel <- function(row) edit_reference(f$vessels,row$vessel_id)
+  unit <- function(row) vessel(row)$unit %||% f$group$quantity_unit %||% "vessel"
+  label <- function(key) switch(key,
+    label=if (kind=="freeze") "Frozen stock label" else "Group label",
+    quantity=if (source) paste("Harvested",unit_name(unit(old),TRUE))
+      else if (is.null(status) && unit(old)!=unit(new)) "Vessel quantity"
+      else tools::toTitleCase(unit_name(unit(new %||% old),TRUE)),
+    volume_ml="Cell suspension",volume_per_vessel_ml="Medium volume",
+    consumed_ml="Volume taken for counting",
+    concentration="Concentration",viability_pct="Viability",confluence_pct="Confluence",
+    seeding="Seeding",wells_per_vial="Well equivalents",treatment="Initial treatment",
+    validation_label(key))
+  display <- function(row,key) {
+    if (key=="seeding" && !is.null(row$mode)) {
+      if (row$mode=="ratio") return(if (is.null(row$dose)) "Split ratio (empty)" else paste0("1:",row$dose))
+      return(tagList(cell_count(row$dose),paste0(" live cells/",unit(row))))
     }
-    label <- current_labels[[id]] %||% new$label %||% old$label
-    review_change(paste(label,"·",substr(id,1,8)),describe(old),describe(new))
+    value <- row[[key]]
+    if (is.null(value) || identical(value,"")) return("(empty)")
+    if (key=="vessel_id" && !is.null(vessel(row))) return(paste0(vessel(row)$name," (",unit(row),")"))
+    switch(key,
+      count_mode=,culture_mode=tools::toTitleCase(value),
+      concentration=tagList(cell_count(value),paste0(" ",row$count_mode," cells/mL")),
+      volume_per_vessel_ml=paste(value,"mL per vessel"),
+      consumed_ml=paste(ml_to_microliters(value),"μL"),
+      change_value(value,key,zone))
+  }
+  tags$tbody(tags$tr(class="edit-section",tags$th(colspan=3,scope="rowgroup",
+    title,if (!is.null(status)) tags$span(class="edit-status",status))),
+    lapply(changed,function(key) edit_change_row(label(key),display(old,key),display(new,key))))
+}
+
+review_destination_edits <- function(ch,zone,f=NULL) {
+  # Labels and positions can change. A removed and a new group can share a name.
+  by_id <- function(rows) stats::setNames(rows,vapply(rows,`[[`,"","group_id"))
+  before <- by_id(ch$previous)
+  after <- by_id(ch$replacement)
+  lapply(union(names(before),names(after)),function(id) {
+    old <- before[[id]]
+    new <- after[[id]]
+    label <- f$target$current_labels[[id]] %||% old$label %||% new$label
+    role <- if (ch$field=="source_quantities") "Source" else "Destination"
+    edit_detail_rows(paste(role,"·",label),old,new,zone,f,ch$field)
   })
 }
 
-review_edit_ui <- function(result,zone,current_labels=NULL) {
+edit_diff <- function(fields,zone,f=NULL) {
+  simple <- sections <- list()
+  for (ch in fields) {
+    key <- ch$field
+    if (key %in% c("destinations","source_quantities")) {
+      sections <- c(sections,review_destination_edits(ch,zone,f))
+    } else if (key %in% c("measurement","freeze","vial_contents")) {
+      sections <- c(sections,list(edit_detail_rows(change_label(key),ch$previous,ch$replacement,zone,f,key)))
+    } else {
+      label <- if (key=="occurred_at" && identical(ch$target_kind,"thaw"))
+        "Thaw and culture start" else change_label(key)
+      display <- function(side) {
+        if (key=="cell_line_id") {
+          line <- edit_reference(f$target$masters$cell_lines,ch[[side]])
+          if (!is.null(line)) return(paste(c(line$name,line$clone),collapse=" / "))
+        }
+        change_display(ch,side,zone)
+      }
+      simple <- c(simple,list(edit_change_row(label,display("previous"),display("replacement"))))
+    }
+  }
+  div(class="table-scroll",tags$table(class="record-table edit-diff",
+    tags$thead(tags$tr(lapply(c("Field","Before","After"),function(h) tags$th(scope="col",h)))),
+    if (length(simple)) tags$tbody(simple),sections))
+}
+
+review_edit_ui <- function(result,zone,f=NULL) {
   warnings <- lapply(result$warnings,function(w) p(class="record-warning",role="alert",w))
-  tagList(warnings,if (length(result$fields)) review_grid(lapply(result$fields,function(ch) {
-    if (ch$field=="destinations") return(review_destination_edits(ch,zone,current_labels))
-    label <- if (ch$field=="occurred_at" && identical(ch$target_kind,"thaw"))
-      "Thaw and culture start" else change_label(ch$field)
-    review_change(label,change_display(ch,"previous",zone),change_display(ch,"replacement",zone))
-  })),review_impact(result$impact,zone))
+  tagList(warnings,if (length(result$fields)) edit_diff(result$fields,zone,f),review_impact(result$impact,zone))
 }
 
 preview_edit_void <- function(db,f) {

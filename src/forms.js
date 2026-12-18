@@ -62,7 +62,9 @@ $(function () {
       const n = parseCount(el);
       if (typeof n === 'number') el.value = formatInput(n);
     } else {
-      el.textContent = formatCount(Number(el.dataset.count));
+      // Use the editor's precision so nearby before/after values stay distinct.
+      const value = Number(el.dataset.count);
+      el.textContent = el.closest('.edit-diff') ? formatInput(value) : formatCount(value);
     }
   }
   function refresh(value) {

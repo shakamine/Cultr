@@ -135,7 +135,7 @@ counter_inputs <- function(op=NULL,passage=FALSE) {
       c("Uncounted"="", "Live"="live","Total"="total"),selected=op$count_mode %||% "",inline=TRUE)),
     conditionalPanel("input.count_mode === 'live' || input.count_mode === 'total'",class="wide-field",
       field_grid(count_input("concentration","Concentration (cells/mL)",counter_concentration(op)),
-        numericInput("viability_pct","Viability (%)",op$viability_pct %||% NA,min=0,max=100),
+        numericInput("viability_pct",edit_labels[["viability_pct"]],op$viability_pct %||% NA,min=0,max=100),
         if (!passage) volume)),
     if (passage) volume)
 }
@@ -199,7 +199,7 @@ observation_reading <- function(pct,live) {
 }
 
 observation_viability_input <- function(id="viability_pct",value=NULL) {
-  field <- numericInput(id,"Viability (%)",value %||% NA,min=0,max=100,step="any")
+  field <- numericInput(id,edit_labels[["viability_pct"]],value %||% NA,min=0,max=100,step="any")
   htmltools::tagQuery(field)$find("input")$addAttrs(placeholder="Optional")$allTags()
 }
 

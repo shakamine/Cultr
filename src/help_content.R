@@ -233,6 +233,8 @@ help_content <- function() {
         p("Choose ", label("Edit"), " next to a record to change several fields together. The original performer stays in place unless you change it. ",
           "For the optional editor and reason, open ", label("More options"), " or, for Passage, ", label("Performed by and edit details"),
           ". Open ", label("Edited"), " to see old and new values grouped by save."),
+        p(label("Preview edit")," shows changed fields under ",label("Before")," and ",label("After"),
+          ". Added or removed destinations show all their details. Check ",label("Affected records")," for any further changes before saving."),
         p("You can change the date and time of an observation, feed, treatment, end of treatment, note or Thaw. ",
           "The time field opens if the entry has a time. For a registered group, edit its culture start. Other operation dates are fixed."),
         p("Changing the start in Register group or Thaw also changes it for groups split from that culture. ",

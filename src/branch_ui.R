@@ -170,11 +170,12 @@ cell_count_table <- function(counts,source=FALSE) {
   }))
 }
 
-seed_volume <- function(ml,unit) {
+seed_volume <- function(ml,unit=NULL) {
   if (is.null(ml)) return("Unknown")
   amount <- if (ml<1) ml_to_microliters(ml) else ml
   label <- if (amount>0 && amount<0.1) "<0.1" else format(round(amount,1),scientific=FALSE,trim=TRUE)
-  paste(label,if (ml<1) "μL" else "mL","/",unit)
+  volume <- paste(label,if (ml<1) "μL" else "mL")
+  if (is.null(unit)) volume else paste(volume,"/",unit)
 }
 
 allocation_values <- function(a) {
