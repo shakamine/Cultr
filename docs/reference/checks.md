@@ -30,6 +30,10 @@ Run `lineage` and `ended` to check ancestor highlighting, sibling branches, Thaw
 
 Set `CULTR_TRACES` to a local directory to capture a failed scenario or `CULTR_SCREENSHOTS` for supported layout checks. Diagnostic files can contain page contents and requests. Use disposable data. To inspect a saved trace, run `pnpm --dir tests exec playwright show-trace ../.local/traces/history-plan.zip` with the path to your trace.
 
+### README screenshots
+
+When a featured view changes, refresh its desktop and phone images together in [docs/demo](../demo). Use a fresh [demo database](setup.md#demo-database), Light theme and the demo operator `shakamine`. Check that the captions, example replies and visible values agree with the demo. Use a sample chat for Ask Cultr so no provider connection is needed.
+
 ## Ask Cultr
 
 Run `python3 tests/ai_acceptance.py` with the browser dependencies above. It starts a temporary Shiny app with AI disabled, then uses a loopback API fixture to test model setup, external confirmation, fallback and a delayed response alongside Shiny and MCP requests. The checks follow H11 and H13 across views, ask from the panel, try another model, reopen History and verify chat deletion and storage settings. The logbook must remain unchanged. No provider account or live model is needed.

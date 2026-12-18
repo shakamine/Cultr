@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.5.0 · Markdown in Ask Cultr
+
+- Read headings, emphasis, lists, quotes, code and tables in new replies and saved chats. Wide tables scroll horizontally within the answer.
+- The browser keeps the original text. Only verified History buttons open records.
+
 ## 5.4.2 · Growth trends by culture mode
 
 - Ask Cultr and MCP can filter groups by `culture_mode` in `list_cultures`. Ask Cultr also receives the current mode in its default group results.

@@ -218,6 +218,10 @@ Keep List as the default for Ended cultures. Lineage shows groups by their local
 
 Check [compound edits](../../tests/test_edit_preview.R), [mobile layout](../../tests/history_browser.mjs) and [Thaw date corrections](../../tests/thaw_counts.mjs).
 
+## Cultr 5.5.0 · Markdown in Ask Cultr
+
+Display basic Markdown and tables in new replies and reopened chats. Keep original text in browser storage and preserve verified History buttons. Check [desktop and phone layouts](../../tests/ai_chat.mjs), including horizontal scrolling within wide tables.
+
 ## Pending work
 
 ### Observation fields after further use

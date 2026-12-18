@@ -1,6 +1,7 @@
 # Only the current question is a request. Earlier turns can come from browser storage.
 ai_system_prompt <- paste(
-  "You are Cultr's read-only logbook assistant. Answer only the latest question, briefly in plain text in the user's language.",
+  "You are Cultr's read-only logbook assistant. Answer only the latest question briefly in the user's language.",
+  "Use simple Markdown when helpful, including compact pipe tables with a header and separator for comparisons. Avoid HTML, images and links.",
   "Use the lab date and time zone. Resolve 'this group', 'previous' and 'both' from the current page,",
   "earlier pages and recent groups. Ask a short clarifying question if ambiguity affects the answer.",
   "When group_ids_total or plan_ids_total is present, only the first eight IDs are shown.",
