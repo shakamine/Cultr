@@ -158,10 +158,14 @@ split_inputs <- function(source,destinations=NULL,editing=FALSE,scheduled=FALSE,
       lapply(seq_along(destinations),function(i) split_row(i,source,destinations[[i]]))))
 }
 
-cell_count_table <- function(counts) {
+source_live_total <- function(value) {
+  tagList("Total source · ",cell_count(value)," live cells")
+}
+
+cell_count_table <- function(counts,source=FALSE) {
   data_table(c("Measure","Live","Total","Dead"),lapply(c("_ml",""),function(suffix) {
     count <- function(key) cell_count(counts[[paste0(key,"_cells",suffix)]])
-    tags$tr(tags$td(if (nzchar(suffix)) "Cells/mL" else "Cells in suspension"),
+    tags$tr(tags$td(if (nzchar(suffix)) "Cells/mL" else if (source) "Total source" else "Cells in suspension"),
       tags$td(count("live")),tags$td(count("total")),tags$td(count("dead")))
   }))
 }
@@ -215,8 +219,8 @@ branch_history <- function(kind,changes) {
       p(paste(ml_to_microliters(measurement$input$consumed_ml), "µL taken for counting")),
     if (!is.null(measurement$counts)) tags$details(class="extra-fields",
       tags$summary(if (blank(measurement$counts$live_cells)) "Cell count details" else
-        tags$span("Cell count · ", cell_count(measurement$counts$live_cells), " live cells")),
-      cell_count_table(measurement$counts)),
+        source_live_total(measurement$counts$live_cells)),
+      cell_count_table(measurement$counts,source=TRUE)),
     if (length(allocations)) {
       fields <- lapply(allocations,allocation_values)
       if (all(vapply(fields,function(row) is.null(row[["Live cells/cm²"]]),TRUE)))

@@ -198,10 +198,16 @@ observation_reading <- function(pct,live) {
   if (!is.null(live)) tagList(cell_count(live)," ",tags$span(class="reading-unit","live cells/mL")) else paste0(pct,"%")
 }
 
+observation_viability_input <- function(id="viability_pct",value=NULL) {
+  field <- numericInput(id,"Viability (%)",value %||% NA,min=0,max=100,step="any")
+  htmltools::tagQuery(field)$find("input")$addAttrs(placeholder="Optional")$allTags()
+}
+
 suspension_inputs <- function(volume=NULL) {
   div(class="suspension-reading wide-field",
     field_grid(count_input("live_cells_ml","Live cells/mL"),
-               volume_per_vessel_input(value=volume)))
+               volume_per_vessel_input(value=volume),
+               observation_viability_input()))
 }
 
 history_scope <- function(event, group) {

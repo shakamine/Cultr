@@ -241,6 +241,8 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
     keys <- setdiff(keys,if (suspension) "confluence_pct" else names(suspension_reading))
     reading <- if (suspension) input$live_cells_ml else input$confluence_pct
     if (blank(reading)) {
+      if (suspension && !blank(input$viability_pct))
+        invalid("live_cells_ml","Enter live cells/mL or clear viability.")
       if (kind=="observe") {
         if (suspension) invalid("live_cells_ml","Enter live cells/mL. Use 0 for a measured zero.")
         invalid("confluence_pct","Set confluence with the slider or enter a value from 0 to 100%.")

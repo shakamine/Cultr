@@ -23,6 +23,8 @@ search_event_rows <- function(db,a) {
            WHEN o.live_cells_ml IS NOT NULL THEN 'suspension'
            WHEN o.confluence_pct IS NOT NULL THEN 'adherent' END AS culture_mode,
       o.effective_live_cells_ml AS live_cells_ml,o.total_live_cells,
+      CASE WHEN e.kind='observe'
+           THEN CAST(json_extract(d.detail_json,'$.operation.viability_pct') AS REAL) END AS viability_pct,
       CASE WHEN e.kind IN ('register_group','thaw') THEN g.volume_per_vessel_ml
            ELSE o.effective_volume_ml END AS volume_per_vessel_ml,
       o.value_basis,o.scope,o.sampled_quantity,
@@ -94,6 +96,7 @@ search_void_rows <- function(db,a) {
       v.voided_at,v.editor,v.reason,json_extract(v.record_json,'$.note') AS note,
       json_extract(v.record_json,'$.performed_by') AS performed_by,
       CAST(json_extract(v.record_json,'$.live_cells_ml') AS REAL) AS live_cells_ml,
+      CAST(json_extract(v.record_json,'$.viability_pct') AS REAL) AS viability_pct,
       CAST(json_extract(v.record_json,'$.volume_per_vessel_ml') AS REAL) AS volume_per_vessel_ml,
       CAST(json_extract(v.record_json,'$.total_live_cells') AS REAL) AS total_live_cells,
       json_extract(v.record_json,'$.details.changes.rename.previous') AS previous_label,

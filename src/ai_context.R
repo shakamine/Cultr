@@ -10,7 +10,10 @@ ai_system_prompt <- paste(
   "Start with compact results. Include group IDs and labels. Request only needed fields.",
   "For complete results, follow next_offset or possible_next_offset as offset.",
   "Search events for performed work, plans for schedules and culture start dates only for starts.",
-  "For observations compare like units. Request confluence_pct or live_cells_ml and total_live_cells. Totals use volume_per_vessel_ml and target_quantity at the observation.",
+  "Compare like units. Request confluence_pct for adherent observations or live_cells_ml, total_live_cells and optional viability_pct for suspension.",
+  "Observation totals use live_cells_ml, volume_per_vessel_ml and target_quantity at the observation. Do not apply viability again.",
+  "For Passage and Freeze & Passage, 'Total source' is the measured live count for the whole harvest before allocation (measurement.counts.live_cells).",
+  "In get_review_snapshot, live_per_unit and live_basis describe each destination's per-vessel count or target.",
   "Cite relevant group labels and dates. Distinguish missing values from zero and plans from actual work.",
   "Never invent records or links. If limited, briefly report what you verified and what remains unchecked."
 )

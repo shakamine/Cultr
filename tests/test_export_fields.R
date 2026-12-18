@@ -88,7 +88,7 @@ test_export_fields <- function() {
     isTRUE(frozen$measurement$counts$live_cells==84),isTRUE(frozen$measurement$counts$live_cells_ml==28),
     thawed$stock_label=="NewLot",thawed$medium=="ThawMedium",isTRUE(thawed$cells_per_vial==48),
     identical(thawed$measurement$count_mode,"total"),isTRUE(thawed$measurement$concentration==20),
-    isTRUE(thawed$measurement$volume_ml==2),isTRUE(thawed$measurement$viability_pct==75),
+    isTRUE(thawed$measurement$volume_ml==2),isTRUE(thawed$measurement$viability_pct==75),is.null(thawed$viability_pct),
     identical(thawed$measurement$instrument,"Counter"),isTRUE(thawed$measurement$counts$live_cells==30),
     isTRUE(thawed$measurement$counts$total_cells==40),isTRUE(thawed$measurement$counts$dead_cells_ml==5),
     find(rows,sample)$volume_ml==0.025,find(rows,sample)$display_volume_unit=="uL",
@@ -240,7 +240,9 @@ test_export_fields <- function() {
             read_detail(db,thaw$event_id)$changes$stock_label=="OldLot")
   commit_void(db,preview_void(db,thaw$event_id))
   archived <- find(group_history(db,root)$events,thaw)
-  stopifnot(!is.null(archived$voided),archived$details$changes$stock_label=="OldLot")
+  withdrawn <- call("search_records",domain="voids",ids=list(thaw$event_id),fields=list("viability_pct"))
+  stopifnot(!is.null(archived$voided),archived$details$changes$stock_label=="OldLot",
+            identical(withdrawn$records,list(list(viability_pct=NULL))))
 
   execute(db,"PRAGMA query_only=ON")
   boundary <- snapshot(all_on,branch)

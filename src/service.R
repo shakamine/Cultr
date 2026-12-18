@@ -412,6 +412,10 @@ decode_event <- function(db,e) {
   e$effective_note <- NULL
   if (!is.null(e$detail_json)) e$details <- decode(e$detail_json)
   e$detail_json <- NULL
+  if (e$kind=="observe") {
+    e$viability_pct <- e$details$operation$viability_pct
+    e$details <- NULL
+  }
   if (isTRUE(e$rename_only==1L)) return(inherited_rename(e))
   e$rename_only <- NULL
   if (identical(e$details$operation$kind,"end_treatment")) {
@@ -592,6 +596,8 @@ observation_defaults <- function(op,group) {
       invalid("confluence_pct","Enter confluence for this adherent group.")
     if (!is.null(op$volume_per_vessel_ml))
       invalid("volume_per_vessel_ml","Volume per vessel only applies to suspension readings.")
+    if (!is.null(op$viability_pct))
+      invalid("viability_pct","Viability only applies to suspension readings.")
   }
   if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
     invalid("sampled_quantity",inventory_limit("observe",group$label,op$occurred_at,group$quantity,op$sampled_quantity))
@@ -728,9 +734,13 @@ apply_operation <- function(db, op, revision, ctx, now) {
     if (kind=="treat") detail$changes <- list(treatment=op$treatment)
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   }
-  if (kind == "observe")
+  if (kind == "observe") {
     execute(db, "INSERT INTO observations VALUES (?,?,?,?,?,?,?)", event, op$confluence_pct, op$scope,
             op$sampled_quantity, op$value_basis,op$live_cells_ml,op$volume_per_vessel_ml)
+    # Viability describes the sample. The stored concentration is already live cells/mL.
+    if (!is.null(op$viability_pct))
+      execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(operation=op[c("kind","viability_pct")])))
+  }
   list(kind = kind, entity_id = id, event_id = event, revision = revision + 1L)
 }
 

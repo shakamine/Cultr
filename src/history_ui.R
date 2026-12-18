@@ -29,7 +29,7 @@ history_headline <- function(e,group,zone) {
         renamed,
         if (!blank(allocation$live_per_unit)) tagList(" · ",cell_count(allocation$live_per_unit),
           paste0(" live cells/",unit,if (allocation$mode=="live_cells") " (target)")),
-        if (!blank(count)) tagList(" · ",cell_count(count)," live cells in suspension")))
+        if (!blank(count)) tagList(" · ",source_live_total(count))))
     }
     to <- paste(vapply(d$children,function(x) paste(x$label,"×",x$quantity),""),collapse=", ")
     if (!is.null(ch$rename) && e$kind=="split_group")
@@ -44,14 +44,16 @@ history_headline <- function(e,group,zone) {
       else if (length(ch$sources)>1L) paste("Pooled",from,"· Seeded",to)
       else paste("Seeded",to)
     return(tagList(transfer,renamed,if (e$kind=="split_group" && ch$remaining>0)
-      paste(" · ",ch$remaining,"remaining in",from),if (!blank(count)) tagList(" · ",cell_count(count)," live cells")))
+      paste(" · ",ch$remaining,"remaining in",from),if (!blank(count)) tagList(" · ",source_live_total(count))))
   }
   switch(e$kind,
     register_group=tagList(paste(e$target_quantity,"×",group$vessel),
       if (identical(e$culture_mode,"suspension")) paste("·",culture_description(e)),
       if (!is.null(d$seed_live_per_unit)) tagList(" · ",cell_count(d$seed_live_per_unit),paste(" live cells /",group$quantity_unit))),
     observe=if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"% confluence (",e$value_basis,")")
-      else tagList(observation_reading(NULL,e$live_cells_ml),paste0(" (",e$value_basis,")")),
+      else tagList(observation_reading(NULL,e$live_cells_ml),paste0(" (",e$value_basis,")"),
+        if (!is.null(e$total_live_cells)) tagList(" · ",cell_count(e$total_live_cells)," total live cells"),
+        if (!is.null(e$viability_pct)) paste0(" · ",e$viability_pct,"% viability")),
     feed=paste(c(e$medium %||% "Medium unknown",if (isTRUE(d$operation$washed)) "Washed"),collapse=" · "),
     note=e$note,
     treat=paste(c(d$operation$treatment %||% ch$treatment,if (isTRUE(d$operation$ongoing)) "Started"),collapse=" · "),
@@ -116,7 +118,7 @@ change_value <- function(value,field,zone,unit=NULL) {
   }
   if (field %in% c("occurred_at","started_at","culture_start"))
     return(local_time(value,zone,disambiguate=TRUE))
-  if (field=="confluence_pct") return(paste0(value,"%"))
+  if (field %in% c("confluence_pct","viability_pct")) return(paste0(value,"%"))
   if (field %in% c("volume_ml","volume_per_vial_ml","volume_per_vessel_ml"))
     return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
   if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial","live_cells_ml"))

@@ -43,20 +43,22 @@ review_context <- function(at,by,zone,kind=NULL) {
     if (!blank(by)) tags$span(culture_icon("operator",inline=TRUE),by))
 }
 
-review_count <- function(measurement) {
+review_count <- function(measurement,source=FALSE) {
   input <- measurement$input
   counts <- measurement$counts
   if (is.null(counts) && is.null(input$volume_ml) && is.null(input$consumed_ml)) return(NULL)
   live <- !blank(counts$live_cells_ml)
   total <- if (live) counts$live_cells else counts$total_cells
   concentration <- if (live) counts$live_cells_ml else counts$total_cells_ml
+  metrics <- list("In suspension"=if (!blank(total)) cell_count(total),
+                  "Cells/mL"=if (!blank(concentration)) cell_count(concentration))
+  if (source) names(metrics)[1] <- "Total source"
   review_card(if (live) "Live cells" else if (!is.null(counts)) "Total cells" else "Suspension",
     if (!is.null(input$volume_ml)) paste(input$volume_ml,"mL"),
-    review_metrics(list("In suspension"=if (!blank(total)) cell_count(total),
-                        "Cells/mL"=if (!blank(concentration)) cell_count(concentration))),
+    review_metrics(metrics),
     if (!is.null(input$consumed_ml))
       tags$small(paste(ml_to_microliters(input$consumed_ml),"µL taken for counting")),
-    if (!is.null(counts)) tags$details(class="extra-fields",tags$summary("Counter reading"),cell_count_table(counts)))
+    if (!is.null(counts)) tags$details(class="extra-fields",tags$summary("Counter reading"),cell_count_table(counts,source)))
 }
 
 review_observation <- function(op,n) {
@@ -66,7 +68,8 @@ review_observation <- function(op,n) {
   total <- if (!is.null(volume)) as.double(op$live_cells_ml) * volume * n
   review_card("Observation",observation_reading(NULL,op$live_cells_ml),
     review_metrics(list("Volume per vessel"=if (is.null(volume)) "Unknown" else paste(volume,"mL"),
-                        "Total live cells"=cell_count(total))))
+                        "Total live cells"=cell_count(total),
+                        Viability=if (!is.null(op$viability_pct)) paste0(op$viability_pct,"%"))))
 }
 
 review_stock <- function(stock,at,zone,culture_mode=stock$culture_mode) {
@@ -101,7 +104,7 @@ review_branch <- function(kind,ch,group) {
         if (renamed) "Remaining group renamed" else if (s$remaining) "Source" else "Group ends",
         review_metrics(list(Harvested=review_quantity(s$harvested,group$quantity_unit),"Still in culture"=s$remaining)))
     }),
-      review_count(ch$measurement)),
+      review_count(ch$measurement,source=TRUE)),
     div(class="review-section",tags$strong("Destinations"),
         if (!is.null(ch$destination_passage)) tags$span(paste("Destination passage ·",ch$destination_passage))),
     review_grid(lapply(ch$allocations,function(a) {

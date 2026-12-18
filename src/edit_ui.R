@@ -25,6 +25,7 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
       live_cells_ml=count_input(id,label,value),
       volume_per_vessel_ml=volume_per_vessel_input(id,value),
+      viability_pct=observation_viability_input(id,value),
       ongoing=ongoing_input(id,value),
       washed=checkboxInput(id,label,isTRUE(value)),
       medium=medium_input(media,id,label,value),
