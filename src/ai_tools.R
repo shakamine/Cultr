@@ -45,7 +45,7 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
   domain <- if (scalar_text(args[["domain"]])) normalize_text(args[["domain"]])
   if (!"fields" %in% names(args)) {
     if (name=="list_cultures")
-      args$fields <- list("id","label","cell_line","passage","status","started_on","started_at")
+      args$fields <- list("id","label","cell_line","culture_mode","passage","status","started_on","started_at")
     if (name=="search_records" && !is.null(domain) && domain %in% c("stocks","samples"))
       args$fields <- as.list(c("id",search_defaults[[domain]],"group_label"))
   }

@@ -81,6 +81,18 @@ export async function exerciseAsk(page,log,quick,slow) {
   assert.match(latest.answer,/H11 .*65%/);
   assert.deepEqual(latest.references,[{group_id:h11,label:'H11'}]);
   assert.deepEqual((await log('/requests')).slice(start),['good','good']);
+
+  const c02 = await page.locator('#current_table [data-culture-id]').filter({hasText:'C02'}).getAttribute('data-culture-id');
+  const trend = await ask('How have live cells/mL changed in active suspension groups?');
+  assert.equal(trend.type,'answer',trend.message);
+  assert.deepEqual(trend.page,{name:'active'});
+  assert.equal(trend.partial,false);
+  assert.deepEqual(trend.references,[{group_id:c02,label:'C02'}]);
+  assert.match(trend.answer,/^C02 recorded /);
+  const readings = [...trend.answer.matchAll(/([\d,]+) live cells\/mL on (\d{4}-\d{2}-\d{2})/g)];
+  assert.deepEqual(readings.map(r => r[1]),['110,000','173,000','365,000']);
+  assert.ok(readings[0][2]<readings[1][2] && readings[1][2]<readings[2][2]);
+
   const failed = await ask('Check for observations.');
   assert.equal(failed.type,'error');
   assert.match(failed.message,/could not verify/);

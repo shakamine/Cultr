@@ -32,11 +32,13 @@ test_review_search <- function() {
     outputs=list(list(label="Reused",vessel_id=vessel,quantity=1L,mode="ratio",dose=10)))
   first <- next_group$children[[1]]$group_id
   save("correct",group_id=ended,event_id=original$event_id,field="passage",replacement_passage=4L)
-  last <- register("Late",passage=6L,started_at="2026-03-09T03:59Z",location="Room 1")$entity_id
+  last <- register("Late",passage=6L,started_at="2026-03-09T03:59Z",location="Room 1",
+                   culture_mode="suspension")$entity_id
   after <- register("Next",other,passage=7L,started_at="2026-03-09T04:00Z")$entity_id
   dated <- register("Date only",plain,started_on=day)$entity_id
-  undated <- register("Unknown date",variant,passage=0L)$entity_id
-  extra <- register("Another location",passage=5L,started_on=day,location="Room 2")$entity_id
+  undated <- register("Unknown date",variant,passage=0L,location="Suspension room")$entity_id
+  extra <- register("Another location",passage=5L,started_on=day,location="Room 2",
+                    culture_mode="suspension")$entity_id
 
   active <- c(first,last,after,dated,undated,extra)
   stopifnot(setequal(ids(),active),identical(ids(status="active"),ids()),
@@ -46,6 +48,14 @@ test_review_search <- function() {
     setequal(ids(clone="RED"),c(first,last,after,extra)),
     setequal(ids(search="reD"),setdiff(active,dated)),
     !length(ids(cell_line="Ser")),!length(ids(clone="R%")))
+  # The literal location match is adherent. Mode filters apply before paging.
+  stopifnot(identical(ids(search="suspension"),undated),
+    setequal(ids(culture_mode="suspension"),c(last,extra)),
+    setequal(ids(culture_mode="adherent"),setdiff(active,c(last,extra))),
+    identical(ids(culture_mode="adherent",status="ended"),ended),
+    identical(ids(culture_mode="suspension",search="Room 1"),last),
+    identical(ids(culture_mode="suspension",sort="label_asc",limit=1L,offset=1L),last),
+    !length(ids(group_id=undated,culture_mode="suspension")))
   stopifnot(identical(ids(passage_max=0L),undated),setequal(ids(passage_min=6L),c(last,after)),
     setequal(ids(passage_min=5L,passage_max=5L),c(first,extra)),
     identical(ids(status="all",passage_max=3L),undated),
@@ -61,6 +71,7 @@ test_review_search <- function() {
   stopifnot(setequal(ids(status="all",started_from=day,started_to=day),c(ended,first,dated,extra)))
 
   reject("status",status="inactive")
+  reject("culture_mode",culture_mode="floating")
   reject("passage_min",passage_min=-1L)
   reject("passage_max",passage_max=2.5)
   reject("passage_max",passage_min=2L,passage_max=1L)

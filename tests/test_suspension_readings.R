@@ -82,8 +82,11 @@ test_suspension_readings <- function() {
   stopifnot(is.null(viability(missing)))
   save("void",group_id=id,event_id=missing)
   stopifnot(current()$last_total_live_cells==3750)
+  # The group filter follows its corrected mode even when past readings have different units.
   edit(reg$event_id,"culture_mode",replacement_text="adherent")
+  stopifnot(!length(call("list_cultures",culture_mode="suspension")$cultures))
   edit(reg$event_id,"culture_mode",replacement_text="suspension")
+  stopifnot(identical(call("list_cultures",culture_mode="suspension",fields=list("id"))$cultures,list(list(id=id))))
   stopifnot(is.null(current()$observation_volume_ml),current()$last_total_live_cells==3750)
 
   # The same vessel reference can be used by both modes.
