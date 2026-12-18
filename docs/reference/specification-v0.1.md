@@ -508,6 +508,8 @@ Show the note as its own History entry in performed order. Saving or editing a n
 
 **Saving a correction.** Allow direct **Save** for minor edits. If any change affects later records, require **Preview** for the entire edit. Show the old and new values and the effects on later records. Keep the reason optional and record the editor separately from the performer. Validate the complete draft and save all changes together as one correction to the original record. Preserve the prior values and correction time. On conflict, identify the affected entry and keep the draft available for revision.
 
+**Preview edit (M22-1).** Show one row per changed input, with **Before** and **After** side by side. Keep units and entered precision visible. Group changes by destination or source, matching by group ID. For newly added or removed destinations, show the action and the full set of recorded inputs. Keep warnings and **Affected records** separate from direct edits. On phones, put the field name above the two values.
+
 **Omitted Passage destinations.** Show **Add destination** alongside existing destinations when editing a Passage. Adding a missed destination uses the original performed date, time precision, source links and passage number. Keep existing destination IDs and their later records intact. Apply the original source consumption only once.
 
 ##### M12-2b Passage and Split destinations

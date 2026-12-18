@@ -1242,7 +1242,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         return(show_review(paste("Preview edit ·",f$group$label),
                            if (!is.null(result$shortfall)) p(class="record-warning",role="alert",result$shortfall),
                            review_context(f$target$occurred_at,values$editor,zone,f$target$display_kind),
-                           review_edit_ui(result,zone,f$target$current_labels),
+                           review_edit_ui(result,zone,f),
                            plan_link_controls(result$links),omission=omission))
       }
       op <- form_operation(f,input,zone,dest_ids(),pool_ids())

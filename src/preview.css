@@ -50,6 +50,24 @@
 .edit-comparison > div:last-child { position: relative; font-weight: 600; color: var(--teal); }
 .edit-comparison > div:last-child::before { content: '→'; position: absolute; right: 100%; margin-right: 4px; }
 .edit-comparison p { margin: 0; white-space: pre-line; }
+/* Align Before and After across both tables in the edit preview. */
+@media (min-width: 721px) {
+  #record-review .modal-body:has(.edit-diff) :is(.edit-diff, .review-impact table) { table-layout: fixed; }
+  #record-review .modal-body:has(.edit-diff) :is(.edit-diff, .review-impact table) thead th:nth-last-child(-n+2) { width: 29%; }
+}
+.edit-diff .edit-section th { position: static; background: var(--surface); color: var(--teal); }
+.edit-diff .edit-section { border-top: 1px solid var(--line); }
+.edit-diff .edit-status { margin-left: 8px; color: var(--ink); font-size: 12px; }
+.edit-diff .edit-field { font-weight: 500; }
+/* Preserve typed line breaks without displaying indentation around formatted counts. */
+.edit-diff td:not(:has(*)) { white-space: pre-wrap; }
+.edit-diff .edit-after { color: var(--teal); font-weight: 600; }
+@media (max-width: 720px) {
+  .edit-diff .edit-field, .edit-diff .edit-section th { grid-column: 1 / -1; }
+  .edit-diff .edit-field { font-weight: 600; }
+  .edit-diff .edit-section th { padding: 0; }
+  .edit-diff .edit-section, .edit-diff .edit-section th { background: var(--tint); }
+}
 #record-review .table-scroll { border: 1px solid var(--line); border-radius: 8px; }
 .review-impact .table-scroll { margin-top: 6px; }
 .review-impact .record-table td:last-child { color: var(--teal); font-weight: 600; }

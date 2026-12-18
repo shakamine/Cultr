@@ -15,8 +15,9 @@ density_fixture <- function(path) {
   # All three chart points must stay distinct.
   source_id <- save("register_group",label="G02",cell_line_id=line,vessel_id=vessel,
     quantity=1L,started_at="2026-12-02T15:00:00Z",seed_live_per_unit=1100)$entity_id
+  # Earlier records can store a multiplier. Both Edit and Preview show the final concentration.
   save("passage",group_id=source_id,harvested=1L,occurred_at="2026-12-05T03:00:00Z",
-    count_mode="live",concentration=2200,volume_ml=2,note="Stored reading",
+    count_mode="live",concentration=1100,uncorrected_dilution=2,volume_ml=2,note="Stored reading",
     outputs=list(list(label="G03",quantity=1L,vessel_id=vessel,mode="live_cells",dose=2200),
                  list(label="G07",quantity=1L,vessel_id=vessel,mode="live_cells",dose=1100)))
 

@@ -65,9 +65,15 @@ export async function exerciseDensity({page, tap, fill, click, screenshot, openG
   assert.match(await modal.innerText(),/Passage from G02/);
   assert.match(await modal.innerText(),/2,200/);
   await edit.click();
+  assert.equal(await modal.locator('#concentration').inputValue(),'2,200');
   await fill('concentration','3300');
   await click('save_record');
   await modal.getByText('Preview edit · G02',{exact:true}).waitFor();
+  const measurement = modal.locator('.edit-change');
+  assert.equal(await measurement.locator('.edit-before').innerText(),'2,200 live cells/mL');
+  assert.equal(await measurement.locator('.edit-after').innerText(),'3,300 live cells/mL');
+  assert.match(await modal.locator('.review-impact').innerText(),/666\.7 μL/);
+  await screenshot('measurement-edit-preview');
   await click('commit');
   await modal.waitFor({state:'detached'});
   await chart.locator('[data-kind=passage][aria-label*="120 cells/cm²"]').waitFor();

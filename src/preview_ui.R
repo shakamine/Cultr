@@ -154,7 +154,7 @@ record_review_ui <- function(f,draft,zone,masters) {
     if (!is.null(op$reason)) p(paste("Reason ·",op$reason))))
   if (kind=="correct") return(tagList(
     div(class="review-section",tags$strong(ch$anchor %||% f$group$label),tags$span(op$performed_by)),
-    review_change(change_label(ch$field),change_display(ch,"previous",zone),change_display(ch,"replacement",zone)),
+    edit_diff(list(ch),zone,f),
     review_impact(ch$impact,zone,show_ids=TRUE),
     if (!is.null(ch$reason)) p(paste("Reason ·",ch$reason))))
 
@@ -186,7 +186,7 @@ record_review_ui <- function(f,draft,zone,masters) {
 }
 
 review_field_label <- function(key) {
-  switch(key,volume_ml="Suspension (mL)",viability_pct="Viability (%)",concentration="Cells/mL",
+  switch(key,volume_ml="Suspension (mL)",concentration="Cells/mL",
          uncorrected_dilution="Dilution factor",count_mode="Counter reading",change_label(key))
 }
 

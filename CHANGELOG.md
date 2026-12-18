@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.4.0 · Compact edit previews
+
+- Compare changed fields side by side in **Preview edit**. Each changed destination has its own heading. Added and removed destinations show their full contents.
+- Review effects on other records separately. Warnings, linked plans and the rules for confirming edits stay the same.
+- Edit and Preview show the same concentration after applying any recorded dilution multiplier. In History, suspension readings wrap to keep the total and viability visible.
+
 ## 5.3.0 · Suspension readings and Passage totals
 
 - Record optional viability on suspension observations, including readings taken with Feed or Treat. Add, correct or clear it later from History or MCP.

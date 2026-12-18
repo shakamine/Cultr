@@ -178,23 +178,33 @@ await runBrowser(url, mode, async controls => {
     await click('reference_close');
     await until(text('Revised dish'), 'revised vessel name in inventory');
     await openGroup('G01');
-    async function correct(kind, field, value) {
+    async function previewCorrection(kind, field, value) {
       await openEdit(kind);
       await fill(field,value);
       await fill('reason','Corrected worksheet');
-      await save();
+      await click('preview');
+    }
+    const change = page.locator('#record-review .edit-change');
+    async function singleChange(before,after) {
+      await change.waitFor();
+      assert.equal(await change.locator('.edit-before').innerText(),before);
+      assert.equal(await change.locator('.edit-after').innerText(),after);
     }
     await openEdit('register_group');
     await fill('edit_quantity','7');
     await click('preview');
-    const observation=page.locator('#record-review tr').filter({hasText:'Vessels at Observation'});
+    await singleChange('5','7');
+    assert.equal(await change.locator('.edit-field').innerText(),'Vessel quantity');
+    const observation=page.locator('#record-review .review-impact tr').filter({hasText:'Vessels at Observation'});
     await observation.waitFor();
     assert.deepEqual((await observation.locator('td').allTextContents()).slice(-2),['5','7']);
     await closeRecord('commit');
     await until(text('7 × Revised dish'), 'updated group');
     await page.locator('.history-event summary').filter({hasText:'60% confluence'}).click();
     await until(text('sampled out of 7') + ' && ' + text('Entry'), 'updated observation details');
-    await correct('register_group','edit_passage','3');
+    await previewCorrection('register_group','edit_passage','3');
+    await closeRecord('commit');
+    await page.locator('#details .history-number').filter({hasText:'P3'}).waitFor();
     assert.match(await changes('register_group'),/Passage number\s*\(empty\)\s*→\s*3/);
     await fill('cell_format','compact');
     await click('action_freeze');
@@ -230,7 +240,20 @@ await runBrowser(url, mode, async controls => {
       await until(text('Unlabeled 2026-12-10 10:15') + ' && ' + text('5.0E5 cells per vial'), 'freeze time and count');
       if (n===1) assert.ok(!await evaluate('/Unlabeled 2026-12-10 10:15 · [a-f0-9]{8}/.test(document.body.innerText)'));
     }
-    await correct('freeze','edit_vials','3');
+    // Rounded display would otherwise show 5.0E5 on both sides of the edit.
+    await openEdit('freeze');
+    await fill('edit_vials','3');
+    await fill('cells_per_vial','500001');
+    await fill('reason','Corrected worksheet');
+    await click('preview');
+    const cells = change.filter({hasText:'Cells per vial'});
+    assert.equal(await cells.locator('.edit-before').innerText(),'5.0E5');
+    assert.equal(await cells.locator('.edit-after').innerText(),'5.00001E5');
+    await controls.screenshot('vial-edit-preview');
+    await click('edit_record');
+    await fill('cells_per_vial','500000');
+    await click('preview');
+    await closeRecord('commit');
     await click('back_to_cultures');
     await fill('inventory','frozen');
     await until(text('3 / 3'), 'new frozen balance');
@@ -269,8 +292,11 @@ await runBrowser(url, mode, async controls => {
     await fill('reason','Correct child only');
     await click('preview');
     await until('document.getElementById("record-review")?.innerText.includes("New group")','child passage preview');
+    await singleChange('4','7');
+    assert.equal(await change.locator('.edit-field').innerText(),'Passage number');
     assert.ok(await evaluate('!/(Sibling group|G01)/.test(document.getElementById("record-review").innerText)'));
     await closeRecord('commit');
+    await page.locator('#details .history-number').filter({hasText:'P7'}).waitFor();
     assert.match(await changes('passage'),/Passage number\s*4\s*→\s*7/);
     await click('back_to_cultures');
     await fill('search','');
@@ -281,7 +307,13 @@ await runBrowser(url, mode, async controls => {
     assert.equal(passages['Sibling group'],'P4');
     assert.equal(passages.G01,'P3');
     await openGroup('New group');
-    await correct('passage','dest_1_quantity','2');
+    await previewCorrection('passage','dest_1_quantity','2');
+    await singleChange('1','2');
+    const diff = await page.locator('#record-review .edit-diff').innerText();
+    assert.match(diff,/New group/);
+    assert.doesNotMatch(diff,/Sibling group|Revised dish/);
+    await controls.screenshot('destination-edit-preview');
+    await closeRecord('commit');
     await until(text('2 × Revised dish'), 'corrected destination quantity');
     assert.match(await history('passage').locator('.history-headline').innerText(),/2 dishes/);
     assert.match(await changes('passage'),/Corrected worksheet/);

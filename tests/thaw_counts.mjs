@@ -82,8 +82,14 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await timeToggle.click();
   await set('#performed_clock','09:17');
   await click('preview');
-  const change = page.locator('#record-review .edit-comparison');
-  assert.match(await change.innerText(),/Before\s+2026-12-07\s+After\s+2026-12-05 09:17/);
+  const diff = page.locator('#record-review .edit-diff');
+  const change = diff.locator('.edit-change');
+  await change.waitFor();
+  assert.ok(await diff.getByRole('columnheader',{name:'Before'}).isVisible());
+  assert.ok(await diff.getByRole('columnheader',{name:'After'}).isVisible());
+  assert.equal(await change.locator('.edit-field').innerText(),'Thaw and culture start');
+  assert.equal(await change.locator('.edit-before').innerText(),'2026-12-07');
+  assert.equal(await change.locator('.edit-after').innerText(),'2026-12-05 09:17');
   await click('commit');
   await modal.waitFor({state:'detached'});
   await thaw.locator('.history-time').filter({hasText:'2026-12-05 09:17'}).waitFor();
