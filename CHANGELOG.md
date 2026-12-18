@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.3.0 · Suspension readings and Passage totals
+
+- Record optional viability on suspension observations, including readings taken with Feed or Treat. Add, correct or clear it later from History or MCP.
+- See total live cells directly in the History summary when the observation has a volume. Viability leaves the recorded live count unchanged.
+- Identify the harvested count as **Total source** in Passage previews and History, including pooled and combined Freeze & Passage records.
+
 ## 5.2.0 · Following lineages and finding ended cultures
 
 - Highlight the selected group's ancestors and their links. Read transfers between Family tree cards and follow separate Timeline arms for sibling groups.

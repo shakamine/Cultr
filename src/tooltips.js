@@ -262,6 +262,8 @@
       return 'Amount collected in the selected unit. Leave blank if unknown.';
     if (control.closest('.culture-settings') && key.endsWith('volume_per_vessel_ml'))
       return 'Default medium volume per vessel. Observe starts with this volume until you record a reading.';
+    if (key === 'edit_viability_pct' || (key === 'viability_pct' && control.closest('.suspension-reading')))
+      return 'Optional percentage of live cells, from 0 to 100. The live cells/mL reading stays unchanged.';
     if (key === 'dose') return control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value === 'ratio' ?
       hints.ratio : hints.cells;
     if (key.startsWith('harvest_')) return hints.harvested;

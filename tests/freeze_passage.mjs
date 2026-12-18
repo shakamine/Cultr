@@ -75,6 +75,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await click('preview');
   await review.waitFor();
   assert.doesNotMatch(await review.innerText(),/Frozen one|Frozen A|exceed/i);
+  assert.match(await review.innerText(),/Total source\s*200/i);
   await click('edit_record');
   await modal.locator('#performed_clock').waitFor();
   assert.equal(await value('performed_clock'),'15:07');
@@ -90,7 +91,9 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await tap('.saved-notice [data-saved-view]');
   await selected('Combined');
   const entry=page.locator('#details [data-event-kind=passage]');
+  const headline=entry.locator('.history-headline');
   assert.match(await entry.innerText(),/Freeze & Passage/);
+  assert.match(await headline.innerText(),/160 live cells\/dish \(target\).*Total source · 200 live cells/);
   assert.match(await entry.locator('.history-body').textContent(),/Frozen A · 0\.75 mL per vial/);
   await tap('#details [data-event-kind=passage] [data-correct-id]');
   await page.locator('#include_freeze:checked').waitFor();
@@ -145,6 +148,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await openGroup('G01 backup');
   assert.match(await page.locator('#details .detail-head').innerText(),/3 × Example 10 cm dish/);
   assert.equal(await entry.count(),1);
+  assert.match(await headline.innerText(),/Total source · 200 live cells/);
   assert.equal(await page.locator('#details [data-event-kind=freeze]').count(),0);
   await click('action_passage');
   await page.locator('#include_freeze').waitFor();

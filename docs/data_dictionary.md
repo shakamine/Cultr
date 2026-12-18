@@ -43,6 +43,10 @@ Feed or Treat with a reading creates two independently editable events in one tr
 
 The observation total is `effective_live_cells_ml × effective_volume_ml × events.target_quantity`. Missing volume leaves the total unknown. The recorded group size applies even after a split. A quantity correction can change the historical group size. The sample size and current inventory never enter this calculation. Observations retain their original metric when the group mode changes. The Passage counter, seeding method, group volume and vial volume are independent fields.
 
+Suspension observations may store `operation.viability_pct` (0–100) in `event_details`. History, search and exports expose the effective value as `viability_pct`. Missing and cleared values are distinct from zero. The concentration already counts live cells, so viability never scales the observation total.
+
+On Passage, **Total source** describes the full harvest before allocation. The live count is `measurement.counts.live_cells`. Each destination has its own `live_per_unit`.
+
 A Passage destination with `operation.outputs[i].ongoing` set to true starts an active initial treatment at the Passage time. An absent flag leaves the initial condition outside the active list. End treatment stores the original destination group ID for this start and the event ID for a regular Treat. This keeps starts distinct across destinations, even if names repeat or destination positions change. The Passage remains a single record.
 
 Freeze and Thaw store the whole suspension reading separately from `operation.cells_per_vial`. A managed Thaw copies the label value into the form for review. It never copies the Freeze measurement. Compare uses the live count measured at Thaw, including zero. If unavailable, the estimated count is the label value times the number of vials thawed. The original destination quantity determines the per-vessel value.

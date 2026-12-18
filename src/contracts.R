@@ -19,7 +19,9 @@ culture_fields <- list(culture_mode=string_field(values=c("adherent","suspension
   volume_per_vessel_ml=c(positive_field,list(description="Optional default medium volume per suspension vessel in mL.")))
 suspension_reading <- list(
   live_cells_ml=c(nonnegative_field,list(description="Live cells/mL for a suspension group. On Feed or Treat, adds a separate observation.")),
-  volume_per_vessel_ml=c(positive_field,list(description="Medium volume per vessel at this observation, in mL. Omit if unknown.")))
+  volume_per_vessel_ml=c(positive_field,list(description="Medium volume per vessel at this observation, in mL. Omit if unknown.")),
+  viability_pct=list(type="number",minimum=0,maximum=100,
+    description="Optional viability (%) for a suspension observation. Does not change the live cell count."))
 observation_options <- list(scope = string_field(values = c("representative", "group_estimate")),
   sampled_quantity = int_field(), value_basis = string_field(values = c("estimate", "measured")))
 observation_keys <- c("confluence_pct",names(suspension_reading),names(observation_options))
@@ -130,7 +132,7 @@ for (kind in harvest_kinds) {
 }
 operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field()), "quantity")
 edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
-  culture_mode="Culture mode",live_cells_ml="Live cells/mL",volume_per_vessel_ml="Volume per vessel (mL)",
+  culture_mode="Culture mode",live_cells_ml="Live cells/mL",volume_per_vessel_ml="Volume per vessel (mL)",viability_pct="Viability (%)",
   occurred_at="Performed at",value_basis="Value basis",
   medium="Medium",washed="Washed",location="Culture location",treatment="Treatment",ongoing="Keep active",
   instrument="Counter or method",
@@ -149,7 +151,7 @@ operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_fi
     "Choose one field of the original event. Use replacement_at for culture_start on registration or occurred_at on Thaw, Observe, Feed, Treat, End treatment or Note.",
     "For registration or Thaw, use replacement_text for group_label, location or initial_treatment and replacement_id for vessel_id or cell_line_id (registration or external Thaw only).",
     "Use replacement_value for seed_live_per_unit on registration or cells_per_vial on Thaw.",
-    "For registration or Thaw use replacement_text for culture_mode. On observations use replacement_value for live_cells_ml. Use replacement_volume_ml or clear_value for volume_per_vessel_ml.",
+    "For registration or Thaw use replacement_text for culture_mode. On observations use replacement_value for live_cells_ml, replacement_pct for viability_pct and replacement_volume_ml for volume_per_vessel_ml. Viability and volume accept clear_value.",
     "Use destination_changes for destinations on Passage or Split.",
     "Location corrections also apply to descendants created by Split within the same episode.")),
   replacement_note = string_field(2000L),
@@ -292,7 +294,7 @@ validation_label <- function(key,values=NULL) {
     wells_per_vial="Well equivalents per vial", cells_per_vial="Cells per vial",
     volume_ml=if (kind %in% harvest_kinds) "Collected volume" else "Cell suspension (mL, total)",
     consumed_ml="Volume taken for counting (mL)", uncorrected_dilution="Dilution multiplier to apply",
-    count_mode="Counter reading", concentration="Concentration (cells/mL)", viability_pct="Viability (%)",
+    count_mode="Counter reading", concentration="Concentration (cells/mL)",
     seed_live_per_unit="Initial live cells per vessel", destination_passage="Passage number for new groups",
     reason="Reason for edit", occurred_at="Performed date", volume="Collected volume",
     if (key %in% names(edit_labels)) edit_labels[[key]] else tools::toTitleCase(gsub("_"," ",key)))

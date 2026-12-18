@@ -49,7 +49,8 @@ test_search_events <- function() {
   dest <- function(label,...) list(label=label,vessel_id=dish,quantity=1L,mode="ratio",...)
   pool <- save("passage",group_id=parents[1],harvested=1L,occurred_at=day,
     additional_pooled_sources=list(list(group_id=parents[2],harvested=1L)),
-    outputs=list(dest("A",treatment="Condition"),dest("B")),freeze=list(label="Lot",vials=2L))
+    count_mode="total",concentration=100,volume_ml=2,viability_pct=80,
+    outputs=list(dest("A",treatment="Condition",dose=4),dest("B")),freeze=list(label="Lot",vials=2L))
   save("correct",group_id=parents[1],event_id=pool$event_id,field="note",replacement_note="Pooled")
   commit_archive(db,archive_candidates(db),c(source,parents))
   thaw <- save("thaw",stock_id=pool$stock_id,vials=1L,quantity=1L,vessel_id=dish,label="New",occurred_at=day)
@@ -76,9 +77,17 @@ test_search_events <- function() {
     row(finish)$treatment=="Revised",row(thaw)$stock_label=="Lot",row(sample)$sample_label=="Sample")
   stopifnot(identical(events(parents[2])$id,c(pool$event_id,split$event_id)),
     identical(events(ids(pool)[2])$id,pool$event_id),row(pool)$group_id==parents[1],
-    row(pool)$stock_id==pool$stock_id,row(pool)$note=="Pooled",row(pool)$treatment=="A = Condition",
+    is.na(row(pool)$viability_pct),row(pool)$stock_id==pool$stock_id,
+    row(pool)$note=="Pooled",row(pool)$treatment=="A = Condition",
     identical(row(pool)$linked_group_ids,paste(c(parents[2],ids(pool)),collapse=", ")),
     grepl("Right",row(pool)$linked_labels),!thaw$event_id %in% events(parents[1])$id)
+
+  # The model sees one measured pool before allocation, even from a single destination.
+  review <- ai_tool_result(db,"get_review_snapshot",list(group_ids=list(ids(pool)[1])))
+  passage <- decode(review$content)$records[[1]]
+  stopifnot(!review$incomplete,passage$id==pool$event_id,is.null(passage$viability_pct),
+    isTRUE(passage$measurement$viability_pct==80),isTRUE(passage$measurement$counts$live_cells==160),
+    isTRUE(passage$destinations[[1]]$live_per_unit==20))
 
   changes <- edits(source)
   note <- changes[changes$field=="note" & changes$target_event_id==reading$event_id,]

@@ -6,8 +6,9 @@
 .quick-feed { justify-content:space-between; }
 .quick-context { font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
 .quick-reading { border-block:1px solid var(--line); padding:6px 0 8px; }
-.suspension-reading .field-grid { align-items:end; }
-.record-form > .form-group:has(#edit_live_cells_ml,#edit_volume_per_vessel_ml) { align-self:end; }
+.suspension-reading .field-grid { align-items:end; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.record-form > .form-group:has(#edit_live_cells_ml,#edit_viability_pct,#edit_volume_per_vessel_ml) { align-self:end; }
+.record-form > .form-group:has(#edit_live_cells_ml) { grid-column:1 / -1; }
 .quick-previous { display:block; margin-top:3px; overflow-wrap:anywhere; }
 .quick-entry .checkbox { margin: 0; }
 .quick-entry .checkbox label { padding-block: 6px; }
@@ -53,6 +54,8 @@
 .quick-tabs .has-entry span { color:var(--teal); font-weight:600; }
 .quick-entry .field-grid:has(> #performed_day) { grid-template-columns:repeat(2,minmax(0,200px)); }
 @media (max-width:520px) {
+  .suspension-reading .field-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .suspension-reading .form-group:has(#live_cells_ml) { grid-column:1 / -1; }
   .suspension-reading .form-control { padding-inline:7px; }
   .quick-tabs button { flex-basis:79px; }
   .quick-nav .btn, .quick-link label, .confluence-number { min-height:40px; }

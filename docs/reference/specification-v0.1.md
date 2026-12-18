@@ -407,11 +407,13 @@ Under **More details**, keep **Observation scope**, **Vessels observed**, **Valu
 
 Retire **Method** as a separate field for new observations. Use **Note** for any method details. Do not insert a default method or warn about a missing method. Save one observation regardless of the number of vessels sampled.
 
-**Optional observation from Feed or Treat.** Keep **Observe** as a standalone action. Always show the optional **Confluence** slider on both **Feed** and **Treat** forms. Start each new form with the value unset and display an em dash (—). Selecting a value displays the percentage, including 0%. Simply opening the form or focusing the slider leaves it unset.
+**Optional observation from Feed or Treat.** Keep **Observe** as a standalone action. For adherent cultures, show the optional **Confluence** slider on both **Feed** and **Treat** forms. Start each new form with the value unset and display an em dash (—). Selecting a value displays the percentage, including 0%. Simply opening the form or focusing the slider leaves it unset.
 
 **Clear** returns the slider to the unset state without changing other inputs. If the value is unset at save time, save only the primary action. Leave **Last observation** unchanged and add no point to Compare.
 
-**Combined save.** When a percentage is selected, reuse the group, performed date, optional time and performer. Save the primary action and the observation together as two independently editable History entries. If either entry fails validation, save neither. Count the observation once in Compare. A matching scheduled observation still requires explicit confirmation before completion.
+**Suspension observations.** Use **Live cells/mL** with optional **Volume per vessel (mL)** and **Viability (%)**. Accept decimal viability from 0 through 100 only with a live reading. Start viability blank for each new observation. Show the recorded percentage and any known total live cells in the History summary. Calculate the total from live concentration, volume and the vessel count at observation, without applying viability again.
+
+**Combined save.** When a reading is entered, reuse the group, performed date, optional time and performer. Save the primary action and the observation together as two independently editable History entries. If either entry fails validation, save neither. Count the observation once in Compare. A matching scheduled observation still requires explicit confirmation before completion.
 
 **Note ownership.** Keep a single **Note** field on the Feed or Treat form. Save its text only on the Feed or Treat entry, even when it includes comments about the observation. Leave the accompanying observation's note blank. Standalone Observe keeps its own optional note.
 
@@ -430,6 +432,8 @@ For a supplied **Split ratio**, use live concentration and total suspension volu
 Treat a blank seeding amount as an important omission. List all affected destinations together under **Missing seeding amount** and offer **Back to edit** or **Save without seeding amount**. Check the current draft on either save path, including after applying a plan. If all amounts are present, skip this warning.
 
 **One Passage record.** Enter all destinations together in the original **Passage** form. Keep **Add destination** available before saving. Validate the combined entries using the known quantities for that passage. After saving, retain the measurements and destination details with the record. Do not track leftover suspension as available inventory or require a disposal entry.
+
+**Total source.** Use this label in Preview and in both source and destination History for the full harvest before allocation. A pooled Passage has a single source total across contributing groups. Freeze & Passage uses the same total for both operations. Show destination quantities separately.
 
 Handle a missed destination through [History and corrections](#m12-2-history-and-corrections).
 

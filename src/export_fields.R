@@ -207,7 +207,8 @@ export_records <- function(db, events, group_ids, fields) {
       out$live_basis <- "recorded"
     }
     if (kind=="observe") out <- c(out,export_scalars(e,
-      c("confluence_pct","live_cells_ml","volume_per_vessel_ml","total_live_cells","value_basis","scope","sampled_quantity")))
+      c("confluence_pct","live_cells_ml","viability_pct","volume_per_vessel_ml","total_live_cells",
+        "value_basis","scope","sampled_quantity")))
     if (!is.null(e$stock_culture_mode)) out$stock_culture_mode <- e$stock_culture_mode
     if (kind=="feed") {
       out["medium"] <- list(e$medium)
@@ -261,6 +262,7 @@ export_field_definitions <- function() list(
   confluence_pct="Confluence as a percentage from 0 to 100. A freeze can record confluence with well equivalents.",
   culture_mode="Adherent or suspension at group setup. The stock_culture_mode field records the mode at Freeze.",
   live_cells_ml="Live cells per mL. An observation is independent of a transfer counter reading.",
+  viability_pct="Optional viability percentage for a suspension observation. The recorded concentration already counts live cells.",
   volume_per_vessel_ml="Medium volume per vessel in mL. Group defaults and observation values are separate.",
   total_live_cells="Observation concentration times volume per vessel times target_quantity. Missing volume leaves the total unknown.",
   scope="A representative sample or a group estimate. sampled_quantity counts vessels observed when known.",
@@ -271,7 +273,7 @@ export_field_definitions <- function() list(
   rename="The group identified by group_id changed its label from previous to replacement. For passage, see that group's remaining quantity in sources. For split_group, if remaining equals target_quantity, only the label changed.",
   rename_only="Only a source label change applies to the selected branch. The recorded kind and ID identify the original transfer. Its other destinations and notes are omitted.",
   measurement="Recorded counter inputs. concentration is live or total cells/mL per count_mode. viability_pct is percent. uncorrected_dilution is a multiplier. consumed_ml is the volume used for counting.",
-  counts="Derived live, total and dead counts from the measurement. Names ending in _cells_ml use cells/mL and _cells cover the full suspension at passage, freezing or thaw.",
+  counts="Derived live, total and dead counts. Names ending in _cells_ml use cells/mL and _cells cover the full suspension. At Passage, 'Total source' is the measured live count for the whole harvest before allocation (measurement.counts.live_cells).",
   dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, the target live cells per vessel.",
   live_basis="recorded means entered at registration, target means intended dose, from_count means derived from a count when available.",
   live_per_unit="Live cells per destination vessel. live_per_cm2 is derived cells per square centimeter. fraction_per_unit and ml_per_unit are the derived pool fraction and mL per vessel.",

@@ -62,10 +62,15 @@ test_passage_retained_reads <- function() {
   b <- register("Contributor")
   pool <- save("passage",group_id=a,occurred_at=day,harvested=1L,retained_label="Reserve",
     additional_pooled_sources=list(list(group_id=b,harvested=2L)),
+    count_mode="total",concentration=100,volume_ml=2,viability_pct=80,
     outputs=output("Pooled"),freeze=list(label="Lot",vials=1L))
   pid <- pool$event_id
   pooled <- pool$children[[1]]$group_id
   family <- lineage_data(db,pooled,"family")
+  for (gid in c(a,b,pooled)) {
+    headline <- as.character(history_headline(history(gid,pid),group_snapshot(db,gid),"UTC"))
+    stopifnot(grepl(as.character(source_live_total(160)),headline,fixed=TRUE))
+  }
   e <- history(b,pid)
   stopifnot(history_type(e)=="passage",history_operation(e)=="Freeze & Passage",
     grepl("Source Primary → Reserve (2 remaining)",notice(pid),fixed=TRUE),
@@ -84,7 +89,10 @@ test_passage_retained_reads <- function() {
   # the sibling's seeding, freeze, note or plans.
   retained <- register("Original")
   transfer <- save("passage",group_id=retained,occurred_at=day,harvested=1L,retained_label="Remaining",
-    outputs=output("Sibling"),freeze=list(label="Other lot",vials=1L),note="Sibling note")
+    outputs=output("Sibling"),freeze=list(label="Other lot",vials=1L),note="Sibling note",
+    count_mode="live",concentration=100)
+  stopifnot(!grepl("Total source",as.character(history_headline(history(retained,transfer$event_id),
+                                                               group_snapshot(db,retained),"UTC"))))
   side <- save("split_group",group_id=retained,occurred_at=day,
     outputs=list(list(label="Side",quantity=1L)))$children[[1]]$group_id
   fragment <- history(side,transfer$event_id)

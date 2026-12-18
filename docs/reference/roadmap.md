@@ -206,13 +206,13 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 
 Keep List as the default for Ended cultures. Lineage shows groups by their local end dates in a selected calendar month or that month and the preceding month. Keep connected groups together, preserve search and archive filters, and offer direct links to History and the full Lineage. Check [date windows and transfers](../../tests/test_ended_lineage.R) and [desktop and phone navigation](../../tests/ended.mjs).
 
-## Pending work
+## Cultr 5.3.0 · Cell counts
 
-### Next minor release · Cell counts
-
-- **Suspension observations.** Add an optional **Viability (%)** field when recording an observation for a suspension culture. Preserve the distinction between an unrecorded reading and 0%.
+- **Suspension observations.** Record optional **Viability (%)** alongside live cells/mL. Preserve the distinction between an unrecorded reading and 0%.
 - **Suspension History.** Show total live cells alongside live cells/mL in the Observation summary without opening the details. Use the total for that observation, including corrections. Omit the total when it is unknown and show a measured zero.
 - **Passage summaries.** Use “Total source · 2.12E7 live cells” for the measured total in the harvested suspension before allocation. Keep this distinct from each destination's cells per vessel or target. Check both source and destination History, including pooled and combined Freeze & Passage records, and any corresponding summaries used by AI. Preserve the selected count format and existing calculations.
+
+## Pending work
 
 ### Preview edit
 

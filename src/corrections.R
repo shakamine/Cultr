@@ -20,7 +20,7 @@ editable_fields <- function(kind, operation) {
 }
 
 replacement_key <- function(field) {
-  switch(field, note="replacement_note", confluence_pct="replacement_pct",
+  switch(field, note="replacement_note", confluence_pct=,viability_pct="replacement_pct",
     occurred_at=,culture_start="replacement_at", volume_ml=,volume_per_vessel_ml=,volume_per_vial_ml="replacement_volume_ml",
     vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,live_cells_ml=,cells_per_vial="replacement_value",
     measurement="replacement_measurement",destinations="destination_changes",freeze="replacement_freeze",
@@ -66,8 +66,10 @@ edit_target <- function(db, id, group, child_passage=FALSE) {
   if (event$kind=="treat") event$ongoing <- isTRUE(op$ongoing)
   if (event$kind=="feed") event$washed <- isTRUE(op$washed)
   event$fields <- editable_fields(event$kind, op)
-  if (event$kind=="observe" && !is.null(event$live_cells_ml))
+  if (event$kind=="observe" && !is.null(event$live_cells_ml)) {
     event$fields <- c(names(suspension_reading),setdiff(event$fields,"confluence_pct"))
+    event$viability_pct <- op$viability_pct
+  }
   if (event$kind %in% c("register_group","thaw")) event$renamed <- group_has_rename(db,group$id)
   event$passage <- group$passage
   event$quantity <- if (event$kind=="register_group") event$target_quantity else op$quantity
@@ -143,7 +145,7 @@ prepare_correction <- function(db, op, group, target=edit_target(db,op$event_id,
   if (clear) {
     if (target$kind=="note") invalid("field","A standalone note requires text and a date.")
     optional <- c("note","performed_by","location","stock_label","storage_location","vial_contents","instrument","passage","sample_label",
-                  "medium","volume_ml","volume_per_vessel_ml","external_source","sampled_quantity",names(freezing_fields))
+                  "medium","volume_ml","volume_per_vessel_ml","viability_pct","external_source","sampled_quantity",names(freezing_fields))
     if (!field %in% optional) input_error("field","This field is required. Enter a value before saving.",label)
     after <- NULL
   } else if (field=="vial_contents") {
@@ -257,7 +259,7 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   kind <- changes$target_kind
   value <- changes$replacement
   if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
-  if (field %in% c("note","confluence_pct",names(suspension_reading))) return() # Supplied by the effective_* views.
+  if (field %in% c("note","confluence_pct","live_cells_ml","volume_per_vessel_ml")) return() # Supplied by the effective_* views.
   treatment <- kind=="treat" && field %in% c("treatment","ongoing","occurred_at")
   if (treatment) before <- episode_treatments(db,group_id)
   moved <- if (field=="occurred_at") revise_event_time(db,changes)
@@ -287,9 +289,9 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
     execute(db,"UPDATE frozen_stocks SET cells_per_vial=?,wells_per_vial=?,confluence_pct=?,revision=revision+1
       WHERE freeze_event_id=?",value$cells_per_vial,value$wells_per_vial,value$confluence_pct,id)
 
-  if (field=="washed")
-    execute(db,"INSERT OR IGNORE INTO event_details VALUES (?,?)",id,json(list(operation=list(kind="feed"))))
-  if (kind=="register_group") return(impact)
+  if (field %in% c("washed","viability_pct"))
+    execute(db,"INSERT OR IGNORE INTO event_details VALUES (?,?)",id,json(list(operation=list(kind=kind))))
+  if (kind=="register_group" || (kind=="observe" && field!="viability_pct")) return(impact)
   detail <- read_detail(db,id)
   if (is.null(detail)) return(impact)
   if (field=="vial_contents") {

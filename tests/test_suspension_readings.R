@@ -27,13 +27,22 @@ test_suspension_readings <- function() {
   reject(enter("observe",confluence_pct=0))
   reject(enter("observe",live_cells_ml=1,confluence_pct=2))
   reject(enter("observe",live_cells_ml=-1))
+  reject(enter("observe",live_cells_ml=1,viability_pct=-1))
+  reject(enter("observe",live_cells_ml=1,viability_pct=100.1))
+  reject(enter("feed",viability_pct=80))
+  reject(enter("treat",treatment="Example",viability_pct=80))
   reject(enter("feed",volume_per_vessel_ml=5))
   reject(enter("observe",live_cells_ml=1,volume_per_vessel_ml=0))
   reject(save("observe",group_id=other,occurred_at=day,live_cells_ml=0))
+  reject(save("observe",group_id=other,occurred_at=day,confluence_pct=25,viability_pct=80))
   save("observe",group_id=other,occurred_at=day,confluence_pct=0)
   first <- enter("treat",treatment="Example",live_cells_ml=1250,volume_per_vessel_ml=2,
-                 note="Primary",value_basis="measured")$observation_event_id
-  stopifnot(current()$last_total_live_cells==10000,current()$observation_volume_ml==2)
+                 viability_pct=100,note="Primary",value_basis="measured")$observation_event_id
+  viability <- function(event) read_history_record(db,event)$viability_pct
+  stopifnot(isTRUE(viability(first)==100))
+  reject(edit(first,"viability_pct",replacement_pct=101))
+  edit(first,"viability_pct",replacement_pct=92.5)
+  stopifnot(identical(viability(first),92.5),current()$last_total_live_cells==10000,current()$observation_volume_ml==2)
   reject(edit(first,"confluence_pct",replacement_pct=12))
   reject(edit(first,"live_cells_ml",clear_value=TRUE))
   edit(first,"volume_per_vessel_ml",clear_value=TRUE)
@@ -51,20 +60,26 @@ test_suspension_readings <- function() {
 
   # Compare, file export, search and the model's read tools must agree.
   find <- function(rows) rows[[match(first,vapply(rows,`[[`,"","id"))]]
-  fields <- list("id","confluence_pct","live_cells_ml","volume_per_vessel_ml","total_live_cells")
+  fields <- list("id","confluence_pct","live_cells_ml","volume_per_vessel_ml","total_live_cells","viability_pct")
   args <- list(domain="events",kind="observe",group_id=id,fields=fields)
   chart <- compare_data(db,id,"UTC")
   file <- export_snapshot(db,id)
   stopifnot(!length(chart$groups[[match(id,vapply(chart$groups,`[[`,"","id"))]]$density))
   model <- ai_tool_result(db,"search_records",args)
-  for (rows in list(chart$events,group_history(db,id)$events,file$records,search_records(db,args)$records,
-                    decode(model$content)$records)) {
+  readings <- list(group_history(db,id)$events,file$records,search_records(db,args)$records,decode(model$content)$records)
+  for (rows in readings) stopifnot(identical(find(rows)$viability_pct,92.5))
+  for (rows in c(list(chart$events),readings)) {
     r <- find(rows)
     stopifnot(is.null(r$confluence_pct),r$live_cells_ml==250,r$volume_per_vessel_ml==3,
               r$total_live_cells==3750,is.null(r$note))
   }
-  missing <- enter("observe",live_cells_ml=2)$event_id
-  stopifnot(is.null(current()$last_total_live_cells))
+  # Entries made before viability was available have no event details.
+  missing <- enter("observe",live_cells_ml=0)$event_id
+  stopifnot(is.null(viability(missing)),is.null(current()$last_total_live_cells))
+  edit(missing,"viability_pct",replacement_pct=0)
+  stopifnot(isTRUE(viability(missing)==0),is.null(current()$last_total_live_cells))
+  edit(missing,"viability_pct",clear_value=TRUE)
+  stopifnot(is.null(viability(missing)))
   save("void",group_id=id,event_id=missing)
   stopifnot(current()$last_total_live_cells==3750)
   edit(reg$event_id,"culture_mode",replacement_text="adherent")
@@ -107,7 +122,7 @@ test_suspension_readings <- function() {
   large <- enter("observe",live_cells_ml=1)$event_id
   edit(large,"live_cells_ml",replacement_value=30000000)
   edit(large,"volume_per_vessel_ml",replacement_volume_ml=100)
-  small <- enter("observe",live_cells_ml=3000.5,volume_per_vessel_ml=1.75)$event_id
+  small <- enter("observe",live_cells_ml=3000.5,volume_per_vessel_ml=1.75,viability_pct=95.5)$event_id
   points <- compare_data(db,id,"UTC")$events
   names(points) <- vapply(points,`[[`,"","id")
   stopifnot(identical(points[[large]]$total_live_cells,12e9),
@@ -118,6 +133,7 @@ test_suspension_readings <- function() {
   save("void",group_id=id,event_id=large)
   voids <- call("search_records",domain="voids",group_id=id,fields=fields)$records
   stopifnot(identical(vapply(voids,`[[`,"","id"),c(large,small)),
+            is.null(voids[[1]]$viability_pct),identical(voids[[2]]$viability_pct,95.5),
             identical(vapply(voids,`[[`,0,"total_live_cells"),c(12e9,21003.5)))
 }
 test_suspension_readings()
