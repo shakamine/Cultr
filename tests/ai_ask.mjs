@@ -75,6 +75,17 @@ export async function exerciseAsk(page,log,quick,slow) {
   assert.match(blocked.message,/blocked/i);
   assert.deepEqual((await log('/requests')).slice(before.length),Array(9).fill('good'));
 
+  const start = (await log('/requests')).length;
+  const latest = await ask('When was H11 last observed?');
+  assert.equal(latest.partial,false);
+  assert.match(latest.answer,/H11 .*65%/);
+  assert.deepEqual(latest.references,[{group_id:h11,label:'H11'}]);
+  assert.deepEqual((await log('/requests')).slice(start),['good','good']);
+  const failed = await ask('Check for observations.');
+  assert.equal(failed.type,'error');
+  assert.match(failed.message,/could not verify/);
+  assert.equal(failed.answer,undefined);
+
   const pending = send(page,'ask',{selection:slow,question:where});
   const deadline = Date.now()+10000;
   while (!await log('/pending')) {

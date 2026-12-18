@@ -68,10 +68,12 @@ The preview stores a draft for 15 minutes. It leaves the group's history unchang
 
 ### Search records
 
-Use `search_records` to find work by performed day across active, ended and archived groups. For example, find November observations and return just the requested fields.
+For the latest observation, call `list_cultures` with the exact `group_id` and `status="all"` to include ended groups. Select `id`, `label`, `last_observed_at` and either `last_confluence_pct` or `last_live_cells_ml`. This uses the same corrected and inherited readings as the culture list.
+
+Use `search_records` to find work by performed day across active, ended and archived groups. For observations, use `kind="observe"` and request `occurred_at` for the performed date or time. Unsupported event kinds return a validation error.
 
 ```json
-{"domain":"events","kind":"observe","day_from":"2026-11-01","day_to":"2026-11-30","fields":["id","group_id","label","day","confluence_pct"]}
+{"domain":"events","kind":"observe","day_from":"2026-11-01","day_to":"2026-11-30","fields":["id","group_id","label","occurred_at","confluence_pct"]}
 ```
 
 | Domain | Day in the lab time zone |

@@ -95,6 +95,20 @@ test_ai_loop <- function() {
   respond(note)
   respond(text="Checked the corrected note.")
   stopifnot(!response$partial)
+
+  # An invalid kind can be retried. Only a successful query can confirm zero matches.
+  bad_kind <- call("search_records",object(domain="events",group_id=h11,kind="observation"))
+  ask()
+  respond(bad_kind)
+  stopifnot(payload()$field=="kind",grepl("observe",payload()$error),is.null(payload()$records))
+  respond(text="There are no observations.")
+  stopifnot(response$type=="error",grepl("could not verify",response$message),is.null(response$answer))
+  ask()
+  respond(bad_kind)
+  respond(call("search_records",object(domain="events",group_id=h11,kind="observe")))
+  stopifnot(payload()$total_records==0L)
+  respond(text="There are no observations.")
+  stopifnot(response$type=="answer",!response$partial)
   ask("Which of these?")
   respond(text="Which group do you mean?")
   stopifnot(response$type=="answer",!length(response$references))
@@ -165,6 +179,11 @@ test_ai_loop <- function() {
   results <- Filter(function(m) m$role=="tool",last$messages)
   stopifnot(length(results)==2L,sum(nchar(ai_values(results,"content")))<=110L,
     all(vapply(results,function(m) is_object(decode(m$content)),TRUE)),is.null(last$tools))
+  respond(text="No records.")
+  stopifnot(response$type=="error",grepl("could not verify",response$message))
+  assistant <- setup()
+  ask()
+  respond(note)
   respond(text=strrep("X",6100L))
   stopifnot(response$partial,nchar(response$answer)==6000L)
 

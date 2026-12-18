@@ -8,9 +8,10 @@ import time
 def model_reply(request):
     if not request.get("tools"):
         return {"content": f"Synthetic reply from {request['model']}."}
-    tools = {entry["function"]["name"] for entry in request["tools"]}
-    assert tools == {"list_cultures", "search_records", "get_culture_history",
-                     "get_reference_data", "get_review_snapshot"}
+    tools = {entry["function"]["name"]: entry["function"] for entry in request["tools"]}
+    assert set(tools) == {"list_cultures", "search_records", "get_culture_history",
+                          "get_reference_data", "get_review_snapshot"}
+    assert "group_id" in tools["list_cultures"]["parameters"]["properties"]
     messages = request["messages"]
     current = next(m for m in reversed(messages) if m["role"] == "user")
     context = json.loads(current["content"])
@@ -20,27 +21,39 @@ def model_reply(request):
         return {"content": "H11, H13 and", "finish_reason": "length"}
     if context["question"] == "Private question":
         return {"content": "Private reply"}
-    latest = context["question"] == "When was this group last observed?"
+    latest = context["question"] in ("When was this group last observed?", "When was H11 last observed?")
+    invalid_kind = context["question"] == "Check for observations."
     if messages[-1]["role"] == "tool":
         assert messages[-1]["tool_call_id"] == "lookup"
-        groups = json.loads(messages[-1]["content"])["cultures"]
-        group = next(g for g in groups if g["id"] == context["page"]["group_id"])
+        result = json.loads(messages[-1]["content"])
+        if invalid_kind:
+            assert result["field"] == "kind" and "observe" in result["error"]
+            return {"content": "No observations found."}  # Cultr must reject this unsupported claim.
+        groups = result["cultures"]
         if latest:
+            group, = groups
             date = group["last_observed_at"][:10]
             pct = group["last_confluence_pct"]
             if request["model"] == "fast":
                 return {"content": f"{group['label']} was last observed on {date} at {pct}% confluence."}
             return {"content": f"The latest observation for {group['label']} recorded {pct}% on {date}."}
+        group = next(g for g in groups if g["id"] == context["page"]["group_id"])
         previous = [m["content"] for m in messages if m["role"] == "assistant" and m.get("content")]
         return {"content": " then ".join(previous + [group["label"]])}
     if context["question"] == "Create a draft.":
         name = "preview_operation"
         args = {"operation": {"kind": "register_cell_line", "name": "Unwanted draft"}}
+    elif invalid_kind:
+        name = "search_records"
+        args = {"domain": "events", "kind": "observation"}
+    elif latest:
+        name = "list_cultures"
+        args = ({"search": "H11"} if "H11" in context["question"]
+                else {"group_id": context["page"]["group_id"]})
+        args.update(status="all", fields=["id", "label", "last_observed_at", "last_confluence_pct"])
     else:
         name = "list_cultures"
         args = {"search": "H1", "fields": ["id", "label"]}
-        if latest:
-            args["fields"] += ["last_observed_at", "last_confluence_pct"]
     return {"content": None, "tool_calls": [{"id": "lookup", "type": "function",
             "function": {"name": name, "arguments": json.dumps(args)}}]}
 

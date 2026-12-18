@@ -4,6 +4,8 @@ Ask Cultr is an optional, read-only assistant for finding and comparing records.
 
 ## M14-1 · Shared record lookup
 
+For “When was this group last observed?”, use `list_cultures` with the page's `group_id` and `status="all"`. Request `id` and `label` for the History link, plus `last_observed_at` and the relevant reading. These values include corrections and observations inherited across splits. If only a name is available, check exact matches and clarify any ambiguity. Stop once the requested facts are verified.
+
 Start with “Which HEK groups did I work on last month?” Search by the performed date in the lab time zone, including ended and archived groups. A group started earlier can qualify. A scheduled task or a later correction alone does not count as work. Keep the existing culture start filters for questions about when a culture started.
 
 For “What is H01 called now?”, search current and former labels with `list_cultures`. Match the group ID to `previous_label` and `replacement_label` in event results. A name can be reused after Archive, so distinguish matches by ID and date. Ask Cultr can explain a rename. To change a label, use **More actions → Regroup** or the [MCP write workflow](mcp.md).
@@ -34,7 +36,7 @@ The [server](../../src/ai_loop.R) accepts only the five [read tools](../../src/a
 
 Each question allows five search rounds, 12 tool calls and 90 seconds of processing. Results are limited to 8,000 characters per call and 24,000 in total. Oversized results return a suggestion to narrow the query. A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
 
-Warnings remain visible if a later search succeeds on a different topic or the provider cuts an answer short. Cultr skips interrupted tool requests, even if their arguments look complete.
+If every lookup fails, Cultr reports that it could not verify the records. A successful search can return zero matches. Warnings remain visible if a later search succeeds on a different topic or the provider cuts an answer short. Cultr skips interrupted tool requests, even if their arguments look complete.
 
 **Context check.** The [browser scenario](../../tests/ai_ask.mjs) asks about H11, navigates to H13 before approval and follows up from H13. The [loop tests](../../tests/test_ai_loop.R) re-read a corrected note, reject a requested write and check repeated queries, size limits, timeout and cancellation.
 

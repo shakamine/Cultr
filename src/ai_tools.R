@@ -49,9 +49,11 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
     if (name=="search_records" && !is.null(domain) && domain %in% c("stocks","samples"))
       args$fields <- as.list(c("id",search_defaults[[domain]],"group_label"))
   }
-  # These three tools have no count. A full page may have a successor.
-  pages <- switch(name,list_cultures="cultures",get_culture_history="events",
-                  get_reference_data=c("cell_lines","vessels","frozen_stocks"))
+  # A full page may have a successor unless the query targets a single ID.
+  pages <- switch(name,
+    list_cultures=if (is.null(args[["group_id"]])) "cultures",
+    get_culture_history="events",
+    get_reference_data=c("cell_lines","vessels","frozen_stocks"))
   if (length(pages) && !"limit" %in% names(args)) args$limit <- if (name=="list_cultures") 20L else 5L
   tryCatch({
     result <- dispatch_read_tool(db,name,args)
@@ -63,6 +65,7 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
     if (nchar(content)>max_chars) {
       hint <- switch(name,
         list_cultures="Request fewer fields or a smaller limit.",
+        get_culture_history="Use a smaller limit for history or list_cultures with group_id for the latest reading.",
         search_records="Try summary_only, fewer fields or a smaller limit.",
         get_review_snapshot="Try summary_only, fewer groups or a smaller limit.",
         "Use a smaller limit or search_records with selected fields.")
