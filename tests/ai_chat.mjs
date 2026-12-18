@@ -1,5 +1,45 @@
 import assert from 'node:assert/strict';
 
+const markdown = [
+  '# Weekly summary',
+  'Both groups have **recent** observations. The values are *estimates*.',
+  '', '## Latest readings',
+  '| Group | Confluence | Observed | Passage | Vessels | Status |',
+  '| :--- | ---: | --- | ---: | ---: | --- |',
+  '| H11 | 65% | Monday | 3 | 2 | Active |',
+  '| H13 | 50% | Tuesday | 4 | 1 | Active |',
+  '', '### Notes', '- H11 was observed first.', '- H13 was observed next.',
+  '', '#### Timeline', '1. Monday', '2. Tuesday',
+  '', '##### Field', 'Use `group_id`.',
+  '', '###### Example', '```text', 'H11 < H13', '**literal**', '```',
+  '', '<img src="/ask-markdown-html"> <button data-ask-group="fake">History</button>',
+  '', '[History](/ask-markdown-link) ![Chart](/ask-markdown-image)'
+].join('\n');
+const repeat = 'Repeat this text.\n'+markdown;
+
+async function checkMarkdown(panel) {
+  const bubble = panel.locator('.ask-turn .ask-bubble');
+  assert.equal(await bubble.textContent(),repeat);
+  assert.equal(await bubble.locator('*').count(),0);
+  const answer = panel.locator('.ask-answer');
+  const texts = selector => answer.locator(selector).allTextContents();
+  for (const level of [1,2,3,4,5,6])
+    assert.equal(await answer.locator('h'+level).count(),1);
+  assert.deepEqual(await texts('strong'),['recent']);
+  assert.deepEqual(await texts('em'),['estimates']);
+  assert.deepEqual(await texts('ul li'),['H11 was observed first.','H13 was observed next.']);
+  assert.deepEqual(await texts('ol li'),['Monday','Tuesday']);
+  assert.deepEqual(await texts('p code'),['group_id']);
+  assert.equal((await answer.locator('pre code').textContent()).trim(),'H11 < H13\n**literal**');
+  assert.deepEqual(await texts('.ask-table table thead th'),
+    ['Group','Confluence','Observed','Passage','Vessels','Status']);
+  assert.deepEqual(await texts('.ask-table table tbody td:nth-child(2)'),['65%','50%']);
+  assert.equal(await answer.locator('a,img,button,[href],[src],[data-ask-group]').count(),0);
+  assert.ok(await panel.evaluate(el => [el,el.querySelector('#ask_scroll')].every(
+    box => box.scrollWidth<=box.clientWidth+1)));
+  await answer.evaluate(el=>el.scrollIntoView({block:'start'}));
+}
+
 // Use the same controls a reader sees, including the History link on a phone.
 export async function exerciseChat(page,log,screenshot,local,remote) {
   const click = name => page.click('#ask_' + name);
@@ -195,10 +235,34 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await click('delete_all');
   assert.equal(await saved.count(),0);
   assert.equal(JSON.parse(await chats() || '[]').length,0);
+
+  // The fixture repeats the prompt verbatim. Only the reply should be formatted,
+  // including when the browser rebuilds the chat from the original text.
+  const requests = [];
+  const inspect = req => { if (req.url().includes('/ask-markdown-')) requests.push(req.url()); };
+  page.on('request',inspect);
+  await page.setViewportSize({width:1280,height:720});
+  await click('new');
+  await ask(repeat);
+  assert.equal(JSON.parse(await chats())[0].turns[0].answer,markdown);
+  await checkMarkdown(panel);
+  await screenshot('chat-markdown');
+  await page.setViewportSize({width:375,height:667});
+  await page.reload();
+  await page.locator('#inventory_title h1').waitFor();
+  await click('open');
+  await click('history');
+  await saved.click();
+  await checkMarkdown(panel);
+  assert.ok(await panel.locator('.ask-table').evaluate(el =>
+    el.scrollWidth>el.clientWidth && ['auto','scroll'].includes(getComputedStyle(el).overflowX)));
+  await screenshot('chat-markdown-phone');
+  page.off('request',inspect);
+  assert.deepEqual(requests,[]);
   await click('close');
   await page.setViewportSize({width:320,height:640});
   assert.ok(await page.locator('.mast-inner').evaluate(el=>el.getBoundingClientRect().right<=innerWidth &&
     el.querySelector('#help_open').getBoundingClientRect().right<=innerWidth));
   await page.setViewportSize({width:1280,height:720});
-  console.log('PASS: visible chat, model retry, History navigation, phone layout, private mode and chat deletion.');
+  console.log('PASS: visible chat, Markdown, model retry, History navigation, phone layout, private mode and chat deletion.');
 }

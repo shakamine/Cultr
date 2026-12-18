@@ -46,6 +46,10 @@ If every lookup fails, Cultr reports that it could not verify the records. A suc
 
 Open **Ask Cultr** from the header. The [chat panel](../../src/ai_chat.js) appears on the right on desktop, with a full-screen toggle. Narrow screens start full screen. Selecting an example fills the question box. Send with the arrow or press Enter on desktop. Shift+Enter adds a line.
 
+Replies support headings, emphasis, lists, block quotes, inline code, code blocks and pipe tables. Scroll a wide table sideways or expand the panel. Questions stay plain text. Chat history stores the original reply and applies the same formatting when reopened.
+
+The [renderer](../../src/ai_markdown.js) uses the bundled [Marked 17.0.5](../../src/assets/marked-17.0.5/LICENSE.md) lexer only when AI is enabled. It builds supported elements directly in the browser. Raw HTML stays text, and model-supplied links and images display only their labels.
+
 Use a History button below an answer to open the original group. Cultr builds these buttons from verified query results. A group whose label was reused still opens by its original ID. A missing ID produces a notice. On desktop, the chat stays beside History and follow-up questions use the open group's context. On a phone, the chat stays below History. **Expand chat** returns to the conversation and any unsent draft.
 
 **Retry** asks the same question again using the original page. **Try another model** does this with a one-time selection. Both keep earlier answers. **New chat** clears the active conversation. The [browser history](../../src/ai_history.js) stores the ten most recently updated conversations per app and supports individual and bulk deletion. History is on by default. Switching it off starts a fresh chat held only in the current tab. Switching it back on starts another fresh chat without saving the private exchanges. Previously saved chats remain available until deleted or evicted.

@@ -4,11 +4,11 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 - **Lightweight and simple** — Log routine work in a few fields. Cultr runs in R Shiny and stores records in a single SQLite database.
 - **Desktop and mobile** — Check the same cultures, add observations and update plans in a browser on your PC or phone.
-- **AI integration** — [Ask Cultr](#ai-integration) about your records in the app or connect Codex to the built-in MCP server.
+- **AI integration** — [Ask Cultr](#ai-integration) to compare records in a table and open the source histories, or connect Codex to the built-in MCP server.
 
 <p>
-  <img src="docs/demo/cultures.png" width="81%" align="top" alt="Four demo groups in Current cultures with readings, last feed and active treatment duration">
-  <img src="docs/demo/phone.png" width="16%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
+  <img src="docs/demo/cultures.png" width="79%" align="top" alt="Four demo groups in Current cultures with readings, last feed and active treatment duration">
+  <img src="docs/demo/phone.png" width="18%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
 </p>
 
 ## From records to plans
@@ -20,57 +20,74 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 - **Data** — Export JSON or Markdown, make automatic or manual backups, and restore in Shiny.
 
 <details>
-<summary>More screenshots · Desktop and phone</summary>
+<summary>History and lineage · Desktop and phone</summary>
 
 **Group details**
 <p>
-  <img src="docs/demo/history.png" width="77%" align="top" alt="H13 with the current groups on the left, one active treatment and its history on the right">
-  <img src="docs/demo/history-phone.png" width="20%" align="top" alt="H13 on a phone with recording actions and a link back to Current cultures">
+  <img src="docs/demo/history.png" width="79%" align="top" alt="H13 with the current groups on the left, one active treatment and its history on the right">
+  <img src="docs/demo/history-phone.png" width="18%" align="top" alt="H13 on a phone with recording actions and a link back to Current cultures">
 </p>
 
 **Lineage timeline**
 <p>
-  <img src="docs/demo/lineage.png" width="78%" align="top" alt="Timeline of H10 branching into H11 and H12, with confluence readings along each branch">
-  <img src="docs/demo/lineage-phone.png" width="19%" align="top" alt="Family timeline on a phone with H13 selected">
+  <img src="docs/demo/lineage.png" width="77%" align="top" alt="Timeline of H10 branching into H11 and H12, with confluence readings along each branch">
+  <img src="docs/demo/lineage-phone.png" width="21%" align="top" alt="Family timeline on a phone with H13 selected">
 </p>
 
 **Family tree**
 <p>
-  <img src="docs/demo/tree.png" width="78%" align="top" alt="Family tree showing H13, its ancestors and related branches">
-  <img src="docs/demo/tree-phone.png" width="19%" align="top" alt="H13 in Family tree on a phone">
+  <img src="docs/demo/tree.png" width="77%" align="top" alt="Family tree showing H13, its ancestors and related branches">
+  <img src="docs/demo/tree-phone.png" width="21%" align="top" alt="H13 and its ancestors H11 and H10 in the phone view">
 </p>
 
-**Compare · Adherent cultures**
+</details>
+
+<details>
+<summary>Growth comparisons · Desktop and phone</summary>
+
+**Adherent cultures**
 <p>
-  <img src="docs/demo/compare.png" width="77%" align="top" alt="Confluence for H11 and three past groups aligned by days since start">
-  <img src="docs/demo/compare-phone.png" width="20%" align="top" alt="The same confluence comparison on a phone">
+  <img src="docs/demo/compare.png" width="73%" align="top" alt="Confluence for H11, H01, H02 and H03 aligned by days since start">
+  <img src="docs/demo/compare-phone.png" width="25%" align="top" alt="The same confluence comparison on a phone">
 </p>
 
-**Compare · Suspension cultures**
+**Suspension cultures**
 <p>
   <img src="docs/demo/suspension.png" width="74%" align="top" alt="Live cells per mL in two suspension groups, C02 and C01, by elapsed day">
   <img src="docs/demo/suspension-phone.png" width="23%" align="top" alt="Total live cells for the same groups on a phone. C02 has no total on day 2 because its volume was left blank.">
 </p>
 
-**New schedule**
+</details>
+
+<details>
+<summary>Planning · Desktop and phone</summary>
+
+**Reuse records in a new schedule**
 <p>
-  <img src="docs/demo/editor.png" width="78%" align="top" alt="An editable three-item draft beside existing calendar entries">
-  <img src="docs/demo/editor-phone.png" width="19%" align="top" alt="Schedule preview on a phone showing draft and saved items">
+  <img src="docs/demo/editor.png" width="76%" align="top" alt="A three-item draft from H11 History beside existing calendar entries">
+  <img src="docs/demo/editor-phone.png" width="22%" align="top" alt="Schedule preview on a phone showing draft and saved items">
 </p>
 
 **Plans**
 <p>
-  <img src="docs/demo/plans.png" width="81%" align="top" alt="Two-week calendar with pending and completed items">
-  <img src="docs/demo/plans-phone.png" width="15%" align="top" alt="Two weeks of plans arranged vertically on a phone">
+  <img src="docs/demo/plans.png" width="80%" align="top" alt="Two-week calendar with pending and completed items">
+  <img src="docs/demo/plans-phone.png" width="17%" align="top" alt="Two weeks of plans arranged vertically on a phone">
 </p>
 
 </details>
 
 ## AI integration
 
-**Ask Cultr** searches your records and links answers to group histories. [Set up an OpenAI-compatible API](docs/reference/openai-compatible-api.md) with a local or hosted model. External models can receive questions and retrieved records.
+**Ask Cultr** searches your records and links answers to group histories. New replies and saved chats support Markdown, including tables. [Set up an OpenAI-compatible API](docs/reference/openai-compatible-api.md) with a local or hosted model. External models can receive questions and retrieved records.
 
-The Model Context Protocol (MCP) server starts with Shiny independently. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves. Try either option with the [demo](#demo).
+Example reply using the fictional H11 and H13 records from the [demo](#demo).
+
+<p>
+  <img src="docs/demo/ask.png" width="77%" align="top" alt="Ask Cultr beside H13 History, comparing the latest confluence readings for H11 (65%) and H13 (59%)">
+  <img src="docs/demo/ask-phone.png" width="21%" align="top" alt="The comparison table on a phone with buttons to open H11 and H13 History">
+</p>
+
+The **Model Context Protocol (MCP) server** starts with Shiny independently of Ask Cultr. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves.
 
 > Which HEK999 (Demo) groups are active in Cultr? Trace H13 back to its original group. Leave the records unchanged.
 

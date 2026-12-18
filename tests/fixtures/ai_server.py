@@ -26,6 +26,8 @@ def model_reply(request):
         return {"content": "H11, H13 and", "finish_reason": "length"}
     if context["question"] == "Private question":
         return {"content": "Private reply"}
+    if context["question"].startswith("Repeat this text.\n"):
+        return {"content": context["question"].split("\n", 1)[1]}
     if context["question"] == "How have live cells/mL changed in active suspension groups?":
         if messages[-1]["role"] != "tool":
             props = tools["list_cultures"]["parameters"]["properties"]

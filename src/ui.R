@@ -48,12 +48,13 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
   if (ai_enabled) {
     styles <- c(styles,"ai_settings","ai_chat")
-    scripts <- c(scripts,"ai_ask","ai_history","ai_chat","ai_settings")
+    scripts <- c(scripts,"ai_ask","ai_history","ai_markdown","ai_chat","ai_settings")
   }
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
       tags$link(rel="icon", type="image/png", href=app_icon),
       lapply(paste0("src/",styles,".css"), shiny::includeCSS),
+      if (ai_enabled) tags$script(src="cultr-assets/marked-17.0.5/marked.umd.js",defer=NA),
       lapply(paste0("src/",scripts,".js"), shiny::includeScript),
       tags$script(HTML("$(document).on('shiny:connected', async function() {
         try {

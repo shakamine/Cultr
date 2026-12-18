@@ -393,6 +393,8 @@ help_content <- function() {
           label("Send question"),". Try “Which groups did I observe last week?”"),
         p("Ask “How are my suspension cultures growing?” to compare dated readings for each active group. ",
           "Include a benchmark if you want an assessment."),
+        p("Ask for a table to compare groups. Scroll wide tables sideways or expand the chat. ",
+          "Saved replies keep their Markdown formatting."),
         p("Select a group in Cultures, Lineage or Compare and ask “When did I last feed this group?” ",
           "The question uses the page at Send. Open a group under ",label("History"),
           " in the answer to see the original record alongside the chat. On a phone, choose ",

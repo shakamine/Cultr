@@ -160,12 +160,12 @@ function cultrChat(client,models) {
   }
   el('alternate').onclick = () => alternate(el('switch').hidden);
 
-  // Model output is plain text. Only references returned by Cultr can open a record.
+  // Only verified references outside the formatted reply can open a record.
   function turnView(turn) {
     const box = node('article','ask-turn','');
     box.append(node('div','ask-bubble',turn.question),
       node('div','ask-author',turn.used+(turn.fallback?' · Fallback':'')),
-      node('div','ask-answer',turn.answer));
+      cultrAnswer(turn.answer));
     if (turn.partial) box.append(node('p','ask-warning',turn.message));
     if (turn.references?.length) {
       const links = node('div','ask-links','History');
