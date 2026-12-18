@@ -211,13 +211,16 @@ search_defaults <- list(
 
 read_catalog <- list(
   list_cultures = define_tool("list_cultures", paste(
-    "List active groups by default, newest observation first. All filters apply together before paging.",
+    "Read current group details and the latest observation, feed or treatment. Active groups by default, newest observation first.",
+    "Use group_id for an exact match and status='all' to include ended groups. All filters apply together before paging.",
+    "For the latest observation select fields id, label, last_observed_at, last_confluence_pct and/or last_live_cells_ml.",
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
     "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
     "recent_treatments shows the latest two Treat records. ongoing_treatments includes active Passage initial treatments. Use the returned IDs to end entries.",
-    "Use fields to return selected columns, e.g. label and passage. Use search_records for performed dates."),
-    c(list(search = string_field(description = "Substring of a current or former label, cell line, clone or location."),
+    "Use search_records for work within a date range."),
+    c(list(group_id = id_field,
+           search = string_field(description = "Substring of a current or former label, cell line, clone or location."),
            status = string_field(values = c("active","ended","all")),
            cell_line = string_field(), clone = string_field(),
            passage_min = int_field(0L), passage_max = int_field(0L),
@@ -231,6 +234,7 @@ read_catalog <- list(
   search_records = define_tool("search_records", paste(
     "Search one domain across all groups, including ended and archived groups. Use events for work performed,",
     "plans for scheduled items, corrections or voids for changes. Date bounds are inclusive lab days.",
+    "For observation events use kind='observe' and occurred_at for the performed date or time. For the latest reading use list_cultures.",
     "Filter a schedule by plan_id. Status applies to plans (pending, completed, canceled) or stocks (available, exhausted).",
     "Start with compact matches. summary_only returns the count and available field names.",
     "Use ids and fields for details, including note or excerpt. Shared transfers appear once, under the owner.",
@@ -241,7 +245,9 @@ read_catalog <- list(
            day_from=date_field,day_to=date_field,kind=string_field(),status=string_field(),
            cell_line=string_field(),clone=string_field(),fields=array_field(string_field(48L)),
            summary_only=list(type="boolean")),page_fields),"domain"),
-  get_culture_history = define_tool("get_culture_history", "Read this branch's events oldest first (order asc) or newest first (desc). Includes earlier history across splits. history_group_id marks the branch and group_id owns the event.",
+  get_culture_history = define_tool("get_culture_history", paste(
+    "Read detailed events for this branch, oldest first (order asc) or newest first (desc). For the latest observation use list_cultures.",
+    "Start with limit=5. Includes earlier history across splits. history_group_id marks the branch and group_id owns the event."),
     c(list(group_id = id_field,order=string_field(values=c("asc","desc"))), page_fields), "group_id"),
   get_reference_data = define_tool("get_reference_data", "Read pages of masters, frozen stocks (including exhausted stocks), units and supported operations.",
     page_fields),

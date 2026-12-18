@@ -155,6 +155,9 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       if (!isTRUE(r$ok)) invalid("ai",r$error)
       batch <- r$message$tool_calls
       if (!length(batch)) {
+        # A failed read never proves that the group has no records.
+        if (length(pending) && length(pending)==length(seen))
+          invalid("ai","Search failed. Cultr could not verify the requested records. Try a narrower question.")
         answer <- r$message$content
         if (!scalar_text(answer) || !nzchar(trimws(answer))) invalid("ai","The model returned no answer.")
         warnings <- c(problem,

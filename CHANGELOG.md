@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.4.1 · Latest observations in Ask Cultr
+
+- Ask Cultr can look up the open group's latest reading directly, including corrections and observations inherited across splits. The same exact `group_id` filter is available in MCP through `list_cultures`.
+- Unsupported event kinds now return a validation error. If every lookup fails, Ask Cultr reports that the records could not be verified.
+
 ## 5.4.0 · Compact edit previews
 
 - Compare changed fields side by side in **Preview edit**. Each changed destination has its own heading. Added and removed destinations show their full contents.

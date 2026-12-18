@@ -15,11 +15,17 @@ test_search_records <- function() {
   reject <- function(expr,field) {
     err <- tryCatch(force(expr),cultr_error=identity)
     stopifnot(inherits(err,"cultr_error"),err$code=="VALIDATION_ERROR",err$field==field)
+    err
   }
   for (domain in names(search_defaults)) {
     empty <- lookup(domain)
     stopifnot(empty$total_records==0L,identical(empty$records,list()))
   }
+  # An unsupported event kind is distinct from a valid search with no matches.
+  bad_kind <- reject(lookup(kind="observation",summary_only=TRUE),"kind")
+  stopifnot(grepl("observe",bad_kind$message,fixed=TRUE),lookup(kind="end_treatment")$total_records==0L)
+  for (kind in c("task","correct","void","register_vessel","edit_cell_line"))
+    reject(lookup(kind=kind),"kind")
   line <- save("register_cell_line",name="Demo line",clone="Alpha")$entity_id
   vessel <- save("register_vessel",name="Dish",unit="dish")$entity_id
   register <- function() save("register_group",label="G01",cell_line_id=line,vessel_id=vessel,
@@ -40,6 +46,9 @@ test_search_records <- function() {
     reject(dispatch_read_tool(db,tool),"tool")
   compact <- dispatch_read_tool(db,"list_cultures",object(fields=list("id","label")))
   stopifnot(identical(compact$cultures,list(list(id=current,label="G01"))))
+  archived <- mcp("list_cultures",object(group_id=id,status="all",fields=list("id","last_confluence_pct")))
+  stopifnot(identical(archived$cultures,list(list(id=id,last_confluence_pct=0))))
+  stopifnot(lookup(kind="Observe")$records[[1]]$id==reading,lookup("plans",kind="task")$total_records==2L)
 
   filters <- object(domain="events",search="g01",day_from="2026-03-01",day_to="2026-03-31",
                     cell_line="DEMO LINE",clone="alpha")

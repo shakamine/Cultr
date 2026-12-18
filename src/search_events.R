@@ -6,7 +6,13 @@ search_transfers_sql <- "participants AS (
     SELECT event_id,child_id,relation='passage' FROM group_relations WHERE relation!='thaw'
   )"
 
+search_event_kinds <- setdiff(names(operation_schemas),
+  c("register_cell_line","register_vessel",reference_edits,"correct","void"))
+
 search_event_rows <- function(db,a) {
+  if (!is.null(a$kind) && !tolower(a$kind) %in% search_event_kinds)
+    invalid("kind",paste0('Unsupported event kind. Use "observe" for observations. Valid kinds are ',
+                          paste(search_event_kinds,collapse=", "),"."))
   rows <- query(db,paste0("WITH ",search_transfers_sql,", linked AS (
       SELECT p.event_id,
         group_concat(g.id,', ' ORDER BY g.rowid) AS linked_group_ids,
