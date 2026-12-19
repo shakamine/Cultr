@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.6.0 · Current cultures and Passage
+
+- Open **…** beside Feed and Passage in Grid or List for other group actions. Until the first observation, the reading area shows the seeding density from Passage when available.
+- Enter a suspension destination's target in **Live cells/mL**. Preview and History show density per mL for suspension and per cm² for adherent cultures. The total collected volume remains a separate field.
+- New Passage destinations carry active treatments with their original start dates. End each treatment independently on any branch.
+- Frozen stock lists the newest freezes first. Ended cultures sorts by end date, newest first by default.
+- Lineage shows Medium change by default. Combined freezes have a separate marker. Dotted blue links mark Freeze and Thaw, and Split uses solid lines.
+
 ## 5.5.0 · Markdown in Ask Cultr
 
 - Read headings, emphasis, lists, quotes, code and tables in new replies and saved chats. Wide tables scroll horizontally within the answer.

@@ -18,12 +18,13 @@ $(function () {
       const freezes = new Map();
       for (const point of track.querySelectorAll('.lineage-point')) {
         const kind = point.dataset.lineageEvent;
-        const x = parseFloat(point.style.left) * width / 100;
         const prior = previous.get(kind);
         point.title = markerTitle(point);
         point.classList.remove('compact', 'merged');
         delete point.dataset.count;
-        if (prior && x - prior.x < 21) {
+        // The displayed stock can sit to the right of its transfer time.
+        const x = kind === 'freeze' ? point.offsetLeft : parseFloat(point.style.left) * width / 100;
+        if (prior && Math.abs(x - prior.x) < 21) {
           point.classList.add('merged');
           prior.point.dataset.count = String(++prior.count);
           prior.point.title += '\n' + point.title;
@@ -39,7 +40,7 @@ $(function () {
           }
           previous.set(kind, {x, point, count: 1, right:left ? 8 : span});
         }
-        if (kind === 'freeze') freezes.set(point.dataset.stockId, previous.get(kind).point.style.left);
+        if (kind === 'freeze') freezes.set(point.dataset.stockId, previous.get(kind).point);
       }
       // Merged stocks share the visible marker on this parent only. The
       // right edge stays at the child's entry time as the chart resizes.
@@ -47,7 +48,10 @@ $(function () {
         const lane = track.closest('.lineage-lane').dataset;
         const id = lane.lineageGroup || lane.endedId;
         for (const link of chart.querySelectorAll('.lineage-link.thaw[data-parent-id="' + id + '"]')) {
-          link.style.left = freezes.get(link.dataset.stockId);
+          const point = freezes.get(link.dataset.stockId);
+          if (!point) continue;
+          link.style.left = point.style.left;
+          link.classList.toggle('from-branch', point.classList.contains('stock-branch'));
         }
       }
     }

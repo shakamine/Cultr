@@ -134,6 +134,7 @@ impact_ui <- function(impact,show_ids=FALSE,zone=display_zone()) {
       if (metric=="Volume per vessel") return(seed_volume(x))
       if (i$metric=="Culture start") return(local_time(x,zone,disambiguate=TRUE))
       if (i$metric=="Live cells per cm²") return(cell_density(x))
+      if (i$metric=="Live cells per mL") return(cell_density(x,"mL"))
       if (i$metric=="Live cells per unit") return(cell_count(x))
       x %||% "—"
     }
@@ -196,7 +197,7 @@ edit_detail_rows <- function(title,old,new,zone,f,kind) {
   display <- function(row,key) {
     if (key=="seeding" && !is.null(row$mode)) {
       if (row$mode=="ratio") return(if (is.null(row$dose)) "Split ratio (empty)" else paste0("1:",row$dose))
-      return(tagList(cell_count(row$dose),paste0(" live cells/",unit(row))))
+      return(tagList(cell_count(row$dose),paste0(" live cells/",if (row$mode=="live_cells_ml") "mL" else unit(row))))
     }
     value <- row[[key]]
     if (is.null(value) || identical(value,"")) return("(empty)")

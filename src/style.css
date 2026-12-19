@@ -184,11 +184,12 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 .more-actions { position: relative; }
 .more-actions summary { list-style: none; }
 .more-actions summary::after { content: ' ▾'; }
-.more-actions > .actions { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); width: 215px;
+.more-actions > .actions { position: absolute; z-index: 5; right: 0; top: calc(100% + 4px); }
+.more-actions > .actions, .card-menu { width: 215px;
   padding: 5px; gap: 1px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); box-shadow: 0 4px 14px var(--shadow); }
-.more-actions button { width: 100%; justify-content: flex-start; gap: 10px; border-color: transparent; }
-.more-actions button svg { color: var(--teal); }
-.more-actions button:hover, .more-actions button:focus { background: var(--tint); border-color: transparent; }
+:is(.more-actions,.card-menu) button { width: 100%; justify-content: flex-start; gap: 10px; border-color: transparent; }
+:is(.more-actions,.card-menu) button svg { color: var(--teal); }
+:is(.more-actions,.card-menu) button:is(:hover,:focus) { background: var(--tint); border-color: transparent; }
 .table-scroll { min-width: 0; max-width: 100%; overflow: auto; }
 /* Shiny replaces the table on selection. Keep scrolling on its stable parent. */
 #current_table { max-height: max(280px, calc(100dvh - 230px)); overflow: auto; }

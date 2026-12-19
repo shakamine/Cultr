@@ -156,7 +156,8 @@ export_transfer <- function(e, groups, group_ids, fields) {
     a <- ch$allocations[[i]]
     if (fields$treatment && isTRUE(a$ongoing)) dest$ongoing <- TRUE
     amounts <- export_scalars(a,c("mode","dose","fraction_per_unit","ml_per_unit","live_per_unit","live_per_cm2"))
-    if (!is.null(a$dose)) amounts$live_basis <- if (a$mode=="live_cells") "target" else "from_count"
+    if (identical(a$culture_mode,"suspension")) amounts$live_per_ml <- allocation_density(a)
+    if (!is.null(a$dose)) amounts$live_basis <- if (a$mode=="ratio") "from_count" else "target"
     c(dest,export_conditions(group,fields),amounts)
   })
   out
@@ -274,9 +275,9 @@ export_field_definitions <- function() list(
   rename_only="Only a source label change applies to the selected branch. The recorded kind and ID identify the original transfer. Its other destinations and notes are omitted.",
   measurement="Recorded counter inputs. concentration is live or total cells/mL per count_mode. viability_pct is percent. uncorrected_dilution is a multiplier. consumed_ml is the volume used for counting.",
   counts="Derived live, total and dead counts. Names ending in _cells_ml use cells/mL and _cells cover the full suspension. At Passage, 'Total source' is the measured live count for the whole harvest before allocation (measurement.counts.live_cells).",
-  dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, the target live cells per vessel.",
+  dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, target live cells per vessel. In live_cells_ml mode, target live cells per mL.",
   live_basis="recorded means entered at registration, target means intended dose, from_count means derived from a count when available.",
-  live_per_unit="Live cells per destination vessel. live_per_cm2 is derived cells per square centimeter. fraction_per_unit and ml_per_unit are the derived pool fraction and mL per vessel.",
+  live_per_unit="Live cells per destination vessel. live_per_cm2 is the adherent seeding density. live_per_ml is the suspension seeding density. fraction_per_unit and ml_per_unit are the derived pool fraction and mL per vessel.",
   volume_ml="Recorded suspension or collected volume in mL. Display units such as uL (microliters) do not rescale stored mL or correction values.",
   vials="Vials frozen or used at thaw. A freeze can record well equivalents (wells_per_vial) with confluence_pct.",
   cells_per_vial="Cells per vial recorded at freezing or read from the vial label at thaw. A measurement of the full suspension is recorded separately.",

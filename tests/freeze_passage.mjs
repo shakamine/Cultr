@@ -90,7 +90,25 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await click('commit');
   await tap('.saved-notice [data-saved-view]');
   await selected('Combined');
+  // The Passage destination must show both outputs before the first Thaw.
+  await tap('#group_lineage');
+  const freeze = page.locator('#lineage_view .lineage-point.stock-branch');
+  await freeze.waitFor();
+  assert.equal(await page.locator('.lineage-link.thaw').count(),0);
+  for (const width of [320,initialSize.width]) {
+    await page.setViewportSize({...initialSize,width});
+    assert.ok(await freeze.evaluate(mark=>{
+      const end = mark.parentElement.querySelector('.lineage-life').getBoundingClientRect();
+      const icon = mark.getBoundingClientRect();
+      const line = getComputedStyle(mark,'::before');
+      return line.borderTopStyle==='dotted' && parseFloat(line.width)>8 &&
+        Math.abs(icon.left + parseFloat(line.left) - end.right)<1 &&
+        Math.abs(icon.top + icon.height/2 - end.top - end.height/2)<1 && icon.right<=innerWidth;
+    }),'separate Freeze marker connected to the source endpoint at '+width);
+  }
+  await tap('#group_history');
   const entry=page.locator('#details [data-event-kind=passage]');
+  await entry.waitFor();
   const headline=entry.locator('.history-headline');
   assert.match(await entry.innerText(),/Freeze & Passage/);
   assert.match(await headline.innerText(),/160 live cells\/dish \(target\).*Total source · 200 live cells/);

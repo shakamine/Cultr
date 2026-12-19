@@ -21,6 +21,37 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
       'active ' + mode + ' view');
     assert.equal(await page.locator('#culture_view [aria-pressed=true]').count(),1);
   }
+  async function checkCardMenu(label,actions,ongoing=true) {
+    const more = page.getByRole('button',{name:'More actions for '+label,exact:true});
+    const menu = page.locator('#card_menu');
+    const modal = page.locator('#shiny-modal');
+    await more.click();
+    await menu.waitFor();
+    assert.equal(await menu.locator('strong').textContent(),label);
+    assert.equal(await menu.getByRole('button',{name:'End treatment'}).isVisible(),ongoing);
+    assert.ok(await menu.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      const button=document.querySelector('.card-more[aria-expanded=true]').getBoundingClientRect();
+      return r.left>=0 && r.top>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+        (r.bottom<=button.top || r.top>=button.bottom) && el.scrollWidth<=el.clientWidth+1;
+    }),'menu fits the viewport');
+    await screenshot('more-actions-'+label);
+    await page.keyboard.press('Escape');
+    assert.ok(await menu.isHidden());
+    assert.ok(await more.evaluate(el=>el===document.activeElement));
+    await more.click();
+    await page.mouse.click(3,3);
+    assert.ok(await menu.isHidden());
+    for (const name of actions) {
+      await more.click();
+      await menu.getByRole('button',{name,exact:true}).click();
+      await modal.locator('.modal-title').filter({hasText:name+' · '+label}).waitFor();
+      assert.ok(await menu.isHidden());
+      assert.ok(await page.locator('#inventory_page').isVisible());
+      await modal.getByRole('button',{name:'Cancel',exact:true}).click();
+      await modal.waitFor({state:'detached'});
+    }
+  }
   async function checkLayout(width,height,name) {
     await page.setViewportSize({width,height});
     await until('window.innerWidth===' + width,'viewport width ' + width);
@@ -203,7 +234,8 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await until(selected(g04) + ' && ' + ordered(newest),'selection and order carried into grid');
   assert.equal(await evaluate(visible(cards+'.chosen .card-condition time')),false);
   assert.equal(await page.locator(cards+' .card-observation').count(),4);
-  assert.equal(await page.locator(cards+' .card-actions button').count(),8);
+  assert.equal(await page.locator(cards+' .card-actions [data-quick-action=feed] + [data-quick-action=passage] + .card-more').count(),4);
+  await checkCardMenu('G01',['Regroup','Treat','End treatment','Freeze','Harvest cells','Collect supernatant','End']);
   assert.doesNotMatch(await page.locator('#current_table').innerText(),/representative|Time since start|Fixture alpha/i);
   assert.ok(await page.locator(cards+'.chosen [data-quick-action=observe]').isEnabled(),
     'a first observation is available without a prior record');
@@ -229,12 +261,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.equal(await page.locator('#current_table .chosen .treatment-age').innerText(),ages[0]);
   assert.equal(await page.locator('#current_table [data-quick-action=observe]').count(),4);
   assert.equal(await page.locator('#current_table td[data-column="Last feed"]').count(),4);
+  await checkCardMenu('G03',['Collect supernatant']);
   await view('grid');
   await until(selected(g03),'return to same card');
   await checkLayout(1366,768,'desktop-grid');
   await checkLayout(798,684,'tablet-grid');
   await checkLayout(390,844,'phone-grid');
   await checkLayout(320,640,'small-phone-grid');
+  await checkCardMenu('G04',['Note'],false);
   // Use a real pointer in the body of the last card, outside its label.
   await page.locator(cards+':last-child .card-facts').click({position:{x:15,y:6}});
   await until(detail+'==='+JSON.stringify(g04)+' && '+visible('#action_note'),'click the card body');
@@ -253,6 +287,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
       return row && row.top >= viewport.top && row.bottom <= viewport.bottom;
     })()`, 'selected label within ' + mode + ' scroll area');
     if (mode === 'list') {
+      await checkCardMenu('G02',['Regroup','End']);
       const panel = page.locator('#current_table');
       const pick = async id => {
         const button = panel.locator('[data-culture-id="'+id+'"]');
@@ -341,4 +376,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await until(recordedTime + '==="2026-12-28"','removed time without losing the date');
   await back();
   await until(latest + '?.dateTime==="2026-12-28"','removed time from card');
+
+  // The previous History selection is G01. Record from a different row.
+  await view('list');
+  await page.getByRole('button',{name:'More actions for G02'}).click();
+  await page.locator('#card_menu').getByRole('button',{name:'Note',exact:true}).click();
+  await fill('note','From the G02 inventory menu');
+  await saveDirect();
+  assert.ok(await page.locator('#inventory_page').isVisible());
+  await openGroup('G02');
+  await page.locator('#details .history-item').filter({hasText:'From the G02 inventory menu'}).waitFor();
 }

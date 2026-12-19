@@ -23,6 +23,7 @@
     search: 'Filter this inventory by group label, cell line, clone or location.',
     stock_search: 'Filter by stock label, cell line, source group or storage location.',
     culture_sort: 'Choose the order of groups in both the list and grid.',
+    ended_sort: 'Order ended cultures by end date, last observation, time since start or group label.',
     group_by_lineage: 'Group active cultures by the most recent Thaw or registration.',
     ended_view: 'See the full list or trace transfers between groups that ended in a calendar window.',
     ended_month: 'Choose the last month. Only months with matching ended cultures appear.',
@@ -76,9 +77,10 @@
     extra_parents: 'Select other source groups that contributed to the same suspension.',
     add_output: 'Add a new group on a separate tab and keep the entries on this tab.',
     remove_output: 'Remove only the current tab and its entries from this draft.',
-    mode: 'Describe the amount per destination vessel by split ratio or target live cell count.',
+    mode: 'Choose a split ratio, a target per vessel or a target per mL for a suspension culture.',
     ratio: 'Enter the denominator. A value of 4 represents one quarter of an average source vessel per destination vessel.',
     cells: 'Target number of live cells for each vessel in this destination.',
+    density: 'Target live cells per mL in the destination. Volume per vessel determines the corresponding cell count.',
     vials: 'Enter the number of frozen vials involved in this record.',
     storage_location: 'Freezer, box or position used to find the frozen stock.',
     vial_mode: 'Enter a cell count or well equivalents with confluence. Leave the fields blank if unknown.',
@@ -151,6 +153,7 @@
     'Requested dose': 'Split ratio or target live cell count entered for one destination vessel.',
     'Volume to seed': 'Calculated volume per destination vessel when the record has enough information.',
     'Live cells/cm²': 'Live cells per unit of documented growth area.',
+    'Live cells/mL': 'Live cell concentration in the suspension.',
     'Pool additional groups': hints.extra_parents,
     'Comparison candidates': 'Show or hide groups of the same cell line and clone as the reference.',
     'Match fields': 'Choose the equally weighted fields used to rank similar groups.',
@@ -264,8 +267,10 @@
       return 'Default medium volume per vessel. Observe starts with this volume until you record a reading.';
     if (key === 'edit_viability_pct' || (key === 'viability_pct' && control.closest('.suspension-reading')))
       return 'Optional percentage of live cells, from 0 to 100. The live cells/mL reading stays unchanged.';
-    if (key === 'dose') return control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value === 'ratio' ?
-      hints.ratio : hints.cells;
+    if (key === 'dose') {
+      const mode = control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value;
+      return mode === 'ratio' ? hints.ratio : mode === 'live_cells_ml' ? hints.density : hints.cells;
+    }
     if (key.startsWith('harvest_')) return hints.harvested;
     if (key.startsWith('plan_assign_')) return 'Choose the new group for pending follow-ups or keep the planned assignment.';
     if (key.startsWith('plan_route_')) return 'Decide what happens to this pending item when the record is saved.';

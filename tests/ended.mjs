@@ -5,9 +5,35 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   const list = page.locator('#current_table');
   const row = name => list.locator('tbody tr').filter({has:page.locator('[data-culture-id]').filter({hasText:name})});
   const modal = page.locator('#shiny-modal');
+  const activeSort = page.locator('#culture_sort');
+  const endedSort = page.locator('#ended_sort');
+  const order = labels => page.waitForFunction(expected=>
+    Array.from(document.querySelectorAll('#current_table tbody [data-culture-id]'),b=>b.textContent).join()===expected.join(),labels);
+  const newest = ['From B','G03','G04','G05','G02','G01','Earlier'];
+  const oldest = ['Earlier','G01','G02','G03','G04','G05','From B'];
   await list.locator('[data-culture-id]').first().waitFor();
+  await activeSort.selectOption('label_asc');
   await fill('inventory','ended');
   await list.locator('td[data-column="Ended"]').first().waitFor();
+  assert.ok(await activeSort.isHidden());
+  assert.equal(await endedSort.inputValue(),'end_date_desc');
+  assert.deepEqual(await endedSort.locator('option').allTextContents(),[
+    'End date · newest first','End date · oldest first',...await activeSort.locator('option').allTextContents()
+  ]);
+  await order(newest);
+  await endedSort.selectOption('end_date_asc');
+  await order(oldest);
+  await fill('search','G0');
+  await order(oldest.slice(1,-1));
+  await fill('search','');
+  await order(oldest);
+  await fill('inventory','active');
+  await list.locator('.culture-card').first().waitFor();
+  assert.equal(await activeSort.inputValue(),'label_asc');
+  assert.equal(await activeSort.locator('option[value^=end_date]').count(),0);
+  await fill('inventory','ended');
+  await order(oldest);
+  assert.equal(await endedSort.inputValue(),'end_date_asc');
   assert.deepEqual(await list.locator('th').allTextContents(),
     ['Group / cell line','Ended','Operation','Destination / reason','View']);
   assert.equal(await row('G02').locator('time').innerText(),'2026-12-06 Sun');
@@ -20,6 +46,7 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   const lane = name => chart.locator('.lineage-lane').filter({has:page.locator('[data-culture-id]').filter({hasText:name})});
   await fill('ended_view','lineage');
   await lane('G02').waitFor();
+  assert.ok(await endedSort.isHidden());
   await page.locator('#ended_month option[value="2026-12"]').waitFor({state:'attached'});
   assert.equal(await page.locator('#ended_month').inputValue(),'2026-12');
   assert.equal(await lane('G02').locator('time').innerText(),'2026-12-06 Sun');
@@ -54,12 +81,20 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   await chart.waitFor();
   await fill('search','');
   await fill('ended_view','list');
-  await row('G01').waitFor();
+  await order(oldest);
+  await endedSort.selectOption('end_date_desc');
+  await order(newest);
   for (const width of [1280,360]) {
     await page.setViewportSize({width,height:850});
     assert.ok(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await screenshot('ended-'+width);
   }
+  await click('inventory_more');
+  await endedSort.selectOption('end_date_asc');
+  await order(oldest);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await screenshot('ended-sort-phone');
+  await click('inventory_more');
   await row('G01').locator('[data-read-stock]').click();
   const longLabel = modal.locator('.review-card-head strong');
   assert.equal(await longLabel.innerText(),'AB1234'.repeat(20));
@@ -78,5 +113,5 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   await modal.locator('.modal-footer button').click();
   await row('G03').locator('[data-culture-id]').click();
   await page.locator('#details').filter({hasText:'Project complete'}).waitFor();
-  console.log('PASS: final operation, end date, disposal reason, pooled destinations, stock and group links.');
+  console.log('PASS: end date sorting, final operation, disposal reason, pooled destinations, stock and group links.');
 });

@@ -38,6 +38,8 @@
 .lineage-axis span:last-child { align-items: flex-end; }
 .lineage-axis small { font-size: 11px; }
 .lineage-plot { isolation: isolate; position: relative; }
+/* Reserve the short stock branch even when the transfer ends the time axis. */
+#lineage_page:has(.lineage-point.stock-branch) { --stock-offset: 28px; --gutter: 42px; }
 .lineage-lane { position: relative; width: 100%; height: 68px; border: 0; text-align: left;
   border-top: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .lineage-lane.is-ancestor { background: var(--tint); box-shadow: inset 2px 0 var(--life); }
@@ -76,31 +78,31 @@
 .lineage-link::before { top: 0; border-left: 2px solid; }
 .lineage-link::after { right: -1px; left: auto; top: 50%; border-top: 2px solid; border-right: 2px solid; }
 .lineage-link.split, .lineage-stem.split, .lineage-key .split { color: var(--split); }
-.lineage-link.split::before { border-left-style: dashed; }
-.lineage-link.split::after { border-right-style: dashed; }
 .lineage-link.thaw, .lineage-key .thaw { color: var(--ice); }
-/* Leave the Freeze marker beside the simultaneous Passage line and turn
-   within the source lane, even when another group lies between the two. */
-.lineage-link.thaw { --turn: max(16px, 100%); }
+/* A separate stock marker already clears the Passage line. Move just the
+   start of its Thaw connector, keeping the end at the child's entry time. */
+.lineage-link.thaw {
+  --start: 0px; --bend: 16px; --end: calc(100% - var(--start));
+  --turn: max(var(--bend), var(--end)); transform: translateX(var(--start));
+}
+.lineage-link.thaw.from-branch { --start: var(--stock-offset); --bend: 0px; }
 .lineage-link.thaw::before {
-  top: 7px; width: 18px; height: 21px; border: solid; border-width: 2px 2px 0 0;
+  top: 7px; width: calc(var(--bend) + 2px); height: 21px; border: dotted; border-width: 2px 2px 0 0;
 }
 .lineage-link.thaw::after {
-  left: 15px; top: 26px; width: calc(var(--turn) - 14px); height: calc(100% - 40px);
+  left: calc(var(--bend) - 1px); top: 26px; width: calc(var(--turn) - var(--bend) + 2px);
+  height: calc(100% - 40px); border-top-style: dotted; border-right-style: dotted;
 }
-/* For coincident times, skirt the Passage icon by 16px, then return
-   to the Thaw time just above the child. Longer spans end vertically. */
+/* For coincident times, return to the Thaw time just above the child. */
 .lineage-link.thaw > span {
-  position: absolute; bottom: 0; left: calc(100% - 1px); height: 16px;
-  width: calc(var(--turn) - 100% + 2px); border-top: 2px solid; border-left: 2px solid;
+  position: absolute; bottom: 0; left: calc(var(--end) - 1px); height: 16px;
+  width: calc(var(--turn) - var(--end) + 2px); border-top: 2px dotted; border-left: 2px dotted;
 }
 .lineage-link.pool, .lineage-stem.pool, .lineage-key .pool { color: var(--pool); }
 /* Leave room to branch even for transfers at the start of the time axis. */
 .lineage-plot:has(.lineage-stem) .lineage-name { padding-right: 34px; }
 .lineage-stem, .lineage-link.arm { width: var(--arm); margin-left: calc(-1 * var(--arm)); border-top: 2px solid; }
 .lineage-stem { border-left: 2px solid; }
-.lineage-stem.split, .lineage-link.arm.split { border-style: dashed none none; }
-.lineage-stem.split { border-left-style: dashed; }
 .lineage-stem > span { display: block; margin: -2px 0 0 -2px; border: inherit;
   border-width: 3px 0 0 3px; filter: drop-shadow(0 0 1px currentColor); }
 .lineage-link.arm::before, .lineage-link.arm::after { display: none; }
@@ -111,6 +113,11 @@
 .lineage-point.observe { top: 21%; }
 .lineage-point.feed { top: 79%; }
 .lineage-point.freeze { height: 20px; width: 20px; color: var(--count); border-radius: 50%; }
+.lineage-point.stock-branch { margin-left: var(--stock-offset); }
+/* Tree stocks can sit on either side of the source. Stop at the icon edge. */
+.stock-branch::before { content: ""; position: absolute; top: calc(50% - 1px);
+  left: min(100%, 50% - var(--stock-offset)); right: min(100%, 50% + var(--stock-offset));
+  border-top: 2px dotted var(--ice); pointer-events: none; }
 .lineage-point.freeze .operation-icon { width: 16px; height: 16px; margin: 2px; display: block; }
 .hide-inline-icons .lineage-point.freeze .operation-icon, .lineage-point.freeze[data-count] .operation-icon { display: none; }
 .hide-inline-icons .lineage-point.freeze:not([data-count]) { height: 18px; width: 6px; border-radius: 2px; }
@@ -128,7 +135,7 @@
 .lineage-key { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .lineage-key:empty { display: none; }
 .lineage-key span::before { content: ""; display: inline-block; width: 22px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
-.lineage-key .split::before { border-top-style: dashed; }
+.lineage-key .thaw::before { border-top-style: dotted; }
 .lineage-key small { font-size: 12px; margin-left: auto; }
 .lineage-summary { padding: 15px 16px; border-top: 1px solid var(--line); background: var(--subtle);
   font-size: 14px; color: var(--ink); overflow-wrap: anywhere; border-radius: 0 0 9px 9px; }
@@ -181,9 +188,9 @@
 .lineage-tree { position: relative; margin-inline: auto; }
 .lineage-tree > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .lineage-tree > svg path { stroke: var(--link); stroke-width: 2; fill: none; vector-effect: non-scaling-stroke; }
-.lineage-tree > svg path.split { stroke: var(--split); stroke-dasharray: 5 4; }
+.lineage-tree > svg path.split { stroke: var(--split); }
 .lineage-tree > svg path.pool { stroke: var(--pool); }
-.lineage-tree > svg path.thaw { stroke: var(--ice); }
+.lineage-tree > svg path.thaw { stroke: var(--ice); stroke-dasharray: 0 5; stroke-linecap: round; }
 .lineage-tree > svg path.is-ancestor { stroke-width: 3; }
 .tree-group { position: absolute; transform: translateX(-50%); width: calc(var(--tree-step) - 20px);
   padding: 7px 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px;
@@ -201,9 +208,11 @@
 .tree-link-label { position: absolute; left: 50%; top: calc(var(--tree-stem) / -2 - 1px);
   transform: translate(-50%,-50%); white-space: nowrap; background: var(--subtle); padding: 1px 5px; }
 .tree-meta { color: var(--muted); font-size: 12px; }
-.tree-stock { position: absolute; bottom: -1px; transform: translate(-50%,50%);
+.tree-stock { position: absolute; bottom: -1px; left: calc(50% + var(--stock-offset)); margin: 0 0 -10px -10px;
   display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
   background: var(--ice); color: var(--count); }
+/* Keep the dotted branch behind any intervening stock icons on this card. */
+.tree-stock.stock-branch::before { z-index: -1; }
 .tree-stock .operation-icon { width: 16px; height: 16px; margin: 0; }
 .tree-marks { display: flex; align-items: center; gap: 10px; padding-top: 2px; font-size: 12px; }
 .tree-mark.observe { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -211,7 +220,7 @@
 .tree-mark.observe .operation-icon { color: var(--reading); }
 .tree-mark.feed .operation-icon { color: var(--feed); }
 /* Keep events identifiable when inline icons are disabled. */
-.hide-inline-icons .tree-stock { width: 6px; height: 18px; border-radius: 2px; }
+.hide-inline-icons .tree-stock { width: 6px; height: 18px; margin: 0 0 -9px -3px; border-radius: 2px; }
 .hide-inline-icons .tree-mark::before { content: ""; display: inline-block; vertical-align: middle;
   margin-right: 4px; width: 9px; height: 9px; }
 .hide-inline-icons .tree-mark.observe::before { background: var(--reading); border-radius: 50%; }

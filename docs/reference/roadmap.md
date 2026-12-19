@@ -222,6 +222,14 @@ Check [compound edits](../../tests/test_edit_preview.R), [mobile layout](../../t
 
 Display basic Markdown and tables in new replies and reopened chats. Keep original text in browser storage and preserve verified History buttons. Check [desktop and phone layouts](../../tests/ai_chat.mjs), including horizontal scrolling within wide tables.
 
+## Cultr 5.6.0 · Current cultures, Passage and Lineage
+
+- Open **…** beside Feed and Passage from each [card or row](../../tests/grid.mjs). Show [Seeding density](../../tests/test_inventory_seeding.R) in the Observe area until the first observation.
+- Support [suspension density](../../tests/suspension_groups.mjs) in live cells/mL alongside per-vessel counts and ratios. Keep **Cell suspension (mL, total)** as a separate manual entry for all sources.
+- Continue [active treatments](../../tests/test_passage_treatment.R) across new Passages, keeping the original start and independent ends. Sort [Frozen stock](../../tests/frozen_stock.mjs) by freeze date, newest first.
+- Offer both end-date sort directions for the [Ended cultures list](../../tests/ended.mjs). Start with the newest end dates and keep the Active cultures sort independent.
+- Separate the Freeze icon from the Passage marker with a short branch. Show dotted blue Freeze and Thaw links, solid Split links and Medium change by default.
+
 ## Pending work
 
 ### Observation fields after further use

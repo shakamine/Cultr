@@ -87,11 +87,15 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   if (!identical(old_ids,unname(head(f$destination_ids,length(old_ids)))) ||
       length(ids)!=length(op$outputs) || anyNA(ids) || anyDuplicated(ids))
     invalid("outputs","The destination list changed. Reopen the record.")
+  index <- match(ids,old_ids)
+  if (isTRUE(detail$changes$inherit_treatments)) {
+    inherited <- passage_treatments(db,detail$changes$sources,target$pos)
+    op$outputs <- deduplicate_initial_treatments(op$outputs,inherited,before[index])
+  }
   previous <- branch_row_values(old_ids,before)
   replacement <- branch_row_values(ids,op$outputs)
   removals <- previous[!old_ids %in% ids]
   additions <- replacement[!ids %in% old_ids]
-  index <- match(ids,old_ids)
   fields <- impacts <- list()
   record <- function(field,old,new) {
     if (json(old)!=json(new))
@@ -126,11 +130,11 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     # that depends on the previous identity or vessel type.
     if (changed[i] || !identical(old$vessel_id,out$vessel_id))
       check_destination_removal(db,ids[i],event,retained=TRUE)
-    if (isTRUE(old$ongoing)!=isTRUE(out$ongoing)) {
-      if (isTRUE(old$ongoing)) with_input_row(check_treatment_removal(db,ids[i],"treatment"),destination=i)
-      active_before[[ids[i]]] <- episode_treatments(db,ids[i])
-    } else if (isTRUE(old$ongoing) && !identical(old$treatment,out$treatment)) {
-      impacts <- c(impacts,end_treatment_impacts(db,ids[i],old$treatment,out$treatment))
+    renamed <- isTRUE(old$ongoing) && isTRUE(out$ongoing) && !identical(old$treatment,out$treatment)
+    if (renamed || isTRUE(old$ongoing)!=isTRUE(out$ongoing)) {
+      if (!isTRUE(out$ongoing)) with_input_row(check_treatment_removal(db,ids[i],"treatment"),destination=i)
+      active_before[[ids[i]]] <- branch_treatments(db,ids[i])
+      if (renamed) impacts <- c(impacts,end_treatment_impacts(db,ids[i],old$treatment,out$treatment))
     }
   }
   # A Split template needs the first original child, which may be removed.

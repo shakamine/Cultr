@@ -47,7 +47,11 @@ Suspension observations may store `operation.viability_pct` (0–100) in `event_
 
 On Passage, **Total source** describes the full harvest before allocation. The live count is `measurement.counts.live_cells`. Each destination has its own `live_per_unit`.
 
+Suspension destinations use `live_per_ml` and adherent destinations use `live_per_cm2`. In `event_details`, the destination's `mode` and `dose` preserve the entered units. For `live_cells_ml`, the `allocations` table stores the equivalent `live_cells` target per vessel, or a null dose if the destination volume was unknown. The recorded target density stays available in either case.
+
 A Passage destination with `operation.outputs[i].ongoing` set to true starts an active initial treatment at the Passage time. An absent flag leaves the initial condition outside the active list. End treatment stores the original destination group ID for this start and the event ID for a regular Treat. This keeps starts distinct across destinations, even if names repeat or destination positions change. The Passage remains a single record.
+
+New Passage records set `changes.inherit_treatments`. Each destination inherits the active treatment IDs at the transfer, including pooled sources. Multiple paths to one start count once. Earlier unflagged Passages and Thaw start independent treatment histories. An End treatment record stops the selected IDs on that branch.
 
 Freeze and Thaw store the whole suspension reading separately from `operation.cells_per_vial`. A managed Thaw copies the label value into the form for review. It never copies the Freeze measurement. Compare uses the live count measured at Thaw, including zero. If unavailable, the estimated count is the label value times the number of vials thawed. The original destination quantity determines the per-vessel value.
 

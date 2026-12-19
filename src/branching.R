@@ -233,11 +233,13 @@ pool_mode_warning <- function(sources) {
 }
 
 allocation_warnings <- function(changes) {
-  if (!is.null(changes$shortfall)) return(list(changes$shortfall))
   allocations <- Filter(function(a) !is.null(a$dose), changes$allocations)
   warnings <- list()
-  if (any(vapply(allocations, function(a) a$mode=="live_cells" && is.null(a$ml_per_unit), logical(1))))
-    warnings <- list("The live-cell dose will be saved as a target. A live concentration is needed to calculate mL per destination.")
+  if (any(vapply(allocations,function(a) a$mode=="live_cells_ml" && is.null(a$volume_per_vessel_ml),TRUE)))
+    warnings <- list("No destination volume. Only the target live cells/mL will be saved.")
+  if (!is.null(changes$shortfall)) return(c(list(changes$shortfall),warnings))
+  if (any(vapply(allocations, function(a) a$mode!="ratio" && !is.null(a$live_per_unit) && is.null(a$ml_per_unit), TRUE)))
+    warnings <- c(warnings,list("The live-cell dose will be saved as a target. A live concentration is needed to calculate mL per destination."))
   if (any(vapply(allocations, function(a) a$mode=="ratio" && is.null(a$live_per_unit), logical(1)))) {
     input <- changes$measurement$input
     missing <- c(if (is.null(input$count_mode)) "Counter reading",
@@ -264,6 +266,23 @@ exhausted_source_ids <- function(sources) {
   vapply(exhausted,`[[`,"","group_id")
 }
 
+allocation_density <- function(a) {
+  if (!identical(a$culture_mode,"suspension")) return(a$live_per_cm2)
+  if (identical(a$mode,"live_cells_ml")) return(a$dose)
+  if (!is.null(a$live_per_unit) && !is.null(a$volume_per_vessel_ml))
+    a$live_per_unit / a$volume_per_vessel_ml
+}
+
+# Keep the entered method and dose in the event. The allocations table
+# indexes per-vessel amounts and keeps its existing two storage modes.
+vessel_dose <- function(d) {
+  if (!identical(d$mode,"live_cells_ml")) return(list(mode=d$mode,dose=d$dose))
+  if (!identical(d$culture_mode,"suspension"))
+    invalid("mode","Choose a suspension culture to use live cells/mL.")
+  list(mode="live_cells",dose=if (!is.null(d$dose) && !is.null(d$volume_per_vessel_ml))
+    as.double(d$dose)*d$volume_per_vessel_ml)
+}
+
 passage_amounts <- function(db,op,sources) {
   measured <- measurement(op)
   live <- measured$counts$live_cells
@@ -279,9 +298,16 @@ passage_amounts <- function(db,op,sources) {
     d <- op$outputs[[i]]
     vessel <- destination_vessel(db,d$vessel_id)
     area <- if (!identical(d$culture_mode,"suspension")) vessel$area_cm2
-    amounts <- tryCatch(allocation_per_unit(d$mode,d$dose,parents,volume,live,area,concentration),
+    target <- vessel_dose(d)
+    amounts <- tryCatch(allocation_per_unit(target$mode,target$dose,parents,volume,live,area,concentration),
                         error=function(e) invalid("dose",conditionMessage(e)))
-    c(d,list(vessel=vessel$name,unit=vessel$unit),amounts)
+    a <- c(d,list(vessel=vessel$name,unit=vessel$unit),amounts)
+    if (identical(d$culture_mode,"suspension")) {
+      a$live_per_ml <- allocation_density(a)
+      if (!is.null(a$live_per_ml) && !is.finite(a$live_per_ml)) invalid("dose","Live cells/mL exceeds the numeric range.")
+      if (d$mode=="live_cells_ml" && !is.null(d$dose)) a$live_basis <- "target"
+    }
+    a
   },destination=i))
   # Include a stock in the same balance check without creating a culture or
   # counting the harvested vessels twice. Unknown contents stay unquantified.
@@ -305,6 +331,20 @@ passage_amounts <- function(db,op,sources) {
 
 destination_fields <- function(d) d[intersect(names(destination$properties),names(d))]
 
+# Keep a repeated initial condition as entered, but continue the source's
+# original start and elapsed time instead of starting it twice.
+deduplicate_initial_treatments <- function(outputs,inherited,previous=NULL) {
+  active <- vapply(inherited,`[[`,"","treatment")
+  lapply(seq_along(outputs),function(i) {
+    d <- outputs[[i]]
+    old <- if (length(previous)) previous[[i]]
+    # A later source rename must not clear an untouched destination's start.
+    existing <- isTRUE(old$ongoing) && identical(old$treatment,d$treatment)
+    if (!existing && isTRUE(d$ongoing) && d$treatment %in% active) d$ongoing <- NULL
+    d
+  })
+}
+
 # Resolve defaults once, always from the primary source. A recorded blank
 # must stay blank when a later correction recalculates the allocations.
 passage_outputs <- function(rows,source) {
@@ -327,8 +367,9 @@ passage_outputs <- function(rows,source) {
 }
 
 update_allocation <- function(db,child,a) {
+  target <- vessel_dose(a)
   execute(db,"UPDATE allocations SET quantity=?,mode=?,dose=?,fraction_per_unit=?,ml_per_unit=?,
-    live_per_unit=?,live_per_cm2=? WHERE child_id=?",a$quantity,a$mode,a$dose,a$fraction_per_unit,
+    live_per_unit=?,live_per_cm2=? WHERE child_id=?",a$quantity,target$mode,target$dose,a$fraction_per_unit,
     a$ml_per_unit,a$live_per_unit,a$live_per_cm2,child)
 }
 
@@ -386,9 +427,12 @@ plan_branch <- function(db,op) {
     eligible <- c(exhausted_source_ids(sources),if (!is.null(rename)) g$id)
     check_labels(db,op$outputs,eligible,names(versions))
     resolved <- op
-    resolved$outputs <- passage_outputs(op$outputs,g)
+    inherited <- passage_treatments(db,sources)
+    resolved$outputs <- deduplicate_initial_treatments(passage_outputs(op$outputs,g),inherited)
     changes <- c(list(sources=sources,destination_passage=passage_for_destination(g)),
                  passage_amounts(db,resolved,sources))
+    changes$inherit_treatments <- TRUE
+    if (length(inherited)) changes$inherited_treatments <- inherited
     changes$rename <- rename
     warnings <- c(allocation_warnings(changes),pool_mode_warning(sources))
     if (!is.null(op$freeze)) {
@@ -435,7 +479,8 @@ insert_branch_destination <- function(db,event,detail,template,i,child=new_id(db
                              if(seeding) "passage" else "split")
   if (seeding) {
     a <- detail$changes$allocations[[i]]
-    execute(db,"INSERT INTO allocations VALUES (?,?,?,?,?,?,?,?,?,?)",detail$suspension_id,child,event,d$quantity,d$mode,d$dose,
+    target <- vessel_dose(a)
+    execute(db,"INSERT INTO allocations VALUES (?,?,?,?,?,?,?,?,?,?)",detail$suspension_id,child,event,d$quantity,target$mode,target$dose,
             a$fraction_per_unit,a$ml_per_unit,a$live_per_unit,a$live_per_cm2)
   }
   list(group_id=child,label=d$label,quantity=d$quantity)
@@ -451,6 +496,8 @@ apply_branch <- function(db,plan,ctx,now) {
   source_id <- template$id
   event <- insert_event(db,source_id,op,template$quantity,plan$expected_revision,ctx,now)
   if (kind=="passage") {
+    # History reads the corrected starts at the transfer boundary.
+    changes$inherited_treatments <- NULL
     template$destination_passage <- op$destination_passage
     suspension_id <- new_id(db)
     op$outputs <- lapply(changes$allocations,destination_fields)

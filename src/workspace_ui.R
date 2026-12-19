@@ -94,7 +94,7 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
       updateRadioButtons(session,"lineage_scope",selected="ancestors")
       updateCheckboxInput(session,"lineage_since_thaw",value=FALSE)
       updateCheckboxInput(session,"lineage_observe",value=FALSE)
-      updateCheckboxInput(session,"lineage_feed",value=FALSE)
+      updateCheckboxInput(session,"lineage_feed",value=TRUE)
     }
     focus(id)
     view(to)

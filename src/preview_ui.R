@@ -84,7 +84,7 @@ review_stock <- function(stock,at,zone,culture_mode=stock$culture_mode) {
     if (!is.null(stock$storage_location)) tags$small(culture_icon("location",inline=TRUE),stock$storage_location))
 }
 
-review_branch <- function(kind,ch,group) {
+review_branch <- function(kind,ch,group,zone=display_zone()) {
   if (kind=="split_group") {
     successors <- lapply(ch$successors,function(s) {
       vessel <- group$vessel %||% unit_name(group$quantity_unit,s$quantity!=1)
@@ -107,6 +107,7 @@ review_branch <- function(kind,ch,group) {
       review_count(ch$measurement,source=TRUE)),
     div(class="review-section",tags$strong("Destinations"),
         if (!is.null(ch$destination_passage)) tags$span(paste("Destination passage ·",ch$destination_passage))),
+    continued_treatments_ui(ch$inherited_treatments,zone),
     review_grid(lapply(ch$allocations,function(a) {
       conditions <- destination_conditions(a)
       review_card(a$label,review_vessels(a$quantity,a$unit,a$vessel),
@@ -177,7 +178,7 @@ record_review_ui <- function(f,draft,zone,masters) {
   if (!is.null(f$group)) values$revision <- draft$expected_revision
   tagList(
     review_context(op$occurred_at,op$performed_by,zone),
-    if (kind %in% branch_kinds) review_branch(kind,ch,f$group)
+    if (kind %in% branch_kinds) review_branch(kind,ch,f$group,zone)
     else if (kind %in% lifecycle_kinds) review_lifecycle(op,ch,f$group,values,zone),
     if (!is.null(op$freeze)) review_stock(op$freeze,op$occurred_at,zone,ch$stock_culture_mode),
     if (kind %in% c(branch_kinds,lifecycle_kinds))

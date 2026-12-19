@@ -27,6 +27,8 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   assert.match(await combined.innerText(),/P4\s+Frozen 2026-12-06 Sun/);
   assert.equal(await combined.locator('time').getAttribute('datetime'),'2026-12-06');
   assert.match(await pooled.innerText(),/G04\s*\+\s*G05\s+Pooled · P3\s+Frozen 2026-12-08 Tue/);
+  assert.deepEqual(await page.locator('#current_table time').evaluateAll(nodes=>nodes.map(el=>el.dateTime)),
+    ['2026-12-08','2026-12-06','2026-12-04']);
   await screenshot('frozen-stock');
 
   await page.setViewportSize({width:375,height:740});

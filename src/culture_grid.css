@@ -13,7 +13,7 @@
   background: var(--surface); border: 1px solid var(--teal); border-radius: 9px;
   color: var(--ink); box-shadow: 0 3px 16px var(--shadow); opacity: 1;
 }
-body:has(#shiny-modal, dialog[open]) .shiny-notification:has(.saved-notice),
+body:has(#shiny-modal, dialog[open], .card-menu:not([hidden])) .shiny-notification:has(.saved-notice),
 .backup-active .shiny-notification:has(.saved-notice) { display: none; }
 .saved-notice { font-size: 14px; max-height: 38dvh; overflow: auto; }
 .saved-notice summary { cursor: pointer; color: var(--teal); font-weight: 600; padding: 7px 32px 7px 0; }
@@ -128,7 +128,7 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
 .card-ring { flex: none; width: 22px; height: 22px; border-radius: 50%;
   background: conic-gradient(var(--ring) var(--observed, 0%), var(--track) 0%);
   mask: radial-gradient(circle closest-side, transparent 64%, black 70%); }
-.card-actions { display: grid; grid-template-columns: 1fr 1.1fr; gap: 6px; }
+.card-actions { display: grid; grid-template-columns: 1fr 1.1fr auto; gap: 5px; }
 .card-actions .btn { display: inline-flex; align-items: center; justify-content: center;
   gap: 5px; padding: 7px 4px; color: var(--teal); font-size: 13px; }
 .card-actions svg { width: 16px; height: 16px; }
@@ -136,6 +136,14 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
 .chosen .card-actions [data-quick-action=feed] { background: var(--accent); color: white; }
 .card-actions .btn:hover { background: var(--hover); border-color: var(--teal); }
 .chosen .card-actions [data-quick-action=feed]:hover { background: var(--accent-hover); }
+.card-more { width: 36px; }
+.card-more span { font-size: 19px; line-height: 1; transform: translateY(-.18em); }
+.card-more[aria-expanded=true] { background: var(--tint); border-color: var(--teal); }
+.card-menu { position: fixed; z-index: 100; max-width: calc(100vw - 16px);
+  overflow-y: auto; overscroll-behavior: contain; }
+.card-menu strong { display: block; padding: 5px 11px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.card-menu button[hidden] { display: none; }
+.card-menu [data-action=end], .card-menu [data-action=end] svg { color: var(--danger); }
 #current_table .record-table td { vertical-align: middle; }
 #current_table .record-table .card-passage { margin-left: 5px; }
 #current_table .record-table .card-treatment { max-width: 120px; }
@@ -165,9 +173,11 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
   .card-ring { width: 18px; height: 18px; }
   .card-condition, .card-reading time { font-size: 11.5px; }
   .card-actions .btn { font-size: 12px; padding-inline: 2px; }
+  .card-more { width: 32px; }
   .card-passage { padding-inline: 3px; }
 }
 @container (max-width: 134px) {
+  .card-actions .btn { padding-inline: 0; }
   .card-ring { display: none; }
   .card-condition { font-size: 11px; gap: 3px; }
 }
@@ -208,7 +218,7 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
   .culture-grid { gap: 8px; padding: 2px 10px 10px;
     grid-template-columns: repeat(auto-fill, minmax(min(45%, 166px), 1fr)); }
   .culture-card { row-gap: 7px; padding: 9px; }
-  .card-actions .btn { min-height: 42px; }
+  .card-actions .btn, .card-menu .btn { min-height: 42px; }
   #current_table .record-table td[data-column="Stock label"],
   #current_table .record-table td[data-column="Record"], #current_table .record-table td[data-column="View"] { grid-column: 1/-1; }
   #current_table .record-table td[data-column="Record"]::before,
@@ -221,6 +231,7 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
   .inventory-filters #inventory { font-size: 14px; padding-inline: 5px; }
 }
 @media (max-width: 364px) {
+  .card-menu .btn { min-height: 38px; }
   #new_group svg, #external_thaw svg { display: none; }
   .inventory-filters { gap: 5px; }
   .inventory-filters.search-row { padding-inline: 5px; }

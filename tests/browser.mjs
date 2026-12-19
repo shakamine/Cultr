@@ -119,7 +119,7 @@ await runBrowser(url, mode, async controls => {
     await click('tab_cultures');
     await until('document.querySelector("#inventory_title")?.getClientRects().length && document.querySelector("#inventory_title").textContent === "Ended cultures"', 'return to the same inventory');
   } else {
-    const quantity = mode === 'lineage' ? 6 : 5;
+    const quantity = mode === 'lineage' ? 7 : 5;
     await until(['G01', '60%', quantity+' ×'].map(text).join(' && '),
       'the starting culture and its last observation');
   }

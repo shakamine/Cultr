@@ -1,4 +1,5 @@
 source("src/load.R")
+source("src/ui.R")
 
 test_passage_treatment <- function() {
   Sys.setenv(CULTR_TZ="UTC")
@@ -88,10 +89,12 @@ test_passage_treatment <- function() {
   edit(clear_treatment=TRUE)
   stopifnot(!length(active(a)),is.null(row(child)$initial_treatment),identical(active(child),dated))
 
-  # A subsequent Passage starts a new episode. Suggestions are opt-in.
+  # A subsequent Passage continues the active entry with its original age
+  # without creating a new initial condition or a dated Treat.
   next_group <- save("passage",group_id=b,harvested=1L,occurred_at=at(6),
                      outputs=list(destination("Next")))$children[[1]]$group_id
-  stopifnot(is.null(row(next_group)$initial_treatment),!length(active(next_group)),identical(active(b),b),
+  stopifnot(is.null(row(next_group)$initial_treatment),identical(active(next_group),b),identical(active(b),b),
+            row(next_group)$ongoing_treatments[[1]]$occurred_at==at(2),row(next_group)$treatment_count==0L,
             !nrow(query(db,"PRAGMA foreign_key_check")))
 
   # Removing a preceding destination must not move the start to a different group.
@@ -101,12 +104,86 @@ test_passage_treatment <- function() {
   second <- transfer$children[[2]]$group_id
   save("correct",group_id=next_group,event_id=transfer$event_id,field="destinations",
        destination_changes=list(list(group_id=transfer$children[[1]]$group_id,remove=TRUE)))
-  stopifnot(identical(active(second),second),identical(row(second)$ongoing_treatments[[1]]$occurred_at,day))
+  stopifnot(identical(active(second),c(second,b)),identical(row(second)$ongoing_treatments[[1]]$occurred_at,day))
   stop_on <- function(date) save("end_treatment",group_id=second,occurred_at=date,treatment_ids=list(second))
   reject(stop_on(at(7)),"before")
   stop_on(day)
-  stopifnot(!length(active(second)),!nrow(query(db,"PRAGMA foreign_key_check")))
-  cat("PASS: opt-in initial treatment, independent destinations, branch ends, edits and Void.\n")
+  stopifnot(identical(active(second),b),!nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # Two distinct starts can have the same name and time. A manually repeated
+  # initial condition keeps both original IDs without adding a third.
+  source <- save("register_group",label="Original",vessel_id=vessel,cell_line_id=line,
+                 quantity=4L,passage=1L,started_at=at(1))$entity_id
+  start <- function(label) save("treat",group_id=source,occurred_at=at(2),treatment=label,ongoing=TRUE)$event_id
+  stop_at <- function(id,...) save("end_treatment",group_id=id,occurred_at=at(3),treatment_ids=list(...))$event_id
+  x <- start("Shared")
+  y <- start("Shared")
+  z <- start("Stopped")
+  prior_stop <- stop_at(source,z)
+  save("treat",group_id=source,occurred_at=at(3),treatment="Once")
+  legacy <- save("passage",group_id=source,harvested=1L,occurred_at=at(3),
+    outputs=list(destination("Original format",treatment="Manual",ongoing=TRUE)))
+  # Simulate a saved Passage from before automatic carryover.
+  old <- read_detail(db,legacy$event_id)
+  old$changes$inherit_treatments <- NULL
+  write_detail(db,legacy$event_id,old)
+  original <- legacy$children[[1]]$group_id
+  stopifnot(identical(active(original),original))
+  preview <- draft("passage",group_id=source,harvested=1L,occurred_at=at(3),
+    outputs=list(destination("Left",treatment="Shared",ongoing=TRUE),
+                 destination("Right",treatment="Additional",ongoing=TRUE)),
+    freeze=list(label="Lot",vials=1L))
+  shown <- as.character(review_branch("passage",preview$changes,row(source),"UTC"))
+  stopifnot(grepl("Continued Shared · Started 2026-03-02 02:00",shown,fixed=TRUE),
+            !grepl("Shared (Keep active)",shown,fixed=TRUE),!grepl("Stopped|Once",shown))
+  moved <- api("commit_operation",draft_id=preview$draft_id,request_id=new_id(db))
+  left <- moved$children[[1]]$group_id
+  right <- moved$children[[2]]$group_id
+  thaw <- save("thaw",stock_id=moved$stock_id,occurred_at=at(3),vials=1L,
+               label="Thawed",quantity=1L,vessel_id=vessel)$entity_id
+  stopifnot(identical(active(left),c(y,x)),identical(active(right),c(right,y,x)),
+            identical(active(source),c(y,x)),row(left)$initial_treatment=="Shared",
+            row(left)$treatment_count==0L,!length(active(thaw)))
+
+  # A same-minute stop on the remaining source stays there. A later edit to
+  # add a missed destination must use the original transfer boundary.
+  stop_at(source,y)
+  extra <- save("correct",group_id=source,event_id=moved$event_id,field="destinations",
+    destination_changes=list(destination("Missed",treatment="Shared",ongoing=TRUE)))$added[[1]]$group_id
+  stopifnot(identical(active(extra),c(y,x)),identical(active(source),x))
+  finished <- stop_at(left,x)
+  pooled <- save("passage",group_id=left,harvested=1L,occurred_at=at(3),
+    additional_pooled_sources=list(list(group_id=right,harvested=1L)),
+    outputs=list(destination("Pooled")))$children[[1]]$group_id
+  # Both contribute y, only Right contributes x and the new initial start.
+  stopifnot(identical(active(pooled),c(right,y,x)),identical(active(left),y))
+  reject(preview_void(db,x),"End treatment")
+  save("correct",group_id=source,event_id=x,field="treatment",replacement_text="Revised start")
+  changes <- read_history_record(db,moved$event_id)$details$changes
+  inherited <- changes$inherited_treatments
+  shown <- as.character(branch_history("passage",changes,"UTC"))
+  stopifnot(identical(vapply(inherited,`[[`,"","id"),c(y,x)),inherited[[2]]$treatment=="Revised start",
+            grepl("Continued Revised start · Started 2026-03-02 02:00",shown,fixed=TRUE),
+            inherited[[2]]$occurred_at==at(2),read_history_record(db,finished)$details$changes$treatment=="Revised start",
+            row(pooled)$ongoing_treatments[[3]]$treatment=="Revised start")
+  revise <- function(...) draft("correct",group_id=source,event_id=moved$event_id,field="destinations",
+    destination_changes=list(list(group_id=right,...)))
+  renamed <- revise(treatment="Revised initial")
+  stopifnot(pooled %in% vapply(renamed$changes$impact,`[[`,"","group_id"))
+  api("commit_operation",draft_id=renamed$draft_id,request_id=new_id(db))
+  stopifnot(row(pooled)$ongoing_treatments[[1]]$treatment=="Revised initial")
+  stop_at(pooled,right)
+  reject(revise(ongoing=FALSE),"End treatment")
+  stopifnot(identical(active(pooled),c(y,x)),identical(active(right),c(right,y,x)))
+
+  # Withdrawing an earlier end restores the start across new transfers.
+  restored <- preview_void(db,prior_stop)
+  stopifnot(setequal(vapply(restored$impact,`[[`,"","group_id"),c(source,left,right,extra,pooled)))
+  commit_void(db,restored)
+  stopifnot(identical(active(pooled),c(z,y,x)),identical(active(original),original),!length(active(thaw)))
+  commit_void(db,preview_void(db,z))
+  stopifnot(identical(active(pooled),c(y,x)),!nrow(query(db,"PRAGMA foreign_key_check")))
+  cat("PASS: initial and inherited treatments, pooling, independent ends, edits and Void.\n")
 }
 
 test_passage_treatment()

@@ -162,7 +162,11 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await change(output(2,'dose'),'7K');
   assert.match(await problem(output(2,'dose')),/split ratio.*1:3, enter 3/);
   await change(output(2,'dose'),'7');
+  await change(output(3,'mode'),'live_cells_ml');
+  await change(output(3,'dose'),'9.1K');
+  assert.equal(await problem(output(3,'dose')),'');
   await change(output(3,'mode'),'live_cells');
+  assert.equal(await value(output(3,'dose')),'');
   await change(output(3,'dose'),'9.1E3');
   await tap('.pe-amount-output:first-child .pe-remove');
   await layout(320,720,'phone-plan-amounts');
@@ -305,5 +309,23 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitValue('#dest_1_quantity','2');
   assert.equal(await value('#dest_1_label'),plannedLabel);
   assert.equal(await page.locator('.split-row').count(),1);
+  await dismiss();
+
+  // A target per mL also selects suspension on an existing destination tab.
+  await start('passage');
+  await change(output(1,'mode'),'live_cells_ml');
+  await change(output(1,'dose'),'8.2K');
+  await savePlan();
+  await click('action_passage');
+  await choice.locator('option').nth(1).waitFor({state:'attached'});
+  for (const index of [0,1]) {
+    await choice.selectOption({index});
+    if ((await page.locator('.plan-transfer-summary').innerText()).includes('live cells/mL')) break;
+  }
+  await waitText('.plan-transfer-summary','8,200 live cells/mL');
+  await tap('#use_planned');
+  await waitValue('#dest_1_density','8,200');
+  assert.ok(await page.locator('#dest_1_culture_mode').isChecked());
+  assert.equal(await value('#dest_1_mode input:checked'),'live_cells_ml');
   await dismiss();
 }

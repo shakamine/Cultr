@@ -182,9 +182,9 @@ cell_count <- function(value) {
   if (blank(value)) return("Unknown")
   tags$span(class="cell-count",`data-count`=json(value))
 }
-cell_density <- function(value) {
+cell_density <- function(value,unit="cm²") {
   if (blank(value)) return("Unknown")
-  tagList(cell_count(value)," / cm²")
+  tagList(cell_count(value),paste(" /",unit))
 }
 count_input <- function(id,label,value=NULL) {
   div(class="form-group shiny-input-container",
