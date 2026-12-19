@@ -63,9 +63,12 @@ for (type in c("cell_line","vessel")) {
 operation_schemas$observe$oneOf <- list(list(required=list("confluence_pct")),list(required=list("live_cells_ml")))
 array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItems = min, maxItems = max, items = items)
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
-  mode = string_field(values = c("ratio", "live_cells")), dose = positive_field, medium = string_field(),
+  mode = string_field(values = c("ratio", "live_cells", "live_cells_ml"),
+    description="Dose is a split denominator, live cells per vessel, or live cells/mL for a suspension destination."),
+  dose = positive_field, medium = string_field(),
   treatment = string_field(), location = string_field(),
-  ongoing = list(type="boolean",description="Keep this destination's initial treatment active until End treatment. Defaults to false.")),
+  ongoing = list(type="boolean",description=paste("Keep this destination's initial treatment active until End treatment. Defaults to false.",
+    "Active source treatments continue automatically. A matching initial treatment retains the original start."))),
   c("label","vessel_id","quantity","mode"))
 inherited_destination_fields <- c("medium","location")
 destination$properties <- c(destination$properties,culture_fields,
@@ -218,7 +221,7 @@ read_catalog <- list(
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
     "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
-    "recent_treatments shows the latest two Treat records. ongoing_treatments includes active Passage initial treatments. Use the returned IDs to end entries.",
+    "recent_treatments shows the latest two Treat records. ongoing_treatments includes active initial and inherited treatments. Use the returned IDs to end entries on this group.",
     "Use search_records for work within a date range."),
     c(list(group_id = id_field,
            search = string_field(description = "Substring of a current or former label, cell line, clone or location."),
@@ -293,7 +296,7 @@ validation_label <- function(key,values=NULL) {
          if (kind %in% c("register_vessel","edit_vessel")) "Vessel name" else "Name",
     label=if (kind=="freeze" || (kind=="" && "vials" %in% names(values))) "Frozen stock label" else
           if (kind %in% harvest_kinds) "Sample label" else "Group label",
-    dose=if (identical(values[["mode"]],"live_cells")) "Live cells per vessel" else "Split ratio",
+    dose=switch(values[["mode"]] %||% "ratio",live_cells="Live cells per vessel",live_cells_ml="Live cells/mL","Split ratio"),
     area_cm2="Culture area (cm²)", vessel_id="Vessel type", cell_line_id="Cell line",
     quantity="Number of vessels", harvested="Harvested vessels", outputs="Destinations",
     treatment_ids="Ongoing treatments", retained_label=if (kind=="passage") "Remaining group label" else "Original group label",

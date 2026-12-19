@@ -12,7 +12,7 @@ lineage_page <- function() {
         radioButtons("lineage_scope","Scope",c(Ancestors="ancestors",Family="family"),inline=TRUE),
         checkboxInput("lineage_since_thaw","Since last Thaw"),
         checkboxInput("lineage_observe","Observation"),
-        checkboxInput("lineage_feed","Medium change")),
+        checkboxInput("lineage_feed","Medium change",value=TRUE)),
       uiOutput("lineage_view"))
 }
 
@@ -131,6 +131,9 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     e
   })
   stock_thaws <- vapply(Filter(function(e) e$kind=="thaw" && !is.null(e$stock_id),data$events),`[[`,"","id")
+  # The frozen stock is a separate branch of a visible Passage, even when
+  # no Thaw is shown. A Thaw alone keeps its marker at the freeze time.
+  passages <- vapply(Filter(function(e) e$relation=="passage",edges),`[[`,"","event_id")
   marker_groups <- lapply(data$events,lineage_marker_groups)
   by_group <- split(rep(data$events,lengths(marker_groups)),as.character(unlist(marker_groups,use.names=FALSE)))
   entry <- function(g) {
@@ -153,6 +156,7 @@ lineage_view <- function(data,id,zone,mode="timeline") {
     g$markers <- lapply(by_group[[g$id]],function(e) {
       e$description <- lineage_event_label(e,stocks,zone)
       e$marker_kind <- if (e$kind=="passage") "freeze" else e$kind
+      e$stock_branch <- e$id %in% passages
       e
     })
     g
@@ -239,7 +243,7 @@ lineage_track <- function(g,i,scale) {
       if (!scale$earlier[i]) culture_icon(g$entry_kind,inline=TRUE)),
     lapply(g$markers,function(e) {
       pos <- scale$at(e$sort_at)
-      tags$span(class=paste("lineage-point",e$marker_kind),
+      tags$span(class=paste(c("lineage-point",e$marker_kind,if (isTRUE(e$stock_branch)) "stock-branch"),collapse=" "),
         `data-lineage-event`=e$marker_kind,`data-stock-id`=e$stock_id,style=sprintf("left:%.7f%%",pos),
         tags$span(class="sr-only",e$description),
         if (e$marker_kind=="freeze") culture_icon("freeze",inline=TRUE),

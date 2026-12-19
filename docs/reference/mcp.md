@@ -124,17 +124,19 @@ Omit `retained_label` to leave the remaining group unchanged. Additional pooled 
 
 Use `culture_mode` (`adherent` or `suspension`) on registration, Thaw or each Passage destination. A managed Thaw inherits the stock's mode and resets the volume. A suspension Passage inherits the primary group's default `volume_per_vessel_ml` for the same vessel ID. To suppress this default, send `clear_volume_per_vessel_ml: true` without a volume. Regroup and Rename preserve settings.
 
+For a suspension destination, use `mode: "live_cells_ml"` with `dose` in live cells/mL. The destination's `volume_per_vessel_ml` determines the equivalent per-vessel target. The source `volume_ml` is the separately recorded total collected volume.
+
 For `observe`, supply exactly one reading. Use `confluence_pct` for adherent groups or `live_cells_ml` for suspension groups. For the latter, optionally supply a positive `volume_per_vessel_ml`. A `feed` or `treat` with a reading also saves a separate observation. Only include observation fields such as `sampled_quantity`, `scope` and `value_basis` with a reading.
 
 Select `culture_mode`, `last_live_cells_ml`, `last_volume_per_vessel_ml` and `last_total_live_cells` in `list_cultures`. For historical values, request `live_cells_ml`, `volume_per_vessel_ml`, `target_quantity` and `total_live_cells` from `search_records` in the events domain. Missing volume means the total is unknown. A zero reading with known volume gives zero. Readings retain their original units after a mode correction.
 
-Use `correct` with `replacement_value` for `live_cells_ml`, or `replacement_volume_ml` or `clear_value` for `volume_per_vessel_ml`. For registration or Thaw use `replacement_text` for `culture_mode`. On Passage use `destination_changes` with each changed child ID. The seeding method (`mode`) and the culture mode are independent.
+Use `correct` with `replacement_value` for `live_cells_ml`, or `replacement_volume_ml` or `clear_value` for `volume_per_vessel_ml`. For registration or Thaw use `replacement_text` for `culture_mode`. On Passage use `destination_changes` with each changed child ID. When changing a per-mL target to adherent culture, switch to `live_cells` or `ratio` and supply a new dose or clear it.
 
 A `note` requires a group, performed date and text. Use `stock_id` for a managed thaw or `cell_line_id` for an external thaw, with an optional `external_source`.
 
-The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unless `ongoing` is true. For `passage`, supply `treatment` and optional `ongoing: true` on each applicable output. Each destination starts with no treatment unless supplied. Use `destination_changes` to correct either field. Clearing the treatment also clears its active flag. Void a linked End treatment before removing the start.
+The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unless `ongoing` is true. Active treatments automatically continue into new `passage` destinations with their original IDs and start dates. To add an initial treatment, supply `treatment` and optional `ongoing: true` on the output. A matching name keeps the inherited start. Use `destination_changes` to correct either field. Clearing the initial treatment clears its active flag. Void a linked End treatment before removing the start.
 
-Use `list_cultures` to read `last_feed_at` and `ongoing_treatments`. To end selected entries, pass their returned IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. The original entries remain in History.
+Use `list_cultures` to read `last_feed_at` and `ongoing_treatments`. To end selected entries, pass their returned IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. Other branches stay active and the original entries remain in History.
 
 `passage`, `freeze` and `thaw` accept the same optional counter fields. Use `count_mode` (`live` or `total`) with the recorded `concentration` in cells/mL and any known `volume_ml`, `viability_pct`, `consumed_ml`, `uncorrected_dilution` and `instrument`. For a vial label, supply `cells_per_vial` separately. A measured count covers the entire suspension. Review calculated shortfall warnings before committing a Passage.
 

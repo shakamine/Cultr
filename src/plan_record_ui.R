@@ -111,8 +111,9 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
     number(paste0(prefix,"quantity"),out$quantity)
     choice(paste0(prefix,"vessel_id"),out$vessel_id)
     if (!is.null(out$mode)) {
+      if (out$mode=="live_cells_ml") updateCheckboxInput(session,paste0(prefix,"culture_mode"),value=TRUE)
       updateRadioButtons(session,paste0(prefix,"mode"),selected=out$mode)
-      number(paste0(prefix,if (out$mode=="ratio") "ratio" else "cells"),out$dose)
+      number(paste0(prefix,seeding_input(out$mode)),out$dose)
     }
   }
 }

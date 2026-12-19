@@ -216,16 +216,17 @@ plan_correction <- function(db,op,group,draft_id=NULL) {
   })
 }
 
-# A Split inherits earlier starts and stops. Use the same membership boundaries
-# as the inventory, including for a treatment that ended on just one branch.
-episode_treatments <- function(db,gid) {
-  groups <- records(query(db,"SELECT id,label,treatment FROM culture_groups
-    WHERE episode_id=(SELECT episode_id FROM culture_groups WHERE id=?) ORDER BY rowid",gid))
-  inventory_conditions(db,groups)
+# Preview only descendants that could inherit a changed start or stop.
+branch_treatments <- function(db,gid) {
+  groups <- records(query(db,paste0("WITH RECURSIVE branch(id) AS (
+    SELECT ? UNION SELECT r.child_id FROM branch b JOIN group_relations r ON r.parent_id=b.id
+    WHERE ",treatment_link_sql,"
+  ) SELECT id,label FROM culture_groups WHERE id IN branch ORDER BY rowid"),gid))
+  group_treatments(db,groups)
 }
 
 treatment_impacts <- function(db,gid,before,ids,include_owner=TRUE) {
-  after <- episode_treatments(db,gid)
+  after <- group_treatments(db,before)
   selected <- function(g) Filter(function(t) t$id %in% ids,g$ongoing_treatments)
   describe <- function(rows) {
     if (length(rows)) paste(vapply(rows,function(t)
@@ -261,7 +262,7 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   if (field %in% inventory_fields) return(reconcile_inventory(db,changes,group_id))
   if (field %in% c("note","confluence_pct","live_cells_ml","volume_per_vessel_ml")) return() # Supplied by the effective_* views.
   treatment <- kind=="treat" && field %in% c("treatment","ongoing","occurred_at")
-  if (treatment) before <- episode_treatments(db,group_id)
+  if (treatment) before <- branch_treatments(db,group_id)
   moved <- if (field=="occurred_at") revise_event_time(db,changes)
   if (field=="performed_by") execute(db,"UPDATE events SET performed_by=? WHERE id=?",value,id)
   if (field=="value_basis") execute(db,"UPDATE observations SET value_basis=? WHERE event_id=?",value,id)

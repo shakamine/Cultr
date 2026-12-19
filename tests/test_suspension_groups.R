@@ -98,6 +98,36 @@ test_suspension_groups <- function() {
   # unknown. Mixing volumes alone should not trigger the warning.
   primary <- register("P",culture_mode="suspension",volume_per_vessel_ml=6)$entity_id
   empty <- register("Empty",culture_mode="suspension")$entity_id
+  # A measured source volume and a destination's default volume describe
+  # different records. Neither may replace a blank value in the other.
+  density <- function(label,...) list(label=label,vessel_id=first,quantity=1L,
+    mode="live_cells_ml",dose=75,...)
+  reject(passage(root,list(density("Invalid"))),"mode")
+  trial <- passage(primary,list(density("Target"),out("Ratio"),density("No volume",clear_volume_per_vessel_ml=TRUE)),
+    count_mode="live",concentration=300)
+  targets <- trial$changes$allocations
+  stopifnot(is.null(trial$changes$measurement$input$volume_ml),is.null(targets[[2]]$live_per_ml),
+    targets[[1]]$live_per_ml==75,targets[[1]]$live_per_unit==450,targets[[1]]$ml_per_unit==1.5,
+    is.null(targets[[1]]$live_per_cm2),is.null(targets[[3]]$live_per_unit),
+    targets[[3]]$live_per_ml==75,is.null(targets[[3]]$ml_per_unit),
+    any(grepl("No destination volume",unlist(trial$warnings))))
+  over <- passage(primary,list(density("Target"),density("No volume",clear_volume_per_vessel_ml=TRUE)),
+    count_mode="live",concentration=300,volume_ml=1)
+  stopifnot(!is.null(over$changes$shortfall),over$changes$shortfall %in% unlist(over$warnings),
+    any(grepl("No destination volume",unlist(over$warnings))))
+  recorded <- commit(trial)
+  adjust <- function(...) commit(correct(recorded,"destinations",
+    destination_changes=list(list(group_id=child(recorded),...))))
+  adjust(volume_per_vessel_ml=4)
+  detail <- read_detail(db,recorded$event_id)
+  revised <- detail$changes$allocations[[1]]
+  indexed <- records(query(db,"SELECT * FROM allocations WHERE child_id=?",child(recorded)))[[1]]
+  stopifnot(revised$dose==75,revised$mode=="live_cells_ml",revised$live_per_unit==300,revised$ml_per_unit==1,
+    indexed$live_per_unit==300,indexed$mode=="live_cells",indexed$dose==300,
+    detail$operation$outputs[[1]]$mode=="live_cells_ml")
+  adjust(mode="live_cells",dose=400)
+  revised <- read_detail(db,recorded$event_id)$changes$allocations[[1]]
+  stopifnot(revised$live_per_ml==100,revised$live_per_unit==400)
   pool <- function(id,other) passage(id,list(out("Pooled")),
     additional_pooled_sources=list(list(group_id=other,harvested=1L)))
   warning <- "Mixed culture modes. Check destinations."

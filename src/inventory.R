@@ -108,7 +108,7 @@ correct_passages <- function(db,group_id,value,impact) {
 revise_allocation <- function(db,id,before,after,impact) {
   # Labels and culture conditions are recorded separately from these columns.
   columns <- c("quantity","mode","dose","fraction_per_unit","ml_per_unit","live_per_unit","live_per_cm2")
-  if (json(before[columns])==json(after[columns])) return()
+  before$live_per_ml <- if (identical(before$culture_mode,"suspension")) allocation_density(before)
   group <- list(id=id,label=after$label)
   compare <- function(key,metric) {
     if (json(before[[key]])!=json(after[[key]]))
@@ -117,9 +117,10 @@ revise_allocation <- function(db,id,before,after,impact) {
   compare("live_per_unit","Live cells per unit")
   compare("ml_per_unit","mL per unit")
   compare("live_per_cm2","Live cells per cm²")
+  compare("live_per_ml","Live cells per mL")
   if (is.null(after$live_per_unit) && is.null(after$ml_per_unit))
     compare("fraction_per_unit","Fraction per unit")
-  update_allocation(db,id,after)
+  if (json(before[columns])!=json(after[columns])) update_allocation(db,id,after)
 }
 
 reconcile_passage_amounts <- function(db,detail,impact) {

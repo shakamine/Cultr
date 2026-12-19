@@ -52,7 +52,7 @@ plan_amounts <- function(db,kind,value,n_destinations) {
       if (is.null(x)) return(NULL)
       out <- check(x,plan_output_fields,paste("Destination",index))
       if (!is.null(out$dose) && is.null(out$mode))
-        invalid("amounts",sprintf("Choose Split ratio or Live cells as the seeding method for destination %d.",index))
+        invalid("amounts",sprintf("Choose a seeding method for destination %d.",index))
       out
     })
     if (any(lengths(outputs)>0L)) result$outputs <- outputs

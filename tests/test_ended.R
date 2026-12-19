@@ -71,6 +71,20 @@ test_ended <- function() {
     reason="Study complete",children=list(),stock_id=NULL,stock_label=NULL,sample_label=NULL)))
   edit(closed,"note",clear_value=TRUE)
   stopifnot(is.null(outcome(thaw)$reason))
+
+  # In New York the timed End belongs to Jan 6, before a date-only End on
+  # Jan 7. The later note and corrections must not change the order.
+  next_day <- as.character(as.Date(local_day(at))+1L)
+  save("end",group_id=child(pass),occurred_at=next_day,quantity=1L)
+  ended_ids <- function(sort,...,archived=FALSE) {
+    page <- list_cultures(db,list(status="ended",sort=sort,...),show_archived=archived,prior_ids=character())
+    vapply(page$cultures,`[[`,"","id")
+  }
+  newest <- c(child(pass),thaw,fresh,other,left,root)
+  stopifnot(identical(ended_ids("end_date_desc"),newest),
+            identical(ended_ids("end_date_asc"),rev(newest)),
+            identical(ended_ids("end_date_desc",limit=2L,offset=2L),c(fresh,other)),
+            identical(ended_ids("end_date_desc",search="Right",archived=TRUE,limit=2L,offset=1L),c(fresh,kept)))
   cat("PASS: final operations, pooled destinations, corrected labels and reasons, archived and reused names.\n")
 }
 

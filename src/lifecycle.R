@@ -7,7 +7,7 @@ stock_select <- "SELECT s.*, e.group_id AS source_group_id, g.label AS source_la
   coalesce(json_extract(d.detail_json,'$.operation.volume_per_vial_ml'),
            json_extract(d.detail_json,'$.operation.freeze.volume_per_vial_ml')) AS volume_per_vial_ml,
   CASE WHEN sus.id IS NULL THEN p.passage ELSE json_extract(sus.template_json,'$.passage') END AS passage
-  FROM frozen_stocks s JOIN events e ON e.id=s.freeze_event_id
+  FROM frozen_stocks s JOIN ordered_events e ON e.id=s.freeze_event_id
   LEFT JOIN event_details d ON d.event_id=e.id
   LEFT JOIN suspensions sus ON sus.event_id=e.id
   JOIN culture_groups g ON g.id=e.group_id JOIN group_episodes p ON p.group_id=g.id

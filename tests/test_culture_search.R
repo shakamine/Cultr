@@ -143,16 +143,20 @@ test_culture_search <- function() {
     session$setInputs(inventory=updates$inventory,search=updates$search)
     stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE))
   })
-  # A stock on the next page must match by its visible label or location.
+  # Record the newest freeze first, then a batch of older stocks. Sort before
+  # paging and keep label order for ties, with or without a search.
+  recent <- add("register_group",label="Recent",cell_line_id=line,vessel_id=vessel,quantity=1L)
+  add("freeze",group_id=recent,quantity=1L,vials=1L,label="Lot 23",occurred_at="2026-06-02")
   source <- add("register_group",label="Stock source",cell_line_id=line,vessel_id=vessel,quantity=22L)
   for (i in 1:22)
     add("freeze",group_id=source,quantity=1L,vials=1L,label=sprintf("Lot %02d",i),
         storage_location=if (i==22L) "Last box" else "First box",occurred_at="2026-06-01")
   labels <- stock_names(db,"UTC")
   check <- function(term,offset=0L) vapply(filtered_stocks(db,term,labels,offset),`[[`,"","label")
-  stopifnot(length(check("lot"))==21L,identical(check(" lot 22 "),"Lot 22"),
+  stopifnot(identical(head(check(""),2L),c("Lot 23","Lot 01")),identical(check(""),check("lot")),
+            length(check("lot"))==21L,identical(check(" lot 22 "),"Lot 22"),
             identical(check("LAST BOX"),"Lot 22"),identical(check("stock source",20L),c("Lot 21","Lot 22")),
-            identical(check("",20L),check("lot",20L)))
+            identical(check("",20L),c("Lot 20","Lot 21","Lot 22")),identical(check("",20L),check("lot",20L)))
   # Unnamed duplicates must be searchable by the exact label shown in the table.
   other <- add("register_group",label="Other",cell_line_id=line,vessel_id=vessel,quantity=2L)
   for (i in 1:2) add("freeze",group_id=other,quantity=1L,vials=1L,occurred_at="2026-06-01")

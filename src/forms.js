@@ -191,7 +191,10 @@ function recordErrorField(form, {field, destination, source}) {
   if (destination && rows.length) {
     const row = rows[destination - 1];
     if (!row) return;
-    if (field === 'dose') field = row.querySelector('input[type=radio]:checked')?.value === 'live_cells' ? 'cells' : 'ratio';
+    if (field === 'dose') {
+      const mode = row.querySelector('input[type=radio]:checked')?.value;
+      field = {live_cells:'cells',live_cells_ml:'density'}[mode] || 'ratio';
+    }
     return row.querySelector(`[id$="_${CSS.escape(field)}"]`);
   }
   if (source && (field === 'harvested' || field === 'quantity')) return find('harvest_' + source);
@@ -314,16 +317,75 @@ $(function () {
   });
 
   const inventory = document.getElementById('current_table');
+  // One menu outside the scrolling table serves both layouts. Keep the
+  // originating button until dismissal so the action always carries its ID.
+  const menu = document.getElementById('card_menu');
+  let trigger;
+  function closeMenu() {
+    if (!trigger) return;
+    trigger.setAttribute('aria-expanded','false');
+    trigger = null;
+    menu.hidden = true;
+  }
+  function placeMenu() {
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const panel = inventory.getBoundingClientRect();
+    const {clientWidth,clientHeight} = document.documentElement;
+    if (rect.bottom < Math.max(0,panel.top) || rect.top > Math.min(clientHeight,panel.bottom))
+      return closeMenu();
+    const left = Math.min(rect.right,clientWidth - 8) - menu.offsetWidth;
+    // On a small screen let the menu scroll instead of covering its button.
+    const below = clientHeight - rect.bottom;
+    menu.style.maxHeight = Math.max(rect.top,below) - 12 + 'px';
+    menu.style.left = Math.max(8,left) + 'px';
+    menu.style.top = (below >= rect.top ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4) + 'px';
+  }
+  function openMenu(button) {
+    if (trigger === button) return closeMenu();
+    closeMenu();
+    trigger = button;
+    button.setAttribute('aria-expanded','true');
+    menu.querySelector('strong').textContent = button.dataset.label;
+    menu.querySelector('[data-action=end_treatment]').hidden = !button.dataset.ongoing;
+    menu.hidden = false;
+    menu.scrollTop = 0;
+    placeMenu();
+    menu.querySelector('button').focus({preventScroll:true});
+  }
+  function dismissOutside(event) {
+    if (trigger && !trigger.contains(event.target) && !menu.contains(event.target)) closeMenu();
+  }
+  document.addEventListener('click',dismissOutside,true);
+  document.addEventListener('focusin',dismissOutside);
+  document.addEventListener('keydown',event => {
+    if (trigger && event.key === 'Escape') {
+      trigger.focus({preventScroll:true});
+      closeMenu();
+    }
+  });
+  inventory.addEventListener('scroll',placeMenu);
+  window.addEventListener('scroll',placeMenu);
+  window.addEventListener('resize',closeMenu);
+  function quickAction(id,kind) {
+    Shiny.setInputValue('quick_action', {id,kind}, {priority:'event'});
+  }
+  menu.addEventListener('click',event => {
+    const option = event.target.closest('[data-action]');
+    if (!trigger || !option) return;
+    quickAction(trigger.dataset.groupId,option.dataset.action);
+    closeMenu();
+  });
   inventory.addEventListener('click', event => {
     const button = event.target.closest('button') || event.target.closest('.culture-card')?.querySelector('[data-culture-id]');
     if (button?.dataset.inventoryOrigin) {
       // A heading near the bottom can narrow the list to just a few rows.
       inventory.scrollTop = 0;
       Shiny.setInputValue('inventory_origin', button.dataset.inventoryOrigin, {priority:'event'});
+    } else if (button?.classList.contains('card-more')) {
+      openMenu(button);
     } else if (button?.dataset.quickAction) {
-      Shiny.setInputValue('quick_action', {
-        id:button.dataset.groupId, kind:button.dataset.quickAction
-      }, {priority:'event'});
+      quickAction(button.dataset.groupId,button.dataset.quickAction);
     } else if (button?.dataset.cultureId) {
       Shiny.setInputValue('pick_group', button.dataset.cultureId, {priority:'event'});
     }
@@ -331,6 +393,7 @@ $(function () {
 
   let previous;
   new MutationObserver(() => {
+    closeMenu();
     const grid = inventory.querySelector('.culture-grid');
     const layout = (grid ? 'grid' : 'list') + (inventory.querySelector('.inventory-lineage') ? '-grouped' : '');
     const selected = inventory.querySelector('.chosen');
@@ -386,7 +449,14 @@ $(document).on('click', '.use-source-volume', function () {
   $(settings.querySelector('input[type=number]')).val(settings.dataset.sourceVolume).trigger('change');
 });
 $(document).on('change', '.culture-settings input[type=checkbox]', function () {
-  if (!this.checked) $(this.closest('.culture-settings').querySelector('input[type=number]')).val('').trigger('change');
+  if (this.checked) return;
+  $(this.closest('.culture-settings').querySelector('input[type=number]')).val('').trigger('change');
+  const row = this.closest('.destination');
+  if (row?.querySelector('input[value=live_cells_ml]:checked')) row.querySelector('input[value=ratio]').click();
+});
+$(document).on('change', '.destination input[value=live_cells_ml]', function () {
+  const settings = this.closest('.destination').querySelector('.culture-settings');
+  if (this.checked && !settings.querySelector('input[type=number]').value) settings.closest('details').open = true;
 });
 
 // Compact screens show one side of the passage form at a time. Both sides

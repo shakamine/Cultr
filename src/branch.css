@@ -1,3 +1,6 @@
+.destination:not(:has(.culture-settings input[type=checkbox]:checked)) label:has(input[value=live_cells_ml]) {
+  display: none;
+}
 .modal-content:has(#record-error) .record-form .record-error-field {
   outline: 2px solid var(--danger);
   outline-offset: 2px;

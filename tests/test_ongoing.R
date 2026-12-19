@@ -161,12 +161,13 @@ test_ongoing <- function() {
   reject(edit(timed,prior$event_id,"occurred_at",replacement_at=at(7)),"replacement_at")
   stopifnot(row(timed)$last_feed_at==at(3))
 
-  # Passage sets the destination's feed baseline without adding a Feed.
+  # Passage sets the destination's feed baseline without adding a Feed
+  # and keeps the active start through the next Split.
   result <- save("passage",group_id=g,occurred_at=at(12),harvested=1L,
     outputs=list(list(label="Next",quantity=2L,vessel_id=vessel,mode="ratio",dose=2)))
   next_group <- result$children[[1]]$group_id
   subset <- split(next_group,"Subset",13)
-  stopifnot(!length(active(next_group)),row(next_group)$last_feed_at==at(12),
+  stopifnot(identical(active(next_group),b),identical(active(subset),b),row(next_group)$last_feed_at==at(12),
             row(subset)$last_feed_at==at(12),row(g)$last_feed_at==at(8),
             !nrow(query(db,"SELECT 1 FROM events WHERE kind='feed' AND group_id=?",next_group)),
             !nrow(query(db,"PRAGMA foreign_key_check")))

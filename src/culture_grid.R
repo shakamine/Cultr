@@ -41,6 +41,18 @@ culture_action <- function(kind,label=title_for[[kind]],...) {
   actionButton(id,tagList(culture_icon(kind),label),...)
 }
 
+# The group header puts Note and End treatment beside the relevant details.
+card_menu_actions <- c("note","split_group","treat","end_treatment","freeze",
+                       "harvest_cells","harvest_supernatant","end")
+
+card_menu <- function() {
+  div(id="card_menu",class="culture-actions card-menu",role="group",hidden=NA,
+    `aria-labelledby`="card_menu_label",tags$strong(id="card_menu_label"),
+    lapply(card_menu_actions,function(kind)
+      tags$button(type="button",class="btn btn-default",`data-action`=kind,
+                  culture_icon(kind),title_for[[kind]])))
+}
+
 short_passage <- function(r) paste0("P",r$passage %||% "?")
 
 culture_view_control <- function() {
@@ -58,6 +70,9 @@ search_control <- function(id,label,placeholder) {
                 `aria-label`="Clear search",title="Clear search","×"))
 }
 
+ended_sorts <- c("End date · newest first"="end_date_desc",
+                 "End date · oldest first"="end_date_asc",culture_sorts)
+
 inventory_filters_ui <- function() {
   div(class="search-row inventory-filters",
     selectInput("inventory","Inventory",c("Active cultures"="active","Frozen stock"="frozen",
@@ -69,8 +84,10 @@ inventory_filters_ui <- function() {
         search_control("stock_search","Find frozen stock","Stock, cell line, source or location")),
       conditionalPanel("input.inventory !== 'frozen'",class="culture-search group-search",
         search_control("search","Find a culture","Group, cell line, clone or location")),
-      conditionalPanel("input.inventory === 'active' || (input.inventory === 'ended' && input.ended_view !== 'lineage')",class="culture-sort",
+      conditionalPanel("input.inventory === 'active'",class="culture-sort",
         selectInput("culture_sort","Sort by",culture_sorts,selectize=FALSE)),
+      conditionalPanel("input.inventory === 'ended' && input.ended_view !== 'lineage'",class="culture-sort",
+        selectInput("ended_sort","Sort by",ended_sorts,selectize=FALSE)),
       conditionalPanel("input.inventory === 'ended'",class="archive-visibility",
         checkboxInput("show_archived","Show archived",FALSE))),
     conditionalPanel("input.inventory === 'ended'",class="lineage-controls ended-switch",
@@ -86,7 +103,8 @@ inventory_filters_ui <- function() {
 # before paging so a match on a later page is reachable from the first one.
 filtered_stocks <- function(db,search,labels,offset=0L) {
   filtering <- !blank(search)
-  rows <- if (filtering) reference_stocks(db,-1L,0L) else reference_stocks(db,21L,offset)
+  sql <- paste(stock_select,"ORDER BY e.sort_at DESC,s.label,s.id LIMIT ? OFFSET ?")
+  rows <- records(query(db,sql,if (filtering) -1L else 21L,if (filtering) 0L else offset))
   if (!length(rows)) return(rows)
   sources <- stock_pool_sources(db,rows)
   rows <- lapply(rows,function(s) {
@@ -143,22 +161,45 @@ quick_button <- function(r,kind,...,class=NULL) {
               culture_icon("plan"),tags$span(class="sr-only","Scheduled today")))
 }
 
+# Read the Passage destination for the current episode, including after a
+# membership split. Its seeding volume is independent of observation volumes.
+inventory_seeding <- function(db,rows) {
+  ids <- vapply(rows,`[[`,"","id")
+  missing <- ids[vapply(rows,function(r) is.null(r$last_observed_at),TRUE)]
+  if (!length(missing)) return(rows)
+  sql <- paste0(membership_path("value FROM json_each(?)"),"
+    SELECT p.root_id,json_extract(d.detail_json,'$.changes.allocations[' || child.key || ']') AS allocation
+    FROM path p JOIN allocations a ON a.child_id=p.gid
+    JOIN event_details d ON d.event_id=a.event_id
+    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id")
+  for (seed in records(query(db,sql,json(as.list(missing))))) {
+    a <- decode(seed$allocation)
+    value <- allocation_density(a)
+    if (!is.null(value)) rows[[match(seed$root_id,ids)]]$seeding_density <- list(value=value,
+      unit=if (identical(a$culture_mode,"suspension")) "live cells/mL" else "live cells/cm²")
+  }
+  rows
+}
+
 card_observation <- function(r,zone,detail=FALSE) {
   at <- r$last_observed_at
   pct <- if (!is.null(at)) r$last_confluence_pct
   live <- r$last_live_cells_ml
+  seed <- r$seeding_density
   reading <- tagList(
     if (!is.null(pct)) tags$span(class="card-ring",style=paste0("--observed:",pct,"%"),`aria-hidden`="true"),
     tags$span(class="card-reading",
-      if (is.null(at)) tagList("No observation",tags$span(class="card-metric",
-        if (identical(r$culture_mode,"suspension")) "Live cells/mL" else "Confluence"))
-      else tagList(
+      if (!is.null(at)) tagList(
         tags$strong(observation_reading(pct,live)),if (detail && !is.null(pct)) "Confluence",
         if (detail && !is.null(r$last_volume_per_vessel_ml)) tags$span(class="card-metric",
           paste(r$last_volume_per_vessel_ml,"mL/vessel · "),cell_count(r$last_total_live_cells)," total"),
         inventory_time(at,zone),
         if (!is.null(r$last_observation_group_id) && r$last_observation_group_id!=r$id)
-          tags$span(class="card-origin",paste("From",r$last_observation_group_label)))))
+          tags$span(class="card-origin",paste("From",r$last_observation_group_label)))
+      else if (!is.null(seed)) tagList(tags$span(class="card-metric","Seeding density"),
+        tags$strong(cell_count(seed$value)," ",tags$span(class="reading-unit",seed$unit)))
+      else tagList("No observation",tags$span(class="card-metric",
+        if (identical(r$culture_mode,"suspension")) "Live cells/mL" else "Confluence"))))
   link <- tags$span(class="observation-link",`aria-hidden`=if (!detail) "true",
                     culture_icon("observe"),tags$span("Observe"))
   if (detail) return(actionButton("observe",tagList(reading,link),class="card-observation"))
@@ -188,7 +229,11 @@ card_vessel <- function(r) {
 card_actions <- function(r) {
   div(class="card-actions",
     quick_button(r,"feed",culture_icon("feed"),"Feed",class="btn btn-default"),
-    quick_button(r,"passage",culture_icon("passage"),"Passage",class="btn btn-default"))
+    quick_button(r,"passage",culture_icon("passage"),"Passage",class="btn btn-default"),
+    tags$button(type="button",class="btn btn-default card-more",`data-group-id`=r$id,
+      `data-label`=r$label,`data-ongoing`=if (length(r$ongoing_treatments)) "true",
+      title="More actions",`aria-label`=paste("More actions for",r$label),`aria-controls`="card_menu",
+      `aria-expanded`="false",tags$span("…")))
 }
 
 culture_grid <- function(rows,selected_id,zone) {

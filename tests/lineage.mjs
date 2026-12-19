@@ -112,15 +112,18 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await tap('#group_lineage' + opener(child));
   await until(visible('#lineage_page') + ' && !' + visible('#inventory_page') + ' && ' + selected(child),
     'Lineage tab for the selected group');
-  await checkMode('timeline', child, 'ancestors', false, false);
+  await checkMode('timeline', child, 'ancestors', false, true);
   assert.deepEqual(await groupIds(),[root,parent,child]);
   // Two dishes from G02 are a single source in both views.
   assert.equal(await page.locator('.lineage-link.passage').count(),1);
   assert.equal(await page.locator('.lineage-key .pool').count(),0);
-  await switchMode('tree', child, 'ancestors', false, false);
+  await switchMode('tree', child, 'ancestors', false, true);
   assert.equal((await page.locator(lane(child)+' .tree-operation').innerText()).trim(),'Passage');
   assert.equal(await page.locator('.lineage-tree path.passage').count(),1);
+  assert.equal(await page.locator('.lineage-tree path.split').evaluate(e=>getComputedStyle(e).strokeDasharray),'none');
+  await click('lineage_feed'); await checkEvents(false,false);
   await switchMode('timeline', child, 'ancestors', false, false);
+  assert.equal(await page.locator('.lineage-link.split').evaluate(e=>getComputedStyle(e,'::before').borderLeftStyle),'solid');
   await click('lineage_observe'); await checkEvents(true,false);
   await switchMode('tree', child, 'ancestors', true, false);
   await click('lineage_feed'); await checkEvents(true,true);
@@ -133,6 +136,9 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   assert.equal(await page.locator('.lineage-stem.split').count(),1);
   assert.equal(await page.locator('.lineage-link.arm.split').count(),2);
   assert.equal(await page.locator('.lineage-link.arm.split.is-ancestor').count(),1);
+  assert.ok(await page.locator('.lineage-stem.split,.lineage-link.arm.split').evaluateAll(rows=>
+    rows.every(e=>getComputedStyle(e).borderTopStyle==='solid')));
+  assert.equal(await page.locator('.lineage-key .split').evaluate(e=>getComputedStyle(e,'::before').borderTopStyle),'solid');
   await checkFit('desktop-lineage-branches');
   await switchMode('tree', child, 'family', true, true);
   assert.equal(await page.locator('.tree-group.is-ancestor').count(),2);
@@ -207,7 +213,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await openGroup('G02');
   await tap('#group_lineage' + opener(child));
   await until(selected(child),'active G02 from History');
-  await checkEvents(false,false);
+  await checkEvents(false,true);
   await tap('#group_history');
   await until(visible('#details .history-head') + ' && !' + visible('#shiny-modal'),
     'same active G02 back in History');
@@ -223,7 +229,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   assert.equal(await evaluate(detailId),parent);
 
   // Selecting a far branch should scroll only the chart, including after
-  // switching away and back. G01 still has three of its six dishes.
+  // switching away and back. G01 still has four of its seven dishes.
   await tap('#back_to_cultures');
   await page.locator('#inventory_page').waitFor();
   assert.equal(await page.locator('#inventory').inputValue(),'ended');
@@ -239,7 +245,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await click('action_split_group');
   await click('add_output');
   await fill('dest_1_label','G04');
-  await fill('dest_1_quantity','2');
+  await fill('dest_1_quantity','3');
   await click('add_output');
   await fill('dest_2_label','G05');
   await performAfterObservation(6);
@@ -249,17 +255,17 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await tap('.saved-notice .dismiss-saved');
   const branch = await evaluate(detailId);
   await tap('#group_lineage' + opener(branch));
-  await checkMode('timeline', branch, 'ancestors', false, false);
+  await checkMode('timeline', branch, 'ancestors', false, true);
   await tap('#lineage_scope label:has(input[value=family])');
   await until(`document.querySelectorAll('${lanes}').length===6`, 'wider family');
   await viewport(320,640);
-  await switchMode('tree', branch, 'family', false, false);
+  await switchMode('tree', branch, 'family', false, true);
   const far = await page.locator(lanes).evaluateAll(rows => rows.sort((a,b) =>
     b.getBoundingClientRect().left-a.getBoundingClientRect().left)[0].dataset.lineageGroup);
   await tap(lane(far));
   await until(selected(far),'rightmost branch');
-  await switchMode('timeline', far, 'family', false, false);
-  await switchMode('tree', far, 'family', false, false);
+  await switchMode('timeline', far, 'family', false, true);
+  await switchMode('tree', far, 'family', false, true);
   await checkFit('small-phone-lineage-tree');
   assert.ok(await page.locator('.tree-viewport').evaluate(viewport => {
     const frame = viewport.getBoundingClientRect();
@@ -274,10 +280,18 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await fill('search','G04');
   await openGroup('G04');
   await until(detailId + '===' + JSON.stringify(branch), 'first source');
-  // A nearby freeze on one parent merges with the joint stock on a phone.
+  // The two earlier freezes merge on a phone. The joint stock has its own
+  // branch, so its marker and the Thaw link must stay distinct at both sizes.
   await click('action_freeze');
   await fill('label','Earlier stock');
   const earlier = await performAfterObservation(7);
+  await save();
+  await tap('.saved-notice .dismiss-saved');
+  const span = Date.now()-Date.parse(fixture.group.started_on);
+  const laterDay = fraction => new Date(Date.parse(earlier)+span*fraction).toISOString().slice(0,10);
+  await click('action_freeze');
+  await fill('label','Nearby stock');
+  await set('#performed_day input',laterDay(.05));
   await save();
   await tap('.saved-notice .dismiss-saved');
   await click('action_passage');
@@ -291,10 +305,8 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await fill('dest_1_ratio','5');
   await page.locator('#include_freeze').check();
   await fill('label','Joint stock');
-  // Keep the freezes about 5% of the chart apart as the fixture ages.
   // Using the same date without a time makes Freeze and Thaw coincide.
-  const span = Date.now()-Date.parse(fixture.group.started_on);
-  const day = new Date(Date.parse(earlier)+span*.05).toISOString().slice(0,10);
+  const day = laterDay(.1);
   await set('#performed_day input',day);
   await save();
   await tap('#back_to_cultures');
@@ -308,16 +320,17 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await until(el('#details h2') + '?.textContent==="From stock"', 'thawed group');
   const thaw = await evaluate(detailId);
   await tap('#group_lineage' + opener(thaw));
-  await checkMode('timeline', thaw, 'ancestors', false, false);
+  await checkMode('timeline', thaw, 'ancestors', false, true);
   assert.equal(await page.locator('.lineage-key .pool').count(),0);
   await tap('#lineage_scope label:has(input[value=family])');
   await page.locator('.lineage-key .pool').waitFor();
   for (const [mode,width] of [['timeline',390],['timeline',1366],['tree',1366]]) {
     await viewport(width, width===390 ? 844 : 768);
-    if (mode==='tree') await switchMode(mode, thaw, 'family', false, false);
+    if (mode==='tree') await switchMode(mode, thaw, 'family', false, true);
     if (width===390) await page.locator(lane(thaw)).scrollIntoViewIfNeeded();
     await checkFit((width===390 ? 'phone' : 'desktop')+'-lineage-stock-'+mode);
     assert.equal(await page.locator('.lineage-point.freeze.merged').count(),width===390 ? 1 : 0);
+    assert.equal(await page.locator('.lineage-key .thaw').evaluate(e=>getComputedStyle(e,'::before').borderTopStyle),'dotted');
     const links = await page.locator('#lineage_view [data-parent-id]').evaluateAll((rows,id) => {
       const key = kind => getComputedStyle(document.querySelector('.lineage-key .'+kind)).color;
       const color = row => row.matches('path') ? getComputedStyle(row).stroke : getComputedStyle(row).color;
@@ -329,7 +342,12 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
           const stock = group.querySelector('[data-stock-id="'+row.dataset.stockId+'"]');
           const point = stock.classList.contains('merged') ? group.querySelector('.freeze[data-count]') : stock;
           if (!point?.title.includes('Joint stock') || color(row)!==key('thaw')) return false;
+          if (!point.classList.contains('stock-branch') || getComputedStyle(point,'::before').borderTopStyle!=='dotted') return false;
+          if (row.matches('path') && getComputedStyle(row).strokeDasharray==='none') return false;
           if (!row.matches('path')) {
+            if (getComputedStyle(row,'::before').borderRightStyle!=='dotted' ||
+                getComputedStyle(row,'::after').borderTopStyle!=='dotted' ||
+                getComputedStyle(row.querySelector('span')).borderLeftStyle!=='dotted') return false;
             const end = row.querySelector('span').getBoundingClientRect();
             const child = document.querySelector('[data-lineage-group="'+id+'"] .lineage-life').getBoundingClientRect();
             if (Math.abs(end.x+1-child.x)>=1 || Math.abs(end.bottom-child.y-child.height/2)>=1) return false;
@@ -342,6 +360,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     }, thaw);
     assert.ok(links, mode+' keeps pooled passage links and starts both thaw links at the stock markers');
   }
+  await click('lineage_feed'); await checkEvents(false,false);
   await click('lineage_since_thaw');
   await until(`document.querySelectorAll('${lanes}').length===1 && ` + selected(thaw),'only this thaw');
   assert.match(await page.locator('.lineage-summary').innerText(),/Frozen stock · Joint stock/);

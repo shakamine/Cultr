@@ -57,8 +57,9 @@ tree_markers <- function(g) {
 
 tree_event_marks <- function(marks) {
   freezes <- lapply(marks$stocks,function(e) {
-    tags$span(class="tree-stock",`data-lineage-event`="freeze",`data-stock-id`=e$stock_id,
-      style=sprintf("left:calc(50%% + var(--tree-step) * %.6f)",marks$offsets[[e$stock_id]]),
+    tags$span(class=if (isTRUE(e$stock_branch)) "tree-stock stock-branch" else "tree-stock",
+      `data-lineage-event`="freeze",`data-stock-id`=e$stock_id,
+      style=sprintf("--stock-offset:calc(var(--tree-step) * %.6f)",marks$offsets[[e$stock_id]]),
       title=e$description,culture_icon("freeze",inline=TRUE),tags$span(class="sr-only",e$description))
   })
   if (!length(marks$extra)) return(freezes)

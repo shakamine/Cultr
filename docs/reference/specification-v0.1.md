@@ -28,7 +28,9 @@ Show one row or grid card per active group. Default to the grid and remember the
 
 For passage, choose the source groups and the vessel count from each. Show the available quantity beside each parent's harvested quantity field. State whether several parents are collected separately or physically pooled. Enter recovery and optional counting, then enter one destination row per condition with vessel, quantity and seeding instruction. Reuse applicable values. Preview the source consumption, remaining parents, destination quantities and conditions, required live cells, suspension volume and warnings. After save, return to current groups and the recorded history.
 
-Order cultures by last observation (newest first by default) or elapsed time in either direction. Use the latest eligible pre-split observation for both display and sorting. Start history with the oldest record, keep events on the selected branch and allow a one-step return when browsing ancestors. Warn at preview when important optional context is missing. Preserve validation of identity, inventory, chronology and operation-specific constraints.
+Sort active cultures by last observation (newest first by default), time since start or group label. Use the latest eligible pre-split observation for both display and sorting. In Grid and List, show **…** after Feed and Passage to open other actions for that group. Ended cultures have an independent sort selection with both end-date directions, newest first by default. Order frozen stock by freeze date, newest first.
+
+Start history with the oldest record, keep events on the selected branch and allow a one-step return when browsing ancestors. Warn at preview when important optional context is missing. Preserve validation of identity, inventory, chronology and operation-specific constraints.
 
 Allow accession with unknown ancestry, passage or start. With an unknown parent passage, allow the operator to supply the destination number during passage. Keep registration time separate from seeding time. Preserve day-only precision for historical dates. Corrections must retain the original value, replacement, any supplied reason and recording time. Protect descendants from destructive edits. If a correction's downstream impact cannot be handled, restrict that operation explicitly.
 
@@ -65,7 +67,9 @@ Require nonnegative concentrations and numbers, positive volume and 0–100% via
 
 ## 5. Seeding by live cells and split ratio
 
-Use live cells per dish, plate or flask. Where area is known, also express live cells/cm². Use the vessel master's documented area. A vessel name or nominal diameter cannot establish growth area. Multiply each dose by the number of destinations and sum across output rows. Calculate required mL when concentration supports it. Leave unknown values missing.
+Use live cells per dish, plate or flask. Show live cells/cm² for adherent groups using the vessel's documented area. A vessel name or nominal diameter cannot establish growth area. For suspension groups, show live cells/mL using the destination volume per vessel. Allow a target in live cells/mL and retain it even when the per-vessel count is unknown. Keep total collected volume separate and optional.
+
+Multiply each per-vessel dose by the number of vessels and sum across output rows. Calculate required mL when concentration supports it. Leave unknown values missing. In Current cultures, show available Passage density as **Seeding density** until the first observation. Never create an observation from a target.
 
 **Decided:** 1:r assigns 1/r of the recovered cells from one parent-dish equivalent to one destination. Let P be the number actually harvested, Vref the fixed homogeneous reference volume and Nlive,ref its total live count.
 
@@ -126,8 +130,8 @@ Generate both views from typed relations. A graph database is unnecessary for th
 - **Family** expands either view to include related branches and descendants. Changing scope keeps the selected group and its event filters.
 - **M20.** Emphasize only the selected group's ancestors and their links. Label the transfer above each child in Family tree. Draw sibling destinations as separate arms from a common stem in Timeline. **Since last Thaw** excludes transfers through frozen stocks in both directions. Each path starts at its own Thaw or registration. Retain the stock name at a managed Thaw.
 - **M21.** Ended cultures opens in List. Lineage uses the same effective local end dates, search and archive rules. Offer ending months with matches, starting at the latest. Show one calendar month by default or include the preceding month. Keep only links between visible groups with transfers inside the window. Mark earlier starts and preserve the range when returning from a group.
-- **Lineage events** are the only events visible by default. Show recorded origins, passage, pooling, freeze through frozen stock to thaw, and group endings. Distinguish Split from biological transfers. It preserves the original episode. Respect unknown or date-only starts.
-- **Observation** (`observe`) and **Medium change** (`feed`, shown as Feed in History) are independent switches, both off initially. Allow either, both or neither. Show enabled events at their effective performed times on the original group, within the displayed branch and time interval. Keep corrected values and original observation scope. A reading before a split appears once on its source. Turning a switch off hides only that event type. These filters apply to Lineage only.
+- **Lineage events** show recorded origins, passage, pooling, freeze through frozen stock to thaw, and group endings. Use dotted blue links for Freeze and Thaw and solid lines for Split. Separate a combined Freeze from the Passage marker with a short branch. Respect unknown or date-only starts.
+- **Observation** (`observe`) and **Medium change** (`feed`, shown as Feed in History) are independent switches. Medium change starts on and Observation starts off. Show enabled events on the original group within the displayed branch and time interval. Keep corrected values and original observation scope. A reading before a split appears once on its source. These filters apply to Lineage only.
 
 ### M6 planning
 
@@ -417,7 +421,7 @@ Retire **Method** as a separate field for new observations. Use **Note** for any
 
 **Note ownership.** Keep a single **Note** field on the Feed or Treat form. Save its text only on the Feed or Treat entry, even when it includes comments about the observation. Leave the accompanying observation's note blank. Standalone Observe keeps its own optional note.
 
-**Passage seeding amount.** Start both **Split ratio** and **Live cells per vessel** blank for each new destination. **As planned** can copy a supplied amount on request. Keep vessel counts required. Allow a blank amount for the selected method and store it as unknown. A supplied amount must still be positive and valid. Preserve known values and skip only calculations that depend on missing amounts, including totals that would otherwise be incomplete.
+**Passage seeding amount.** Start **Split ratio**, **Live cells per vessel** and **Live cells/mL** blank for each new destination. **As planned** can copy a supplied amount on request. Keep vessel counts required. Allow a blank amount for the selected method and store it as unknown. A supplied amount must still be positive and valid. Preserve known values and skip only calculations that depend on missing amounts, including totals that would otherwise be incomplete.
 
 For a supplied **Split ratio**, use live concentration and total suspension volume even when viability is blank. A positive **Total** reading also requires viability to derive the live count. If live cells per destination are unknown, identify the missing inputs in Preview.
 
@@ -441,7 +445,7 @@ Handle a missed destination through [History and corrections](#m12-2-history-and
 
 **Passage destination conditions.** Group **Medium**, **Location** and **Initial treatment** under **Conditions** for each destination. Default **Medium** and **Location** to the source group's current values. For pooled sources, keep using the group from which Passage was opened. Show the inherited values when expanded and allow independent overrides per destination. Leave missing source values blank.
 
-Start **Initial treatment** blank and optional. Offer distinct initial treatment names from the selected sources, even if they have later Treat records. Choosing a name fills only the text. **Keep active** starts unchecked and requires a treatment name. Each checked entry starts at Passage and can be ended independently with **End treatment**. Duplicate copies both fields. A subsequent Passage makes a fresh choice for each destination. A split preserves the start on both branches and an end on one branch leaves the other unchanged.
+Start **Initial treatment** blank and optional. Offer distinct initial treatment names from the selected sources. Choosing a name fills only the text. **Keep active** starts unchecked and requires a name. Duplicate copies both fields. New Passage destinations automatically carry active treatments from all sources, preserving the original start and elapsed time. A matching initial treatment keeps that start. A distinct checked entry starts at Passage. After a split or Passage, ending an entry affects only the selected branch.
 
 Show elapsed calendar days for each active treatment in the group header. Grid and List show the latest active treatment, its age and the number of others. The start date is day zero in the app's time zone. A date-only entry stays on its recorded date. Show a future start date in place of a negative duration.
 

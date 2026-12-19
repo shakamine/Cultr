@@ -146,7 +146,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
           class="lineage-controls ended-controls",
           selectInput("ended_month","Through",choices=character(),selectize=FALSE),
           radioButtons("ended_span",tags$span(class="sr-only","Range"),c("1 month"="1","2 months"="2"),inline=TRUE)),
-        uiOutput("current_table"), uiOutput("culture_pages")),
+        uiOutput("current_table"), card_menu(), uiOutput("culture_pages")),
       uiOutput("voided_groups")),
       conditionalPanel("output.group_view === 'reference'", id="reference_page", reference_page()),
       conditionalPanel("['history','lineage','compare'].includes(output.group_view)",id="group_page",
@@ -309,7 +309,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
       row <- object()
       for (key in setdiff(names(fields),c(names(culture_fields),"clear_volume_per_vessel_ml"))) {
         k <- key
-        if (key=="dose") k <- if (identical(input[[paste0(prefix,"mode")]],"live_cells")) "cells" else "ratio"
+        if (key=="dose") k <- seeding_input(input[[paste0(prefix,"mode")]])
         value <- input[[paste0(prefix,k)]]
         if (!blank(value) || (key %in% keep_blank && scalar_text(value))) row[[key]] <- value
       }
@@ -368,9 +368,14 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   observeEvent(input$search, {page(0L); auto_filter_id(NULL)}, ignoreInit = TRUE, priority=20)
   observeEvent(input$culture_sort, page(0L), ignoreInit = TRUE)
+  observeEvent(input$ended_sort, page(0L), ignoreInit = TRUE)
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
   observeEvent(input$groups_prev, page(max(0L, page() - 20L)), ignoreInit = TRUE)
   inventory <- reactive(input$inventory %||% "active")
+  inventory_sort <- reactive({
+    if (inventory()=="ended") input$ended_sort %||% ended_sorts[[1]]
+    else input$culture_sort %||% culture_sorts[[1]]
+  })
   ended_chart <- reactive(inventory()=="ended" && identical(input$ended_view,"lineage"))
   ended_months <- reactiveVal(NULL)
   observeEvent(ended_chart(),page(0L),ignoreInit=TRUE,priority=20)
@@ -416,7 +421,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     # Grouping also searches origin labels. Re-sort if switching changes
     # the search domain so the additional matches land in the right place.
     if (!blank(input$search)) grouped()
-    input$culture_sort
+    inventory_sort()
     input$show_archived
     input$inventory_reopened
     reactiveVal(character())
@@ -424,7 +429,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   groups <- reactive({
     if (inventory() == "frozen") return(list())
     version()
-    a <- list(limit = 21L, offset = page(), status = inventory(),sort=input$culture_sort %||% culture_sorts[[1]])
+    a <- list(limit = 21L, offset = page(), status = inventory(),sort=inventory_sort())
     # A pasted spreadsheet row is a filter. Keep stored fields strictly validated.
     search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
@@ -440,6 +445,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       group_by_lineage=grouped(),origin_id=origin_filter())
     if (a$status=="ended")
       result$outcomes <- ended_outcomes(db,vapply(head(result$cultures,20L),`[[`,"","id"))
+    else result$cultures <- inventory_seeding(db,result$cultures)
     order(result$flat_order %||% result$order)
     result
   })
@@ -756,14 +762,6 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (suspension) "input.live_cells_ml != null" else "input.confluence_pct != null",
         class="wide-field",field_grid(observation_fields(r)))))
   }
-  observeEvent(input$action_treat, event_form("treat"))
-  observeEvent(input$action_end_treatment, {
-    r <- req(selected())
-    req(length(r$ongoing_treatments)>0L)
-    begin_form("end_treatment",r)
-    operation_modal(paste("End treatment ·",r$label),end_treatment_inputs(r,zone))
-  })
-  observeEvent(input$action_note, event_form("note"))
 
   quick_form <- function(r,kind,rows=visible(),scheduled=list()) {
     if (!r$id %in% vapply(rows,`[[`,"","id")) rows <- list(r)
@@ -777,12 +775,13 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$feed,quick_form(req(selected()),"feed"))
   observeEvent(input$quick_action, {
     pick <- input$quick_action
-    req(inventory()=="active",pick$kind %in% c("observe","feed","passage"))
+    req(inventory()=="active",scalar_text(pick$id),scalar_text(pick$kind),
+        pick$kind %in% c("observe","feed","passage",card_menu_actions))
     rows <- visible()
     pos <- match(pick$id,vapply(rows,`[[`,"","id"))
     if (is.na(pos)) return(info("This group is no longer in the list. Select it again.",TRUE))
-    if (pick$kind=="passage") return(branch_form("passage",rows[[pos]]))
-    quick_form(rows[[pos]],pick$kind,rows)
+    if (pick$kind %in% c("observe","feed")) return(quick_form(rows[[pos]],pick$kind,rows))
+    group_form(pick$kind,rows[[pos]])
   })
   observeEvent(input$quick_save,{
     require_current_session(session)
@@ -815,10 +814,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     operation_modal(paste(title_for[[kind]], "·", row$label),
                     lifecycle_inputs(kind,row,zone,recent_freezing_media(db,row$cell_line_id)),scheduled=scheduled)
   }
-  for (action in c("freeze","harvest_cells","harvest_supernatant","end")) local({
-    kind <- action
-    observeEvent(input[[paste0("action_",kind)]],lifecycle_form(kind),ignoreInit=TRUE)
-  })
   thaw_form <- function(stock=NULL,scheduled=NULL) {
     m <- all_masters()
     if (!length(m$cell_lines) || !length(m$vessels)) {
@@ -1202,9 +1197,19 @@ mount_workspace <- function(input, output, session, db, zone) {
     removeTab("destination_tabs",target=as.character(i))
     updateTabsetPanel(session,"destination_tabs",selected=as.character(tail(remaining,1L)))
   })
-  for (action in branch_kinds) local({
+  # A card can target a different group from the last History selection.
+  group_form <- function(kind,row,scheduled=NULL) {
+    if (kind %in% branch_kinds) branch_form(kind,row,scheduled)
+    else if (kind %in% lifecycle_kinds) lifecycle_form(kind,row,scheduled)
+    else if (kind=="end_treatment") {
+      req(length(row$ongoing_treatments)>0L)
+      begin_form(kind,row)
+      operation_modal(paste("End treatment ·",row$label),end_treatment_inputs(row,zone))
+    } else event_form(kind,row,scheduled)
+  }
+  for (action in c("passage",card_menu_actions)) local({
     kind <- action
-    observeEvent(input[[paste0("action_",kind)]],branch_form(kind),ignoreInit=TRUE)
+    observeEvent(input[[paste0("action_",kind)]],group_form(kind,req(selected())),ignoreInit=TRUE)
   })
 
   mount_plans(input,session,db,zone,version,plan_revision,function(item,queue=list()) {
@@ -1218,9 +1223,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (kind=="register_group") register_form(item)
     else if (kind=="thaw") thaw_form(scheduled=item)
-    else if (kind %in% branch_kinds) branch_form(kind,row,item)
-    else if (kind %in% lifecycle_kinds) lifecycle_form(kind,row,item)
-    else event_form(kind,row,item)
+    else group_form(kind,row,item)
     if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision)))
   })
 

@@ -43,44 +43,89 @@ observation_volume_sql <- paste0("CASE WHEN g.culture_mode='suspension' THEN (",
   ) SELECT volume FROM candidates ORDER BY sort_at DESC,position DESC LIMIT 1
 ) END AS observation_volume_ml")
 
-# Each Passage destination has its own initial treatment. Use the original
-# child ID as its start ID, even after a split or an edit to other destinations.
+# Earlier Passages started fresh. Never reinterpret them or cross a Thaw.
+treatment_link_sql <- "(r.relation='split' OR (r.relation='passage' AND EXISTS (
+    SELECT 1 FROM event_details d WHERE d.event_id=r.event_id
+      AND json_extract(d.detail_json,'$.changes.inherit_treatments')=1)))"
+
+# Trace the requested groups back to their sources, then carry each original
+# start forward only over transfers that preceded its end on that branch.
+# UNION merges a shared start when split branches are pooled again.
+ongoing_entries <- function(db,ids,before=NULL) {
+  sql <- paste0("WITH RECURSIVE paths(gid,child,cutoff) AS (
+    SELECT value,NULL,? FROM json_each(?)
+    UNION
+    SELECT r.parent_id,r.child_id,e.rowid FROM paths p
+    JOIN group_relations r ON r.child_id=p.gid JOIN events e ON e.id=r.event_id
+    WHERE ",treatment_link_sql,"
+  ), treatments AS (
+    SELECT e.group_id AS gid,e.id,e.rowid AS pos,e.occurred_at,e.sort_at,d.detail_json
+    FROM ordered_events e JOIN event_details d ON d.event_id=e.id
+    WHERE e.kind='treat' AND e.group_id IN (SELECT gid FROM paths)
+  ), starts(gid,id,pos,occurred_at,sort_at,treatment) AS (
+    SELECT gid,id,pos,occurred_at,sort_at,json_extract(detail_json,'$.operation.treatment')
+    FROM treatments WHERE json_extract(detail_json,'$.operation.ongoing')=1
+    UNION ALL
+    SELECT a.child_id,a.child_id,e.rowid,e.occurred_at,e.sort_at,g.treatment
+    FROM allocations a JOIN culture_groups g ON g.id=a.child_id
+    JOIN ordered_events e ON e.id=a.event_id JOIN event_details d ON d.event_id=e.id
+    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id
+    WHERE a.child_id IN (SELECT gid FROM paths)
+      AND json_extract(d.detail_json,'$.operation.outputs[' || child.key || '].ongoing')=1
+  ), stops(gid,id,pos) AS (
+    SELECT t.gid,ids.value,t.pos FROM treatments t JOIN json_each(t.detail_json,'$.operation.treatment_ids') ids
+  ), arrivals(gid,id,pos) AS (
+    SELECT gid,id,pos FROM starts
+    UNION
+    SELECT p.child,a.id,a.pos FROM arrivals a JOIN paths p ON p.gid=a.gid
+    WHERE p.child IS NOT NULL AND a.pos<p.cutoff AND NOT EXISTS (
+      SELECT 1 FROM stops s WHERE s.gid=a.gid AND s.id=a.id AND s.pos<p.cutoff)
+  )
+  SELECT a.gid AS group_id,s.id,s.treatment,s.occurred_at
+  FROM arrivals a JOIN starts s ON s.id=a.id JOIN paths p ON p.gid=a.gid
+  WHERE p.child IS NULL AND (p.cutoff IS NULL OR a.pos<p.cutoff) AND NOT EXISTS (
+    SELECT 1 FROM stops z WHERE z.gid=a.gid AND z.id=a.id AND (p.cutoff IS NULL OR z.pos<p.cutoff))
+  ORDER BY s.sort_at DESC,s.pos DESC,s.id")
+  query(db,sql,before,json(as.list(ids)))
+}
+
+passage_treatments <- function(db,sources,before=NULL) {
+  entries <- ongoing_entries(db,vapply(sources,`[[`,"","group_id"),before)
+  records(entries[!duplicated(entries$id),c("id","treatment","occurred_at")])
+}
+
+group_treatments <- function(db,rows) {
+  active <- ongoing_entries(db,vapply(rows,`[[`,"","id"))
+  lapply(rows,function(r) {
+    r$ongoing_treatments <- records(active[active$group_id==r$id,c("id","treatment","occurred_at")])
+    r
+  })
+}
+
+# A Passage continues active entries only. Recent Treat counts and medium
+# still follow the current episode's split boundaries.
 inventory_conditions <- function(db,rows) {
   if (!length(rows)) return(rows)
   sql <- paste0(membership_path("value FROM json_each(?)"),", entries AS (
     SELECT p.root_id,e.id,e.kind,e.occurred_at,
       CASE e.kind WHEN 'feed' THEN e.medium
         ELSE json_extract(d.detail_json,'$.operation.treatment') END AS value,
-      json_extract(d.detail_json,'$.operation.ongoing') AS ongoing,
-      json_extract(d.detail_json,'$.operation.treatment_ids') AS ended,
       e.sort_at,e.rowid AS entry_order
     FROM path p JOIN ordered_events e ON e.group_id=p.gid
     LEFT JOIN event_details d ON d.event_id=e.id AND e.kind='treat'
-    WHERE (e.kind='treat' OR (e.kind='feed' AND e.medium IS NOT NULL))
+    WHERE ((e.kind='treat' AND json_extract(d.detail_json,'$.operation.treatment_ids') IS NULL)
+      OR (e.kind='feed' AND e.medium IS NOT NULL))
       AND (p.cutoff IS NULL OR e.rowid<p.cutoff)
-    UNION ALL
-    SELECT p.root_id,a.child_id,'initial_treatment',e.occurred_at,g.treatment,1,NULL,e.sort_at,e.rowid
-    FROM path p JOIN allocations a ON a.child_id=p.gid
-    JOIN culture_groups g ON g.id=a.child_id
-    JOIN ordered_events e ON e.id=a.event_id
-    JOIN event_details d ON d.event_id=e.id
-    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id
-    WHERE json_extract(d.detail_json,'$.operation.outputs[' || child.key || '].ongoing')=1
   ), ranked AS (
     SELECT *,count(*) OVER (PARTITION BY root_id,kind) AS total,
-      row_number() OVER (PARTITION BY root_id,kind ORDER BY sort_at DESC,entry_order DESC) AS position,
-      ongoing=1 AND NOT EXISTS (
-        SELECT 1 FROM entries stop,json_each(stop.ended) ids
-        WHERE stop.root_id=entries.root_id AND ids.value=entries.id
-      ) AS active
-    FROM entries WHERE ended IS NULL
-  ) SELECT * FROM ranked WHERE (kind='feed' AND position=1) OR (kind='treat' AND position<=2) OR active
+      row_number() OVER (PARTITION BY root_id,kind ORDER BY sort_at DESC,entry_order DESC) AS position
+    FROM entries
+  ) SELECT * FROM ranked WHERE (kind='feed' AND position=1) OR (kind='treat' AND position<=2)
     ORDER BY root_id,sort_at DESC,entry_order DESC")
   ids <- vapply(rows,`[[`,"","id")
-  rows <- lapply(rows,function(r) {
+  rows <- lapply(group_treatments(db,rows),function(r) {
     r["initial_treatment"] <- list(r$treatment)
     r$recent_treatments <- list()
-    r$ongoing_treatments <- list()
     r$treatment_count <- 0L
     r
   })
@@ -97,9 +142,6 @@ inventory_conditions <- function(db,rows) {
     }
     if (event$kind=="treat" && event$position<=2L) rows[[i]]$recent_treatments[[event$position]] <- list(
       event_id=event$id,treatment=event$value,occurred_at=event$occurred_at)
-    if (isTRUE(event$active==1L))
-      rows[[i]]$ongoing_treatments <- c(rows[[i]]$ongoing_treatments,
-        list(list(id=event$id,treatment=event$value,occurred_at=event$occurred_at)))
   }
   rows
 }
@@ -198,8 +240,9 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
   filters <- inventory_filters(a,ended && identical(show_archived,FALSE))
   sort <- a$sort %||% "last_observation_desc"
   elapsed <- startsWith(sort,"time_since_start")
+  by_end <- ended && startsWith(sort,"end_date_")
   metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
-    ELSE julianday(?) - julianday(e.started_on) END" else "last.sort_at"
+    ELSE julianday(?) - julianday(e.started_on) END" else if (by_end) "z.sort_at" else "last.sort_at"
   direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
   fields <- paste0("SELECT g.id, g.label,",
     if (ended && isTRUE(show_archived)) paste0(archive_original_sql," IS NOT NULL AS archived,"),
@@ -227,7 +270,9 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
   base_joins <- "FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id"
   joins <- paste0(base_joins,last_observation_joins)
-  sorted <- paste(joins,filters$sql,"ORDER BY",metric,direction,"NULLS LAST, g.label, g.id")
+  # Match the final transfer shown by ended_outcomes, including pooled parents.
+  sorted <- paste(joins,if (by_end) group_exit_sql,filters$sql,
+                  "ORDER BY",metric,direction,"NULLS LAST, g.label, g.id")
   args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
@@ -385,8 +430,8 @@ check_treatment_removal <- function(db,id,field) {
 
 check_treatment_end <- function(db,group,op) {
   ids <- unlist(op$treatment_ids,use.names=FALSE)
-  active <- inventory_conditions(db,list(group))[[1]]$ongoing_treatments
-  if (anyDuplicated(ids) || !all(ids %in% vapply(active,`[[`,"","id")))
+  active <- ongoing_entries(db,group$id)
+  if (anyDuplicated(ids) || !all(ids %in% active$id))
     invalid("treatment_ids","Select each ongoing treatment once. Reopen the group if it has changed.")
   starts <- treatment_starts(db,op$treatment_ids)
   check_not_before(group,op$kind,op$occurred_at,starts,"occurred_at")
@@ -491,8 +536,13 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       if (e$edit_ids!="[]") e$edits <- record_changes(db,e$id,decode(e$edit_ids))
       e$edit_ids <- NULL
     }
+    e <- decode_event(db,e)
+    if (e$kind=="passage" && isTRUE(e$details$changes$inherit_treatments)) {
+      inherited <- passage_treatments(db,e$details$changes$sources,e$event_order)
+      if (length(inherited)) e$details$changes$inherited_treatments <- inherited
+    }
     if (!inline) e$event_order <- e$sort_at <- NULL
-    decode_event(db,e)
+    e
   })
 }
 

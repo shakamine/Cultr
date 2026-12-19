@@ -202,7 +202,7 @@ apply_void <- function(db,context) {
   reopen_void_plan(db,context$linked,context$unassigned)
   if (kind=="observe") before <- episode_observations(db,gid)
   if (kind=="feed") before <- group_snapshot(db,gid)$current_medium
-  if (kind %in% c("treat","end_treatment")) before <- episode_treatments(db,gid)
+  if (kind %in% c("treat","end_treatment")) before <- branch_treatments(db,gid)
   if (kind=="freeze" || !is.null(detail$operation$freeze)) {
     stock <- records(query(db,"SELECT * FROM frozen_stocks WHERE freeze_event_id=?",id))[[1]]
     impact(group_snapshot(db,gid),"Vials remaining",stock$remaining_vials,0L)

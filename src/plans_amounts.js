@@ -82,11 +82,12 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
       let mode,dose,seed;
       if (kind==='register_group') seed=count('seed_live_per_unit','Initial live cells per vessel');
       if (kind==='passage') {
-        mode=picker('mode','Seeding method',[['','Unspecified'],['ratio','1:r split ratio'],['live_cells','Live cells']]);
-        dose=count('dose','Split ratio (1:r)',()=>mode.value==='live_cells');
+        mode=picker('mode','Seeding method',[['','Unspecified'],['ratio','1:r split ratio'],['live_cells','Live cells'],['live_cells_ml','Live cells/mL']]);
+        dose=count('dose','Split ratio (1:r)',()=>mode.value!=='ratio');
         const showDose=()=>{
           toggle(dose,!!mode.value);
           if (mode.value==='ratio') caption(dose,'Split ratio (1:r)');
+          if (mode.value==='live_cells_ml') caption(dose,'Target live cells/mL');
           updateUnit();
         };
         mode.addEventListener('change',()=>{

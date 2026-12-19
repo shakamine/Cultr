@@ -27,7 +27,9 @@ history_headline <- function(e,group,zone) {
       unit <- allocation$unit %||% group$quantity_unit
       return(tagList(paste("From",from,"·",n,unit_name(unit,n!=1L)),
         renamed,
-        if (!blank(allocation$live_per_unit)) tagList(" · ",cell_count(allocation$live_per_unit),
+        if (identical(allocation$mode,"live_cells_ml") && !blank(allocation$dose))
+          tagList(" · ",cell_count(allocation$dose)," live cells/mL (target)")
+        else if (!blank(allocation$live_per_unit)) tagList(" · ",cell_count(allocation$live_per_unit),
           paste0(" live cells/",unit,if (allocation$mode=="live_cells") " (target)")),
         if (!blank(count)) tagList(" · ",source_live_total(count))))
     }
@@ -109,7 +111,8 @@ change_value <- function(value,field,zone,unit=NULL) {
     # Each destination has a stable ID, even if its position or label changed.
     return(tagList(lapply(seq_along(value),function(i) {
       name <- names(value)[i]
-      key <- if (identical(name,"dose") && identical(value$mode,"live_cells")) "live_per_unit" else name
+      key <- if (identical(name,"dose")) switch(value$mode %||% "ratio",
+        live_cells="live_per_unit",live_cells_ml="live_cells_ml",name) else name
       tagList(if (i>1L) if (is.null(name)) tags$br() else " · ",
         if (!is.null(name)) switch(name,volume_per_vial_ml="volume per vial ",
           volume_per_vessel_ml="volume per vessel ",paste0(gsub("_"," ",name)," ")),
@@ -154,7 +157,7 @@ history_body <- function(e,group,zone) {
                    local_time(e$recorded_at,zone)),collapse=" · ")
   div(class="history-body",
     if (isTRUE(e$rename_only)) p("Source label change only. See the original group for the full record.")
-    else if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes),
+    else if (e$kind %in% branch_kinds) branch_history(e$kind,e$details$changes,zone),
     if (e$kind=="end_treatment") lapply(e$details$starts,function(start)
       p(start$treatment,"· Started",local_time(start$occurred_at,zone,disambiguate=TRUE))),
     if (!is.null(lot)) frozen_destination_summary(lot,e$occurred_at,zone,e$details$stock_id),
@@ -271,8 +274,8 @@ group_header <- function(r,parents,zone) {
         culture_action("feed","Feed"),culture_action("passage"),culture_action("note"),
         tags$details(class="more-actions",
           tags$summary(class="btn btn-default","More actions"),
-          div(class="actions",culture_action("split_group"),
-              lapply(c("treat","freeze","harvest_cells","harvest_supernatant","end"),culture_action))))))
+          div(class="actions",
+              lapply(setdiff(card_menu_actions,c("note","end_treatment")),culture_action))))))
 }
 
 history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list(),reuse_target=NULL) {
