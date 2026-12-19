@@ -161,11 +161,12 @@ quick_button <- function(r,kind,...,class=NULL) {
               culture_icon("plan"),tags$span(class="sr-only","Scheduled today")))
 }
 
-# Read the Passage destination for the current episode, including after a
-# membership split. Its seeding volume is independent of observation volumes.
+# Only suspension cultures can show a Passage density in the same units
+# as an observation. Follow membership splits back to the destination.
 inventory_seeding <- function(db,rows) {
   ids <- vapply(rows,`[[`,"","id")
-  missing <- ids[vapply(rows,function(r) is.null(r$last_observed_at),TRUE)]
+  missing <- ids[vapply(rows,function(r)
+    identical(r$culture_mode,"suspension") && is.null(r$last_observed_at),TRUE)]
   if (!length(missing)) return(rows)
   sql <- paste0(membership_path("value FROM json_each(?)"),"
     SELECT p.root_id,json_extract(d.detail_json,'$.changes.allocations[' || child.key || ']') AS allocation
@@ -174,9 +175,8 @@ inventory_seeding <- function(db,rows) {
     JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id")
   for (seed in records(query(db,sql,json(as.list(missing))))) {
     a <- decode(seed$allocation)
-    value <- allocation_density(a)
-    if (!is.null(value)) rows[[match(seed$root_id,ids)]]$seeding_density <- list(value=value,
-      unit=if (identical(a$culture_mode,"suspension")) "live cells/mL" else "live cells/cm²")
+    if (identical(a$culture_mode,"suspension"))
+      rows[[match(seed$root_id,ids)]]$seeding_live_cells_ml <- allocation_density(a)
   }
   rows
 }
@@ -185,7 +185,7 @@ card_observation <- function(r,zone,detail=FALSE) {
   at <- r$last_observed_at
   pct <- if (!is.null(at)) r$last_confluence_pct
   live <- r$last_live_cells_ml
-  seed <- r$seeding_density
+  seed <- r$seeding_live_cells_ml
   reading <- tagList(
     if (!is.null(pct)) tags$span(class="card-ring",style=paste0("--observed:",pct,"%"),`aria-hidden`="true"),
     tags$span(class="card-reading",
@@ -197,7 +197,7 @@ card_observation <- function(r,zone,detail=FALSE) {
         if (!is.null(r$last_observation_group_id) && r$last_observation_group_id!=r$id)
           tags$span(class="card-origin",paste("From",r$last_observation_group_label)))
       else if (!is.null(seed)) tagList(tags$span(class="card-metric","Seeding density"),
-        tags$strong(cell_count(seed$value)," ",tags$span(class="reading-unit",seed$unit)))
+        tags$strong(observation_reading(NULL,seed)))
       else tagList("No observation",tags$span(class="card-metric",
         if (identical(r$culture_mode,"suspension")) "Live cells/mL" else "Confluence"))))
   link <- tags$span(class="observation-link",`aria-hidden`=if (!detail) "true",

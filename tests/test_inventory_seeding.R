@@ -18,12 +18,14 @@ test_inventory_seeding <- function() {
   transfer <- save("passage",group_id=root,harvested=1L,occurred_at="2026-01-02",
     count_mode="live",concentration=1000,volume_ml=10,outputs=list(
       out("Adherent","ratio",10,2L),
-      out("Suspension","live_cells",600,culture_mode="suspension",volume_per_vessel_ml=3),
+      out("Suspension","live_cells",600,2L,culture_mode="suspension",volume_per_vessel_ml=3),
       out("Unknown","live_cells",100,culture_mode="suspension"),
       out("Target","live_cells_ml",75,culture_mode="suspension")))
   save("split_group",group_id=transfer$children[[1]]$group_id,occurred_at="2026-01-03",
        outputs=list(list(label="Separated",quantity=1L)))
   suspension <- transfer$children[[2]]$group_id
+  save("split_group",group_id=suspension,occurred_at="2026-01-03",
+       outputs=list(list(label="Aliquot",quantity=1L)))
   server <- function(input,output,session) mount_workspace(input,output,session,db,"UTC")
   testServer(server,{
     session$setInputs(inventory="active",search="")
@@ -38,12 +40,21 @@ test_inventory_seeding <- function() {
       }
     }
     check("Root")
-    check("Adherent",40,"live cells/cm²")
-    check("Separated",40,"live cells/cm²")
+    check("Adherent")
+    check("Separated")
     check("Suspension",200,"live cells/mL")
+    check("Aliquot",200,"live cells/mL")
     check("Unknown")
     check("Target",75,"live cells/mL")
     stopifnot(query(db,"SELECT count(*) AS n FROM observations")$n==0L)
+    save("observe",group_id=transfer$children[[1]]$group_id,occurred_at="2026-01-04",
+         scope="representative",confluence_pct=42)
+    session$elapse(1000)
+    session$setInputs(search="Adherent")
+    for (view in c("grid","list")) {
+      session$setInputs(culture_view=view)
+      stopifnot(grepl("42%",output$current_table$html,fixed=TRUE))
+    }
     reading <- save("observe",group_id=suspension,occurred_at="2026-01-03",live_cells_ml=0,
                     volume_per_vessel_ml=5)
     session$elapse(1000)
@@ -55,4 +66,4 @@ test_inventory_seeding <- function() {
 }
 
 test_inventory_seeding()
-cat("PASS: grid and list show the Passage density until the first observation and restore it after Void.\n")
+cat("PASS: grid and list show seeding density only for unobserved suspension cultures, including after Void.\n")
