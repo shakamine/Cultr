@@ -120,7 +120,7 @@ Start with a single manual model or assign a **Primary model** to **Quick**, **S
 
 After a timeout, temporary connection failure, rate limit or service outage, a successful fallback stays active for that profile in the current session. The default interval is 15 minutes, adjustable from 1 to 1,440. The next request after expiry tries the primary again. **Retry primary** in AI settings tests it immediately. A rejected key, invalid request or oversized prompt does not trigger fallback.
 
-Model and profile changes are shared by everyone using the same database. They live in `<CULTR_DB>.ai.sqlite`, separately from logbook backups and resets. Each browser remembers its chosen model or profile. **Try another model** affects one answer only. Chat history belongs to the browser and app address.
+Model and profile changes are shared by everyone using the same database. They live in `<CULTR_DB>.ai.sqlite`, separately from logbook backups and resets. Each browser remembers its choice, including **Shared default**. With no saved choice, Ask Cultr selects the profile named **Quick** if available. Otherwise it uses the shared default if configured. **Try another model** affects one answer only. Chat history belongs to the browser and app address.
 
 ## Troubleshooting
 

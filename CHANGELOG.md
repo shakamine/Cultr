@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.6.1 · Observation display and Ask Cultr defaults
+
+- Restore **No observation** for adherent cultures in Grid and List until confluence is recorded. Suspension cultures still show the Passage seeding density when available.
+- Select **Quick** in Ask Cultr when the profile is available and the browser has no saved choice. Keep explicit choices, including **Shared default**.
+
 ## 5.6.0 · Current cultures and Passage
 
 - Open **…** beside Feed and Passage in Grid or List for other group actions. Until the first observation, the reading area shows the seeding density from Passage when available.

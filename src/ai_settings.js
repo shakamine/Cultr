@@ -9,7 +9,7 @@ $(function () {
   const selection = () => el('selection').value || settings.default;
   const fallbackUntil = new Map();
   let settings, pending, token, listRow, lastTest, retryTimer;
-  let preferred = '', dirty = false, stale = false;
+  let preferred = null, dirty = false, stale = false;
   window.CultrAsk = cultrQuestionClient(() => ({
     selection: el('selection').value, revision: settings?.revision,
     // Only skip if both the checkbox and the stored preference agree.
@@ -105,8 +105,10 @@ $(function () {
       for (const {id,label} of items) group.append(choice(id,label));
       if (items.length) select.append(group);
     }
-    try { preferred = localStorage.getItem(key) || ''; } catch { /* Keep the choice in this tab. */ }
-    select.value = preferred;
+    try { preferred = localStorage.getItem(key); } catch { /* Keep the choice in this tab. */ }
+    // An empty string is an explicit choice to follow the shared default.
+    const quick = settings.profiles.find(p => p.label.toLowerCase() === 'quick' && usable(p.id));
+    select.value = preferred ?? quick?.id ?? '';
     if (select.selectedIndex < 0) select.value = '';
     renderRoute();
   }

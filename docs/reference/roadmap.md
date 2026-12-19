@@ -224,13 +224,21 @@ Display basic Markdown and tables in new replies and reopened chats. Keep origin
 
 ## Cultr 5.6.0 · Current cultures, Passage and Lineage
 
-- Open **…** beside Feed and Passage from each [card or row](../../tests/grid.mjs). Show [Seeding density](../../tests/test_inventory_seeding.R) in the Observe area until the first observation.
+- Open **…** beside Feed and Passage from each [card or row](../../tests/grid.mjs). As of 5.6.1, show [Seeding density](../../tests/test_inventory_seeding.R) in the Observe area only for suspension cultures until the first observation.
 - Support [suspension density](../../tests/suspension_groups.mjs) in live cells/mL alongside per-vessel counts and ratios. Keep **Cell suspension (mL, total)** as a separate manual entry for all sources.
 - Continue [active treatments](../../tests/test_passage_treatment.R) across new Passages, keeping the original start and independent ends. Sort [Frozen stock](../../tests/frozen_stock.mjs) by freeze date, newest first.
 - Offer both end-date sort directions for the [Ended cultures list](../../tests/ended.mjs). Start with the newest end dates and keep the Active cultures sort independent.
 - Separate the Freeze icon from the Passage marker with a short branch. Show dotted blue Freeze and Thaw links, solid Split links and Medium change by default.
 
 ## Pending work
+
+### Easier installation and a Docker image
+
+Build a Docker image for Cultr and document a short path to the first launch with persistent data. Compare it with installation options that could be easier than Docker for users starting from scratch. Consider prerequisites, setup steps, updates and keeping existing data safe.
+
+### Ask Cultr usage questions
+
+Let users ask how to use Cultr in Ask Cultr. Give short steps using the current Help text and screen labels, with a link to the relevant Help topic when available.
 
 ### Observation fields after further use
 

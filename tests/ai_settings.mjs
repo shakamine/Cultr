@@ -102,6 +102,7 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   assert.deepEqual(await profiles.locator('.ai-label').evaluateAll(inputs => inputs.map(el => el.value)),
                    ['Quick','Standard','Deep']);
   assert.equal(await page.inputValue('#ai_minutes'),'15');
+  assert.equal(await page.inputValue('#ai_selection'),'');
   assert.ok(await page.isChecked('#ai_confirm_external'));
   async function model(label,connection,id) {
     await page.click('#ai_add_model');
@@ -121,13 +122,18 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   const fast = await model('Local','local','fast');
   const quick = await profiles.first().getAttribute('data-id');
   await profiles.first().locator('.ai-primary').selectOption(slow);
-  await page.selectOption('#ai_default',quick);
   await page.fill('#ai_minutes','8');
   await page.click('#ai_close');
   assert.equal(await page.locator('#ai_settings_dialog[data-unsaved]').count(),1);
   await settings(page);
   await save(page);
   assert.equal(await page.locator('#ai_settings_dialog[data-unsaved]').count(),0);
+  // The first browser choice does not require a shared default or write a preference.
+  assert.equal(await page.inputValue('#ai_default'),'');
+  assert.equal(await page.inputValue('#ai_selection'),quick);
+  assert.equal(await page.evaluate(() => localStorage.getItem('cultr.ai.selection.'+location.pathname)),null);
+  await page.selectOption('#ai_default',quick);
+  await save(page);
   await page.selectOption('#ai_selection',slow);
   await page.reload();
   await settings(page);
@@ -137,6 +143,17 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   // A fresh browser context shares the saved profile but not the manual selection.
   const other = await page.context().browser().newPage();
   await other.goto(base);
+  async function openAsk(tab) {
+    await tab.locator('#inventory_title h1').waitFor();
+    await tab.click('#ask_open');
+    await tab.locator('#ask_model:enabled').waitFor();
+    return tab.inputValue('#ask_model');
+  }
+  assert.equal(await openAsk(other),quick);
+  await other.selectOption('#ask_model','');
+  await other.reload();
+  assert.equal(await openAsk(other),'');
+  await other.click('#ask_close');
   await settings(other);
   assert.equal(await other.inputValue('#ai_selection'),'');
   assert.equal(await other.inputValue('#ai_default'),quick);

@@ -69,7 +69,7 @@ Require nonnegative concentrations and numbers, positive volume and 0–100% via
 
 Use live cells per dish, plate or flask. Show live cells/cm² for adherent groups using the vessel's documented area. A vessel name or nominal diameter cannot establish growth area. For suspension groups, show live cells/mL using the destination volume per vessel. Allow a target in live cells/mL and retain it even when the per-vessel count is unknown. Keep total collected volume separate and optional.
 
-Multiply each per-vessel dose by the number of vessels and sum across output rows. Calculate required mL when concentration supports it. Leave unknown values missing. In Current cultures, show available Passage density as **Seeding density** until the first observation. Never create an observation from a target.
+Multiply each per-vessel dose by the number of vessels and sum across output rows. Calculate required mL when concentration supports it. Leave unknown values missing. Before the first observation, Current cultures shows **No observation** for adherent cultures. Only suspension cultures show the Passage **Seeding density** when available. Never create an observation from a target.
 
 **Decided:** 1:r assigns 1/r of the recovered cells from one parent-dish equivalent to one destination. Let P be the number actually harvested, Vref the fixed homogeneous reference volume and Nlive,ref its total live count.
 
