@@ -59,8 +59,15 @@
 .lineage-life::before { content: ""; position: absolute; left: -5px; top: 1px;
   width: 10px; height: 10px; border-radius: 50%; background: var(--origin); }
 .lineage-life.unknown::before { background: var(--surface); border: 2px dashed var(--link); }
-.lineage-life.ongoing::after { content: ""; position: absolute; right: -1px; top: -4px; height: 20px; border-right: 3px solid var(--teal); }
-.lineage-life.cutoff { border-radius: 4px 0 0 4px; }
+.lineage-life.ongoing, .lineage-life.cutoff { border-radius: 4px 0 0 4px; }
+/* Continue into the gutter without moving the time axis. Leave room for
+   the entry icon even if the active group was just created. */
+.lineage-life.ongoing::after {
+  content: ""; position: absolute; left: max(100% + 2px, 13px); top: 0;
+  width: 17px; height: 100%; background: inherit;
+  mask-image: linear-gradient(to right, #000d 7px, transparent 7px 9px,
+    #0009 9px 13px, transparent 13px 15px, #0006 15px);
+}
 .lineage-lane.split_group .lineage-life::before { transform: rotate(45deg); border-radius: 2px; background: var(--split); }
 .lineage-lane.thaw .lineage-life::before { border-radius: 2px; background: var(--ice); }
 .lineage-life .operation-icon {
@@ -79,24 +86,19 @@
 .lineage-link::after { right: -1px; left: auto; top: 50%; border-top: 2px solid; border-right: 2px solid; }
 .lineage-link.split, .lineage-stem.split, .lineage-key .split { color: var(--split); }
 .lineage-link.thaw, .lineage-key .thaw { color: var(--ice); }
-/* A separate stock marker already clears the Passage line. Move just the
-   start of its Thaw connector, keeping the end at the child's entry time. */
-.lineage-link.thaw {
-  --start: 0px; --bend: 16px; --end: calc(100% - var(--start));
-  --turn: max(var(--bend), var(--end)); transform: translateX(var(--start));
-}
-.lineage-link.thaw.from-branch { --start: var(--stock-offset); --bend: 0px; }
+/* Drop below the culture bar before crossing to the Thaw time. On short
+   intervals the offset Freeze icon can sit to the right of Thaw. */
+.lineage-link.thaw { --start: 0px; --drop: 16px; }
+.lineage-link.thaw.from-branch { --start: var(--stock-offset); }
 .lineage-link.thaw::before {
-  top: 7px; width: calc(var(--bend) + 2px); height: 21px; border: dotted; border-width: 2px 2px 0 0;
+  left: calc(var(--start) - 1px); width: 0; height: var(--drop); border-left-style: dotted;
+}
+.lineage-link.thaw > span {
+  position: absolute; top: calc(var(--drop) - 1px); border-top: 2px dotted;
+  left: min(var(--start), 100%); right: min(0px, 100% - var(--start));
 }
 .lineage-link.thaw::after {
-  left: calc(var(--bend) - 1px); top: 26px; width: calc(var(--turn) - var(--bend) + 2px);
-  height: calc(100% - 40px); border-top-style: dotted; border-right-style: dotted;
-}
-/* For coincident times, return to the Thaw time just above the child. */
-.lineage-link.thaw > span {
-  position: absolute; bottom: 0; left: calc(var(--end) - 1px); height: 16px;
-  width: calc(var(--turn) - var(--end) + 2px); border-top: 2px dotted; border-left: 2px dotted;
+  top: var(--drop); width: 0; height: calc(100% - var(--drop)); border-top: 0; border-right-style: dotted;
 }
 .lineage-link.pool, .lineage-stem.pool, .lineage-key .pool { color: var(--pool); }
 /* Leave room to branch even for transfers at the start of the time axis. */
@@ -132,6 +134,9 @@
 .lineage-point.merged .lineage-value, .lineage-point.compact .lineage-value, .lineage-point[data-count] .lineage-value { display: none; }
 .lineage-point[data-count] { width: auto; min-width: 18px; height: 18px; padding: 0 3px; color: var(--count); font-size: 11px; line-height: 18px; }
 .lineage-point[data-count]::after { content: attr(data-count); display: block; text-align: center; }
+/* Leave a separate row for medium changes below the dotted stock link. */
+.lineage-plot:has(.lineage-link.thaw) .lineage-point.feed { top: calc(50% + 25px); }
+.lineage-plot:has(.lineage-link.thaw) .lineage-point.feed[data-count] { height: 14px; line-height: 14px; }
 .lineage-key { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .lineage-key:empty { display: none; }
 .lineage-key span::before { content: ""; display: inline-block; width: 22px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
@@ -234,7 +239,7 @@
   #current_table td[data-column="View"] { grid-column: 1 / -1; }
   #current_table td[data-column="View"]::before { display: none; }
   .lineage-open { min-height: 34px; }
-  #lineage_page { --lane: 125px; --gutter: 18px; }
+  #lineage_page { --lane: 125px; }
   .lineage-controls, .lineage-key, .lineage-summary { padding: 9px 10px; gap: 3px 12px; }
   .lineage-controls .checkbox label { min-height: 38px; font-size: 13px; gap: 4px; }
   .lineage-controls .radio-inline { padding: 8px 14px; }

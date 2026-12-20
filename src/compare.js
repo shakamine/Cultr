@@ -466,6 +466,8 @@ $(function () {
   }
 
   const hasStart=g=>!!(g.started_at||g.started_on);
+  const hasSeed=g=>session.metric==='live_cells_ml' && !!g.suspension_seed;
+  const hasPoints=g=>session.metric==='density' ? g.density.length>0 : g.observations>0 || hasSeed(g);
   // A Split can share every reading with an earlier group. Only suggest
   // candidates that add a visible point, using the closest match ordering
   // even when the operator prefers a different table sort.
@@ -482,7 +484,7 @@ $(function () {
   function emphasize(id) {
     // Keep visible curves readable when the pinned group needs Calendar.
     const visible=!id || ((!hasStart(ref) || settings.axis==='calendar' || hasStart(groups.get(id))) &&
-      (session.metric==='density'?groups.get(id).density.length:groups.get(id).observations));
+      hasPoints(groups.get(id)));
     chart.highlight(visible?id:null);
     for (const item of legend.querySelectorAll('[data-series]')) {
       item.classList.toggle('cm-dim',!!id && item.dataset.series!==id);
@@ -499,7 +501,8 @@ $(function () {
     },'cm-pin');
     const count=session.metric==='density'?g.density.length:g.observations;
     pin.title=(g.reference?'Reference · ':'')+g.display+' · '+count+
-      (session.metric==='density'?' density point':' observation')+(count===1?'':'s')+' · Click to pin or release';
+      (session.metric==='density'?' density point':' observation')+(count===1?'':'s')+
+      (hasSeed(g)?' + seeding density':'')+' · Click to pin or release';
     pin.setAttribute('aria-label','Highlight '+g.display);
     if (g.reference) item.classList.add('cm-primary');
     pin.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch') emphasize(g.id);});
@@ -526,14 +529,19 @@ $(function () {
     const density=session.metric==='density';
     plot.setAttribute('aria-label',session.metric==='confluence_pct'?'Observed confluence':metrics[session.metric]);
     for (const b of metric.children) b.setAttribute('aria-pressed',String(session.metric===b.dataset.metric));
-    if (density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));
-    else key.replaceChildren(el('span','cm-measured','Measured'),el('span','cm-estimate','Estimate'));
     elapsed.disabled=!hasStart(ref);
     elapsed.setAttribute('aria-pressed',String(axis==='elapsed'));
     calendar.setAttribute('aria-pressed',String(axis==='calendar'));
     treats.querySelector('input').checked=settings.treat;
     feeds.querySelector('input').checked=settings.feed;
     const included=axis==='calendar'?series:series.filter(hasStart);
+    if (density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));
+    else {
+      const seeded=included.some(hasSeed);
+      const estimates=seeded && included.some(g=>g.event_ids.some(id=>hasReading(id) && events.get(id).value_basis!=='measured'));
+      key.replaceChildren(el('span','cm-measured','Measured'),
+        el('span','cm-estimate',seeded?(estimates?'Seeding / estimate':'Seeding density'):'Estimate'));
+    }
     const hidden=axis==='calendar'?[]:series.filter(g=>!hasStart(g));
     message.replaceChildren();
     if (!hasStart(ref)) message.textContent='Calendar view · The reference has no recorded start.';
@@ -541,7 +549,7 @@ $(function () {
       message.textContent='Start unknown · '+hidden.map(g=>g.display).join(', ')+'.';
       message.append(button('Show on calendar',()=>setAxis('calendar'),'group-link'));
     }
-    const missing=included.filter(g=>density?!g.density.length:!g.observations);
+    const missing=included.filter(g=>!hasPoints(g));
     if (missing.length && missing.length<included.length) {
       const reason=density?'No density data':'No matching observations';
       message.append(el('div','',reason+' · '+missing.map(g=>g.display).join(', ')));

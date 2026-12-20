@@ -133,6 +133,37 @@ test_compare_density <- function() {
   revised <- points(part)[[1]]
   stopifnot(group(part)$initial==337.5,identical(points(part),points(child(label))),
     revised$key==estimate$key,revised$estimated_cells==1350,revised$quantity==4L,revised$density==16.875)
-  cat("PASS: recorded density, thaw measurements and labels, splits, day precision, corrections and voids.\n")
+  # Day 0 uses the original destination, not an observation or the collection volume.
+  floating <- register("Floating",missing,started_on=day,seed_live_per_unit=150,
+                       culture_mode="suspension",volume_per_vessel_ml=3)$entity_id
+  same_day <- save("observe",group_id=floating,occurred_at=day,live_cells_ml=42,volume_per_vessel_ml=4)
+  flasks <- save("passage",group_id=floating,occurred_at=day,harvested=1L,
+    count_mode="live",concentration=1000,volume_ml=10,outputs=list(
+      output("Per mL","live_cells_ml",dose=75,clear_volume_per_vessel_ml=TRUE),
+      output("Per vessel","live_cells",dose=200,volume_per_vessel_ml=2),
+      output("By ratio",dose=10,volume_per_vessel_ml=5),
+      output("Missing volume","live_cells",dose=50,clear_volume_per_vessel_ml=TRUE)))
+  divided <- split(child(flasks),"Shared target")
+  counted_thaw <- thaw("Measured suspension",missing,culture_mode="suspension",volume_per_vessel_ml=2,
+                       count_mode="live",concentration=120,volume_ml=2)
+  vial <- thaw("Label only",missing,culture_mode="suspension",volume_per_vessel_ml=2,cells_per_vial=450)
+  view <- compare_data(db,floating,zone)
+  seed_ml <- function(id) group(id)$suspension_seed
+  stopifnot(seed_ml(floating)$live_cells_ml==50,same_day$event_id %in% group(floating)$event_ids,
+    !length(points(floating)),is.null(seed_ml(root)),seed_ml(divided)$live_cells_ml==75,
+    seed_ml(divided)$basis=="target",identical(seed_ml(divided),seed_ml(child(flasks))),
+    seed_ml(divided)$key!=seed_ml(child(flasks,2L))$key,
+    seed_ml(child(flasks,2L))$live_cells_ml==100,seed_ml(child(flasks,3L))$live_cells_ml==200,
+    is.null(seed_ml(child(flasks,4L))),seed_ml(child(counted_thaw))$live_cells_ml==40,
+    is.null(seed_ml(child(vial))))
+  save("correct",group_id=floating,event_id=flasks$event_id,field="destinations",
+    destination_changes=list(list(group_id=child(flasks,2L),volume_per_vessel_ml=4)))
+  view <- compare_data(db,divided,zone)
+  stopifnot(seed_ml(child(flasks,2L))$live_cells_ml==50,seed_ml(divided)$live_cells_ml==75)
+  save("correct",group_id=floating,event_id=flasks$event_id,field="destinations",
+    destination_changes=list(list(group_id=child(flasks),culture_mode="adherent",mode="live_cells",dose=150)))
+  view <- compare_data(db,divided,zone)
+  stopifnot(is.null(seed_ml(divided)),!length(points(divided)),points(child(flasks))[[1]]$density==7.5)
+  cat("PASS: adherent and suspension seeding, thaw counts, splits, date precision, corrections and voids.\n")
 }
 test_compare_density()

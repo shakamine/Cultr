@@ -9,6 +9,24 @@ membership_path <- function(root) paste0("WITH RECURSIVE roots(id) AS (SELECT ",
       JOIN events b ON b.id=r.event_id
   )")
 
+# Resolve the original destination even after a split. A per-mL target
+# can be recorded without the volume needed for a per-vessel count.
+suspension_passage_density <- function(db,ids) {
+  values <- rep(NA_real_,length(ids))
+  if (!length(ids)) return(values)
+  sql <- paste0(membership_path("value FROM json_each(?)"),"
+    SELECT p.root_id,json_extract(d.detail_json,'$.changes.allocations[' || child.key || ']') AS allocation
+    FROM path p JOIN allocations a ON a.child_id=p.gid
+    JOIN event_details d ON d.event_id=a.event_id
+    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id")
+  for (seed in records(query(db,sql,json(as.list(ids))))) {
+    a <- decode(seed$allocation)
+    if (identical(a$culture_mode,"suspension"))
+      values[match(seed$root_id,ids)] <- allocation_density(a) %||% NA_real_
+  }
+  values
+}
+
 # The inventory and Void preview must agree on the reading inherited at each Split.
 last_observation_joins <- paste0("
     LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"

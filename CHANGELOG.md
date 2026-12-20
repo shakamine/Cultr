@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.6.2 · Lineage timeline and Day 0 in Compare
+
+- The dotted Freeze-to-Thaw line now runs below the culture bar, keeping both visible when the source stays active. Active bars end in a fading trail.
+- On the suspension **Live cells/mL** chart, an open circle marks the seeding density at Day 0. Select it to inspect the original record. Same-day observations remain separate.
+
 ## 5.6.1 · Observation display and Ask Cultr defaults
 
 - Restore **No observation** for adherent cultures in Grid and List until confluence is recorded. Suspension cultures still show the Passage seeding density when available.

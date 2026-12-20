@@ -35,8 +35,9 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
     for (event in data$events) if (event$id==id) return(event)
     # A passage and its seed points share an event ID. Resolve a density
     # point by its unique key both when opening it and when editing it.
-    for (group in data$groups) for (point in group$density) {
-      if (point$key==id) return(point)
+    for (group in data$groups) {
+      if (identical(group$suspension_seed$key,id)) return(group$suspension_seed)
+      for (point in group$density) if (point$key==id) return(point)
     }
     req(FALSE)
   }
@@ -45,13 +46,15 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
     g <- group_snapshot(db,e$group_id)
     target <- edit_target(db,e$id,g)
     values <- list(Group=paste(g$label,"·",substr(g$id,1,8)),Performed=local_time(target$occurred_at,zone))
-    if (!is.null(e$density)) {
-      counts <- if (!is.null(e$estimated_cells))
+    if (e$kind=="seeding" || e$kind=="passage") {
+      counts <- if (!is.null(e$live_cells_ml))
+        list(`Live cells/mL`=e$live_cells_ml,`Volume per vessel (mL)`=e$volume_per_vessel_ml)
+      else if (!is.null(e$estimated_cells))
         list(`Estimated cells/cm²`=e$density,`Estimated cells`=e$estimated_cells) else
         list(`Live cells/cm²`=e$density,`Live cells`=e$live_cells)
       values <- c(list(Group=e$group_label,Date=e$time_label),counts,
-        list(Vessels=paste(e$quantity,unit_name(e$unit,e$quantity!=1)),
-             `Area per vessel`=paste(e$area_cm2,"cm²")))
+        list(Vessels=paste(e$quantity,unit_name(e$unit,e$quantity!=1))))
+      if (!is.null(e$area_cm2)) values[["Area per vessel"]] <- paste(e$area_cm2,"cm²")
       if (e$kind=="seeding") {
         values$Basis <- e$basis_label
         if (e$event_kind=="passage") values$Source <- paste("Passage from",g$label)

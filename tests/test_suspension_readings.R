@@ -64,7 +64,8 @@ test_suspension_readings <- function() {
   args <- list(domain="events",kind="observe",group_id=id,fields=fields)
   chart <- compare_data(db,id,"UTC")
   file <- export_snapshot(db,id)
-  stopifnot(!length(chart$groups[[match(id,vapply(chart$groups,`[[`,"","id"))]]$density))
+  series <- chart$groups[[match(id,vapply(chart$groups,`[[`,"","id"))]]
+  stopifnot(!length(series$density),series$suspension_seed$live_cells_ml==20/7)
   model <- ai_tool_result(db,"search_records",args)
   readings <- list(group_history(db,id)$events,file$records,search_records(db,args)$records,decode(model$content)$records)
   for (rows in readings) stopifnot(identical(find(rows)$viability_pct,92.5))

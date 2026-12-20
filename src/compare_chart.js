@@ -38,6 +38,7 @@ window.cultrCompareChart = function(host) {
       if (axis==='elapsed' && !group.start_label) continue;
       let previous;
       const records=group.event_ids.map(id=>events.get(id));
+      if (settings.metric==='live_cells_ml' && group.suspension_seed) records.unshift(group.suspension_seed);
       if (density) records.push(...group.density);
       for (const e of records) {
         if (!e || (e.kind==='observe' && !Number.isFinite(reading(e))) ||
@@ -55,7 +56,7 @@ window.cultrCompareChart = function(host) {
             : (Date.parse(e.occurred_at)-Date.parse(group.started_at))/day
             : Date.parse(e.sort_at || e.occurred_at)/day;
           if (!Number.isFinite(position)) continue;
-          mark={e,position,elapsed:elapsed?position:null,groups:[],dated,wholeDay,reading:e.kind==='observe'||e.density!=null};
+          mark={e,position,elapsed:elapsed?position:null,groups:[],dated,wholeDay,reading:Number.isFinite(reading(e))};
           marks.set(id,mark);
         }
         mark.groups.push(group);
@@ -159,13 +160,17 @@ window.cultrCompareChart = function(host) {
     const time=[e.time_label,p.dated?'Date only':null];
     if (p.elapsed!=null) time.push('Day '+(+p.elapsed.toFixed(3)));
     const shared=groups.length>1 ? 'Shared by '+groups.map(g=>g.display).join(', ') : null;
-    if (e.density!=null) {
+    if (e.kind==='seeding' || e.kind==='passage') {
       const group=groups[0];
+      const label=group.display+(group.passage!=null?' · P'+group.passage:'');
+      const origin=e.kind==='seeding' && e.group_label!==group.label?'Seeded as '+e.group_label:null;
+      if (e.live_cells_ml!=null) {
+        return [label+' · Seeding density · '+count(e.live_cells_ml)+' live cells/mL',
+          time.filter(Boolean).join(' · '),e.basis_label,origin,shared].filter(Boolean);
+      }
       const phase=e.event_kind==='thaw'?'Seeding · '+e.basis_label:
         e.basis==='target'?'Seeding target':names[e.kind];
       const cells=e.estimated_cells!=null?count(e.estimated_cells)+' estimated cells':count(e.live_cells)+' live cells';
-      const label=group.display+(group.passage!=null?' · P'+group.passage:'');
-      const origin=e.kind==='seeding' && e.group_label!==group.label?'Seeded as '+e.group_label:null;
       return [label+' · '+phase+' · '+count(e.density)+' cells/cm²',time.filter(Boolean).join(' · '),
         cells+' · '+e.quantity+' × '+e.area_cm2+' cm²',origin,shared].filter(Boolean);
     }
