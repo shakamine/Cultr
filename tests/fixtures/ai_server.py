@@ -15,11 +15,18 @@ def model_reply(request):
         return {"content": f"Synthetic reply from {request['model']}."}
     tools = {entry["function"]["name"]: entry["function"] for entry in request["tools"]}
     assert set(tools) == {"list_cultures", "search_records", "get_culture_history",
-                          "get_reference_data", "get_review_snapshot"}
+                          "get_reference_data", "get_review_snapshot", "get_cultr_help"}
     assert "group_id" in tools["list_cultures"]["parameters"]["properties"]
     messages = request["messages"]
     current = next(m for m in reversed(messages) if m["role"] == "user")
     context = json.loads(current["content"])
+    if context["question"] == "How do I rename a group?":
+        if messages[-1]["role"] != "tool":
+            assert "Regroup" in tools["get_cultr_help"]["parameters"]["properties"]["topic"]["enum"]
+            return tool_call("get_cultr_help", {"topic": "Regroup"})
+        result = json.loads(messages[-1]["content"])
+        assert result["topic"] == "Regroup" and "Original group label" in result["text"]
+        return {"content": "Open **More actions** → **Regroup**, change **Original group label** and save."}
     if context["question"] == "Which page is open?":
         return {"content": context["page"]["name"]}
     if context["question"] == "Show the full list.":

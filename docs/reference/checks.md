@@ -38,6 +38,8 @@ When a featured view changes, refresh its desktop and phone images together in [
 
 Run `python3 tests/ai_acceptance.py` with the browser dependencies above. It starts a temporary Shiny app with AI disabled, then uses a loopback API fixture to test model setup, external confirmation, fallback and a delayed response alongside Shiny and MCP requests. The checks follow H11 and H13 across views, ask from the panel, try another model, reopen History and verify chat deletion and storage settings. The logbook must remain unchanged. No provider account or live model is needed.
 
+The browser check also opens **Regroup** from an answer and verifies that server logs in a temporary directory include search arguments and omit raw results. [Log tests](../../tests/test_ai_log.R) cover disabled logging, retention by UTC date and multiline text.
+
 ## MCP checks
 
 Use `python3 tests/probe.py` for the isolated connection probe. `python3 tests/branch_acceptance.py` uses the Codex CLI to exercise a browser write, receipt replay and a worker restart.

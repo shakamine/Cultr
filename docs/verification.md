@@ -2,6 +2,12 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## M23 · Ask Cultr 5.7.0
+
+With a disposable demo, a [loopback model](../tests/ai_acceptance.py) and Chrome, the **Regroup** button opened the requested topic and remained available in a saved chat. The recording indicator fit a 320 px header. With browser history off, the server still logged the synthetic question, reply and search arguments. Raw search results, connection tests and credentials stayed out of the logs. The logbook remained unchanged.
+
+[Server tests](../tests/test_ai_log.R) checked disabled logging, UTC retention and multiline text. A [simulated rate limit](../tests/test_ai_loop.R) between two searches preserved both model IDs and recorded the switch once. [Tool tests](../tests/test_ai_tools.R) confirmed that all 50 Help topics survived JSON encoding byte for byte on Windows with both UTF-8 and C locales. Live model behavior and hosted deployments remain unverified for this release.
+
 ## M17 suspension cultures
 
 ### 5.0.1

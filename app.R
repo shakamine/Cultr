@@ -8,7 +8,11 @@ shiny::onStop(function() DBI::dbDisconnect(db))
 tickets <- browser_tickets(db)
 backups <- backup_runtime()
 ai <- ai_runtime()
-ui <- function(req) app_page(zone,ai_enabled=!is.null(ai))
+if (!is.null(ai)) {
+  ai$log <- ai_log_runtime()
+  if (!is.null(ai$log)) ai_log_schedule(ai$log)
+}
+ui <- function(req) app_page(zone,ai_enabled=!is.null(ai),ai_logging=!is.null(ai$log))
 server <- function(input, output, session) {
   if (!trusted_socket(session$request, settings)) { session$close(); return() }
   observeEvent(input$page_key, {

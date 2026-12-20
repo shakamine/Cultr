@@ -31,9 +31,9 @@ function cultrQuestionClient(current) {
     document.dispatchEvent(new CustomEvent('cultr-answer',{detail}));
   });
   return {
-    ask({question,history=[],selection,revision,page=snapshot()}) {
+    ask({question,history=[],selection,revision,page=snapshot(),chat_id}) {
       const saved = current();
-      send({op:'ask',question,history:history.slice(-5),page,
+      send({op:'ask',question,history:history.slice(-5),page,chat_id,
         selection:selection ?? saved.selection,revision:revision ?? saved.revision,
         confirm_external:saved.confirm_external});
       return page;

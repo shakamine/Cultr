@@ -8,8 +8,8 @@ ai_read_call <- function(call) {
       grepl("[[:cntrl:]]",id) || !is_object(fn)) malformed()
   name <- fn[["name"]]
   text <- fn[["arguments"]]
-  if (!scalar_text(name) || !name %in% names(read_catalog))
-    invalid("ai","Ask Cultr can only read logbook records. The requested action was blocked.")
+  if (!ai_tool_allowed(name))
+    invalid("ai","Ask Cultr can only read records and Help. The requested action was blocked.")
   if (!scalar_text(text) || nchar(text)>4096L) malformed()
   args <- tryCatch(decode(text),error=function(e) malformed())
   if (!is_object(args)) malformed()
@@ -23,9 +23,12 @@ ai_read_call <- function(call) {
 
 # Open only for one batch. No connection or read transaction spans an HTTP call.
 ai_read_batch <- function(path,calls,remaining) {
-  db <- DBI::dbConnect(RSQLite::SQLite(),path.expand(path),flags=RSQLite::SQLITE_RO)
-  on.exit(DBI::dbDisconnect(db))
-  check_database_format(db)
+  db <- NULL
+  if (any(ai_values(calls,"name")!="get_cultr_help")) {
+    db <- DBI::dbConnect(RSQLite::SQLite(),path.expand(path),flags=RSQLite::SQLITE_RO)
+    on.exit(DBI::dbDisconnect(db))
+    check_database_format(db)
+  }
   results <- vector("list",length(calls))
   for (i in seq_along(calls)) {
     call <- calls[[i]]
@@ -84,22 +87,31 @@ ai_answer_references <- function(refs,answer) {
 }
 
 # One question per session. Only the final answer, its context and verified
-# group references leave this controller for the browser.
+# group and Help references leave this controller for the browser.
 ai_assistant <- function(client,settings,reply,path=database_path(),zone=display_zone(),
-                         current=function() TRUE,seconds=90,rounds=5L,calls=12L,chars=24000L) {
+                         current=function() TRUE,seconds=90,rounds=5L,calls=12L,chars=24000L,log=NULL) {
   active <- NULL
   busy <- function() !is.null(active)
-  cancel <- function() {
+  finish <- function(status="canceled",answer=NULL,detail=NULL) {
     if (!busy()) return()
-    if (is.function(active$timer)) active$timer()
+    job <- active
     active <<- NULL
+    if (is.function(job$timer)) job$timer()
     client$cancel()
+    # A declined external request has not been sent to the model.
+    if (!is.null(job$entry$model)) {
+      entry <- c(job$entry,list(recorded_at=utc_now(),status=status,answer=answer,message=detail))
+      tryCatch(suppressWarnings(log$write(entry)),error=function(e)
+        message("Could not write an Ask Cultr log. Check the server log directory."))
+    }
   }
+  cancel <- function() finish()
   emit <- function(type,...) if (current()) reply(list(type=type,...))
   fail <- function(e) {
-    cancel()
-    emit("error",message=if (inherits(e,"cultr_error")) e$message else
-           "Could not finish the search. Check the connection and try again.")
+    detail <- if (inherits(e,"cultr_error")) e$message else
+      "Could not finish the search. Check the connection and try again."
+    finish("error",detail=detail)
+    emit("error",message=detail)
   }
   ask <- function(a) {
     s <- settings()
@@ -109,8 +121,22 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     messages <- ai_context(question,page,a$history,zone)
     job <- new.env(parent=emptyenv())
     active <<- job
+    # Record the actual target even if a request times out or is canceled.
+    on_attempt <- if (!is.null(log)) function(model,fallback,reason) {
+      if (is.null(job$entry)) job$entry <- list(
+        chat_id=if (ai_context_id(a$chat_id)) a$chat_id,
+        started_at=utc_now(),question=question,searches=list())
+      # A request already using the fallback during its cooldown has no new failure.
+      if (!is.null(reason)) {
+        change <- list(from=job$entry$model,to=model,reason=reason)
+        job$entry$switches <- c(job$entry$switches,list(change))
+      }
+      job$entry$model <- model
+      job$entry$fallback <- fallback
+    }
     seen <- character()
     references <- list()
+    help_topics <- character()
     pending <- list()
     remaining <- chars
     steps <- 0L
@@ -121,7 +147,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     start <- function(token=NULL) {
       job$timer <- later::later(function() {
         if (identical(active,job)) {
-          cancel()
+          finish("timeout")
           emit("error",message="Search timed out. Further matches were not checked. Try a narrower question.")
         }
       },seconds)
@@ -129,7 +155,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     }
     request <- function(token=NULL) {
       client$send(s,a$selection,messages,tools=if (!final) tools,confirm=token,
-                  confirm_external=a[["confirm_external"]],done=function(r) {
+                  confirm_external=a[["confirm_external"]],on_attempt=on_attempt,done=function(r) {
         if (identical(active,job)) tryCatch(receive(r),error=fail)
       })
     }
@@ -157,11 +183,11 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       if (!length(batch)) {
         # A failed read never proves that the group has no records.
         if (length(pending) && length(pending)==length(seen))
-          invalid("ai","Search failed. Cultr could not verify the requested records. Try a narrower question.")
+          invalid("ai","Search failed. Cultr could not verify the answer. Try a narrower question.")
         answer <- r$message$content
         if (!scalar_text(answer) || !nzchar(trimws(answer))) invalid("ai","The model returned no answer.")
         warnings <- c(problem,
-          if (length(pending)) "Some requested records could not be checked.",
+          if (length(pending)) "Some requested information could not be checked.",
           if (identical(r$finish_reason,"length")) "The model reached its output limit.",
           if (identical(r$finish_reason,"content_filter")) "The provider filtered part of the answer.")
         if (nchar(answer)>6000L) {
@@ -169,10 +195,12 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
           warnings <- c(warnings,"The answer was shortened.")
         }
         partial <- length(warnings)>0L
-        cancel()
+        detail <- if (partial) paste(warnings,collapse=" ")
+        finish(if (partial) "partial" else "answer",answer,detail)
         return(emit("answer",answer=answer,question=question,page=page,
           references=ai_answer_references(references,answer),
-          partial=partial,message=if (partial) paste(warnings,collapse=" "),selection=r$selection,used=r$used,
+          help_topics=as.list(help_topics),
+          partial=partial,message=detail,selection=r$selection,used=r$used,
           fallback=r$fallback,remaining=r$remaining))
       }
       if (final) invalid("ai",problem)
@@ -190,12 +218,17 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       read <- ai_read_batch(path,batch,remaining)
       remaining <<- read$remaining
       results <- read$results
+      if (!is.null(job$entry)) {
+        searches <- Map(ai_log_search,batch,results,job$entry$model)
+        job$entry$searches <- c(job$entry$searches,searches)
+      }
       pending <<- ai_pending_reads(pending,batch,results)
       assistant <- list(role="assistant",content=NULL,tool_calls=lapply(batch,`[[`,"wire"))
       replies <- Map(function(call,result) list(role="tool",tool_call_id=call$id,
                                                 content=result$content),batch,results)
       messages <<- c(messages,list(assistant),replies)
       for (result in results) {
+        if (!is.null(result$help_id)) help_topics <<- union(help_topics,result$help_id)
         refs <- c(result$references,references)
         references <<- refs[!duplicated(ai_values(refs,"group_id"))]
       }

@@ -26,7 +26,7 @@ test_ai_lookup <- function() {
     result <- ai_tool_result(db,"list_cultures",args)
     expected <- list(id=id,label=label,status=status,last_observed_at=day,last_confluence_pct=pct)
     content <- decode(result$content)
-    stopifnot(!result$incomplete,identical(content$cultures,list(expected)),
+    stopifnot(!result$incomplete,identical(result$count,1L),identical(content$cultures,list(expected)),
               is.null(content$possible_next_offset),
               identical(result$references,list(list(group_id=id,label=label))))
   }
@@ -36,7 +36,8 @@ test_ai_lookup <- function() {
   check(passage$children[[1]]$group_id,"A1","active",NULL,NULL)
 
   active <- ai_tool_result(db,"list_cultures",object(group_id=original))
-  stopifnot(!active$incomplete,identical(decode(active$content)$cultures,list()),!length(active$references))
+  stopifnot(!active$incomplete,identical(active$count,0L),
+            identical(decode(active$content)$cultures,list()),!length(active$references))
   cat("PASS: exact AI group lookups, corrected split readings and reused labels.\n")
 }
 test_ai_lookup()

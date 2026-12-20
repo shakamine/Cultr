@@ -47,6 +47,8 @@ window.cultrChatHistory = function () {
       .map(({group_id,label}) => ({group_id,label})) : [];
     return {
       question:turn.question, answer:turn.answer, page:pageContext(turn.page), references,
+      ...(Array.isArray(turn.help_topics) && turn.help_topics.length ?
+        {help_topics:turn.help_topics.filter(id=>typeof id==='string' && /^[a-z-]{1,48}$/.test(id)).slice(0,12)} : {}),
       partial:turn.partial === true, message:turn.partial === true && text(turn.message) ? turn.message : null,
       selection:text(turn.selection) ? turn.selection : '', used:text(turn.used) ? turn.used : '',
       fallback:turn.fallback === true

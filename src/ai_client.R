@@ -56,7 +56,7 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     call(endpoints[[connection]],done=done)
   }
   send <- function(settings,selection,messages,done,tools=NULL,retry=FALSE,confirm=NULL,
-                   confirm_external=TRUE) {
+                   confirm_external=TRUE,on_attempt=NULL) {
     route <- ai_route(settings,selection,names(endpoints))
     key <- route$key
     # A connection test can never authorize a later question about the logbook.
@@ -81,12 +81,13 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     }
     expires <- function() until[[key]] %||% 0
     if (retry) until[[key]] <<- NULL
-    attempt <- function(fallback,switched=FALSE) {
+    attempt <- function(fallback,primary_failure=NULL) {
       target <- if (fallback) route$fallback else route$primary
+      if (!is.null(on_attempt)) on_attempt(target$model,fallback,primary_failure$error)
       call(endpoints[[target$connection]],target$model,messages,tools,done=function(result) {
         if (!fallback && isTRUE(result$transient) && !is.null(route$fallback))
-          return(attempt(TRUE,switched=TRUE))
-        if (switched && result$ok) until[[key]] <<- now()+route$minutes*60
+          return(attempt(TRUE,primary_failure=result))
+        if (!is.null(primary_failure) && result$ok) until[[key]] <<- now()+route$minutes*60
         result$selection <- route$selection
         result$used <- target$label
         result$fallback <- fallback
@@ -105,7 +106,7 @@ mount_ai <- function(input,session,runtime,backups) {
   current <- function() !session$isClosed() && session$userData$backup_current()
   client <- ai_client(runtime,current)
   assistant <- ai_assistant(client,function() ai_settings(runtime),
-    function(result) session$sendCustomMessage("cultr-answer",result),current=current)
+    function(result) session$sendCustomMessage("cultr-answer",result),current=current,log=runtime$log)
   session$onSessionEnded(function() {
     assistant$cancel()
     client$cancel()

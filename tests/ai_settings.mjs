@@ -88,7 +88,7 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   // Inspect traffic as well as the rendered settings. The server owns both
   // the connection URL and credentials, even during model discovery.
   const errors = [];
-  const privateValues = [new URL(fixture).host,key,'CULTR_FIXTURE_KEY'];
+  const privateValues = [new URL(fixture).host,key,'CULTR_FIXTURE_KEY','server-logs','CULTR_AI_LOG_DIR'];
   const inspect = value => {
     for (const secret of privateValues)
       if (value.includes(secret)) errors.push('Server-only connection details reached the browser.');

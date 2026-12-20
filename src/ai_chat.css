@@ -21,6 +21,8 @@ body.ask-full { overflow: hidden; }
 }
 #ask_title { margin-right: auto; font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
 #ask_title svg { color: var(--teal); width: 23px; height: 23px; }
+#ask_recording { flex: none; width: 14px; height: 14px; border-radius: 50%; color: #e04446;
+  border: 1px solid currentColor; background: radial-gradient(circle, currentColor 45%, transparent 50%); }
 #ask_panel button:not(.btn) {
   color: var(--teal); border: 0; border-radius: 7px; padding: 6px 8px; background: transparent;
   font-weight: 600; font-size: 13px;
@@ -86,6 +88,7 @@ body.ask-full { overflow: hidden; }
   border: 1px solid var(--line); padding: 4px 8px; max-width: 100%;
 }
 .ask-links button svg { flex: none; width: 15px; height: 15px; }
+.ask-links .help-open { width: auto; height: auto; }
 #ask_actions { margin: 8px 0 0 -8px; }
 #ask_switch { padding: 8px; border-radius: 9px; background: var(--tint); }
 #ask_panel select {

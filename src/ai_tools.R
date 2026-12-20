@@ -1,6 +1,24 @@
-# Use the same argument schemas and validation as read-only MCP calls.
+# Use the same static topics as the Help dialog. Only Ask Cultr needs this
+# extra tool. The model sees the titles and requests one section at a time.
+ai_help_topics <- function() {
+  do.call(c,unname(lapply(help_content(),`[[`,"topics")))
+}
+
+ai_help_text <- function(tag) {
+  if (is.character(tag)) return(tag)
+  if (!inherits(tag,"shiny.tag")) return(paste(vapply(tag,ai_help_text,""),collapse=""))
+  if (identical(tag$attribs$class,"help-mcp-url")) return("<Cultr app address>/mcp")
+  text <- ai_help_text(tag$children)
+  if (tag$name %in% c("p","li","summary","pre")) paste0(text,"\n") else text
+}
+
+ai_tool_allowed <- function(name) scalar_text(name) && (name=="get_cultr_help" || name %in% names(read_catalog))
+
 ai_tools <- function() {
-  unname(lapply(read_catalog,function(tool) {
+  help <- list(name="get_cultr_help",
+    description="Read one Cultr Help topic for instructions and UI labels. No logbook data.",
+    inputSchema=schema_object(list(topic=string_field(values=ai_values(ai_help_topics(),"title"))),"topic"))
+  unname(lapply(c(read_catalog,list(help)),function(tool) {
     list(type="function",`function`=list(name=tool$name,description=tool$description,
                                         parameters=tool$inputSchema))
   }))
@@ -36,10 +54,23 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
     content <- json(error)
     if (nchar(content)>max_chars) content <- '{"error":"Narrow the request."}'
     if (nchar(content)>max_chars) content <- "{}"
-    list(content=content,references=list(),incomplete=TRUE,field=error$field)
+    list(content=content,references=list(),incomplete=TRUE,field=error$field,error=message)
   }
-  if (!scalar_text(name) || !name %in% names(read_catalog)) return(fail("Unknown read tool."))
+  if (!ai_tool_allowed(name)) return(fail("Unknown read tool."))
   if (!is_object(args)) return(fail("Use a JSON object with unique argument names."))
+  if (name=="get_cultr_help") {
+    topics <- ai_help_topics()
+    if (!identical(names(args),"topic") || !scalar_text(args$topic))
+      return(fail("Provide only the Help topic title.","topic"))
+    i <- match(args$topic,ai_values(topics,"title"))
+    if (is.na(i)) return(fail("Choose a topic from the get_cultr_help list.","topic"))
+    text <- trimws(ai_help_text(topics[[i]]$body))
+    # sys.source can leave the UTF-8 Help text unmarked in the C locale.
+    Encoding(text) <- "UTF-8"
+    content <- json(list(topic=args$topic,text=text))
+    if (nchar(content)>max_chars) return(fail("Not enough space for this Help topic."))
+    return(list(content=content,references=list(),help_id=names(topics)[i],incomplete=FALSE,count=1L))
+  }
 
   # Keep explicit projections exact. Only add defaults to omitted arguments.
   domain <- if (scalar_text(args[["domain"]])) normalize_text(args[["domain"]])
@@ -51,13 +82,15 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
   }
   # A full page may have a successor unless the query targets a single ID.
   pages <- switch(name,
-    list_cultures=if (is.null(args[["group_id"]])) "cultures",
+    list_cultures="cultures",
     get_culture_history="events",
     get_reference_data=c("cell_lines","vessels","frozen_stocks"))
-  if (length(pages) && !"limit" %in% names(args)) args$limit <- if (name=="list_cultures") 20L else 5L
+  paged <- length(pages)>0L && !(name=="list_cultures" && !is.null(args[["group_id"]]))
+  if (paged && !"limit" %in% names(args)) args$limit <- if (name=="list_cultures") 20L else 5L
   tryCatch({
     result <- dispatch_read_tool(db,name,args)
-    if (length(pages) && any(lengths(result[pages])==args$limit))
+    sizes <- lengths(result[pages])
+    if (paged && any(sizes==args$limit))
       result$possible_next_offset <- (args$offset %||% 0L)+args$limit
     # The export field guide is thousands of characters of static file documentation.
     result$guide <- NULL
@@ -71,7 +104,9 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
         "Use a smaller limit or search_records with selected fields.")
       return(fail(paste("Result too large.",hint)))
     }
-    list(content=content,references=ai_group_references(result,name,domain),incomplete=FALSE)
+    count <- if (length(sizes)) sum(sizes) else if (!is.null(result$records)) length(result$records)
+      else result$total_records %||% result$summary$count
+    list(content=content,references=ai_group_references(result,name,domain),incomplete=FALSE,count=count)
   },cultr_error=function(e) fail(e$message,e$field),
      error=function(e) fail("Could not read these records."))
 }

@@ -34,7 +34,9 @@ The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, b
 
 Compare selections and Plans filters include up to eight IDs per list. A longer list carries its total count so the model can report what was omitted. Retries and saved conversations preserve the counts.
 
-The [server](../../src/ai_loop.R) accepts only the five [read tools](../../src/ai_tools.R). Each batch uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. An external model may receive the question, recent conversation, page identifiers and retrieved records. A connection test never grants permission to send this information.
+The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and one Ask Cultr tool, `get_cultr_help`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. An external model may receive the question, recent conversation, page identifiers and retrieved records. A connection test never grants permission to send this information.
+
+For “How do I rename a group?”, the model can request **Regroup** from the [current Help content](../../src/help_content.R). A Help lookup returns just that topic as plain text. A batch with only Help lookups opens no database. Cultr adds buttons for the verified topics below the answer, including in saved chats.
 
 Each question allows five search rounds, 12 tool calls and 90 seconds of processing. Results are limited to 8,000 characters per call and 24,000 in total. Oversized results return a suggestion to narrow the query. A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
 
@@ -52,7 +54,9 @@ The [renderer](../../src/ai_markdown.js) uses the bundled [Marked 17.0.5](../../
 
 Use a History button below an answer to open the original group. Cultr builds these buttons from verified query results. A group whose label was reused still opens by its original ID. A missing ID produces a notice. On desktop, the chat stays beside History and follow-up questions use the open group's context. On a phone, the chat stays below History. **Expand chat** returns to the conversation and any unsent draft.
 
-**Retry** asks the same question again using the original page. **Try another model** does this with a one-time selection. Both keep earlier answers. **New chat** clears the active conversation. The [browser history](../../src/ai_history.js) stores the ten most recently updated conversations per app and supports individual and bulk deletion. History is on by default. Switching it off starts a fresh chat held only in the current tab. Switching it back on starts another fresh chat without saving the private exchanges. Previously saved chats remain available until deleted or evicted.
+**Retry** asks the same question again using the original page. **Try another model** does this with a one-time selection. Both keep earlier answers. **New chat** clears the active conversation. The [browser history](../../src/ai_history.js) stores the ten most recently updated conversations per app and supports individual and bulk deletion. History is on by default. Switching it off starts a fresh chat without saving new exchanges in browser history. Switching it back on starts another fresh chat. Previously saved chats remain available until deleted or evicted.
+
+The red recording icon indicates [server logging](openai-compatible-api.md#optional-server-logging), which is off by default. It operates independently of browser history and provider retention.
 
 Chat storage is scoped to the browser profile, site and app path. Operator names do not isolate conversations. Logbook backups, restores and resets leave browser history untouched. Review **Help → Ask Cultr** before sharing a browser or enabling an external model.
 
@@ -67,4 +71,4 @@ The [setup guide](openai-compatible-api.md) covers server configuration, model c
 
 ## Future work
 
-M14 closed with the read-only assistant in version 4.0.0. The [deferred ideas](roadmap.md#deferred-ideas) include the former M14-6 proposal to evaluate recording and scheduling assistance after observing actual usage.
+The [recording proposal](roadmap.md#future-ai-assisted-recording-outside-m23) requires human approval of every proposed save. Scheduling assistance remains [deferred](roadmap.md#deferred-ideas).
