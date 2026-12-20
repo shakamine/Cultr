@@ -168,6 +168,10 @@ export_transfer <- function(e, groups, group_ids, fields) {
 export_records <- function(db, events, group_ids, fields) {
   ids <- vapply(events,`[[`,"","id")
   by_id <- stats::setNames(events,ids)
+  if (fields$treatment) {
+    passages <- vapply(events,function(e) e$kind=="passage" && !isTRUE(e$rename_only),TRUE)
+    inherited <- passage_inheritance(db,ids[passages])
+  }
   plans <- export_linked_plans(db,ids,fields)
   destination_rows <- export_destination_rows(db,ids,fields)
   # A transfer at the boundary can have an owner outside the selected paths.
@@ -224,6 +228,8 @@ export_records <- function(db, events, group_ids, fields) {
       out$treatment_ids <- op$treatment_ids
     }
     if (kind %in% branch_kinds) out <- c(out,export_transfer(e,groups,group_ids,fields))
+    if (fields$treatment && kind=="passage" && length(out$destinations))
+      out$inherited_treatments <- inherited[[e$id]]
     if (kind %in% c("freeze","thaw",harvest_kinds,"end")) {
       out$quantity <- op$quantity
       out$quantity_after <- ch$quantity_after
@@ -260,6 +266,7 @@ export_field_definitions <- function() list(
   medium="Initial medium at registration, thaw or seeding, or medium recorded at a feed. An unknown feed medium does not replace the last known one.",
   washed="Whether a wash was recorded with this feed.",
   treatment="Initial condition or dated treatment. For ongoing entries, treatment_ids on end_treatment references the Passage destination group ID or the Treat event ID. Repeated entries are distinct.",
+  inherited_treatments="Ongoing treatments carried into each Passage destination. Each id and occurred_at refer to the original start, which may precede the selected history.",
   confluence_pct="Confluence as a percentage from 0 to 100. A freeze can record confluence with well equivalents.",
   culture_mode="Adherent or suspension at group setup. The stock_culture_mode field records the mode at Freeze.",
   live_cells_ml="Live cells per mL. An observation is independent of a transfer counter reading.",

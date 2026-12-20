@@ -144,6 +144,17 @@ test_passage_treatment <- function() {
   stopifnot(identical(active(left),c(y,x)),identical(active(right),c(right,y,x)),
             identical(active(source),c(y,x)),row(left)$initial_treatment=="Shared",
             row(left)$treatment_count==0L,!length(active(thaw)))
+  # Two starts with the same name stay distinct. Repeating their name on
+  # the destination does not introduce a third entry in the comparison.
+  treatments <- function() {
+    groups <- compare_data(db,source,"UTC")$groups
+    stats::setNames(lapply(groups,`[[`,"treatment"),vapply(groups,`[[`,"","id"))
+  }
+  compared <- treatments()
+  stopifnot(identical(compared[[left]],"Shared · Shared"),
+            identical(compared[[right]],"Shared · Shared · Additional"),
+            identical(compared[[next_group]],"Example"),
+            identical(compared[[original]],"Manual"),is.null(compared[[thaw]]))
 
   # A same-minute stop on the remaining source stays there. A later edit to
   # add a missed destination must use the original transfer boundary.
@@ -176,9 +187,31 @@ test_passage_treatment <- function() {
   reject(revise(ongoing=FALSE),"End treatment")
   stopifnot(identical(active(pooled),c(y,x)),identical(active(right),c(right,y,x)))
 
+  # Compare uses conditions at entry, including corrected starts, even after
+  # a same-minute stop on the source or destination. Pool shared starts once.
+  subset <- save("split_group",group_id=pooled,occurred_at=at(4),
+                 outputs=list(list(label="Subset of pool",quantity=1L)))$children[[1]]$group_id
+  compared <- treatments()
+  stopifnot(identical(compared[[left]],"Revised start · Shared"),
+            identical(compared[[pooled]],"Revised start · Shared · Revised initial"),
+            identical(compared[[subset]],compared[[pooled]]))
+
+  # A current-episode export can refer to a start outside its record list.
+  # Include only its ID, name and time, and honor Treatment details in MCP.
+  snapshot <- export_snapshot(db,left)
+  passage_row <- function(snapshot) Filter(function(e) e$kind=="passage",snapshot$records)[[1]]
+  stopifnot(identical(passage_row(snapshot)$inherited_treatments,inherited),
+            identical(passage_row(api("get_review_snapshot",group_ids=list(left)))$inherited_treatments,inherited),
+            grepl("Revised start",export_markdown(snapshot),fixed=TRUE))
+  hidden <- api("get_review_snapshot",group_ids=list(left),fields=list(treatment=FALSE))
+  stopifnot(!grepl("inherited_treatments|treatment_ids|Revised start|Shared",json(hidden$records)))
+  carried <- passage_row(export_snapshot(db,subset))$inherited_treatments
+  stopifnot(identical(vapply(carried,`[[`,"","id"),c(right,y,x)),
+            identical(carried[[1]]$treatment,"Revised initial"))
+
   # Withdrawing an earlier end restores the start across new transfers.
   restored <- preview_void(db,prior_stop)
-  stopifnot(setequal(vapply(restored$impact,`[[`,"","group_id"),c(source,left,right,extra,pooled)))
+  stopifnot(setequal(vapply(restored$impact,`[[`,"","group_id"),c(source,left,right,extra,pooled,subset)))
   commit_void(db,restored)
   stopifnot(identical(active(pooled),c(z,y,x)),identical(active(original),original),!length(active(thaw)))
   commit_void(db,preview_void(db,z))

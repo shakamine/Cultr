@@ -361,6 +361,12 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
           const drop = getComputedStyle(row,'::before'), down = getComputedStyle(row,'::after');
           const across = row.querySelector('span').getBoundingClientRect();
           const bend = across.y+across.height/2;
+          // With the same Freeze and Thaw date, stay clear of the intermediate
+          // Passage icon and only turn back below it.
+          const transfer = pool.find(p=>p.dataset.parentId===row.dataset.parentId);
+          const icon = document.querySelector('[data-lineage-group="'+transfer.dataset.childId+'"] .lineage-life .operation-icon');
+          const passage = icon.getBoundingClientRect();
+          if (x<=passage.right || across.top<=passage.bottom || across.bottom>=child.top) return false;
           return drop.borderLeftStyle==='dotted' && down.borderRightStyle==='dotted' &&
             getComputedStyle(row.querySelector('span')).borderTopStyle==='dotted' &&
             Math.abs(link.x+parseFloat(drop.left)+1-x)<1 && Math.abs(link.y-y)<1 &&

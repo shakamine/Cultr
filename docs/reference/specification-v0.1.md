@@ -124,7 +124,7 @@ Local default is 127.0.0.1. Limit server access to the trusted intranet or manag
 
 Generate both views from typed relations. A graph database is unnecessary for the current list.
 
-In Timeline, drop the dotted blue stock link a short distance below Freeze, run it parallel to the culture bar, then turn down directly above Thaw. Keep the horizontal segment clear of medium change markers. Place a short fading trail beyond the current end of active bars. Keep the times and lengths of ended and truncated tracks unchanged.
+In Timeline, drop the dotted blue stock link a short distance below Freeze, run it parallel to the culture bar, then turn down directly above Thaw. If the link would overlap a simultaneous Passage icon, follow the Freeze column until just above Thaw. Keep the horizontal segment clear of medium change markers. Place a short fading trail beyond the current end of active bars. Keep the times and lengths of ended and truncated tracks unchanged.
 
 - **Navigation.** Open a group from the inventory to see its records. History, Lineage and Compare share the selected group ID. On wide screens, the list beside the details changes the group within the current tab. On phones, return to the inventory to select another group. Following a parent or branch can take the reader outside the current filter. Preserve the inventory, view settings and navigation trail. **Previous** retraces related groups. The named return link leads to the inventory or Plans.
 - **Corrections.** Both views offer the History editor beside each visible record in the selected group's details. Linked edits target the original event. The passage number editor targets the selected group. Preserve the selection, view, scope, event filters and Back history after saving.
@@ -218,7 +218,7 @@ Compare displays confluence and live cell density and opens the original records
 
 **Matching.** See [M12-5b](#m12-5b-compare-match-fields) for field selection, tolerances and scoring. Distinguish missing candidate values (Unknown) from incompatible units or bases (Not comparable). A low or unavailable match score must never prevent selection.
 
-**Field comparisons.** Compare the latest medium and the ordered treatment history including the initial entry. Compare initial quantities per unit only when the units and recording bases agree. The three bases are recorded values, targets and values derived from counts.
+**Field comparisons.** Compare the latest medium and the ordered treatment history. Include treatments active at the incoming Passage, then any distinct initial condition and the episode's treatment records. Count a shared start once across pooled sources. Compare initial quantities per unit only when the units and recording bases agree. The three bases are recorded values, targets and values derived from counts.
 
 **Chart.** Plot recorded confluence against time since start by default, with a calendar axis available. Preserve date-only precision. Groups without a known start can use the calendar axis. Start a new curve at passage. Split groups retain the original start and earlier observations. Show shared observations once, branch at separation and include that shared segment when a child is viewed alone. Deduplicate by record ID. A graphical junction at a split has no observation value or editable record of its own.
 
@@ -254,6 +254,8 @@ Exclude unrelated branches and source events after the relevant transfer. Includ
 **Export preview.** Before download, show the group count, distinct record count, date range, list of included groups and record counts by event type. Use the same snapshot for the preview and download. Count shared records only once in the event breakdown. Keep the full file contents out of the preview.
 
 **Export fields.** Always include group and cell line identifiers and labels, clone, passage number, vessel type and quantity, event type, performed date and recorded time when available, observation values, basis and scope, recorded quantities and units, conditions, lineage links and source record IDs. Preserve the distinction between measured, estimated and derived values. Export the latest corrected values even when correction history is off.
+
+With **Treatment details** enabled, include the original start ID, name and performed date or time of each treatment inherited by a Passage destination. Include these details even if the original start falls outside the selected history.
 
 Offer a separate checkbox for each optional field in the shared export dialog. Remember these choices in browser local storage for subsequent exports from either view. See [M12-5c](#m12-5c-export-optional-fields) for the collapsed summary.
 

@@ -69,9 +69,8 @@ treatment_link_sql <- "(r.relation='split' OR (r.relation='passage' AND EXISTS (
 # Trace the requested groups back to their sources, then carry each original
 # start forward only over transfers that preceded its end on that branch.
 # UNION merges a shared start when split branches are pooled again.
-ongoing_entries <- function(db,ids,before=NULL) {
-  sql <- paste0("WITH RECURSIVE paths(gid,child,cutoff) AS (
-    SELECT value,NULL,? FROM json_each(?)
+treatment_arrivals_sql <- function(roots) paste0("WITH RECURSIVE paths(gid,child,cutoff) AS (
+    ",roots,"
     UNION
     SELECT r.parent_id,r.child_id,e.rowid FROM paths p
     JOIN group_relations r ON r.child_id=p.gid JOIN events e ON e.id=r.event_id
@@ -98,13 +97,30 @@ ongoing_entries <- function(db,ids,before=NULL) {
     SELECT p.child,a.id,a.pos FROM arrivals a JOIN paths p ON p.gid=a.gid
     WHERE p.child IS NOT NULL AND a.pos<p.cutoff AND NOT EXISTS (
       SELECT 1 FROM stops s WHERE s.gid=a.gid AND s.id=a.id AND s.pos<p.cutoff)
-  )
+  )")
+
+ongoing_entries <- function(db,ids,before=NULL) {
+  sql <- paste(treatment_arrivals_sql("SELECT value,NULL,? FROM json_each(?)"),"
   SELECT a.gid AS group_id,s.id,s.treatment,s.occurred_at
   FROM arrivals a JOIN starts s ON s.id=a.id JOIN paths p ON p.gid=a.gid
   WHERE p.child IS NULL AND (p.cutoff IS NULL OR a.pos<p.cutoff) AND NOT EXISTS (
     SELECT 1 FROM stops z WHERE z.gid=a.gid AND z.id=a.id AND (p.cutoff IS NULL OR z.pos<p.cutoff))
   ORDER BY s.sort_at DESC,s.pos DESC,s.id")
   query(db,sql,before,json(as.list(ids)))
+}
+
+# All destinations of a Passage receive the same starts. Read the arrivals
+# before any destination-local starts or stops, once per original start ID.
+passage_inheritance <- function(db,event_ids) {
+  if (!length(event_ids)) return(list())
+  roots <- "SELECT child_id,NULL,NULL FROM allocations WHERE event_id IN (SELECT value FROM json_each(?))"
+  rows <- query(db,paste(treatment_arrivals_sql(roots),"
+    SELECT DISTINCT d.event_id,s.id,s.treatment,s.occurred_at
+    FROM arrivals a JOIN starts s ON s.id=a.id JOIN paths p ON p.gid=a.gid
+    JOIN allocations d ON d.child_id=a.gid
+    WHERE p.child IS NULL AND s.gid!=a.gid
+    ORDER BY s.sort_at DESC,s.pos DESC,s.id"),json(as.list(unique(event_ids))))
+  split(records(rows[c("id","treatment","occurred_at")]),rows$event_id)
 }
 
 passage_treatments <- function(db,sources,before=NULL) {
@@ -548,17 +564,15 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
   args <- c(list(db,sql,a$group_id,a$group_id),
             if (!is.null(ids)) list(json(as.list(ids))),
             list(if (inline) -1L else a$limit %||% 50L,a$offset %||% 0L))
-  events <- records(do.call(query,args))
-  lapply(events,function(e) {
+  rows <- do.call(query,args)
+  inherited <- passage_inheritance(db,rows$id[rows$kind=="passage" & !rows$rename_only])
+  lapply(records(rows),function(e) {
     if (with_edits) {
       if (e$edit_ids!="[]") e$edits <- record_changes(db,e$id,decode(e$edit_ids))
       e$edit_ids <- NULL
     }
     e <- decode_event(db,e)
-    if (e$kind=="passage" && isTRUE(e$details$changes$inherit_treatments)) {
-      inherited <- passage_treatments(db,e$details$changes$sources,e$event_order)
-      if (length(inherited)) e$details$changes$inherited_treatments <- inherited
-    }
+    if (length(inherited[[e$id]])) e$details$changes$inherited_treatments <- inherited[[e$id]]
     if (!inline) e$event_order <- e$sort_at <- NULL
     e
   })
