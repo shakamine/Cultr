@@ -1,4 +1,4 @@
-ai_chat_panel <- function() {
+ai_chat_panel <- function(logging=FALSE) {
   button <- function(id,...,class=NULL) tags$button(type="button",id=paste0("ask_",id),class=class,...)
   icon <- function(path) tags$svg(viewBox="0 0 24 24",width=19,height=19,fill="none",
     stroke="currentColor",`stroke-width`=1.8,`stroke-linecap`="round",`stroke-linejoin`="round",
@@ -7,7 +7,9 @@ ai_chat_panel <- function() {
   example <- function(symbol,text) tags$button(type="button",class="ask-example",symbol,tags$span(text),
     icon("M5 12h14m-6-6 6 6-6 6"))
   tags$aside(id="ask_panel",hidden="hidden",`aria-labelledby`="ask_title",
-    tags$header(div(id="ask_title",help_icon("ask"),"Ask Cultr"),
+    tags$header(div(id="ask_title",help_icon("ask"),"Ask Cultr",
+      if (logging) tags$span(id="ask_recording",role="img",`aria-label`="Server logging on",
+        title="Server logging on. Questions, replies and search arguments are recorded.")),
       action("new","New chat",icon("M12 4v16M4 12h16")),
       action("history","Chat history",
         icon("M6 15H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 3h11a2.5 2.5 0 0 1 2.5 2.5V9a2.5 2.5 0 0 1-2.5 2.5h-6L6 15ZM9 16.5h6l5 4v-4a2 2 0 0 0 2-2V9"),
@@ -20,7 +22,9 @@ ai_chat_panel <- function() {
       div(class="ask-inner",
         div(class="ask-row",tags$h2("Chat history"),button("back","Back to chat")),
         tags$label(tags$input(type="checkbox",id="ask_remember"),"Save chats in this browser"),
-        tags$p(id="ask_policy"),div(id="ask_saved"),
+        tags$p(id="ask_policy"),
+        if (logging) tags$p("Server logging stays on even if you turn off browser history or delete a chat."),
+        div(id="ask_saved"),
         button("delete_all","Delete all chats"))),
     div(id="ask_thread",
       tags$template(id="ask_group_icon",
@@ -30,9 +34,9 @@ ai_chat_panel <- function() {
           div(id="ask_welcome",
             tags$img(src=app_icon,alt="",width=54,height=54),
             tags$h2("Explore your logbook"),
-            tags$p("Ask about cultures, past work or plans."),
+            tags$p("Ask about records, plans or how to use Cultr."),
             example(culture_icon("observe"),"Which groups were observed this week?"),
-            example(culture_icon("passage"),"When was the last passage?"),
+            example(culture_icon("passage"),"How do I record a passage?"),
             example(culture_icon("plan"),"What's planned for tomorrow?")),
           div(id="ask_turns",role="log",`aria-label`="Conversation"),
           div(id="ask_work",hidden="hidden",
@@ -49,7 +53,7 @@ ai_chat_panel <- function() {
         div(id="ask_notice",role="status"),
         div(id="ask_composer",
           tags$textarea(id="ask_prompt",rows=2,maxlength=4000,`aria-label`="Question",
-            placeholder="Ask about your records…",autocomplete="off"),
+            placeholder="Ask about your records or Cultr…",autocomplete="off"),
           div(class="ask-row",
             tags$select(id="ask_model",`aria-label`="Profile or model"),
             action("settings","AI settings",icon("M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0")),

@@ -78,7 +78,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 ## AI integration
 
-**Ask Cultr** searches your records and links answers to group histories. New replies and saved chats support Markdown, including tables. [Set up an OpenAI-compatible API](docs/reference/openai-compatible-api.md) with a local or hosted model. External models can receive questions and retrieved records.
+**Ask Cultr** searches records, explains how to use the app and links to History or Help. Replies support Markdown and tables. [Connect a local or hosted model](docs/reference/openai-compatible-api.md) through an OpenAI-compatible API. External models can receive questions and retrieved records. A red recording icon indicates [optional server logging](docs/reference/openai-compatible-api.md#optional-server-logging).
 
 Example reply using the fictional H11 and H13 records from the [demo](#demo).
 

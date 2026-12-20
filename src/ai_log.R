@@ -1,0 +1,53 @@
+# Server configuration only. Never derive paths or retention from a request.
+ai_log_runtime <- function(directory=Sys.getenv("CULTR_AI_LOG_DIR"),
+                           days=Sys.getenv("CULTR_AI_LOG_DAYS","30")) {
+  if (!nzchar(trimws(directory))) return(NULL)
+  directory <- path.expand(directory)
+  valid <- dir.exists(directory) && file.access(directory,2)==0L &&
+    grepl("^[1-9][0-9]*$",days) && is.finite(suppressWarnings(as.integer(days)))
+  if (valid) {
+    directory <- normalizePath(directory,winslash="/")
+    public <- normalizePath(c("www","src/assets"),winslash="/",mustWork=FALSE)
+    valid <- !any(startsWith(paste0(tolower(directory),"/"),paste0(tolower(public),"/")))
+  }
+  if (!valid) {
+    message("Ask Cultr logging disabled. Check CULTR_AI_LOG_DIR and CULTR_AI_LOG_DAYS.")
+    return(NULL)
+  }
+  days <- as.integer(days)
+  expire <- function(today=as.Date(Sys.time(),tz="UTC")) {
+    files <- list.files(directory,pattern="^cultr-ask-[0-9]{4}-[0-9]{2}-[0-9]{2}\\.jsonl$")
+    dates <- as.Date(substr(files,11,20),format="%Y-%m-%d")
+    paths <- file.path(directory,files[!is.na(dates) & dates<=today-days])
+    for (path in paths) {
+      if (utils::file_test("-f",path) && !utils::file_test("-L",path) && !suppressWarnings(file.remove(path)))
+        message("Could not expire an Ask Cultr log file.")
+    }
+  }
+  write <- function(entry) {
+    # One UTF-8 JSON line per exchange, even for multiline questions or replies.
+    path <- file.path(directory,paste0("cultr-ask-",substr(entry$recorded_at,1,10),".jsonl"))
+    if (utils::file_test("-L",path)) stop("Invalid log file.")
+    con <- file(path,open="ab")
+    on.exit(close(con))
+    writeLines(enc2utf8(json(entry)),con,useBytes=TRUE)
+  }
+  list(expire=expire,write=write)
+}
+
+# A single worker timer also expires logs while Ask Cultr is idle.
+ai_log_schedule <- function(log) {
+  next_run <- NULL
+  clean <- function() {
+    tryCatch(log$expire(),error=function(e) message("Could not expire Ask Cultr logs."))
+    next_run <<- later::later(clean,86400)
+  }
+  clean()
+  shiny::onStop(function() next_run())
+}
+
+# Keep the model's arguments and a small outcome, never the returned rows.
+ai_log_search <- function(call,result,model) {
+  list(model=model,tool=call$name,arguments=call$args,count=result$count,
+       error=if (result$incomplete) result$error,field=result$field)
+}

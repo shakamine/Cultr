@@ -122,6 +122,23 @@ After a timeout, temporary connection failure, rate limit or service outage, a s
 
 Model and profile changes are shared by everyone using the same database. They live in `<CULTR_DB>.ai.sqlite`, separately from logbook backups and resets. Each browser remembers its choice, including **Shared default**. With no saved choice, Ask Cultr selects the profile named **Quick** if available. Otherwise it uses the shared default if configured. **Try another model** affects one answer only. Chat history belongs to the browser and app address.
 
+## Optional server logging
+
+Logging is **off by default**. To review how Ask Cultr handles questions, create a dedicated private directory outside the app, web root and backup directory. Restrict access to the worker and server operators. Set these variables in the worker environment and restart all workers.
+
+```text
+CULTR_AI_LOG_DIR=/private/path/to/cultr-logs
+CULTR_AI_LOG_DAYS=30
+```
+
+Use an existing writable directory and a positive whole number of days. The default is 30 days, including today in UTC. While enabled, the server checks for expired files at startup and every 24 hours. Unset `CULTR_AI_LOG_DIR` and restart to stop logging and cleanup. Existing files remain on disk.
+
+Each `cultr-ask-YYYY-MM-DD.jsonl` file contains one UTF-8 JSON object per exchange. Entries include timestamps, a chat ID when available, the question, the displayed answer, status and the last model used. Each search records the model that requested it, tool name, arguments, result count and any error. If a temporary failure triggers a fallback, `switches` records both model IDs and a short reason. Subsequent requests during the fallback interval do not repeat that failure.
+
+Questions, answers and arguments may contain sensitive records. Cultr omits raw tool results, provider error bodies, connection credentials and connection tests. Conversations in external MCP clients are outside this log.
+
+A red recording icon in Ask Cultr indicates that logging is enabled. Turning off browser history or deleting a chat has no effect on the server copies. Only server operators can configure logging or read the files. The web UI and MCP expose neither the files nor the settings.
+
 ## Troubleshooting
 
 | Symptom | What to check |

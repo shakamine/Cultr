@@ -63,6 +63,11 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   const question = 'When was this group last observed?';
   const id = await selectGroup('H11');
   await click('open');
+  await panel.getByRole('img',{name:'Server logging on'}).waitFor();
+  await page.setViewportSize({width:320,height:700});
+  assert.ok(await panel.locator('header').evaluate(h=>h.scrollWidth<=h.clientWidth+1));
+  await screenshot('chat-logging-phone');
+  await page.setViewportSize({width:1280,height:720});
   await page.selectOption('#ask_model',local);
   await panel.locator('.help-open').click();
   await page.locator('#help_page[open][data-chapter="ask"]').waitFor();
@@ -212,6 +217,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await click('history');
   const original = await chats();
   await page.uncheck('#ask_remember');
+  await panel.getByText(/Server logging stays on/).waitFor();
   await click('back');
   await ask('Private question');
   assert.equal(await answers.first().innerText(),'Private reply');
@@ -259,6 +265,19 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await screenshot('chat-markdown-phone');
   page.off('request',inspect);
   assert.deepEqual(requests,[]);
+  await click('new');
+  await page.selectOption('#ask_model',local);
+  await ask('How do I rename a group?');
+  const topic = panel.locator('.ask-links .help-open[data-help="split"]');
+  assert.equal(await topic.innerText(),'Regroup');
+  await screenshot('chat-help-phone');
+  await topic.click();
+  await page.locator('#help_page[open][data-topic="split"]').waitFor();
+  await page.click('#help_back');
+  await click('history');
+  await saved.filter({hasText:'How do I rename'}).click();
+  await topic.waitFor();
+  assert.doesNotMatch(await chats(),/Earlier names stay reserved/);
   await click('close');
   await page.setViewportSize({width:320,height:640});
   assert.ok(await page.locator('.mast-inner').evaluate(el=>el.getBoundingClientRect().right<=innerWidth &&

@@ -125,7 +125,7 @@ function cultrChat(client,models) {
     el('alternate').disabled = !ready;
     el('try').disabled = !ready || !valid(el('other').value);
     el('welcome').hidden = !!last() || busy;
-    el('privacy').textContent = saving ? '' : 'History off';
+    el('privacy').textContent = saving ? '' : (el('recording') ? 'Browser history off' : 'History off');
   }
   function sync() {
     if (!visible()) return;
@@ -180,6 +180,19 @@ function cultrChat(client,models) {
       }
       box.append(links);
     }
+    if (turn.help_topics?.length) {
+      const links = node('div','ask-links','Help');
+      const topics = Array.from(document.querySelectorAll('#help_contents .help-topics [data-help-go]'));
+      for (const id of turn.help_topics) {
+        const topic = topics.find(b=>b.dataset.helpGo===id);
+        if (!topic) continue;
+        const link = node('button','help-open',topic.textContent);
+        link.type = 'button';
+        link.dataset.help = id;
+        links.append(link);
+      }
+      if (links.childElementCount) box.append(links);
+    }
     return box;
   }
   function work(message,error=false) {
@@ -202,8 +215,9 @@ function cultrChat(client,models) {
     alternate(false);
     if (!repeat) prompt.value = '';
     notice('');
-    work('Checking the logbook…');
-    pending.page = client.ask({...pending,history:repeat ? chat.turns.slice(0,count) : chat.turns});
+    work('Checking…');
+    pending.page = client.ask({...pending,chat_id:el('recording') ? chat.id : undefined,
+      history:repeat ? chat.turns.slice(0,count) : chat.turns});
   }
   el('send').onclick = () => ask(false,selected());
   el('retry').onclick = () => ask(true,last().selection);
@@ -225,7 +239,7 @@ function cultrChat(client,models) {
   el('confirm').onclick = () => {
     client.confirm(pending.token);
     pending.token = null;
-    work('Checking the logbook…');
+    work('Checking…');
   };
   el('stop').onclick = el('decline').onclick = () => {
     pending.canceling = true;
@@ -286,7 +300,7 @@ function cultrChat(client,models) {
     if (!show) return;
     el('remember').checked = saving;
     el('policy').textContent = saving ? 'Up to 10 chats. Turning off history starts a new chat.' :
-      'New chats stay in this tab. Turning history back on starts a new chat. Saved chats are kept.';
+      'This browser won’t save new chats. Turning history back on starts a new chat. Saved chats are kept.';
     const chats = store.list();
     el('delete_all').hidden = !chats.length;
     const rows = el('saved');

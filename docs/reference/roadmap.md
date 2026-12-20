@@ -95,7 +95,7 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 
 ## M14 · Ask Cultr
 
-**Completed in Cultr 4.0.0.** M14-1 through M14-5 deliver optional, read-only [Ask Cultr](ask-cultr.md). See the [local regression checks](../verification.md#m14-search-and-conversation-regression-checks-on-windows). Recording and scheduling assistance remains a [deferred idea](#deferred-ideas).
+**Completed in Cultr 4.0.0.** M14-1 through M14-5 deliver optional, read-only [Ask Cultr](ask-cultr.md). See the [local regression checks](../verification.md#m14-search-and-conversation-regression-checks-on-windows) and [future plans for recording and scheduling](ask-cultr.md#future-work).
 
 [Configure a model endpoint](openai-compatible-api.md) to enable the conversation panel. Existing MCP clients keep their current workflows. A client with a tool allowlist can add [`search_records`](mcp.md#search-records) to use the new search.
 
@@ -235,19 +235,27 @@ Display basic Markdown and tables in new replies and reopened chats. Keep origin
 - [Timeline](../../tests/lineage.mjs) drops the dotted line below Freeze, runs it parallel to the culture bar and turns down above Thaw. A fading trail distinguishes active groups from ended and truncated tracks.
 - [Compare](../../tests/suspension_compare.mjs) shows the [starting density](../../tests/test_compare_density.R) for suspension cultures when known. The Day 0 point opens its source record and does not count as an observation.
 
+## M23 · Ask Cultr improvements (5.7.0)
+
+Ask Cultr remains read-only.
+
+### M23-1 · Server-side conversation logging
+
+[Server logging](openai-compatible-api.md#optional-server-logging) is **off by default**. When enabled, Ask Cultr shows a recording icon. The server records questions, replies, models, search arguments and outcomes independently of browser history. The retention period defaults to 30 days. Only server operators can configure logging or read logs.
+
+### M23-2 · Ask Cultr usage questions
+
+Ask Cultr reads individual topics from the same source as Help. The chat links to the topics it consulted. Looking up instructions alone requires no logbook query.
+
 ## Pending work
 
-### Easier installation and a Docker image
+### M23-3 · Improve prompts and MCP tools from observed failures
+
+Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
+
+### M24 · Easier installation and a Docker image
 
 Build a Docker image for Cultr and document a short path to the first launch with persistent data. Compare it with installation options that could be easier than Docker for users starting from scratch. Consider prerequisites, setup steps, updates and keeping existing data safe.
-
-### Ask Cultr usage questions
-
-Let users ask how to use Cultr in Ask Cultr. Give short steps using the current Help text and screen labels, with a link to the relevant Help topic when available.
-
-### Server-side conversation logging
-
-Allow server administrators to log Ask Cultr conversations to improve the system prompt and MCP tools. Keep logging **off by default** and separate from browser chat history. Configure logging and read logs only on the server. Expose neither the controls nor the logs through the web UI, MCP or other client interfaces. While logging is enabled, show a recording icon in Ask Cultr.
 
 ### Observation fields after further use
 
@@ -259,10 +267,22 @@ Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). T
 
 Review the release tree, Git history, author metadata, screenshots, demo records and example configuration before publication. Keep credentials, site-specific deployment records, live databases and private check results outside the repository.
 
+### Future AI-assisted recording (outside M23)
+
+**Open a form or fill it in together.** Ask Cultr should be able to open the usual form for a new record or the Edit screen for an existing entry. The operator can ask to open the form as it is, or have Cultr fill in specific fields first. Leave other fields and any unsaved edits intact. Let the operator finish in the form without returning to chat.
+
+When someone says “I passaged this culture,” use the selected group as context. Clarify the group if needed. Ask for missing required fields together and briefly mention optional details the operator may have recorded.
+
+Use past entries to suggest relevant follow-up questions. For example, if the operator usually records a count, ask whether they have one for this entry. Keep optional details skippable. Never treat a past value as a fact about the new record.
+
+**Optional images.** When the chosen model accepts images, let the operator select a screenshot or photo for advice, a new entry or a correction. Show the image and destination before sending it. Keep advice separate from changes. For a draft, flag uncertain readings and ask for clarification rather than guessing. If the model lacks image support, keep text entry available. Before implementation, decide how to handle image retention, logging and fallback to another model.
+
+**Always show a confirmation screen before saving.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
+
 ### Deferred ideas
 
 - **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
-- **AI recording and scheduling assistance (formerly M14-6).** Review actual [Ask Cultr](ask-cultr.md) use before deciding whether to propose write capabilities. The current assistant stays read-only. Revisit automatic conversation summaries only if the current history limits prove restrictive.
+- **AI scheduling assistance (formerly M14-6).** Revisit after reviewing actual [Ask Cultr](ask-cultr.md) use. Revisit automatic conversation summaries only if the current history limits prove restrictive.
 - **Multilingual interface.** Revisit additional languages after the interface settles. No implementation is scheduled.
 
 ### Browser Back and Forward (last priority)

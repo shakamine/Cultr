@@ -2,13 +2,34 @@ source("src/load.R")
 
 test_ai_tools <- function() {
   tools <- decode(json(ai_tools()))
-  stopifnot(is.null(names(tools)),length(tools)==length(read_catalog))
-  for (i in seq_along(tools)) {
+  stopifnot(is.null(names(tools)),length(tools)==length(read_catalog)+1L)
+  for (i in seq_along(read_catalog)) {
     fn <- tools[[i]][["function"]]
     spec <- read_catalog[[i]]
     stopifnot(tools[[i]]$type=="function",fn$name==spec$name,
               identical(fn$parameters,decode(json(spec$inputSchema))))
   }
+
+  help <- tools[[length(tools)]][["function"]]
+  topics <- ai_help_topics()
+  titles <- ai_values(topics,"title")
+  stopifnot(help$name=="get_cultr_help",!help$name %in% names(catalog),!anyDuplicated(titles),
+            identical(help$parameters$properties$topic$enum,as.list(titles)))
+  for (i in seq_along(topics)) {
+    read <- ai_tool_result(NULL,help$name,list(topic=titles[i]))
+    # Help passes through the tool result and then the model request as JSON.
+    request <- json(list(role="tool",content=read$content))
+    text <- decode(decode(request)$content)$text
+    original <- trimws(ai_help_text(topics[[i]]$body))
+    stopifnot(!read$incomplete,identical(read$help_id,names(topics)[i]),nzchar(text),
+              !grepl("<button",text,fixed=TRUE),identical(charToRaw(text),charToRaw(original)))
+  }
+  args <- list(topic="Regroup")
+  batch <- ai_read_batch(tempfile(),list(list(name=help$name,args=args)),8000L)
+  stopifnot(grepl("Original group label",decode(batch$results[[1]]$content)$text),
+            ai_tool_result(NULL,help$name,list(topic="Missing"))$incomplete,
+            ai_tool_result(NULL,help$name,c(args,list(path="file")))$incomplete,
+            ai_tool_result(NULL,help$name,args,80L)$incomplete)
 
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
@@ -30,15 +51,17 @@ test_ai_tools <- function() {
   cultures <- call("list_cultures")
   recent <- decode(call("list_cultures",fields=list("recent_treatments"))$content)$cultures[[1]]
   entry <- list(event_id=treated$event_id,treatment="Example",occurred_at="2026-01-02")
-  stopifnot(!cultures$incomplete,identical(cultures$references,refs),
+  stopifnot(!cultures$incomplete,cultures$count==1L,identical(cultures$references,refs),
             identical(decode(cultures$content)$cultures[[1]]$culture_mode,"adherent"),
             !grepl("Hidden by default",cultures$content),
             !"recent_treatments" %in% names(decode(cultures$content)$cultures[[1]]),
             identical(names(recent),"recent_treatments"),identical(recent$recent_treatments,list(entry)),
             identical(call("list_cultures",fields=list("label"))$references,list()))
   history <- call("get_culture_history",group_id=group,limit=1L)
-  stopifnot(identical(history$references,refs),decode(history$content)$possible_next_offset==1L)
+  stopifnot(history$count==1L,identical(history$references,refs),decode(history$content)$possible_next_offset==1L)
   first <- call("search_records",domain="events",limit=1L)
+  total <- call("search_records",domain="events",summary_only=TRUE)
+  reference <- call("get_reference_data")
   detail <- call("search_records",domain="events",kind="observe",fields=list("note","confluence_pct"))
   stopifnot(identical(first$references,refs),!grepl("Ignore",first$content),
             decode(first$content)$next_offset==1L,
@@ -46,12 +69,14 @@ test_ai_tools <- function() {
             identical(call("search_records",domain="stocks")$references,refs),
             identical(call("search_records",domain=" stocks ")$references,refs),
             !length(call("search_records",domain="stocks",fields=list("group_id","label"))$references),
-            identical(call("get_reference_data")$references,refs),
+            reference$count==3L,identical(reference$references,refs),
+            first$count==1L,total$count==decode(first$content)$total_records,
             identical(call("search_records",domain="voids")$references,list()))
 
   summary <- call("get_review_snapshot",group_ids=list(group),summary_only=TRUE)
   page <- call("get_review_snapshot",group_ids=list(group),snapshot_id=decode(summary$content)$snapshot_id,limit=1L)
   stopifnot(identical(summary$references,refs),identical(page$references,refs),
+            summary$count==decode(page$content)$total_records,page$count==1L,
             decode(page$content)$has_more,is.null(decode(page$content)$guide))
 
   # Reject writes, extra fields and invalid projections without leaking DB details.

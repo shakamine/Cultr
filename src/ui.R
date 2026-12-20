@@ -1,5 +1,4 @@
 library(shiny)
-source("src/help_content.R", local=TRUE)
 source("src/help_ui.R", local=TRUE)
 source("src/form_ui.R", local=TRUE)
 source("src/quick_entry.R", local=TRUE)
@@ -40,7 +39,7 @@ app_brand <- function() {
               tags$img(src=app_icon, alt="", width=32, height=32), "Cultr")
 }
 
-app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
+app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
   styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
@@ -122,7 +121,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE) {
           tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"),
           tags$small(class="app-version",paste("Cultr",cultr_version)))),
       help_button(id="help_open"))),
-    if (ai_enabled) tagList(ai_settings_dialog(),ai_chat_panel()),
+    if (ai_enabled) tagList(ai_settings_dialog(),ai_chat_panel(ai_logging)),
     tags$dialog(id="operator_dialog",`aria-labelledby`="operator_title",
       tags$form(method="dialog",tags$h2(id="operator_title","Operator name"),
         tags$input(id="operator_value",type="text",class="form-control",placeholder="Unknown",

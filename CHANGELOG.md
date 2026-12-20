@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.7.0 · Ask Cultr help and optional server logs
+
+- Ask Cultr can look up the current Help text, explain how to use a feature and link to the relevant topic. It remains read-only.
+- Server operators can enable conversation logging with a configurable retention period of 30 days by default. A red recording indicator appears in Ask Cultr while logging is on. Browser history settings are independent.
+
 ## 5.6.3 · Inherited treatments and Lineage links
 
 - Compare includes treatments carried into each Passage. Export and MCP review include their original IDs and start times when **Treatment details** is enabled.

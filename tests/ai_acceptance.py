@@ -35,10 +35,34 @@ def main():
             dict(id=name, label=label, external=external, base_url=fixture + "/v1", key_env="CULTR_FIXTURE_KEY")
             for name, label, external in [("local", "Local fixture", False), ("cloud", "External fixture", True)]
         ]}), encoding="utf-8")
-        env.update(CULTR_AI_CONFIG=str(config), CULTR_FIXTURE_KEY="synthetic-model-key")
+        logs = Path(tmp) / "server-logs"
+        logs.mkdir()
+        env.update(CULTR_AI_CONFIG=str(config), CULTR_FIXTURE_KEY="synthetic-model-key",
+                   CULTR_AI_LOG_DIR=str(logs), CULTR_AI_LOG_DAYS="30")
         with subprocess.Popen([sys.executable, "tests/fixtures/ai_server.py", str(port)]) as server:
             try:
                 exercise(env, fixture, env["CULTR_FIXTURE_KEY"])
+                lines = [line for path in logs.glob("cultr-ask-*.jsonl")
+                         for line in path.read_text(encoding="utf-8").split("\n") if line]
+                assert all(env["CULTR_FIXTURE_KEY"] not in line and fixture not in line
+                           and "Synthetic provider error" not in line for line in lines)
+                entries = [json.loads(line) for line in lines]
+                assert any(e["question"] == "Private question" and e["answer"] == "Private reply"
+                           and e["chat_id"] for e in entries)
+                latest = next(e for e in entries if e["question"] == "When was H11 last observed?")
+                assert latest["model"] == "good" and "65%" in latest["answer"]
+                assert latest["fallback"] and "switches" not in latest
+                switch, = next(e["switches"] for e in entries if e.get("switches"))
+                assert switch["from"] == "busy" and switch["to"] == "good" and "rate limit" in switch["reason"]
+                search, = latest["searches"]
+                assert search["model"] == "good" and search["tool"] == "list_cultures" and search["count"] == 1
+                assert "fields" in search["arguments"] and "content" not in search
+                help_entry = next(e for e in entries if e["question"] == "How do I rename a group?")
+                lookup, = help_entry["searches"]
+                assert lookup["tool"] == "get_cultr_help" and lookup["arguments"] == {"topic": "Regroup"}
+                assert "Earlier names stay reserved" not in json.dumps(help_entry)
+                assert not any(e["question"] == "Reply with OK." for e in entries)
+                print("PASS: server-only conversation logs and search arguments, independent of browser history.")
             finally:
                 reap(server)
 

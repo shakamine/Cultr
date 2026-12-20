@@ -16,6 +16,7 @@ config/local.*
 *.bak
 *.backups/
 *.log
+cultr-ask-????-??-??.jsonl
 *.pem
 *.key
 data/
