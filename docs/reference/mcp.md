@@ -192,7 +192,11 @@ Use `list_cultures` to find group IDs. The default is `active`. Use `status="all
 {"status":"all","cell_line":"HEK999 (Demo)","passage_min":3,"passage_max":8,"started_from":"2026-01-01"}
 ```
 
-Pass up to 100 returned IDs to `get_review_snapshot` in `group_ids`. The default scope is `current`. Choose `previous` with a positive whole number of `passages`, or `ancestors` for all source paths. The scopes and data match the export options in **Help → Export & MCP**. Substitute actual group IDs in the example below.
+Pass up to 100 returned IDs to `get_review_snapshot` in `group_ids`. The default scope is `current`. Choose `previous` with a positive whole number of `passages`, or `ancestors` for all source paths. The scopes and data match the export options in **Help → Export & MCP**.
+
+With treatment details enabled, Passage records with selected destinations list any `inherited_treatments`. Each entry identifies the original start by `id`, `treatment` and `occurred_at`, even when that start precedes the selected history. Use the ID to match an `end_treatment` record.
+
+Substitute actual group IDs in the example below.
 
 ```json
 {

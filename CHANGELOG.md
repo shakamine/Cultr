@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 5.6.3 · Inherited treatments and Lineage links
+
+- Compare includes treatments carried into each Passage. Export and MCP review include their original IDs and start times when **Treatment details** is enabled.
+- The dotted Freeze-to-Thaw line clears the Passage icon even when both dates coincide.
+- Compare skips unused date and area calculations. Tests now check that each expected Day 0 point exists.
+
 ## 5.6.2 · Lineage timeline and Day 0 in Compare
 
 - The dotted Freeze-to-Thaw line now runs below the culture bar, keeping both visible when the source stays active. Active bars end in a fading trail.

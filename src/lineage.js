@@ -51,7 +51,10 @@ $(function () {
           const point = freezes.get(link.dataset.stockId);
           if (!point) continue;
           link.style.left = point.style.left;
-          link.classList.toggle('from-branch', point.classList.contains('stock-branch'));
+          const branch = point.classList.contains('stock-branch');
+          link.classList.toggle('from-branch', branch);
+          // Clear the Passage icon (23px across) when the two dates line up.
+          link.classList.toggle('near-passage', branch && link.clientWidth < 14);
         }
       }
     }

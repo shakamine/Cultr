@@ -149,17 +149,18 @@ test_compare_density <- function() {
   vial <- thaw("Label only",missing,culture_mode="suspension",volume_per_vessel_ml=2,cells_per_vial=450)
   view <- compare_data(db,floating,zone)
   seed_ml <- function(id) group(id)$suspension_seed
-  stopifnot(seed_ml(floating)$live_cells_ml==50,same_day$event_id %in% group(floating)$event_ids,
-    !length(points(floating)),is.null(seed_ml(root)),seed_ml(divided)$live_cells_ml==75,
-    seed_ml(divided)$basis=="target",identical(seed_ml(divided),seed_ml(child(flasks))),
-    seed_ml(divided)$key!=seed_ml(child(flasks,2L))$key,
-    seed_ml(child(flasks,2L))$live_cells_ml==100,seed_ml(child(flasks,3L))$live_cells_ml==200,
-    is.null(seed_ml(child(flasks,4L))),seed_ml(child(counted_thaw))$live_cells_ml==40,
+  has_density <- function(id,value) isTRUE(seed_ml(id)$live_cells_ml==value)
+  stopifnot(has_density(floating,50),same_day$event_id %in% group(floating)$event_ids,
+    !length(points(floating)),is.null(seed_ml(root)),has_density(divided,75),
+    identical(seed_ml(divided)$basis,"target"),identical(seed_ml(divided),seed_ml(child(flasks))),
+    isTRUE(seed_ml(divided)$key!=seed_ml(child(flasks,2L))$key),
+    has_density(child(flasks,2L),100),has_density(child(flasks,3L),200),
+    is.null(seed_ml(child(flasks,4L))),has_density(child(counted_thaw),40),
     is.null(seed_ml(child(vial))))
   save("correct",group_id=floating,event_id=flasks$event_id,field="destinations",
     destination_changes=list(list(group_id=child(flasks,2L),volume_per_vessel_ml=4)))
   view <- compare_data(db,divided,zone)
-  stopifnot(seed_ml(child(flasks,2L))$live_cells_ml==50,seed_ml(divided)$live_cells_ml==75)
+  stopifnot(has_density(child(flasks,2L),50),has_density(divided,75))
   save("correct",group_id=floating,event_id=flasks$event_id,field="destinations",
     destination_changes=list(list(group_id=child(flasks),culture_mode="adherent",mode="live_cells",dose=150)))
   view <- compare_data(db,divided,zone)

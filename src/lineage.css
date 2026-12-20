@@ -90,6 +90,8 @@
    intervals the offset Freeze icon can sit to the right of Thaw. */
 .lineage-link.thaw { --start: 0px; --drop: 16px; }
 .lineage-link.thaw.from-branch { --start: var(--stock-offset); }
+/* Stay on the stock side of a nearby Passage until just above Thaw. */
+.lineage-link.thaw.near-passage { --drop: calc(100% - 18px); }
 .lineage-link.thaw::before {
   left: calc(var(--start) - 1px); width: 0; height: var(--drop); border-left-style: dotted;
 }

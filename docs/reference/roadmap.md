@@ -245,6 +245,10 @@ Build a Docker image for Cultr and document a short path to the first launch wit
 
 Let users ask how to use Cultr in Ask Cultr. Give short steps using the current Help text and screen labels, with a link to the relevant Help topic when available.
 
+### Server-side conversation logging
+
+Allow server administrators to log Ask Cultr conversations to improve the system prompt and MCP tools. Keep logging **off by default** and separate from browser chat history. Configure logging and read logs only on the server. Expose neither the controls nor the logs through the web UI, MCP or other client interfaces. While logging is enabled, show a recording icon in Ask Cultr.
+
 ### Observation fields after further use
 
 Revisit **Observation scope**, **Vessels observed** and **Value basis** after more day-to-day use. Check whether these fields help when recording, reviewing or comparing observations before deciding which to keep, simplify or remove.

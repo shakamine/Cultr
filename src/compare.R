@@ -61,14 +61,6 @@ compare_groups <- function(db,group_id) {
 compare_seeds <- function(groups,zone) {
   seeds <- groups[groups$id==groups$seed_origin & !is.na(groups$start_label),]
   if (!nrow(seeds)) return(list())
-  # A date-only registration or thaw has no exact culture start time.
-  # Anchor it to the local date for layout only, keeping the supplied precision.
-  dated <- is.na(seeds$seed_sort_at)
-  if (any(dated)) {
-    days <- unique(seeds$started_on[dated])
-    starts <- vapply(days,function(day) day_bounds(day,zone)[1],"")
-    seeds$seed_sort_at[dated] <- starts[seeds$started_on[dated]]
-  }
   suspension <- seeds$culture_mode=="suspension"
   points <- data.frame(id=seeds$seed_event,kind="seeding",key=paste0("seeding:",seeds$id),
     event_kind=seeds$seed_kind,group_id=seeds$seed_owner,group_label=seeds$label,
@@ -82,6 +74,13 @@ compare_seeds <- function(groups,zone) {
     density=ifelse(suspension,NA_real_,seeds$initial/seeds$seed_area))
   valid <- ifelse(suspension,is.finite(points$live_cells_ml),
     (is.finite(points$live_cells) | is.finite(points$estimated_cells)) & is.finite(points$density))
+  # Only plotted date-only entries need a local midnight for layout.
+  dated <- valid & is.na(points$sort_at)
+  if (any(dated)) {
+    days <- unique(points$occurred_at[dated])
+    starts <- vapply(days,function(day) day_bounds(day,zone)[1],"")
+    points$sort_at[dated] <- starts[points$occurred_at[dated]]
+  }
   split(records(points[valid,]),seeds$id[valid])
 }
 
@@ -97,7 +96,8 @@ compare_passages <- function(db,ids,zone) {
     JOIN suspension_sources src ON src.suspension_id=s.id AND src.group_id=e.group_id
     JOIN culture_groups g ON g.id=src.group_id JOIN vessels v ON v.id=g.vessel_id
     WHERE e.kind='passage' AND e.group_id IN (SELECT value FROM json_each(?))
-      AND v.area_cm2 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM suspension_sources other
+      AND g.culture_mode='adherent' AND v.area_cm2 IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM suspension_sources other
         WHERE other.suspension_id=s.id AND other.group_id!=src.group_id)
     ORDER BY e.sort_at,e.rowid",ids)
   points$time_label <- local_time(points$occurred_at,zone)
@@ -114,6 +114,7 @@ compare_data <- function(db,group_id,zone) {
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
     groups$start_label <- local_time(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
     ids <- json(as.list(groups$id))
+    inherited <- passage_inheritance(db,groups$seed_event[groups$seed_kind=="passage"])
     passages <- compare_passages(db,ids,zone)
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
         ordered.sort_at,e.target_quantity,e.effective_note AS note,e.medium,
@@ -151,7 +152,12 @@ compare_data <- function(db,group_id,zone) {
     at <- sort(index[[row$id]] %||% integer())
     media <- events$medium[at]
     if (any(!is.na(media))) row$medium <- tail(media[!is.na(media)],1L)
-    row["treatment"] <- list(combined(c(row$treatment,events$treatment[at])))
+    # Starts arrive newest first in History. Compare them in chronological
+    # order, followed by a distinct initial condition and this episode's Treats.
+    continued <- rev(vapply(inherited[[groups$seed_event[i]]],`[[`,"","treatment"))
+    initial <- row$treatment
+    if (length(initial) && initial %in% continued) initial <- NULL
+    row["treatment"] <- list(combined(c(continued,initial,events$treatment[at])))
     row$event_ids <- as.list(events$id[at])
     # A mode correction on a parent does not change its earlier split groups.
     seed <- if (row$culture_mode==groups$seed_mode[i]) seeds[[groups$seed_origin[i]]]
