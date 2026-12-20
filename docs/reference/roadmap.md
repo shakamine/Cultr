@@ -230,6 +230,11 @@ Display basic Markdown and tables in new replies and reopened chats. Keep origin
 - Offer both end-date sort directions for the [Ended cultures list](../../tests/ended.mjs). Start with the newest end dates and keep the Active cultures sort independent.
 - Separate the Freeze icon from the Passage marker with a short branch. Show dotted blue Freeze and Thaw links, solid Split links and Medium change by default.
 
+## Cultr 5.6.2 · Lineage timeline and suspension comparisons
+
+- [Timeline](../../tests/lineage.mjs) drops the dotted line below Freeze, runs it parallel to the culture bar and turns down above Thaw. A fading trail distinguishes active groups from ended and truncated tracks.
+- [Compare](../../tests/suspension_compare.mjs) shows the [starting density](../../tests/test_compare_density.R) for suspension cultures when known. The Day 0 point opens its source record and does not count as an observation.
+
 ## Pending work
 
 ### Easier installation and a Docker image

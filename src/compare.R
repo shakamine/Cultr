@@ -8,6 +8,7 @@ compare_groups <- function(db,group_id) {
       ep.started_at,ep.started_on,v.name AS vessel,v.unit,origin.medium,g.treatment,
       origin.id AS seed_origin,entry.id AS seed_event,entry.kind AS seed_kind,entry.group_id AS seed_owner,
       coalesce(a.quantity,entry.target_quantity) AS seed_quantity,v.area_cm2 AS seed_area,
+      origin.culture_mode AS seed_mode,origin.volume_per_vessel_ml AS seed_volume_ml,
       CASE WHEN entry.kind='passage' THEN entry.sort_at ELSE ep.started_at END AS seed_sort_at,
       CASE entry.kind WHEN 'register_group' THEN 'Registration'
         WHEN 'passage' THEN 'Passage'
@@ -40,6 +41,15 @@ compare_groups <- function(db,group_id) {
   groups$initial[estimated] <- groups$seed_estimate[estimated]/groups$seed_quantity[estimated]
   groups$basis[measured] <- "thaw_measured"
   groups$basis[estimated] <- "vial_label"
+  # Use the starting culture volume, never a later observation volume or
+  # the total collected for counting. A vial label is not a live count.
+  groups$seed_live_cells_ml <- groups$initial / groups$seed_volume_ml
+  groups$seed_live_cells_ml[estimated] <- NA_real_
+  passage <- which(groups$seed_mode=="suspension" & groups$seed_kind=="passage" &
+                   groups$id==groups$seed_origin)
+  groups$seed_live_cells_ml[passage] <- suspension_passage_density(db,groups$id[passage])
+  target <- passage[is.na(groups$initial[passage]) & is.finite(groups$seed_live_cells_ml[passage])]
+  groups$basis[target] <- "target"
   labels <- c(target="Target",recorded="Recorded",from_count="From count",
               thaw_measured="Measured at thaw",vial_label="Vial label (estimate)")
   groups$basis_label <- unname(labels[groups$basis])
@@ -49,8 +59,7 @@ compare_groups <- function(db,group_id) {
 # A split inherits the original entry, including its quantity. Each destination
 # has its own seed point even when a single passage created several groups.
 compare_seeds <- function(groups,zone) {
-  seeds <- groups[groups$id==groups$seed_origin & !is.na(groups$start_label) &
-    is.finite(groups$initial) & is.finite(groups$seed_area),]
+  seeds <- groups[groups$id==groups$seed_origin & !is.na(groups$start_label),]
   if (!nrow(seeds)) return(list())
   # A date-only registration or thaw has no exact culture start time.
   # Anchor it to the local date for layout only, keeping the supplied precision.
@@ -60,6 +69,7 @@ compare_seeds <- function(groups,zone) {
     starts <- vapply(days,function(day) day_bounds(day,zone)[1],"")
     seeds$seed_sort_at[dated] <- starts[seeds$started_on[dated]]
   }
+  suspension <- seeds$culture_mode=="suspension"
   points <- data.frame(id=seeds$seed_event,kind="seeding",key=paste0("seeding:",seeds$id),
     event_kind=seeds$seed_kind,group_id=seeds$seed_owner,group_label=seeds$label,
     occurred_at=ifelse(is.na(seeds$started_at),seeds$started_on,seeds$started_at),
@@ -67,8 +77,11 @@ compare_seeds <- function(groups,zone) {
     basis_label=seeds$basis_label,quantity=seeds$seed_quantity,
     live_cells=ifelse(seeds$seed_kind=="thaw",seeds$seed_thaw_live,seeds$initial*seeds$seed_quantity),
     estimated_cells=ifelse(seeds$basis=="vial_label",seeds$seed_estimate,NA_real_),
-    unit=seeds$unit,area_cm2=seeds$seed_area,density=seeds$initial/seeds$seed_area)
-  valid <- (is.finite(points$live_cells) | is.finite(points$estimated_cells)) & is.finite(points$density)
+    unit=seeds$unit,area_cm2=ifelse(suspension,NA_real_,seeds$seed_area),
+    volume_per_vessel_ml=seeds$seed_volume_ml,live_cells_ml=seeds$seed_live_cells_ml,
+    density=ifelse(suspension,NA_real_,seeds$initial/seeds$seed_area))
+  valid <- ifelse(suspension,is.finite(points$live_cells_ml),
+    (is.finite(points$live_cells) | is.finite(points$estimated_cells)) & is.finite(points$density))
   split(records(points[valid,]),seeds$id[valid])
 }
 
@@ -140,8 +153,12 @@ compare_data <- function(db,group_id,zone) {
     if (any(!is.na(media))) row$medium <- tail(media[!is.na(media)],1L)
     row["treatment"] <- list(combined(c(row$treatment,events$treatment[at])))
     row$event_ids <- as.list(events$id[at])
-    row$density <- if (row$culture_mode=="suspension") list() else
-      c(seeds[[groups$seed_origin[i]]],passages[[row$id]]) %||% list()
+    # A mode correction on a parent does not change its earlier split groups.
+    seed <- if (row$culture_mode==groups$seed_mode[i]) seeds[[groups$seed_origin[i]]]
+    if (row$culture_mode=="suspension") {
+      row$density <- list()
+      if (length(seed)) row$suspension_seed <- seed[[1]]
+    } else row$density <- c(seed,passages[[row$id]]) %||% list()
     row
   })
   list(reference=group_id,zone=zone,groups=groups,events=records(events))

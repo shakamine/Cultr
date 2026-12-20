@@ -114,6 +114,12 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     'Lineage tab for the selected group');
   await checkMode('timeline', child, 'ancestors', false, true);
   assert.deepEqual(await groupIds(),[root,parent,child]);
+  const ongoing = page.locator(lane(child)+' .lineage-life.ongoing');
+  assert.ok(await ongoing.evaluate(bar => {
+    const tail = getComputedStyle(bar,'::after');
+    return tail.borderRightWidth==='0px' && tail.maskImage!=='none' &&
+      bar.getBoundingClientRect().x + parseFloat(tail.left) + parseFloat(tail.width) <= innerWidth;
+  }), 'active group continues beyond the time axis without an end cap');
   // Two dishes from G02 are a single source in both views.
   assert.equal(await page.locator('.lineage-link.passage').count(),1);
   assert.equal(await page.locator('.lineage-key .pool').count(),0);
@@ -344,18 +350,24 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
           if (!point?.title.includes('Joint stock') || color(row)!==key('thaw')) return false;
           if (!point.classList.contains('stock-branch') || getComputedStyle(point,'::before').borderTopStyle!=='dotted') return false;
           if (row.matches('path') && getComputedStyle(row).strokeDasharray==='none') return false;
-          if (!row.matches('path')) {
-            if (getComputedStyle(row,'::before').borderRightStyle!=='dotted' ||
-                getComputedStyle(row,'::after').borderTopStyle!=='dotted' ||
-                getComputedStyle(row.querySelector('span')).borderLeftStyle!=='dotted') return false;
-            const end = row.querySelector('span').getBoundingClientRect();
-            const child = document.querySelector('[data-lineage-group="'+id+'"] .lineage-life').getBoundingClientRect();
-            if (Math.abs(end.x+1-child.x)>=1 || Math.abs(end.bottom-child.y-child.height/2)>=1) return false;
-          }
           const box = point.getBoundingClientRect();
-          const start = row.matches('path') ? row.getPointAtLength(0).matrixTransform(row.getScreenCTM()) :
-            row.getBoundingClientRect();
-          return Math.abs(start.x-box.x-box.width/2)<1 && Math.abs(start.y-box.y-box.height/2)<1;
+          const x = box.x+box.width/2, y = box.y+box.height/2;
+          if (row.matches('path')) {
+            const start = row.getPointAtLength(0).matrixTransform(row.getScreenCTM());
+            return Math.abs(start.x-x)<1 && Math.abs(start.y-y)<1;
+          }
+          const child = document.querySelector('[data-lineage-group="'+id+'"] .lineage-life').getBoundingClientRect();
+          const link = row.getBoundingClientRect();
+          const drop = getComputedStyle(row,'::before'), down = getComputedStyle(row,'::after');
+          const across = row.querySelector('span').getBoundingClientRect();
+          const bend = across.y+across.height/2;
+          return drop.borderLeftStyle==='dotted' && down.borderRightStyle==='dotted' &&
+            getComputedStyle(row.querySelector('span')).borderTopStyle==='dotted' &&
+            Math.abs(link.x+parseFloat(drop.left)+1-x)<1 && Math.abs(link.y-y)<1 &&
+            across.top>box.bottom && Math.abs(link.y+parseFloat(drop.height)-bend)<1 &&
+            Math.abs(across.left-Math.min(x,child.x))<1 && Math.abs(across.right-Math.max(x,child.x))<1 &&
+            Math.abs(link.right-child.x)<1 && Math.abs(link.y+parseFloat(down.top)-bend)<1 &&
+            Math.abs(bend+parseFloat(down.height)-child.y-child.height/2)<1;
         });
     }, thaw);
     assert.ok(links, mode+' keeps pooled passage links and starts both thaw links at the stock markers');

@@ -151,7 +151,19 @@ const mixed={...a,event_ids:['first','zero','missing','known']};
 render([mixed],{metric:'live_cells_ml'});
 assert.equal(points().length,3);
 assert.match(mark('missing')['aria-label'],/10 live cells\/mL/);
-render([mixed],{metric:'total_live_cells'});
+// Keep the Day 0 seed and the real observation at the same location selectable.
+const seeded={...mixed,start_label:'2026-12-02',suspension_seed:{
+  ...reading('seeding','start',2),live_cells_ml:0,basis_label:'Target'}};
+render([seeded],{metric:'live_cells_ml'});
+assert.equal(points().length,3);
+assert.equal(lines().length,3);
+assert.equal(mark('start').children[1].fill,'white');
+assert.equal(mark('zero').children[1].fill,'currentColor');
+assert.match(mark('start')['aria-label'],/Seeding density.*0 live cells\/mL.*Day 0.*Choose from 2/);
+mark('zero').dispatchEvent(new Event('click'));
+assert.equal(nodes('cp-overlap')[0].children.length,3);
+render([seeded],{metric:'total_live_cells'});
+assert.equal(mark('start'),undefined);
 assert.equal(points().length,2);
 assert.equal(mark('missing'),undefined);
 assert.match(mark('zero')['aria-label'],/0 live cells/);

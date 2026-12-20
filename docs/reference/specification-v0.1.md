@@ -124,6 +124,8 @@ Local default is 127.0.0.1. Limit server access to the trusted intranet or manag
 
 Generate both views from typed relations. A graph database is unnecessary for the current list.
 
+In Timeline, drop the dotted blue stock link a short distance below Freeze, run it parallel to the culture bar, then turn down directly above Thaw. Keep the horizontal segment clear of medium change markers. Place a short fading trail beyond the current end of active bars. Keep the times and lengths of ended and truncated tracks unchanged.
+
 - **Navigation.** Open a group from the inventory to see its records. History, Lineage and Compare share the selected group ID. On wide screens, the list beside the details changes the group within the current tab. On phones, return to the inventory to select another group. Following a parent or branch can take the reader outside the current filter. Preserve the inventory, view settings and navigation trail. **Previous** retraces related groups. The named return link leads to the inventory or Plans.
 - **Corrections.** Both views offer the History editor beside each visible record in the selected group's details. Linked edits target the original event. The passage number editor targets the selected group. Preserve the selection, view, scope, event filters and Back history after saving.
 - **Ancestors** is the initial scope. Include the selected group and every recorded path to its sources, including all contributors to a pool. Follow stable IDs even when a child reuses its parent's label. Omit transfers to other branches and later events on a source that continued after the relevant transfer.
@@ -229,6 +231,8 @@ Use color for groups and a thicker stroke for the reference. One **Opacity** con
 Thaw uses the measured live count for the full suspension when known, including zero. Otherwise estimate from the recorded cells per vial times the number thawed. Distinguish estimates from live counts on the chart and in the initial quantity. Divide by the original destination count for the per-vessel value.
 
 Connect each passage directly to its own seeding point with a dashed line. Leave unpaired points unconnected. A passage and each of its destinations have separate points with the same underlying record ID. Open the original record for edits. Recompute points from current records and reference data.
+
+**Suspension seeding density.** On **Live cells/mL**, show the starting density as an open circle at Day 0 or at the start date on Calendar. Use a recorded Passage target even without a volume. Otherwise use the initial live count per vessel and the starting culture volume per vessel. A vial label alone cannot establish a live density. Omit an unknown density and retain an explicit zero. Splits share their original point when the culture mode still matches. Keep observations on the same day separate. The point opens the source record and does not affect observation counts or **Total live cells**.
 
 ### M8 In-app growth prediction
 

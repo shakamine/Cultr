@@ -161,23 +161,11 @@ quick_button <- function(r,kind,...,class=NULL) {
               culture_icon("plan"),tags$span(class="sr-only","Scheduled today")))
 }
 
-# Only suspension cultures can show a Passage density in the same units
-# as an observation. Follow membership splits back to the destination.
 inventory_seeding <- function(db,rows) {
-  ids <- vapply(rows,`[[`,"","id")
-  missing <- ids[vapply(rows,function(r)
-    identical(r$culture_mode,"suspension") && is.null(r$last_observed_at),TRUE)]
-  if (!length(missing)) return(rows)
-  sql <- paste0(membership_path("value FROM json_each(?)"),"
-    SELECT p.root_id,json_extract(d.detail_json,'$.changes.allocations[' || child.key || ']') AS allocation
-    FROM path p JOIN allocations a ON a.child_id=p.gid
-    JOIN event_details d ON d.event_id=a.event_id
-    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id")
-  for (seed in records(query(db,sql,json(as.list(missing))))) {
-    a <- decode(seed$allocation)
-    if (identical(a$culture_mode,"suspension"))
-      rows[[match(seed$root_id,ids)]]$seeding_live_cells_ml <- allocation_density(a)
-  }
+  missing <- which(vapply(rows,function(r)
+    identical(r$culture_mode,"suspension") && is.null(r$last_observed_at),TRUE))
+  density <- suspension_passage_density(db,vapply(rows[missing],`[[`,"","id"))
+  for (i in which(is.finite(density))) rows[[missing[i]]]$seeding_live_cells_ml <- density[i]
   rows
 }
 

@@ -30,7 +30,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 **Lineage timeline**
 <p>
-  <img src="docs/demo/lineage.png" width="77%" align="top" alt="Timeline of H10 branching into H11 and H12, with observations and a medium change">
+  <img src="docs/demo/lineage.png" width="77%" align="top" alt="Timeline of H10 branching into H11 and H12, with fading trails on active groups H11 and H13">
   <img src="docs/demo/lineage-phone.png" width="21%" align="top" alt="Family timeline on a phone with H13 selected">
 </p>
 
@@ -53,7 +53,7 @@ Cultr is a cell culture logbook and planner for small labs. Record work by group
 
 **Suspension cultures**
 <p>
-  <img src="docs/demo/suspension.png" width="74%" align="top" alt="Live cells per mL in two suspension groups, C02 and C01, by elapsed day">
+  <img src="docs/demo/suspension.png" width="74%" align="top" alt="Live cells per mL for C02 and C01, with open circles for the Day 0 seeding densities">
   <img src="docs/demo/suspension-phone.png" width="23%" align="top" alt="Total live cells for the same groups on a phone. C02 has no total on day 2 because its volume was left blank.">
 </p>
 
