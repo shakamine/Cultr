@@ -22,6 +22,10 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,openGroup,tap,cl
   const logos = await page.locator('.brand img').evaluateAll(images=>
     images.map(img=>img.naturalWidth>0 && img.naturalHeight>0 ? img.currentSrc : null));
   assert.deepEqual(logos,[tabIcon,tabIcon],'Main and Help headers load the tab icon');
+  const brand = '.mast .brand';
+  const idle = await background(page,brand);
+  await page.locator(brand).hover();
+  assert.equal(await background(page,brand),idle,'Hover keeps the logo background unchanged');
   const home = async (selector='.mast .brand') => {
     await tap(selector);
     await page.locator('#inventory_title h1').filter({hasText:'Current cultures'}).waitFor();
@@ -99,6 +103,7 @@ await runBrowser(process.argv[2], 'theme', async ({page,openTab,openGroup,tap,cl
   });
   await page.reload();
   await expectTheme(page,'light','light');
+  assert.ok(await page.isChecked('#group_by_lineage'),'Grouping defaults to on without browser storage');
   await choose('Dark');
   await expectTheme(page,'dark','dark');
   console.log('PASS: Light default, Auto, manual overrides, reload, shared tabs, disabled storage, phone, form and print colors.');

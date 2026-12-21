@@ -286,6 +286,9 @@
         }
         r.amounts.sync(r,data);
       }
+      // Only a shared, existing source identifies "this group" for the schedule.
+      const source = byId(draft[0]?.target.group.value);
+      form.dataset.groupId = source && draft.every(r=>r.target.group.value===source.id) ? source.id : '';
     }
     function addRow(source, date, groupValue, after=null) {
       const heading = button('',null,()=>{
@@ -295,6 +298,9 @@
       heading.setAttribute('aria-expanded','true');
       const {kind,control}=kindPicker(data.kinds,source.kind);
       const task = field('title',{value:source.kind==='task' ? source.title : ''});
+      // Reuse in Plans turns standalone notes into task titles, even with Copy notes off.
+      task.toggleAttribute('data-from-note',after ? after.task.hasAttribute('data-from-note') :
+        history && source.kind==='task');
       const taskLabel = labeled('Task',task,'pe-task');
       const updateTask = () => {
         task.required = kind.value === 'task';

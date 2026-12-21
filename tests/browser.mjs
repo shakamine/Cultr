@@ -300,8 +300,10 @@ await runBrowser(url, mode, async controls => {
     assert.match(await changes('passage'),/Passage number\s*4\s*→\s*7/);
     await click('back_to_cultures');
     await fill('search','');
-    await until('document.querySelectorAll("#current_table tbody tr").length===3','both siblings and source');
-    const passages = await page.locator('#current_table tbody tr').evaluateAll(rows=>Object.fromEntries(
+    const cultureRows = page.locator('#current_table tr:has([data-culture-id])');
+    await cultureRows.nth(2).waitFor();
+    assert.equal(await cultureRows.count(),3);
+    const passages = await cultureRows.evaluateAll(rows=>Object.fromEntries(
       rows.map(row=>[row.querySelector('[data-culture-id]').textContent.trim(),row.querySelector('.card-passage').textContent.trim()])));
     assert.equal(passages['New group'],'P7');
     assert.equal(passages['Sibling group'],'P4');
@@ -436,12 +438,12 @@ await runBrowser(url, mode, async controls => {
     await until('document.querySelector(".detail h2")?.textContent==="A01" && '+text('Earlier · G01'),'inherited observation');
     await click('back_to_cultures');
     await fill('search','');
-    await until(order+'==="A01,G01" && '+text('3 ×')+' && document.querySelector("#current_table tbody tr").innerText.includes("From G01")',
+    await until(order+'==="A01,G01" && '+text('3 ×')+' && document.querySelector("#current_table tr:has([data-culture-id])").innerText.includes("From G01")',
       'inherited observation and source have the same timestamp');
     await tap('#current_table tr:has-text("A01") [data-quick-action=observe]');
     await page.locator('.quick-reading small').filter({hasText:'From G01'}).waitFor();
     await fill('confluence_pct','70'); await direct();
-    await until(order+'==="A01,G01" && document.querySelector("#current_table tbody tr").innerText.includes("70%")','latest observation first');
+    await until(order+'==="A01,G01" && document.querySelector("#current_table tr:has([data-culture-id])").innerText.includes("70%")','latest observation first');
     await fill('culture_sort','last_observation_asc');
     await until(order+'==="G01,A01"','oldest observation first');
     await fill('culture_sort','label_asc');

@@ -113,5 +113,4 @@ html[data-theme="dark"] #help_article { color: var(--ink); }
   #help_page #help_back { padding-inline: 8px; font-size: 13px; min-height: 40px; }
   .mast .display-options summary { padding-inline: 5px; }
   .pe-header:has(.help-open) { gap: 6px; }
-  .pe-header:has(.help-open) h2 { flex-basis: calc(100% - 40px); }
 }

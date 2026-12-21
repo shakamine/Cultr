@@ -1,10 +1,10 @@
-// Capture the current view once, at Send. Never copy form values or page text.
+// Only the page identifiers are retained for retries. Form fields are per question.
 function cultrQuestionClient(current) {
-  function snapshot() {
-    const visible = selector => {
-      const node = document.querySelector(selector);
-      return node?.getClientRects().length ? node : null;
-    };
+  const visible = selector => {
+    const node = document.querySelector(selector);
+    return node?.getClientRects().length ? node : null;
+  };
+  function currentPage() {
     if (visible('#help_page')) return {name:'help'};
     // A group opened from an answer takes precedence over the page underneath.
     const history = visible('#shiny-modal [data-history-id]');
@@ -24,6 +24,21 @@ function cultrQuestionClient(current) {
     if (group) return {name:'history',group_id:group.dataset.groupId};
     return {name:document.getElementById('inventory').value};
   }
+  function snapshot(attachment) {
+    let page = currentPage();
+    // Never fall back to History or the Plans filters for an ambiguous schedule.
+    const schedule = attachment && visible('#plan_dialog')?.querySelector('.pe-form');
+    if (schedule) page = {name:page.name};
+    // Preview and Void can hide the controls without changing the owner.
+    const form = schedule || visible('#shiny-modal')?.querySelector('.record-form');
+    const group = form?.dataset.groupId;
+    if (group) {
+      // These views can open History from chat but have no group of their own.
+      if (['frozen','backup','reference'].includes(page.name)) return {name:'history',group_id:group};
+      page.group_id = group;
+    }
+    return page;
+  }
   function send(action) {
     Shiny.setInputValue('ai_question',action,{priority:'event'});
   }
@@ -31,9 +46,9 @@ function cultrQuestionClient(current) {
     document.dispatchEvent(new CustomEvent('cultr-answer',{detail}));
   });
   return {
-    ask({question,history=[],selection,revision,page=snapshot(),chat_id}) {
+    ask({question,history=[],selection,revision,chat_id,unsaved_form,page=snapshot(unsaved_form)}) {
       const saved = current();
-      send({op:'ask',question,history:history.slice(-5),page,chat_id,
+      send({op:'ask',question,history:history.slice(-5),page,chat_id,unsaved_form,
         selection:selection ?? saved.selection,revision:revision ?? saved.revision,
         confirm_external:saved.confirm_external});
       return page;

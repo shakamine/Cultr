@@ -117,7 +117,9 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await page.setViewportSize({width:1200,height:800});
   await set('#search','G2');
   await page.waitForFunction(()=>document.querySelectorAll('#current_table [data-culture-id]').length===3);
-  await page.locator('#current_table tr').filter({hasText:'G20'}).locator('[data-quick-action=observe]').click();
+  // The lineage heading also contains G20. Follow the selectable culture row.
+  const g20 = page.locator('#current_table tr').filter({has:page.getByRole('button',{name:'G20',exact:true})});
+  await g20.locator('[data-quick-action=observe]').click();
   await set('#performed_day input','2026-12-10');
   await page.locator('#confluence_pct').press('End');
   await submit();
@@ -133,12 +135,12 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   assert.deepEqual(await order(),['G20','G21','G22']);
 
   // The receipt links to this save even when a later record is on the card.
-  await tap('#current_table tr:has-text("G20") [data-quick-action=observe]');
+  await g20.locator('[data-quick-action=observe]').click();
   await set('#performed_day input','2026-12-05');
   await page.locator('#confluence_pct').press('Home');
   await submit();
   await notice.getByText('2026-12-05',{exact:true}).waitFor();
-  await page.locator('#current_table tr').filter({hasText:'G20'}).getByText('100%').waitFor();
+  await g20.getByText('100%').waitFor();
   await notice.locator('[data-saved-edit]').click();
   assert.equal(await reading.inputValue(),'0');
   await tap('.modal-footer [data-dismiss=modal]');
@@ -150,7 +152,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await click('quantity-limit');
   await submit();
   await back();
-  await page.locator('#current_table tr').filter({hasText:'G20'}).waitFor({state:'detached'});
+  await g20.waitFor({state:'detached'});
   await listed('G21');
   assert.deepEqual(await order(),['G21','G22']);
   await notice.getByRole('button',{name:'Edit End for G20'}).click();
@@ -214,7 +216,9 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
 
   // The same text entered by the operator survives a full Passage.
   await set('#search','Batch');
-  await page.waitForFunction(()=>document.querySelectorAll('#current_table [data-culture-id]').length===1);
+  // Grouped search also finds Combined through its pooled origin Batch.
+  await page.waitForFunction(()=>document.querySelectorAll('#current_table [data-culture-id]').length===2);
+  assert.deepEqual((await order()).sort(),['Batch A','Combined']);
   await openGroup('Batch A');
   await startPassage('Batch B');
   await submit();

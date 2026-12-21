@@ -3,13 +3,11 @@
 Cultr is a cell culture logbook and planner for small labs. Record observations, compare growth across runs and turn past records into your next schedule.
 
 <p>
-  <img src="docs/demo/cultures.png" width="79%" align="top" alt="Four demo groups in Current cultures with readings, last feed and active treatment duration">
-  <img src="docs/demo/phone.png" width="18%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
+  <img src="docs/demo/cultures.png" width="79%" align="top" alt="Four demo groups side by side with Group by lineage turned off">
+  <img src="docs/demo/phone.png" width="18%" align="top" alt="The same ungrouped grid and quick actions on a phone">
 </p>
 
 ## Highlights
-
-> **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
 
 - **Lightweight and easy to use** — Record observations and feeds for several groups in one save. Cultr runs in R Shiny and stores the logbook in a single SQLite database.
 - **Desktop and mobile** — Open the same logbook in a PC or phone browser. Record work from the grid or list, check History and update plans on either device.
@@ -18,10 +16,21 @@ Cultr is a cell culture logbook and planner for small labs. Record observations,
 - **[AI integration](#ai-integration)** — **Ask Cultr (beta)** answers questions about records and app features with links to History or Help. The built-in MCP server also works with Codex.
 - **[Flexible deployment](#setup)** — Run Cultr directly in R, on Shiny Server or with **Docker (beta)**.
 
+> **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
+
 ## Screenshots on desktop and mobile
 
 <details>
-<summary>Observe / Feed and History</summary>
+<summary>Current cultures, Observe / Feed and History</summary>
+
+**Group by lineage**
+
+Current cultures groups related entries by default. H11 and H13 share the same origin, H10. Turn off **Group by lineage** for the compact grid shown above.
+
+<p>
+  <img src="docs/demo/grouped-list.png" width="80%" align="top" alt="Current cultures in List view with four groups under three lineage headings">
+  <img src="docs/demo/grouped-phone.png" width="17%" align="top" alt="The default grouped grid on a phone with H11 and H13 together under H10">
+</p>
 
 **One save for two groups**
 
@@ -105,7 +114,7 @@ Filter H11 History by operation and select all three observations. Changing Day 
 
 ## AI integration
 
-**Ask Cultr (beta)** is read-only. [Connect a local or hosted model](docs/reference/openai-compatible-api.md) through an OpenAI-compatible API. External models can receive questions and retrieved records. A red recording icon indicates [optional server logging](docs/reference/openai-compatible-api.md#optional-server-logging).
+**Ask Cultr (beta)** is read-only. [Connect a local or hosted model](docs/reference/openai-compatible-api.md) through an OpenAI-compatible API. External models can receive questions, retrieved records and [unsaved form fields](docs/reference/ask-cultr.md#form-attachments). Use **Review fields** or clear **Include form** before sending. A red recording icon indicates [optional server logging](docs/reference/openai-compatible-api.md#optional-server-logging).
 
 The **Model Context Protocol (MCP) server** starts with Shiny and works without Ask Cultr. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves.
 

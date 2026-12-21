@@ -4,6 +4,26 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.2.0 · Ask about an unfinished form
+
+- **Ask Cultr** attaches the current record or schedule form to new questions by default. Use **Review fields** to inspect the attachment or clear **Include form** to omit it.
+- Notes, reasons and operator names require a separate choice for each question. This includes task titles copied from notes in a **Reuse in Plans** draft.
+- Questions follow the current record's group, including in Observe / Feed and when editing a parent's record from a child's History. **Review fields** tracks **Max**, slider changes and the current order of destinations within each item.
+- Attached schedules identify the group shared by all items, even when opened from another group's History. Freeze items use **Contents per vial** in the review and the question.
+- Chat stays available through plan actions and **Record now**. Pressing Escape in chat keeps the schedule open in both layouts.
+- Changing which fields are visible or switching from Freeze to Freeze & Passage keeps your **Include form** choice. External confirmation identifies the attached form even if you open another one.
+- The assistant can guide entry and explain missing fields. It cannot fill in the form or save a record.
+
+## 6.1.0 · Ask Cultr during data entry
+
+- Open **Ask Cultr** alongside a record or schedule form. On a phone, **Back** returns to the form. Both the form and an unsent question keep their contents.
+- Help stays available. History links become available again when the form closes.
+
+## 6.0.2 · Current cultures
+
+- **Group by lineage** starts on. The browser keeps your choice independently of Grid or List. Grids with up to four groups fit without an inner scrollbar, even across multiple lineages.
+- The Cultr logo keeps its background on hover and its outline on keyboard focus.
+
 ## 6.0.1 · Ask Cultr logging notice
 
 - When server logging is enabled, Ask Cultr explains what the server records to help improve AI responses. **Dismiss** hides the banner until reload. **Never show again** remembers the choice in this browser for this app. Hover over the red dot or focus it with the keyboard to see the explanation again. Both choices leave logging enabled.

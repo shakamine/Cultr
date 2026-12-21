@@ -73,13 +73,17 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   };
   const openVoid = modal.getByRole('button',{name:'Void',exact:true});
   const memo = panel.locator('.history-item').filter({hasText:'Memo 51'});
+  const child = await panel.getAttribute('data-history-id');
+  const parent = await page.locator('#details .history-parents [data-source-id]').getAttribute('data-source-id');
   await memo.locator('[data-correct-id]').click();
   await change('#note','Unsaved draft');
+  assert.equal(await modal.locator('.record-form').getAttribute('data-group-id'),parent);
   await tap('.record-form .extra-fields summary');
   await change('#reason','Edit reason');
   await openVoid.click();
   const review = page.locator('#record-review');
   await review.waitFor();
+  assert.equal(await modal.locator('.record-form').getAttribute('data-group-id'),parent);
   assert.equal(await review.locator('.help-open').getAttribute('data-help'),'void');
   assert.match(await review.innerText(),/Note · Initial[\s\S]*Memo 51/);
   assert.equal((await review.innerText()).match(/Memo 51/g).length,1);
@@ -96,8 +100,6 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   assert.equal(await memo.count(),1);
   assert.equal(await memo.locator('.history-edited').count(),0);
 
-  const child = await panel.getAttribute('data-history-id');
-  const parent = await page.locator('#details .history-parents [data-source-id]').getAttribute('data-source-id');
   const historyOf = id => page.locator('#details [data-history-id="'+id+'"]').waitFor();
   await tap('#details [data-source-id]');
   await historyOf(parent);
@@ -156,6 +158,7 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   await tap('#details [data-event-kind=split_group] [data-correct-id]');
   await openVoid.click();
   await review.waitFor();
+  assert.equal(await modal.locator('.record-form').getAttribute('data-group-id'),parent);
   assert.match(await review.locator('.review-card').innerText(),/Initial → Child × 1/);
   assert.match(await review.innerText(),/Group removed/);
   await cancel();

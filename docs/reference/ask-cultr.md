@@ -12,7 +12,7 @@ Start with “Which HEK groups did I work on last month?” Search by the perfor
 
 For “What is H01 called now?”, search current and former labels with `list_cultures`. Match the group ID to `previous_label` and `replacement_label` in event results. A name can be reused after Archive, so distinguish matches by ID and date. Ask Cultr can explain a rename. To change a label, use **More actions → Regroup** or the [MCP write workflow](mcp.md).
 
-1. Extract a validated read-only subset of the [tool contracts](../../src/contracts.R) and [service](../../src/service.R). Call the same R functions directly from Shiny and through MCP. Preserve existing MCP defaults and write paths. Ask Cultr has no access to drafts, commits, receipts, backups, restore, reset, arbitrary SQL or server configuration.
+1. Extract a validated read-only subset of the [tool contracts](../../src/contracts.R) and [service](../../src/service.R). Call the same R functions directly from Shiny and through MCP. Preserve existing MCP defaults and write paths. Ask Cultr has no access to the database's draft or commit tools, receipts, backups, restore, reset, arbitrary SQL or server configuration.
 2. Return compact matches with stable IDs, labels, dates and the matching operation. Support selected fields, short text matches, counts and paging. Fetch details by ID only when relevant. Reuse [history and review](../../src/review.R), [Lineage](../../src/lineage.R) and [Compare](../../src/compare.R) rules for corrected values, shared ancestry and missing observations.
 3. Cover notes, treatments, reference data, stocks, samples and [plans](../../src/plans.R), including pending, canceled, unassigned and completed items. Make edits and void history available on request. Keep voided entries out of normal results.
 
@@ -36,7 +36,7 @@ The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, b
 
 Compare selections and Plans filters include up to eight IDs per list. A longer list carries its total count so the model can report what was omitted. Retries and saved conversations preserve the counts.
 
-The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and one Ask Cultr tool, `get_cultr_help`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. An external model may receive the question, recent conversation, page identifiers and retrieved records. Neither settings test grants permission to send this information.
+The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and one Ask Cultr tool, `get_cultr_help`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. Neither settings test grants permission to send [question data and form attachments](#form-attachments) to an external model.
 
 For “How do I rename a group?”, the model can request **Regroup** from the [current Help content](../../src/help_content.R). A Help lookup returns just that topic as plain text. A batch with only Help lookups opens no database. Cultr adds buttons for the verified topics below the answer, including in saved chats.
 
@@ -49,6 +49,28 @@ If every lookup fails, Cultr reports that it could not verify the records. A suc
 ## M14-4 · Conversation and navigation
 
 Open **Ask Cultr** from the header. The [chat panel](../../src/ai_chat.js) appears on the right on desktop, with a full-screen toggle. Narrow screens start full screen. Selecting an example fills the question box. Send with the arrow or press Enter on desktop. Shift+Enter adds a line.
+
+Open **Ask Cultr** in a record or schedule form or from a plan action. Press Escape in chat to return to your entries, or use **Back** in full screen. On desktop, Escape in a schedule field still closes the schedule. Chat keeps an unsent question. You can open Help from a reply while editing. Finish or close the form before following a History link.
+
+### Form attachments
+
+The selected model and its fallback, including external providers, can receive your question, recent conversation, the current view and IDs, attached unsaved fields and records the model retrieves, including saved notes.
+
+Try “What do I still need to fill in?” **Include form** starts on for each new record or schedule form. Choose **Review fields** to inspect the attachment. Draft notes, **Keep as note**, reasons and operator names are excluded unless you add them for that question. Clearing **Include form** omits only the attachment. It stays off for that draft, even if you change the input method, reopen chat or switch from Freeze to Freeze & Passage.
+
+When editing, “this group” refers to the group that owns the record, even during Preview or Void. For example, editing a parent’s observation from a child’s History selects the parent for questions until you close the editor. This also applies with **Include form** off.
+
+For an attached schedule, “this group” follows the **Group** or **Source group** shared by all items, including during Preview. If any item is unassigned, targets a planned group or uses a different group, Cultr sends no single group ID. Name the group in your question. With **Include form** off, only the underlying page supplies context for the current view.
+
+In a **Reuse in Plans** draft, task titles copied from standalone notes follow the notes setting, including duplicates. Once you save the schedule, these titles are ordinary task names.
+
+If an external model requires confirmation, the prompt identifies the form attached when you pressed **Send**. To change the attachment, cancel the request and ask again.
+
+The [browser](../../src/ai_form.js) reads form controls when you send a new question. This includes defaults, collapsed options and other destinations. In Observe / Feed, “this group” refers to the visible group and only its draft is attached. Destinations follow the order on screen, starting at 1 for each schedule item. A dash indicates a blank field. The attachment is limited to 48 fields and 4,000 characters across their labels and values. Review shows a warning if anything exceeds the limits.
+
+The model receives the attachment as `unsaved_form`, separate from saved records. **Retry** and **Try another model** omit the attachment. Send a new question to share updated values. Cultr keeps the attachment out of browser chat history and server conversation logs. Questions, replies and search arguments can still contain the same details.
+
+### Replies and history
 
 Replies support headings, emphasis, lists, block quotes, inline code, code blocks and pipe tables. Scroll a wide table sideways or expand the panel. Questions stay plain text. Chat history stores the original reply and applies the same formatting when reopened.
 
@@ -73,4 +95,4 @@ The [setup guide](openai-compatible-api.md) covers server configuration, model c
 
 ## Future work
 
-The [recording proposal](roadmap.md#future-ai-assisted-recording-outside-m23) requires human approval of every proposed save. Scheduling assistance remains [deferred](roadmap.md#deferred-ideas).
+The [recording proposal](roadmap.md#m34--future-ai-assisted-recording) requires human approval of every proposed save. Scheduling assistance remains [deferred](roadmap.md#deferred-ideas).

@@ -118,7 +118,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     ai_check_revision(s$revision,a$revision)
     page <- ai_context_page(a$page)
     question <- a$question
-    messages <- ai_context(question,page,a$history,zone)
+    messages <- ai_context(question,page,a$history,zone,unsaved_form=a[["unsaved_form"]])
     job <- new.env(parent=emptyenv())
     active <<- job
     # Record the actual target even if a request times out or is canceled.

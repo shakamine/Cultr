@@ -119,7 +119,7 @@ inventory_filters_ui <- function() {
       radioButtons("ended_view",tags$span(class="sr-only","Ended view"),c(List="list",Lineage="lineage"),inline=TRUE)),
     conditionalPanel("input.inventory === 'active'",class="culture-switch",
       tags$label(class="lineage-toggle",title="Group by lineage",
-        tags$input(type="checkbox",id="group_by_lineage",class="sr-only"),
+        tags$input(type="checkbox",id="group_by_lineage",class="sr-only",checked=NA),
         tags$span(culture_icon("lineage"),tags$span("Group by lineage"))),
       culture_view_control()))
 }
@@ -309,9 +309,9 @@ lineage_sections <- function(rows,zone,groups,origin_id) {
 
 culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=NULL) {
   if (grid) {
-    if (is.null(sections)) return(culture_grid(rows,selected_id,zone))
-    return(tagList(lapply(sections,function(s)
-      tags$section(s$heading,culture_grid(rows[s$indices],selected_id,zone)))))
+    grids <- if (is.null(sections)) culture_grid(rows,selected_id,zone) else
+      lapply(sections,function(s) tags$section(s$heading,culture_grid(rows[s$indices],selected_id,zone)))
+    return(div(class=if (length(rows)<=4L) "small-grid",grids))
   }
   group_cell <- function(r) {
     tags$td(tags$button(type="button",class="group-link",`data-culture-id`=r$id,r$label),

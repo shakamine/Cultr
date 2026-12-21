@@ -28,6 +28,7 @@ export async function exerciseAsk(page,log,quick,slow) {
   const h11 = await page.locator('#details .detail').getAttribute('data-group-id');
   const consent = await ask('Which group is this?');
   assert.equal(consent.type,'confirm');
+  assert.match(consent.message,/attached form fields/);
   const row = page.locator('#group_rail [data-rail-id]').filter({hasText:'H13'});
   const h13 = await row.getAttribute('data-rail-id');
   await row.click();

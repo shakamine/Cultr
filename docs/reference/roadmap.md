@@ -4,7 +4,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 
 ## Path to the first public release
 
-The **v6.0.1** release candidate uses [database schema 3](#observation-simplification). Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Provide a [local Docker build](container.md) from source only.
+**v6.0.1** is the first public tag and uses [database schema 3](#observation-simplification). **Docker**, **Ask Cultr** and **suspension cultures** remain in beta. Docker users [build locally](container.md) from source. See [pending work](#pending-work) for the proposed next steps.
 
 | Stage | Focus | Completion criteria |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The **v6.0.1** release candidate uses [database schema 3](#observation-simplific
 | M28 | Review tests and installation | [Local checks completed](../verification.md#m28-installation-and-test-checks). Verified a fresh R installation, Linux AMD64 builds and independent restore and rollback. Kept all test scenarios, shared routine fixture setup and added targeted runs to the [test commands](checks.md). |
 | M29 | Check publication readiness and run independent reviews | [Pre-release review completed](../verification.md#m29-publication-review) on the 5.x tree. Resolved the review findings and documented the local build policy. |
 | M30 | Prepare the release candidate | [Local checks and independent reviews completed](../verification.md#m30-release-candidate). Coverage includes setup, the [v6.0.0 converter](#observation-simplification), rollback, application workflows and Docker. |
-| v6.0.1 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Include the Dockerfile and instructions for building locally. |
+| v6.0.1 | First public tag | An anonymous clone of `main` matched `v6.0.1` (`8fcbd05`). On Windows with R 4.6.2, setup restored all 40 pinned packages with an empty project library and cache. Shiny, MCP, a new database, browser entry after restart and integrity checks passed. |
 
 ## Earlier milestones
 
@@ -204,7 +204,7 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 
 ## M18 · Current cultures overview
 
-**Cultr 5.1.0.** Keep the default Active cultures view flat. **Group by lineage** works independently of Grid and List, with both preferences saved in the browser. Show origins only in section headings. Keep the search and sort controls when switching views.
+**Cultr 5.1.0** introduced **Group by lineage** for Active cultures. Grouping is now on by default. The browser remembers it independently of Grid and List. Show origins only in section headings. Keep the search and sort controls when switching views.
 
 - Follow Passage and Regroup links to the most recent Thaw or registration on each branch. Use stable group IDs, including after a rename or label reuse. A managed Thaw starts a new lineage.
 - Show groups from several origins once under the combined set of origins. Selecting a heading origin includes all matching pools. In grouped mode, search also matches the original labels.
@@ -272,11 +272,7 @@ Provide a [local Linux image build](installation-options.md) with a documented p
 3. **M24-3** [Documented the image](container.md) and [verified locally](../verification.md#container-image) with Chrome, MCP, alternate settings and a simulated API.
 4. **M24-4** [Rehearsed the Linux AMD64 build](../verification.md#container-image) with notices, version checks and a layer inventory. See the [local build policy](installation-options.md#m24-4--check-local-builds).
 
-## Pending work
-
-### M23-3 · Improve prompts and MCP tools from observed failures
-
-Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
+## Cultr 6 release work
 
 ### Observation simplification
 
@@ -288,19 +284,39 @@ Keep [README Setup](../../README.md#setup), [R setup](setup.md), [Docker instruc
 
 ### Release checks
 
-Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). Recheck the final files, history and [security contact](../../SECURITY.md) before changing visibility.
+The [M29 review](../verification.md#m29-publication-review), [M30 checks](../verification.md#m30-release-candidate) and public checkout check above covered the first release. Reuse the relevant checks for later releases. Follow the [database upgrade policy](../data_dictionary.md#database-upgrades) and keep the [security contact](../../SECURITY.md) current.
 
 - Review the release tree, all published Git history, author metadata, screenshots, demo records, example configuration and hosted attachments. Exclude credentials, local paths, site-specific deployment records, live databases and private check results.
 - Review licenses and notices for the source tree and build recipe. Verify that release assets exclude prebuilt images.
 - Verify the default local binding, document the trust boundary and provide a private route for reporting vulnerabilities. Check MCP permissions, external model consent including fallback, request costs, server logs and credential handling with synthetic keys.
 - Confirm that exports are usable outside Cultr. Test a fresh install, an existing 5.x backup, restore into a separate instance and rollback. Verify the release notes describe any conversion and the limits of standalone backups.
 
-### Ask Cultr during data entry (v6.0.0 or later)
+## After the first public release
 
-- **Current screen and draft context.** Explore letting Ask Cultr read the current screen state, open dialog and values entered so far. Distinguish unsaved input from saved records. Decide what users can share, how they see what will reach an external model and how to exclude sensitive fields.
-- **Chat alongside dialogs.** Keep Ask Cultr visible and usable while a dialog such as Regroup is open. Check switching focus between chat and the form on desktop and phone without losing edits or closing either view.
+| Stage | Version | Implemented behavior |
+| --- | --- | --- |
+| M31 | 6.0.2 | Current cultures starts grouped by lineage and respects saved choices. Small grids fit without nested scrolling. The logo keeps its color on hover. The [README](../../README.md#screenshots-on-desktop-and-mobile) includes refreshed desktop and phone examples. |
+| M32 | 6.1.0 | [Ask Cultr](ask-cultr.md#m14-4--conversation-and-navigation) stays available in record and schedule forms. Switching views preserves drafts on desktop and phone. |
+| M33 | 6.2.0 | [Form attachments](ask-cultr.md#form-attachments) let Ask Cultr guide data entry. New questions include unsaved fields by default. Users can inspect or omit the attachment and add notes, reasons and operator names for one question. |
 
-### Future AI-assisted recording (outside M23)
+## Pending work
+
+### Proposed order
+
+The milestones below are proposals. Prioritize reproducible problems with saving, reopening or restoring records over new features.
+
+| Order | Focus | First useful result |
+| --- | --- | --- |
+| M23-3 | Improve existing Ask Cultr and MCP lookups after M33 | Allow time for real use. Reproduce recurring failures with synthetic data before changing prompts or tools. |
+| M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
+
+Track beta feedback as it arrives. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
+
+### M23-3 · Improve prompts and MCP tools from observed failures
+
+Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
+
+### M34 · Future AI-assisted recording
 
 **Open a form or fill it in together.** Ask Cultr should be able to open the usual form for a new record or the Edit screen for an existing entry. The operator can ask to open the form as it is, or have Cultr fill in specific fields first. Leave other fields and any unsaved edits intact. Let the operator finish in the form without returning to chat.
 
@@ -314,7 +330,9 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 
 ### Deferred ideas
 
+- **Images for Ask Cultr.** Revisit the [image proposal](#m34--future-ai-assisted-recording) after text drafts and approval work reliably.
 - **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
+- **Repeat a previous target (M25-6).** Keep **As planned** as the only shortcut. [Do not predict or prefill a previous target](m25-workflows.md#decisions-and-remaining-options).
 - **AI scheduling assistance (formerly M14-6).** Revisit after reviewing actual [Ask Cultr](ask-cultr.md) use. Revisit automatic conversation summaries only if the current history limits prove restrictive.
 - **Multilingual interface.** Revisit additional languages after the interface settles. No implementation is scheduled.
 

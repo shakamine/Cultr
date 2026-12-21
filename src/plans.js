@@ -76,6 +76,7 @@ $(function () {
     body.replaceChildren();
   }
   dialog.addEventListener('cancel',e=>{
+    if (e.defaultPrevented) return;
     e.preventDefault();
     if (dismissMenu(true)) return;
     if (!waiting) close();

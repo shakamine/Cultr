@@ -17,10 +17,8 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   const grouped = ['G01','G02','G03','G07','G04','G08','G05','G06'];
   const origin = name=>sections.locator('button').filter({hasText:name}).first();
   await table.locator('.culture-card').first().waitFor();
+  assert.ok(await page.isChecked('#group_by_lineage'));
   await change('#culture_sort','label_asc');
-  await ordered(flat);
-  assert.equal(await sections.count(),0);
-  await toggle.click();
   await ordered(grouped);
   assert.equal(await sections.count(),5);
   assert.equal(await sections.last().locator('button').count(),2);
@@ -54,6 +52,7 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   await change('#search','G0');
   await toggle.click();
   await ordered(flat);
+  assert.equal(await sections.count(),0);
   assert.equal(await page.inputValue('#search'),'G0');
   assert.equal(await page.inputValue('#culture_sort'),'label_asc');
   await toggle.click();
@@ -116,6 +115,7 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   await toggle.click();
   await page.reload();
   await table.locator('.culture-card').first().waitFor();
+  assert.ok(!await page.isChecked('#group_by_lineage'));
   assert.equal(await sections.count(),0);
   assert.deepEqual(errors,[]);
   console.log('PASS: flat and grouped inventory, pooled origins, search, quick order, layout and browser preferences.');

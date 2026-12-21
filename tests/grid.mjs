@@ -270,7 +270,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await checkLayout(320,640,'small-phone-grid');
   await checkCardMenu('G04',['Note'],false);
   // Use a real pointer in the body of the last card, outside its label.
-  await page.locator(cards+':last-child .card-facts').click({position:{x:15,y:6}});
+  await page.locator(cards).last().locator('.card-facts').click({position:{x:15,y:6}});
   await until(detail+'==='+JSON.stringify(g04)+' && '+visible('#action_note'),'click the card body');
   await until('document.querySelector("#action_note").getBoundingClientRect().bottom <= innerHeight','phone record buttons');
   await tap('#group_lineage');

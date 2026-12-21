@@ -78,7 +78,7 @@ body:has(#shiny-modal, dialog[open], .card-menu:not([hidden])) .shiny-notificati
 
 /* Let small grids fit in full and keep longer inventories within reach. */
 .inventory-filters:has(#inventory option[value=frozen]:checked) ~ #current_table { max-height: none; }
-#current_table:has(> .culture-grid):not(:has(.culture-card:nth-child(5))) { max-height: none; }
+#current_table:has(> .small-grid) { max-height: none; }
 @media (min-width: 721px) {
   #current_table:has(> .table-scroll):not(:has(tbody tr:nth-child(5), .inventory-lineage)) { max-height: none; }
 }

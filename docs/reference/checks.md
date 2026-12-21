@@ -78,7 +78,9 @@ When a featured view changes, refresh its desktop and phone images together in [
 
 Run `python3 tests/ai_acceptance.py` with the browser dependencies above. It starts a temporary Shiny app with AI disabled, then uses a loopback API fixture to test model setup, external confirmation, fallback and a delayed response alongside Shiny and MCP requests. The checks follow H11 and H13 across views, ask from the panel, try another model, reopen History and verify chat deletion and storage settings. The logbook must remain unchanged. No provider account or live model is needed.
 
-The browser check also opens **Regroup** from an answer and verifies that server logs in a temporary directory include search arguments and omit raw results. [Log tests](../../tests/test_ai_log.R) cover disabled logging, retention by UTC date and multiline text.
+The browser check opens **Regroup** help from an answer and switches between chat and forms on desktop and phone. It covers Escape after sending or selecting a reply beside an unfinished schedule, full-screen chat, plan actions, **Record now**, **Max**, keyboard slider changes and switching forms during external confirmation. With the external fixture already approved, changing conditional fields must preserve an opt-out.
+
+The mock API checks the group selected from a card or in Observe / Feed, destination numbering, notes and copied titles, one-question extras and opting out through **Switch to Freeze & Passage**. Schedule checks cover a shared source, mixed or unassigned items, planned groups and **Contents per vial** after removing an item. The fixture rejects duplicate field labels in the tested drafts. The separate `history` scenario checks the owner ID during Edit and Void. Keep raw attachments out of earlier turns, browser history and temporary server logs. [Log tests](../../tests/test_ai_log.R) cover disabled logging, retention by UTC date and multiline text.
 
 ## MCP checks
 

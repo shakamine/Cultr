@@ -310,8 +310,8 @@ $(function () {
 
   const grouping = document.getElementById('group_by_lineage');
   const groupKey = 'cultr.groupByLineage';
-  try { grouping.checked = localStorage.getItem(groupKey) === 'true'; }
-  catch { /* Start with the ordinary inventory. */ }
+  try { grouping.checked = localStorage.getItem(groupKey) !== 'false'; }
+  catch { /* Keep the default grouping. */ }
   grouping.addEventListener('change', () => {
     try { localStorage.setItem(groupKey, String(grouping.checked)); } catch { /* Session only. */ }
   });
