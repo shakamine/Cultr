@@ -24,15 +24,22 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await tap('.display-options summary');
     assert.match(await find('.option-menu #time_zone').innerText(),/^Time zone: E[SD]T$/);
     await tap('.display-options summary');
-    await click('masters');
-    for (const [action,input,value] of [['add_line','line_name','Test line'],['add_vessel','vessel_name','Test plate']]) {
-      if (action==='add_vessel') await tap('#reference_tabs [data-value=vessels]');
-      await click(action);
-      await change('#'+input,value);
-      if (action==='add_vessel') await change('#unit','plate');
-      await save();
-    }
-    await click('reference_close');
+    // The next missing prerequisite is available even with the phone toolbar.
+    await page.setViewportSize({width:390,height:844});
+    await click('setup_line');
+    await tap('.modal-footer [data-dismiss=modal]');
+    await find('#shiny-modal').waitFor({state:'detached'});
+    assert.equal(await find('#setup_line').innerText(),'Add cell line');
+    await click('setup_line');
+    await change('#line_name','Test line');
+    await save();
+    await click('setup_vessel');
+    await change('#vessel_name','Test plate');
+    await change('#unit','plate');
+    await save();
+    await find('#new_group').waitFor();
+    assert.equal(await find('#current_table .empty').innerText(),'No active cultures.');
+    await page.setViewportSize({width:1190,height:840});
     await click('new_group');
     assert.equal(await find('#quantity').inputValue(),'');
     assert.equal(await find('#performed_by').inputValue(),'Test user');
@@ -145,6 +152,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await page.setViewportSize({width:1190,height:840});
     const observation = find('#details [data-event-kind=observe]').last();
     await observation.getByText(/100% confluence/).waitFor();
+    assert.equal(await find('#details .history-show-voided').isVisible(),false);
     await observation.locator('[data-correct-id]').click();
     await find('#replacement_pct').press('Home');
     await note('Revised');

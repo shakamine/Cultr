@@ -48,7 +48,7 @@ test_inventory_seeding <- function() {
     check("Target",75,"live cells/mL")
     stopifnot(query(db,"SELECT count(*) AS n FROM observations")$n==0L)
     save("observe",group_id=transfer$children[[1]]$group_id,occurred_at="2026-01-04",
-         scope="representative",confluence_pct=42)
+         confluence_pct=42)
     session$elapse(1000)
     session$setInputs(search="Adherent")
     for (view in c("grid","list")) {

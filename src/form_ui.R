@@ -211,9 +211,6 @@ suspension_inputs <- function(volume=NULL) {
 }
 
 history_scope <- function(event, group) {
-  if (event$kind == "observe")
-    return(paste(gsub("_", " ", event$scope),
-      if (!is.null(event$sampled_quantity)) paste0(" · ",event$sampled_quantity," sampled out of ",event$target_quantity)))
   if (event$kind %in% branch_kinds) {
     if (is_rename_only(event$details)) {
       n <- event$details$changes$remaining

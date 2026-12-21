@@ -24,6 +24,12 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   assert.equal(await panel.locator('.history-day:not([hidden])').count(), 1);
   await tap('#details .history-filter');
   assert.equal(await panel.locator('.history-clear').isVisible(), true);
+  // A collapsed filter still applies to all matching rows, even below the fold.
+  await tap('#details .history-plan-toggle');
+  await panel.getByRole('button',{name:'Select matches (51)'}).click();
+  assert.equal(await panel.locator('.history-select:checked').count(),51);
+  assert.equal(await panel.locator('.history-plan-target strong').innerText(),'Initial');
+  await tap('#details .history-plan-close');
   for (const order of ['asc','desc']) {
     if (order === 'desc') {
       await tap('#details [data-history-order]');
@@ -49,6 +55,15 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   assert.match(await panel.locator('.history-changes').innerText(), /Duplicate/);
   await tap('#details .history-clear');
   assert.equal(await visible.count(), 55);
+  // Show voided can reveal a match without making it reusable.
+  await change('#details .history-filters input','Entry');
+  await tap('#details .history-plan-toggle');
+  assert.equal(await visible.count(),55);
+  await panel.getByRole('button',{name:'Select matches (54)'}).click();
+  assert.equal(await panel.locator('.history-select:checked').count(),54);
+  assert.equal(await panel.locator('.history-voided .history-select').count(),0);
+  await tap('#details .history-plan-close');
+  await tap('#details .history-clear');
 
   const modal = page.locator('#shiny-modal');
   const cancel = async () => {

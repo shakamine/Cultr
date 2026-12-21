@@ -27,14 +27,15 @@ $(function () {
       if (Array.from(operation.options).some(o => o.value === state.kind)) operation.value = state.kind;
       search.value = state.text;
       drawer.hidden = !state.open;
-      showVoided.checked = state.voided;
+      if (showVoided) showVoided.checked = state.voided;
     }
     function update() {
       const selectedOnly = plan.reviewedIds();
       panel.classList.toggle('history-selected-only', !!selectedOnly);
       const text = normalize(search.value);
       const kind = operation.value;
-      filters.set(key, {text: search.value, kind, open: !drawer.hidden, voided: showVoided.checked,
+      const voided = !!showVoided?.checked;
+      filters.set(key, {text: search.value, kind, open: !drawer.hidden, voided,
         order: panel.dataset.order, scrollTop: list.scrollTop});
       filter.setAttribute('aria-expanded', String(!drawer.hidden));
       filter.classList.toggle('active', !!(text || kind));
@@ -44,7 +45,7 @@ $(function () {
         const before = count;
         for (const row of day.querySelectorAll('.history-item')) {
           row.hidden = selectedOnly ? !selectedOnly.has(row.dataset.eventId)
-            : (row.classList.contains('history-voided') && !showVoided.checked)
+            : (row.classList.contains('history-voided') && !voided)
             || (!!kind && row.dataset.eventKind !== kind)
             || (!!text && !normalize(row.querySelector('.history-event').textContent).includes(text));
           if (!row.hidden) count++;
@@ -52,7 +53,7 @@ $(function () {
         day.hidden = count === before;
       }
       panel.querySelector('.history-empty').hidden = count !== 0;
-      plan.updateCount();
+      plan.updateCount(!!(text || kind));
     }
     update();
     if (state?.order === panel.dataset.order) list.scrollTop = state.scrollTop;
@@ -69,7 +70,7 @@ $(function () {
     });
     search.addEventListener('input', update);
     operation.addEventListener('change', update);
-    showVoided.addEventListener('change', update);
+    showVoided?.addEventListener('change', update);
     for (const button of jumps) button.addEventListener('click', () => {
       const matches = list.querySelectorAll('.history-item:not([hidden])');
       if (!matches.length) return;

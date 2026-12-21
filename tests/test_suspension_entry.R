@@ -19,7 +19,7 @@ test_suspension_entry <- function() {
   birth <- add("B",culture_mode="suspension",volume_per_vessel_ml=3.5)
   suspension <- birth$entity_id
   row <- function(id=suspension) list_cultures(db,list(group_id=id))$cultures[[1]]
-  input <- list(performed_mode="day",performed_day=day,sampled_quantity=1L,value_basis="measured",
+  input <- list(performed_mode="day",performed_day=day,
                 volume_per_vessel_ml=3.5,confluence_pct=36)
   form <- function(kind,id=suspension) form_operation(list(group=row(id),kind=kind),input,zone)
 
@@ -71,8 +71,7 @@ test_suspension_entry <- function() {
   stopifnot(grepl("edit_live_cells_ml",html),grepl("edit_viability_pct",html),!grepl("replacement_pct",html),
             row()$culture_mode=="adherent",row(child)$culture_mode=="suspension")
   f <- list(kind="correct",group=row(),target=target,event_id=obs,version=change_version(db))
-  replacement <- list(performed_mode="day",performed_day=day,edit_scope=target$scope,
-    edit_value_basis=target$value_basis,edit_sampled_quantity=1L,edit_live_cells_ml=1000,
+  replacement <- list(performed_mode="day",performed_day=day,edit_live_cells_ml=1000,
     edit_volume_per_vessel_ml=NA_real_,edit_viability_pct=96.5)
   values <- record_edit_values(f,replacement,zone,integer(),character())
   stopifnot(length(values$fields)==1L,values$fields[[1]]$field=="volume_per_vessel_ml",

@@ -24,7 +24,7 @@ test_compare <- function() {
   at <- "2026-12-08T02:00:00Z"
   observe <- function(id,pct,time=at,...) {
     event <- save("observe",group_id=id,occurred_at=time,
-      scope="representative",confluence_pct=pct,...)$event_id
+      confluence_pct=pct,...)$event_id
     event
   }
   root <- register("Base",started_at="2026-12-08T01:00:00Z",passage=4L,
@@ -40,7 +40,7 @@ test_compare <- function() {
             is.null(group(unknown)$start_label),identical(group(root)$event_ids,list()))
   # All these events share a timestamp. The selected path must include just
   # its own transfers and observations, with source edits applied once.
-  first <- observe(root,16,value_basis="measured",note="Original")
+  first <- observe(root,16,note="Original")
   medium <- save("feed",group_id=root,occurred_at=at,medium="Next")$event_id
   tag <- save("treat",group_id=root,occurred_at=at,treatment="Blue")$event_id
   sibling <- save("split_group",group_id=root,occurred_at=at,outputs=list(list(label="Sibling",quantity=1L)))
@@ -70,9 +70,9 @@ test_compare <- function() {
             !any(c(hidden,sibling$event_id,parent_only,branch_only) %in% selected$event_ids),
             !anyDuplicated(ids(view$events)),!hidden %in% ids(view$events),
             event(first)$group_id==root,event(first)$group_label=="Base",event(first)$confluence_pct==21,
-            event(first)$note=="Corrected",event(first)$value_basis=="measured",
+            event(first)$note=="Corrected",is.null(event(first)$value_basis),
             event(first)$time_label=="2026-12-07 21:00",event(day_event)$occurred_at==day,
-            event(day_event)$time_label==day,event(day_event)$value_basis=="estimate",
+            event(day_event)$time_label==day,is.null(event(day_event)$value_basis),
             identical(group(child(sibling))$event_ids,list(first,medium,tag,sibling$event_id)))
   # A new episode with the same label has its own observations. Compare
   # registration, passage and thaw records by stable ID.

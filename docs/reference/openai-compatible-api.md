@@ -112,9 +112,12 @@ For the hosted example, put a line of the form `CULTR_AI_KEY=your-key-here` in t
 2. Click **List models** and choose the exact **Model ID**. This immediately sends `GET /models` with the configured credentials and no logbook data. If listing is unavailable, enter the ID supplied by the service.
 3. Choose **Save settings**. Under **Use in this browser**, select the model directly under **Manual models** to test it without fallback.
 4. Click **Test connection**. For an external service, review the destination and choose **Allow external test**. Cultr sends only “Reply with OK.” as the prompt. Check for **Connected to** followed by the intended model label.
-5. In a fresh demo, select **H11** in **Current cultures**, then open **Ask Cultr**. Ask “When was this group last observed, and what was its confluence?” Expect **65%** and the day before the demo was generated. Open the **H11** link under the answer to check History. This step exercises actual record lookup.
+5. Optionally choose **Test search**. Cultr asks the model to request a fictional lookup, then returns a fresh code. **Verified on** means the model used that code in its reply. A text-only reply leaves search unverified. Check the selected model's function calling support if this happens.
+6. To try actual record lookup in a fresh demo, select **H11** in **Current cultures**, then open **Ask Cultr**. Ask “When was this group last observed, and what was its confluence?” Expect **65%** and the day before the demo was generated. Open the **H11** link under the answer to check History.
 
-By default, Cultr asks once per session for each model or profile with an external primary or fallback. Editing shared settings requires fresh approval. To skip the question prompt, turn off **Confirm external questions each session** in **AI settings**. This applies immediately to this browser and app address. External connection tests still ask separately.
+The two tests report results separately. Neither sends logbook records or chats. Each model can receive one request for the text test and up to two for the search test. A profile can repeat the test on its fallback after a temporary failure. Providers may charge for these requests.
+
+By default, Cultr asks once per session for each model or profile with an external primary or fallback. Editing shared settings requires fresh approval. To skip the question prompt, turn off **Confirm external questions each session** in **AI settings**. This applies immediately to this browser and app address. Each external test still asks separately.
 
 A model may receive your question, page identifiers, recent conversation and records it requests, including notes. See [what can be sent and saved](ask-cultr.md#m14-3--context-and-search-loop).
 
@@ -139,7 +142,7 @@ Use an existing writable directory and a positive whole number of days. The defa
 
 Each `cultr-ask-YYYY-MM-DD.jsonl` file contains one UTF-8 JSON object per exchange. Entries include timestamps, a chat ID when available, the question, the displayed answer, status and the last model used. Each search records the model that requested it, tool name, arguments, result count and any error. If a temporary failure triggers a fallback, `switches` records both model IDs and a short reason. Subsequent requests during the fallback interval do not repeat that failure.
 
-Questions, answers and arguments may contain sensitive records. Cultr omits raw tool results, provider error bodies, connection credentials and connection tests. Conversations in external MCP clients are outside this log.
+Questions, answers and arguments may contain sensitive records. Cultr omits raw tool results, provider error bodies, connection credentials and both settings tests. Conversations in external MCP clients are outside this log.
 
 A red recording icon in Ask Cultr indicates that logging is enabled. Turning off browser history or deleting a chat has no effect on the server copies. Only server operators can configure logging or read the files. The web UI and MCP expose neither the files nor the settings.
 

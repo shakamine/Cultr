@@ -33,7 +33,6 @@ search_event_rows <- function(db,a) {
            THEN CAST(json_extract(d.detail_json,'$.operation.viability_pct') AS REAL) END AS viability_pct,
       CASE WHEN e.kind IN ('register_group','thaw') THEN g.volume_per_vessel_ml
            ELSE o.effective_volume_ml END AS volume_per_vessel_ml,
-      o.value_basis,o.scope,o.sampled_quantity,
       CASE WHEN e.kind IN ('register_group','thaw') THEN g.medium
            WHEN e.kind='passage' THEN x.medium ELSE e.medium END AS medium,
       CASE WHEN e.kind='feed' THEN coalesce(json_extract(d.detail_json,'$.operation.washed'),0) END AS washed,

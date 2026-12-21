@@ -2,10 +2,26 @@
 
 Read the [English v0.1 specification](specification-v0.1.md) for definitions and the [verification record](../verification.md) for tested behavior. A requirement in this roadmap describes the target. Check the current schema, tests and the verification record for its implementation status. A new checkout needs only this repository to restore dependencies and run the synthetic scenarios. Follow the [README](../../README.md) from the project root.
 
+## Path to the first public release
+
+The baseline is Cultr 5.7.0 with the [M24 container work](#m24--cultr-container-image). Aim for **v6.0.0** after the release checks. Plan the [database schema upgrade](#observation-simplification) for v6.0.0. Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Decide separately when to distribute a prebuilt image.
+
+| Stage | Focus | Completion criteria |
+| --- | --- | --- |
+| M25 | [Review everyday workflows](m25-workflows.md) | Implemented M25-1 and M25-4 for initial setup and contextual controls, then M25-2, M25-5 and M25-7 for Observe / Feed. M25-3 and M25-9 add filtered selection and a direct path to a schedule draft. M25-6 is deferred. M25-8 adds an optional synthetic search test in AI settings. |
+| M26 | Implement selected improvements | Compare steps and saved records with the M25 baseline on desktop and phone. Verify cancellation, corrections, plan links and existing data using disposable databases. |
+| M27 | Align Help, README and screenshots | Check Help against the app, including topics returned by Ask Cultr. Keep **Desktop and mobile** in the README highlights, with the same recording and planning workflow on PC and phone. Agree on the remaining highlights **before** editing the README or replacing screenshots. Use fictional data, paired desktop and phone views, and clear beta labels. |
+| M28 | Review tests and installation | Retain coverage of distinct failure modes. Consolidate duplicate work only where it simplifies maintenance. Try a fresh checkout, direct R and the Linux AMD64 build. Restore a populated backup on an independent instance. |
+| M29 | Check publication readiness and run independent reviews | Complete the [release checks](#release-checks). Review defects independently from redundancy and unnecessary complexity. Prioritize fixes and record limitations. |
+| M30 | Prepare the release candidate | Fix and retest outstanding issues, verify the [v6.0.0 converter](#observation-simplification) and rollback, reconcile version identifiers and the changelog, and check the exact release files. |
+| v6.0.0 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Distribute a prebuilt image only after its [distribution checks](installation-options.md#before-distribution) pass. |
+
+## Earlier milestones
+
 | Stage | Work | Exit evidence |
 | --- | --- | --- |
 | M0 | Inspect repo, R, Shiny, SQLite, Codex and host. Establish storage and probe colocated HTTP MCP or document the same-host fallback. | Real Codex discovery, read, preview and commit without a browser; SQLite recovery, Shiny display, app subpath and idle reconnect. Verify the allowlist and replay. Record unavailable environments separately. |
-| M1 | Line/vessel masters, accession, current list, observation, feed, history and initial database. | Register five dishes as a group, observe once, restart and recover the same scope and quantity. |
+| M1 | Line/vessel masters, accession, current list, observation, feed, history and initial database. | Register five dishes as a group, observe once, restart and recover the same reading and group size. |
 | M2 | Partial passage, counts, seeding by live cells or split ratio, group split and treatment. | Complete the branching scenario below with conserved quantities and provenance. Exercise UI and MCP using the same service. |
 | M3 | Freeze/thaw, cell and supernatant harvest, end, corrections, backup/restore and external change notification. | Preserve origins and quantities, recover after errors and restoration, and explain restricted operations. |
 | M4 | Operational acceptance on local and Shiny Server, multiple tabs, MCP replay, HTTP request checks and upgrade procedures. | Initial acceptance suite and repeatable deployment/runbook with explicit verification boundaries. |
@@ -21,7 +37,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M12-1 | [Routine entry](specification-v0.1.md#m12-1-routine-entry) covers save and preview behavior, essential fields and notes. | Check routine saves, situations that need review and the ability to record a note. |
 | M12-1a | [Operator name and header](specification-v0.1.md#m12-1a-operator-name-and-header). Remember the optional name in the browser and show the time zone in **Options**. | Verify that **Unknown** represents a blank value, a one-record override leaves the default intact and an edit preserves the original performer. Check the time zone abbreviation across daylight saving changes and the logo shortcut to Current cultures. |
 | M12-1b | [Save and preview](specification-v0.1.md#m12-1b-save-and-preview). Allow direct saves for routine entries. Where preview is optional, place **Preview** at the far right as the primary action, with **Save** beside it. | Check button order and emphasis, equivalent validation on both paths, and a single commit per save. Confirm that corrections affecting later records require preview and unresolved choices are shown before saving. Verify that important omissions stand out above ordinary warnings and require one explicit confirmation on either path. |
-| M12-1c | [Record fields](specification-v0.1.md#m12-1c-record-fields). Keep Observe simple. Always show an optional Confluence slider in Feed and Treat. Method details belong in the note. | Test both forms with the slider untouched, set to 0% and cleared. Only an explicit value adds an independently editable observation. Verify that the note stays solely on Feed or Treat, Clear preserves other inputs, a blank sample count stays blank and Compare distinguishes estimates from measurements. |
+| M12-1c | [Record fields](specification-v0.1.md#m12-1c-record-fields). Keep Observe simple. Always show an optional Confluence slider in Feed and Treat. Method details belong in the note. | Test both forms with the slider untouched, set to 0% and cleared. Only an explicit value adds an independently editable observation. Verify that the note stays solely on Feed or Treat, Clear preserves other inputs and Compare plots one filled point per observation. |
 | M12-1c Groups and Split | Manage one or more vessels per group. Use one editable list for all Split destinations and show the remainder as counts change. | Split five vessels into two new groups of one and a remainder of three. Check a full split and a remainder of one. Confirm that the original observation still covers five, new one-vessel observations have a target of one and shared readings appear once. Verify count corrections, links and exports. |
 | M12-1c Passage | Start seeding amounts blank and allow omissions with confirmation. Keep vessel counts required. Show concentration and viability only for **Live** and **Total**. | Check mixed amounts after **As planned**. Verify that warnings identify missing fields and affected destinations. Check volume retention across all modes. |
 | M12-1c Passage destinations | Put destination conditions under **More options**. Inherit the current medium and location from the selected source. | Verify the defaults after a medium change and with pooled sources. Check that overrides affect only the edited destination and that initial treatments start blank. |
@@ -46,7 +62,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M12-3c | [Calendar and List](specification-v0.1.md#m12-3c-calendar-and-list) offer Date, Plan and Culture grouping in List. | Check restored preferences, shared filters and selections, per-plan actions, unassigned items and distinct groups with reused names. Verify one Passage row under the source and correct grouping of planned follow-ups before and after linking. |
 | M12-3d | [Past items in List](specification-v0.1.md#m12-3d-past-items-in-list) start collapsed. Keep overdue pending items visible alongside current, future and undated items. | Check the lab date boundary, earlier times today, reopened items, status filters and counts across all groupings. Verify that past items can be duplicated after expansion, collapsed entries leave selections and plan progress stays accurate. |
 | M12-3e | [Schedule item actions](specification-v0.1.md#m12-3e-schedule-item-actions) keep Edit, Duplicate and the next applicable action visible for pending items. Group secondary actions under **More actions**. | Check both views, assigned and unassigned operations, planned groups, tasks, undated items and completed or canceled entries. Verify that each eligible action appears once and opening the menu makes no changes. |
-| M12-4a | [Plan from history](specification-v0.1.md#m12-4a-record-selection-and-dates) opens selected records in New schedule. Choose a start date and keep the original calendar-day spacing. | Check a single record, nonconsecutive dates, same-day records and reverse order. Verify corrected values, excluded voids, editable groups, weekdays and cancellation. Saving creates only pending items and leaves source records unchanged. |
+| M12-4a | [Reuse in Plans](specification-v0.1.md#m12-4a-record-selection-and-dates) opens selected records in New schedule. Choose a start date and keep the original calendar-day spacing. | Check a single record, nonconsecutive dates, same-day records and reverse order. Verify corrected values, excluded voids, editable groups, weekdays and cancellation. Saving creates only pending items and leaves source records unchanged. |
 | M12-4b | [Fields copied from History](specification-v0.1.md#m12-4b-fields-copied-from-history) include quantities by default. Times and notes are opt-in. | Check the three options independently, including blank quantities, multiple Passage destinations, Freeze entries and date-only records. Verify that displaying time fields never fills them and that results, operator names and correction details stay out of the draft. |
 | M12-4c | [Group assignment](specification-v0.1.md#m12-4c-group-assignment) maps each original group once and allows per-item overrides in New schedule. | Check active and ended sources, reused labels, planned and unassigned targets, and a target that becomes unavailable. Verify that overriding one item preserves all other assignments and the original records. |
 | M12-4d | [Passage destinations](specification-v0.1.md#m12-4d-passage-destinations) default to the branch shown in History. Offer **Include all destinations** and leave new labels blank. | Test source and destination views, inherited records and reused labels. Check both quantity settings and verify that multiple unnamed destinations retain their order and separate values through save, reload and recording. |
@@ -70,7 +86,7 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 | Stage | Current behavior | Local checks |
 | --- | --- | --- |
 | M13-1 | Open Observe from the confluence area, even when empty. Feed opens the same form with Feed checked. Passage opens its full form. Use relative times, compact counts and phone filters for cultures and stock. | [Grid and list](../../tests/grid.mjs), [stock](../../tests/frozen_stock.mjs), [relative times](../../tests/test_culture_search.R) |
-| M13-2 | More details keeps the current entry. Save Washed with Feed. M13-9 replaces the original Continue control. | [Quick entry and corrections](../../tests/quick_entry.mjs) |
+| M13-2 | Opening **Notes & details** preserves the current entry. Save Washed with Feed. M13-9 replaces the original Continue control. | [Quick entry and corrections](../../tests/quick_entry.mjs) |
 | M13-3 | Use inline P2 or P? editing, linked parent names, jump arrows only for long histories and Reuse in Plans. Keep shared calendar, Lineage and Compare icons. | [Group and parent history](../../tests/history_browser.mjs), [schedule reuse](../../tests/history_plan_browser.mjs) |
 | M13-4 | Open Compare with up to three matches. Prefer the closest match, then the most recent start. Skip curves that add no distinct observations. Preserve manual choices within the tab. | [Matching and manual selection](../../tests/m12_compare.mjs) |
 | M13-5 | Give Reference data its own page. Search each tab before paging in sets of 20. Retain the search and page after editing and return to the original inventory selection. | [Reference data](../../tests/reference.mjs) |
@@ -81,7 +97,7 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 | M13-10 | Keep the displayed order while recording. Reapply sorting on return or filter changes. Edit from the save notification and open new groups without leaving the source inventory automatically. | [Saved entries](../../tests/saved_notice.mjs) |
 | M13-11 | Duplicate a new Passage destination with a blank label. Reveal invalid fields. Suppress repeat omission prompts on note or performer edits alone. | [Destinations](../../tests/form_layout.mjs), [errors](../../tests/validation_messages.mjs), [edits](../../tests/m12.mjs) |
 | M13-12 | Open today's pending list from the Plans count. Record one item or the first eligible observation for each group. Show planned and performed dates and offer a date-only shortcut. | [Today](../../tests/plan_today.mjs) |
-| M13-13 | Keep draft tabs and direct numeric entry above the schedule controls. Select a scheduled observation and its quantity together. Show mixed dates and advance with Enter. | [Quick entry](../../tests/quick_entry.mjs), [input validation](../../tests/input_validation.mjs) |
+| M13-13 | Keep draft tabs and direct numeric entry above the schedule controls. Link a scheduled observation to the reading without copying quantities. Show mixed dates and advance with Enter. | [Quick entry](../../tests/quick_entry.mjs), [input validation](../../tests/input_validation.mjs) |
 | M13-14 | Mark today's actions in grid and list, show inherited observation sources and sort labels naturally. Move Reference data to Options on phones. | [Actions](../../tests/plan_links.mjs), [inventory](../../tests/test_culture_search.R), [reference data](../../tests/reference.mjs) |
 | M13-15 | Keep total volume visible in Passage. Remove counting details and presets from forms. Simplify destination labels, conditions and preview actions. | [Forms](../../tests/form_layout.mjs), [corrections](../../tests/test_branch_edit.R) |
 | M13-16 | Reopen the latest batch in this session, refresh corrected records and omit voids. Summarize the saved record before Void and explain blocked actions on touch screens. | [Last batch](../../tests/saved_notice.mjs), [Void](../../tests/history_browser.mjs) |
@@ -140,7 +156,7 @@ Implemented and [verified locally](../verification.md#m17-suspension-cultures) w
 
 **Decided · Observation and comparison.** Keep the existing **Observe** action. For suspension cultures, record **Live cells/mL** and an optional **Volume per vessel (mL)**. In **Compare**, let the user switch between **Live cells/mL** and **Total live cells**. A missing volume leaves the concentration available and the total unknown. A measured zero with a recorded volume gives a total of zero.
 
-**Decided · Multiple vessels.** Calculate **Total live cells** as live cells/mL × volume per vessel in mL × the group's recorded vessel count for that observation (`events.target_quantity`). **Vessels observed** describes the sample only. Later inventory changes leave earlier totals intact. A correction to the concentration, volume or applicable historical vessel count updates the affected totals. Keep pre-split totals associated with the group observed at the time.
+**Decided · Multiple vessels.** Calculate **Total live cells** as live cells/mL × volume per vessel in mL × the group's recorded vessel count for that observation (`events.target_quantity`). Later inventory changes leave earlier totals intact. A correction to the concentration, volume or applicable historical vessel count updates the affected totals. Keep pre-split totals associated with the group observed at the time.
 
 **Decided · Reusing medium volume.** Keep a default culture medium volume per vessel for each suspension group. This is separate from the total suspension volume used for counting and the volume per frozen vial.
 
@@ -247,13 +263,7 @@ Ask Cultr remains read-only.
 
 Ask Cultr reads individual topics from the same source as Help. The chat links to the topics it consulted. Looking up instructions alone requires no logbook query.
 
-## Pending work
-
-### M23-3 · Improve prompts and MCP tools from observed failures
-
-Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
-
-### M24 · Cultr container image
+## M24 · Cultr container image
 
 Deliver a [Linux container image](installation-options.md) with a documented port, data directory and environment variables. The same application can also run [directly in R or on Shiny Server](setup.md).
 
@@ -262,15 +272,33 @@ Deliver a [Linux container image](installation-options.md) with a documented por
 3. **M24-3** [Documented the image](container.md) and [verified locally](../verification.md#container-image) with Chrome, MCP, alternate settings and a simulated API.
 4. **M24-4** [Rehearsed the Linux AMD64 build](../verification.md#container-image) with notices, version checks and a layer inventory. [Source delivery and licensing checks](installation-options.md#before-distribution) remain open before any registry release.
 
-### Observation fields after further use
+## Pending work
 
-Revisit **Observation scope**, **Vessels observed** and **Value basis** after more day-to-day use. Check whether these fields help when recording, reviewing or comparing observations before deciding which to keep, simplify or remove.
+### M23-3 · Improve prompts and MCP tools from observed failures
+
+Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
+
+### Observation simplification
+
+M25 keeps one Observe / Feed editor and [retires three supplemental observation fields](m25-workflows.md#observation-details). Cultr 5.x still uses database schema version 2. Existing values in the retired fields may disappear when records are edited or voided. Historical change entries can keep their original values.
+
+**Planned for v6.0.0.** Remove `scope`, `sampled_quantity` and `value_basis` from `observations` and stop writing placeholder values. Advance the database schema version to 3 and ship the standalone conversion tool with Cultr 6. Convert a copy of a 5.x backup before opening it in Cultr 6. Leave the original backup and historical change entries intact.
+
+Verify a fresh database and a converted copy against the same schema. Check readings, dates, notes, `target_quantity`, plan links and corrections, including edits and voids. Confirm older observation plans no longer supply a count. Test restore in Cultr 6 and rollback using the untouched 5.x backup.
 
 ### Release checks
 
 Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). The Cultr 5 offline converter resolves missing M16 label recipients. The application requires the resulting IDs and no longer looks them up in receipts.
 
-Review the release tree, Git history, author metadata, screenshots, demo records and example configuration before publication. Keep credentials, site-specific deployment records, live databases and private check results outside the repository.
+- Review the release tree, all published Git history, author metadata, screenshots, demo records, example configuration and hosted attachments. Exclude credentials, local paths, site-specific deployment records, live databases and private check results.
+- Review third-party licenses, asset notices and source obligations separately for the repository and the container. Keep an unresolved image out of the release.
+- Verify the default local binding, document the trust boundary and provide a private route for reporting vulnerabilities. Check MCP permissions, external model consent including fallback, request costs, server logs and credential handling with synthetic keys.
+- Confirm that exports are usable outside Cultr. Test a fresh install, an existing 5.x backup, restore into a separate instance and rollback. Verify the release notes describe any conversion and the limits of standalone backups.
+
+### Ask Cultr during data entry (v6.0.0 or later)
+
+- **Current screen and draft context.** Explore letting Ask Cultr read the current screen state, open dialog and values entered so far. Distinguish unsaved input from saved records. Decide what users can share, how they see what will reach an external model and how to exclude sensitive fields.
+- **Chat alongside dialogs.** Keep Ask Cultr visible and usable while a dialog such as Regroup is open. Check switching focus between chat and the form on desktop and phone without losing edits or closing either view.
 
 ### Future AI-assisted recording (outside M23)
 
@@ -313,7 +341,7 @@ Register G01 as five like-condition 10 cm dishes seeded with 5E5 live cells each
 | A02 | Splitting four into two plus two or moving two while keeping two in the source preserves quantity, passage and seeding time. |
 | A03 | Under M12, a one-vessel group can be created by Split. Earlier readings remain group-scoped. |
 | A04 | Selecting a plate vessel shows **Number of plates**. Three plates count as three culture units. |
-| A05 | One representative reading for five dishes stays one independent observation. |
+| A05 | One reading for a group of five dishes stays one independent observation. |
 | A06 | Live 1.2E6/mL, 5 mL, 80% gives 6E6 live, 7.5E6 total, 1.5E6 dead. |
 | A07 | Total 1.5E6/mL at the same volume and viability gives identical results. |
 | A08 | Missing or zero viability yields only supported values. Reject contradictions. |
@@ -346,7 +374,7 @@ Use local Shiny with synthetic data. Include a pre-split observation, a medium c
 | --- | --- |
 | A27 | Open Lineage on a descendant. The timeline starts in Ancestors with only lineage events. Exclude sibling transfers and later events on the continuing parent. |
 | A28 | Exercise all four combinations of Observation and Medium change. Each toggle affects only its own events. Keep the same lineage links, selected group and History records throughout. |
-| A29 | Switch to Family and back. Keep both filter settings and the selection. Verify that a corrected pre-split observation appears once on the original group with its original scope when enabled. |
+| A29 | Switch to Family and back. Keep both filter settings and the selection. Verify that a corrected pre-split observation appears once on the original group with the original group size when enabled. |
 | A30 | Follow a reused label, Split, pooled passage with multiple sources, and freeze/stock/thaw. Check the actual source links, episode boundaries and date precision. |
 | A31 | Switch between Timeline and Family tree in either direction. Preserve the selected group ID, scope, both event settings and Back history. Keep the selected node visible even if the tree requires scrolling. |
 | A32 | Open the dedicated Lineage page from active and ended culture rows and History. Switch to the history of a same-label parent outside the filtered list, then return to Lineage. Verify group IDs, filter settings, Back and the original inventory search. |

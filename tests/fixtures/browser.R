@@ -42,7 +42,7 @@ browser_fixture <- function(path,scenario) {
     today <- as.character(as.Date(Sys.time(),tz=display_zone()))
     plan_write(db,list(op="save",mode="new",rows=list(
       list(kind="observe",day=today,time="09:00",group_id=data$observation$group_id),
-      list(kind="observe",day=today,time="10:00",group_id=second,amounts=list(sampled_quantity=1L)),
+      list(kind="observe",day=today,time="10:00",group_id=second),
       list(kind="observe",group_id=third))))
   }
   if (scenario=="quick-entry") {
@@ -67,9 +67,9 @@ browser_fixture <- function(path,scenario) {
     save("register_group",group)
     today <- as.character(as.Date(Sys.time(),tz=display_zone()))
     plan_write(db,list(op="save",mode="new",rows=list(
-      list(kind="observe",group_id=data$observation$group_id,amounts=list(sampled_quantity=2L)),
-      list(kind="observe",day=today,time="09:00",group_id=second,amounts=list(sampled_quantity=2L)),
-      list(kind="observe",day=today,time="10:00",group_id=second,amounts=list(sampled_quantity=4L)))))
+      list(kind="observe",group_id=data$observation$group_id),
+      list(kind="observe",day=today,time="09:00",group_id=second),
+      list(kind="observe",day=today,time="10:00",group_id=second))))
   }
   if (scenario=="plan-today") {
     first <- data$observation$group_id

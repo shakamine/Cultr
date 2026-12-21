@@ -54,9 +54,11 @@ await runBrowser(process.argv[2], 'frozen-stock', async ({page,click,fill,tap,sa
   assert.ok(await pooled.isHidden(),'storage location');
   await search.fill('No matching vial');
   await page.locator('#current_table .empty').waitFor();
-  await click('clear-stock_search');
-  await pooled.waitFor();
   await click('inventory_more');
+  assert.ok(await search.isHidden());
+  await click('clear_inventory');
+  await pooled.waitFor();
+  assert.equal(await search.inputValue(),'');
   assert.ok(await search.isHidden());
   await pooled.scrollIntoViewIfNeeded();
   assert.ok(await pooled.evaluate(el=>el.scrollWidth<=el.clientWidth+1));

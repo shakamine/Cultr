@@ -115,7 +115,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await tap('.quick-details > summary');
   await change('#performed_day input','2026-12-08');
   await change('#note','Saved from details');
-  await change('#sampled_quantity','7');
+  assert.equal(await find('#sampled_quantity,#scope,#value_basis').count(),0);
   await change('#performed_day input','2026-12-32');
   await click('quick_next');
   assert.equal(await find('.quick-nav strong').innerText(),'G02');
@@ -149,13 +149,14 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   assert.equal(await day.inputValue(),'2026-12-08');
   await find('.quick-tabs button').nth(2).click();
   assert.equal(await number.inputValue(),'46.7');
-  // A server-side error must reopen the right panel, including its
-  // collapsed fields. No observation or feed has been committed yet.
+  // A server-side error must reopen the right panel without saving the others.
+  await click('quick_prev');
+  await change('#performed_day input','2026-11-30');
+  await click('quick_next');
   await click('save_record');
-  await find('#record-error').filter({hasText:/G02.*5 vessels available/}).waitFor();
+  await find('#record-error').filter({hasText:/G02/}).waitFor();
   assert.equal(await find('.quick-nav strong').innerText(),'G02');
-  assert.ok(await find('#sampled_quantity').isVisible());
-  await change('#sampled_quantity','2');
+  await change('#performed_day input','2026-12-08');
   await click('quick_next');
   assert.equal(await number.inputValue(),'46.7');
   await change('.confluence-number','100');
@@ -208,36 +209,35 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await tap('.quick-details > summary');
   const planId = await planned.locator('option').nth(1).getAttribute('value');
   await planned.selectOption(planId);
-  await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
-  // A partial number in a hidden observation field must not block Feed.
-  const sample = find('#sampled_quantity');
-  if (!await sample.isVisible()) await tap('.quick-details > summary');
-  await sample.press('End');
-  await sample.press('e');
-  assert.ok(await sample.evaluate(el=>el.validity.badInput));
+  // A standalone note needs explicit consent. Adding Feed clears that consent.
+  const keepNote = find('#keep_note');
+  await change('#note','Feed comment');
+  await keepNote.check();
+  assert.equal(await saveText(),'Save note');
+  assert.ok(await planned.isHidden());
   await find('#quick_feed').check();
-  assert.ok(await sample.isDisabled());
+  assert.ok(await keepNote.isHidden());
+  assert.equal(await keepNote.isChecked(),false);
   assert.ok(await planned.isHidden());
   await save();
   await openGroup('G01');
   assert.equal(await history('observe').count(),1);
 
-  // If a reading is present, its copied quantity and plan belong to the
+  // If a reading is present, its plan belongs to the
   // companion observation, even after changing the primary action to Feed.
   await open('G01','observe');
   await tap('.quick-details > summary');
   await planned.selectOption(planId);
-  await page.waitForFunction(()=>document.getElementById('sampled_quantity').value==='2');
   await find('#confluence_pct').press('Home');
   await find('#quick_feed').check();
   if (!await find('.quick-details').evaluate(el=>el.open)) await tap('.quick-details > summary');
-  await change('#value_basis','measured');
+  assert.ok(await keepNote.isHidden());
   assert.equal(await find('#quick_observe_link').inputValue(),planId);
   await save();
   await openGroup('G01');
-  const measured = history('observe').filter({hasText:'0% confluence (measured)'});
+  const measured = history('observe').filter({hasText:/\b0% confluence/});
   await measured.locator('summary').click();
-  assert.match(await measured.innerText(),/2 sampled out of 5/);
+  assert.doesNotMatch(await measured.innerText(),/sampled|Scope \/ quantity/i);
   assert.equal(await history('feed').count(),2);
   await open('G01','observe');
   assert.equal(await planned.locator('option').count(),1);
@@ -291,44 +291,64 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   assert.equal(await find('.ongoing-strip > span').count(),1);
   assert.equal(await history('treat').count(),3);
 
-  // A single choice links the exact item and supplies its count.
+  // Timed links are mutually exclusive and survive group navigation.
   await open('G02','observe');
   const choices = find('.quick-link[data-kind=observe] .quick-choices button');
   const early = choices.filter({hasText:'09:00'});
   const late = choices.filter({hasText:'10:00'});
   await late.click();
-  assert.equal(await sample.inputValue(),'4');
+  assert.equal(await late.getAttribute('aria-pressed'),'true');
   await early.click();
-  assert.equal(await sample.inputValue(),'2');
+  assert.equal(await late.getAttribute('aria-pressed'),'false');
   await choices.filter({hasText:'No link'}).click();
-  assert.equal(await sample.inputValue(),'');
+  assert.equal(await early.getAttribute('aria-pressed'),'false');
   await late.click();
-  await tap('.quick-details > summary');
-  await change('#sampled_quantity','3');
-  await tap('.quick-details > summary');
-  await late.click();
-  assert.equal(await sample.inputValue(),'3');
   const y = async () => (await find('.confluence-slider').boundingBox()).y;
   const before = await y();
   await click('quick_next');
   assert.ok(Math.abs(await y()-before)<2);
   await click('quick_prev');
   assert.equal(await late.getAttribute('aria-pressed'),'true');
-  assert.equal(await sample.inputValue(),'3');
-  await early.click();
-  assert.equal(await sample.inputValue(),'2');
-  await late.click();
-  assert.equal(await sample.inputValue(),'4');
   await find('#confluence_pct').press('End');
   await save();
   await openGroup('G02');
   const latest = history('observe').filter({hasText:'100% confluence'});
   await latest.locator('summary').click();
-  assert.match(await latest.innerText(),/4 sampled out of 5/);
+  assert.doesNotMatch(await latest.innerText(),/sampled/i);
   await open('G02','observe');
-  assert.equal(await early.count(),1);
-  assert.equal(await late.count(),0);
+  const remaining = find('.quick-link[data-kind=observe] input');
+  assert.ok(await remaining.isVisible());
+  assert.equal(await choices.count(),0);
+  await remaining.check();
+
+  // A comment cannot silently become an observation or complete a plan.
+  await tap('.quick-details > summary');
+  assert.equal(await find('.quick-details > summary').innerText(),'Notes & details');
+  await change('#note','Review later');
+  await tap('.quick-details > summary');
+  await click('quick_next');
+  await change('.confluence-number','42');
+  assert.equal(await saveText(),'Check G02');
+  await click('save_record');
+  await find('#record-error').filter({hasText:'Keep as note'}).waitFor();
+  assert.ok(await keepNote.isVisible());
+  await keepNote.check();
+  assert.equal(await find('#record-error').count(),0);
+  assert.ok(await remaining.isHidden());
+  await click('quick_next');
+  assert.equal(await saveText(),'Save 2 groups');
+  await click('quick_prev');
+  assert.ok(await keepNote.isChecked());
+  assert.ok(await quick.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await save();
+  await openGroup('G02');
+  await history('note').filter({hasText:'Review later'}).waitFor();
+  assert.equal(await history('observe').count(),2);
+  await open('G02','observe');
+  assert.ok(await remaining.isVisible());
   await click('quick_cancel');
+  await openGroup('G03');
+  await history('observe').filter({hasText:'42% confluence'}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: batch drafts, planned quantities, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
+  console.log('PASS: batch drafts, explicit notes, planned links, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
 });

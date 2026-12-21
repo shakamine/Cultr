@@ -31,7 +31,7 @@ test_export_scope <- function() {
   vessel <- save("register_vessel",name="Test dish",unit="dish",area_cm2=15)$entity_id
   output <- function(label,n=1L) list(label=label,vessel_id=vessel,quantity=n,mode="ratio",dose=10)
   observe <- function(id,pct) save("observe",group_id=id,occurred_at=day,
-                                    scope="representative",confluence_pct=pct)$event_id
+                                    confluence_pct=pct)$event_id
 
   # Two selected groups inherit different prefixes from a continuing source.
   # Date-only events share a date and the first observations span several pages.

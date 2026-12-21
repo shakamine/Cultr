@@ -126,7 +126,7 @@ Use `culture_mode` (`adherent` or `suspension`) on registration, Thaw or each Pa
 
 For a suspension destination, use `mode: "live_cells_ml"` with `dose` in live cells/mL. The destination's `volume_per_vessel_ml` determines the equivalent per-vessel target. The source `volume_ml` is the separately recorded total collected volume.
 
-For `observe`, supply exactly one reading. Use `confluence_pct` for adherent groups or `live_cells_ml` for suspension groups. For the latter, optionally supply a positive `volume_per_vessel_ml`. A `feed` or `treat` with a reading also saves a separate observation. Only include observation fields such as `sampled_quantity`, `scope` and `value_basis` with a reading.
+For `observe`, supply exactly one reading. Use `confluence_pct` for adherent groups or `live_cells_ml` for suspension groups. For the latter, optionally supply a positive `volume_per_vessel_ml` and `viability_pct` from 0 to 100. A `feed` or `treat` with a reading also saves a separate observation. Use `note` for optional context. A standalone `note` operation leaves observation and feed plans pending.
 
 Select `culture_mode`, `last_live_cells_ml`, `last_volume_per_vessel_ml` and `last_total_live_cells` in `list_cultures`. For historical values, request `live_cells_ml`, `volume_per_vessel_ml`, `target_quantity` and `total_live_cells` from `search_records` in the events domain. Missing volume means the total is unknown. A zero reading with known volume gives zero. Readings retain their original units after a mode correction.
 

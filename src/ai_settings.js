@@ -8,7 +8,8 @@ $(function () {
   const connection = model => find(settings.connections,model.connection);
   const selection = () => el('selection').value || settings.default;
   const fallbackUntil = new Map();
-  let settings, pending, token, listRow, lastTest, retryTimer;
+  const testResults = new Map();
+  let settings, pending, token, listRow, retryTimer;
   let preferred = null, dirty = false, stale = false;
   window.CultrAsk = cultrQuestionClient(() => ({
     selection: el('selection').value, revision: settings?.revision,
@@ -44,7 +45,7 @@ $(function () {
     confirmExternal.disabled = busy;
     el('selection').disabled = busy || dirty || stale;
     el('test').disabled = !settings || el('selection').disabled || !usable(selection());
-    el('retry').disabled = el('test').disabled;
+    el('search').disabled = el('retry').disabled = el('test').disabled;
     el('changed').hidden = !stale;
     el('discard').hidden = busy || (!dirty && !stale && !!settings);
     el('discard').textContent = stale || !settings ? 'Reload settings' : 'Discard changes';
@@ -146,9 +147,14 @@ $(function () {
     } else if (id) route.textContent = 'This choice needs a configured model and connection.';
     else if (!settings.models.length) route.textContent = 'Add a model below to get started.';
     else route.textContent = 'Choose a configured profile or select a model directly.';
-    const result = lastTest?.selection === id ? lastTest : null;
     showRetry();
-    message(result?.message || '',result && !result.ok);
+    message('');
+    for (const result of testResults.get(id) || []) {
+      const line = document.createElement('div');
+      line.textContent = (result.search ? 'Search · ' : 'Text · ') + result.message;
+      line.classList.toggle('is-error',!result.ok);
+      el('message').append(line);
+    }
     controls();
   }
   el('selection').addEventListener('change',() => {
@@ -249,7 +255,7 @@ $(function () {
   el('shared').addEventListener('input',edited);
   function render(data) {
     if (settings?.revision !== data.revision) {
-      lastTest = null;
+      testResults.clear();
       fallbackUntil.clear();
     }
     settings = data;
@@ -288,15 +294,18 @@ $(function () {
       open.closest('details').querySelector('summary') : document.getElementById('ask_settings');
     target.focus({preventScroll:true});
   });
-  function test(retry) {
-    lastTest = null;
+  function test(search,retry=false) {
     if (retry) fallbackUntil.delete(selection());
     showRetry();
-    send({op:'test',selection:selection(),revision:settings.revision,retry},'Testing connection…');
+    send({op:'test',selection:selection(),revision:settings.revision,retry,search},'Testing…');
   }
   el('test').addEventListener('click',() => test(false));
-  el('retry').addEventListener('click',() => test(true));
-  el('confirm').addEventListener('click',() => send({...pending,confirm:token},'Testing connection…'));
+  el('search').addEventListener('click',() => test(true));
+  el('retry').addEventListener('click',() => {
+    const last = testResults.get(selection())?.at(-1);
+    test(last?.search ?? false,true);
+  });
+  el('confirm').addEventListener('click',() => send({...pending,confirm:token},'Testing…'));
   el('cancel').addEventListener('click',() => send({op:'cancel'},'Canceling…'));
 
   // Both views use the same saved catalog and browser selection.
@@ -338,11 +347,14 @@ $(function () {
         if (options.length) picker.focus();
         break;
       }
-      case 'result':
-        lastTest = reply;
+      case 'result': {
+        // Keep one result per test for this selection, with the latest last for Retry.
+        const previous = testResults.get(reply.selection) || [];
+        testResults.set(reply.selection,[...previous.filter(r => r.search !== reply.search),reply]);
         rememberFallback(reply);
         renderRoute();
         break;
+      }
       case 'canceled':
         message('Canceled.');
         break;

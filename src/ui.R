@@ -137,8 +137,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
               conditionalPanel("input.inventory === 'ended'",actionButton("archive_open","Archive")),
               conditionalPanel("input.inventory === 'frozen'",
                 actionButton("external_thaw",tagList(culture_icon("thaw"),"Thaw external vials"),class="btn-primary")),
-              conditionalPanel("input.inventory !== 'frozen'",
-                actionButton("new_group",tagList(culture_icon("register_group"),"Register group"),class="btn-primary")))),
+              conditionalPanel("input.inventory === 'active'",uiOutput("registration_action")))),
       tags$section(class = "panel-box", `aria-label` = "Culture inventory",
         inventory_filters_ui(),
         conditionalPanel("input.inventory === 'ended' && input.ended_view === 'lineage'",
@@ -392,6 +391,14 @@ mount_workspace <- function(input, output, session, db, zone) {
     page(0L)
   })
   observeEvent(input$clear_origin,{origin_filter(NULL); page(0L)})
+  observeEvent(input$clear_inventory, {
+    if (inventory()=="active") origin_filter(NULL)
+    updateTextInput(session,if (inventory()=="frozen") "stock_search" else "search",value="")
+    page(0L)
+  })
+  observeEvent(input$view_frozen,updateSelectInput(session,"inventory",selected="frozen"))
+  observeEvent(input$view_ended,updateSelectInput(session,"inventory",selected="ended"))
+  observeEvent(input$view_archived,updateCheckboxInput(session,"show_archived",value=TRUE))
   last_batch <- reactiveVal(NULL)
   output$inventory_title <- renderUI({
     title <- tags$h1(inventory_name(inventory()))
@@ -569,11 +576,14 @@ mount_workspace <- function(input, output, session, db, zone) {
     version()
     group_history(db,row$id)
   })
+  output$registration_action <- renderUI({
+    version()
+    registration_action(db)
+  })
   output$current_table <- renderUI({
     if (inventory() == "frozen") {
       rows <- head(stocks(),20L)
-      if (!length(rows)) return(p(class="empty",if (blank(input$stock_search)) "No frozen stock on this page."
-                                  else "No frozen stock matches this search."))
+      if (!length(rows)) return(empty_inventory(db,"frozen",input$stock_search))
       return(data_table(c("Stock label", "Remaining / frozen", "Location", "Source culture", "Action"),
         lapply(rows, function(s) tags$tr(
           tags$td(stock_display(s$label,s$id)),
@@ -585,11 +595,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (inventory()=="active") invalidateLater(60000, session)
     rows <- visible()
-    if (!length(rows)) return(p(class = "empty", if (inventory() == "ended") "No matching ended cultures."
-      else if (!is.null(origin_filter())) "No matches in this lineage. Clear the lineage filter to see other groups."
-      else if (blank(input$search))
-      "No active cultures. Add a cell line and vessel under Reference data, then register a group."
-      else "No cultures match this search."))
+    if (!length(rows)) return(empty_inventory(db,inventory(),input$search,origin_filter(),isTRUE(input$show_archived)))
     if (ended_chart()) return(ended_timeline(groups(),selected_id(),zone))
     grid <- inventory()=="active" && !identical(input$culture_view,"list")
     sections <- if (grouped()) lineage_sections(rows,zone,groups(),origin_filter())
@@ -718,6 +724,8 @@ mount_workspace <- function(input, output, session, db, zone) {
   }
   observeEvent(input$add_line,reference_form("register_cell_line"))
   observeEvent(input$add_vessel,reference_form("register_vessel"))
+  observeEvent(input$setup_line,reference_form("register_cell_line"))
+  observeEvent(input$setup_vessel,reference_form("register_vessel"))
   observeEvent(input$pick_reference, {
     pick <- input$pick_reference
     req(pick$kind %in% reference_edits,scalar_text(pick$id))
@@ -757,9 +765,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         else confluence_slider("confluence_pct","Confluence",optional=TRUE)
       },
       if (kind=="note") wide_field(textAreaInput("note","Note",rows=4,width="100%"))
-      else record_notes(conditionalPanel(
-        if (suspension) "input.live_cells_ml != null" else "input.confluence_pct != null",
-        class="wide-field",field_grid(observation_fields(r)))))
+      else record_notes())
   }
 
   quick_form <- function(r,kind,rows=visible(),scheduled=list()) {

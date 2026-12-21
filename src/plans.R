@@ -22,7 +22,11 @@ planned_display_sql <- function(alias) {
   gsub("future.",paste0(alias,"."),sql,fixed=TRUE)
 }
 
-plan_select <- paste0("SELECT i.*, p.name AS plan_name, coalesce(g.label,",planned_display_sql("f"),") AS group_label,
+# Hide retired observation counts from forms, copies and read tools alike.
+plan_select <- paste0("SELECT i.id,i.plan_id,i.kind,i.title,i.notes,i.day,i.time,i.group_id,i.planned_id,
+  i.status,i.needs_review,i.revision,i.event_id,i.completed_at,
+  CASE WHEN i.kind!='observe' THEN i.amounts_json END AS amounts_json,
+  p.name AS plan_name, coalesce(g.label,",planned_display_sql("f"),") AS group_label,
   g.status AS group_status,e.occurred_at AS performed_at,
   CASE WHEN i.kind='passage' THEN (
     SELECT json_group_array(json_object('planned_id',planned_id,'label',label))

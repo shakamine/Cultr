@@ -14,6 +14,21 @@ def model_reply(request):
     if not request.get("tools"):
         return {"content": f"Synthetic reply from {request['model']}."}
     tools = {entry["function"]["name"]: entry["function"] for entry in request["tools"]}
+    if set(tools) == {"list_cultures"}:
+        messages = request["messages"]
+        assert messages[0] == {"role": "user", "content":
+            "Call list_cultures once with search set to DEMO-1. Then reply with only the code from the result."}
+        assert tools["list_cultures"]["parameters"]["required"] == ["search"]
+        if request["model"] == "fast":
+            return {"content": "Synthetic text without a tool call."}
+        lookup = tool_call("list_cultures", {"search": "DEMO-1"})
+        if len(messages) == 1:
+            return lookup
+        assert len(messages) == 3 and messages[1] == {"role": "assistant", **lookup}
+        assert messages[2]["role"] == "tool" and messages[2]["tool_call_id"] == "lookup"
+        result = json.loads(messages[2]["content"])
+        assert set(result) == {"code"} and result["code"].startswith("TEST-")
+        return {"content": result["code"]}
     assert set(tools) == {"list_cultures", "search_records", "get_culture_history",
                           "get_reference_data", "get_review_snapshot", "get_cultr_help"}
     assert "group_id" in tools["list_cultures"]["parameters"]["properties"]

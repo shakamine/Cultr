@@ -37,12 +37,12 @@ test_inventory_edits <- function() {
   id <- source$entity_id
   reject(draft("freeze",group_id=id,quantity=7L,vials=5L,occurred_at=at),'Freeze for "Parent"',stamp,
          "6 vessels available","entered 7",code="INSUFFICIENT_QUANTITY",field="quantity")
-  obs <- save("observe",group_id=id,occurred_at=at,scope="representative",sampled_quantity=5L,confluence_pct=70)
+  obs <- save("observe",group_id=id,occurred_at=at,confluence_pct=70)
   lot <- save("freeze",group_id=id,quantity=2L,vials=5L,occurred_at=at)
   sample <- save("harvest_supernatant",group_id=id,occurred_at=at,quantity=3L,label="Sample",volume_ml=1)
   end <- save("end",group_id=id,occurred_at=at,quantity=4L,note="Done")
-  reject(edit(source,"quantity",replacement_quantity=4L),'Observation for "Parent"',stamp,
-         "needs 5 vessels","would leave 4",code="VALIDATION_ERROR",field="quantity")
+  reject(edit(source,"quantity",replacement_quantity=4L),'Collect supernatant for "Parent"',stamp,
+         "needs 3 vessels","would leave 2",code="VALIDATION_ERROR",field="quantity")
   reject(edit(source,"quantity",replacement_quantity=5L),'End for "Parent"',stamp,"needs 4 vessels","would leave 3")
   change <- edit(source,"quantity",replacement_quantity=8L)
   stopifnot(qty(id)==0,detail(lot)$changes$quantity_before==6L,change$changes$impact[[1]]$replacement==2L)
@@ -69,9 +69,6 @@ test_inventory_edits <- function() {
   stopifnot(qty(id)==2L,group(id)$status=="active",detail(lot)$changes$quantity_before==8L,
     detail(end)$changes$quantity_after==2L,detail(sample)$changes$quantity_before==6L,
     query(db,"SELECT target_quantity FROM events WHERE id=?",obs$event_id)$target_quantity==8L)
-  commit(edit(obs,"sampled_quantity",replacement_quantity=6L))
-  reject(edit(obs,"sampled_quantity",replacement_quantity=9L),'Observation for "Parent"',stamp,
-         "8 vessels available","entered 9")
   reject(edit(sample,"quantity",replacement_quantity=7L),'Collect supernatant for "Parent"',stamp,
          "6 vessels available","entered 7")
   commit(edit(lot,"quantity",replacement_quantity=3L))

@@ -55,31 +55,23 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   const clock = page.locator('#performed_clock');
   assert.equal(await clock.inputValue(),'10:00');
   assert.ok(await clock.isVisible());
-  const more = '.extra-fields:has(#edit_sampled_quantity) > summary';
-  await tap(more);
-  const sampled = page.locator('#edit_sampled_quantity');
-  assert.equal(await sampled.inputValue(), '1');
-  await sampled.selectText();
-  await sampled.pressSequentially('2e');
+  const percent = modal.locator('.confluence-number');
+  assert.equal(await percent.inputValue(),'60');
+  await percent.selectText();
+  await percent.pressSequentially('2e');
   await note.fill('Updated estimate');
-  assert.ok(await sampled.evaluate(el => el.validity.badInput));
-  await tap(more);
-  assert.ok(await sampled.isHidden());
-  await reject('save_record', sampled);
+  assert.ok(await percent.evaluate(el => el.validity.badInput));
+  await reject('save_record',percent);
   assert.equal(await note.inputValue(), 'Updated estimate');
   assert.equal(await observation.locator('.history-note').innerText(), 'Visual estimate');
   assert.equal(await observation.locator('.history-change').count(), 0);
-
-  // Chrome exposes both an unfinished exponent and an empty number as value="".
-  await sampled.selectText();
-  await sampled.press('Backspace');
-  assert.ok(await sampled.evaluate(el => el.validity.valid && el.value === ''));
+  await percent.fill('60');
   await click('save_record');
   await modal.waitFor({state:'detached'});
   await observation.locator('.history-note').filter({hasText:'Updated estimate'}).waitFor();
   const changes = observation.locator('.history-change');
   assert.equal(await changes.count(), 1);
-  assert.match(await changes.textContent(), /Sampled quantity\s*1\s*→\s*\(empty\)/);
+  assert.match(await changes.textContent(), /Visual estimate\s*→\s*Updated estimate/);
 
   // Date precision and manual values survive switching controls and editing.
   await click('observe');
@@ -152,6 +144,8 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await click('back_to_cultures');
   await page.locator('#inventory').selectOption('ended');
   await page.locator('#inventory_title').filter({hasText:'Ended'}).waitFor();
+  assert.ok(await page.locator('#new_group').isHidden());
+  await page.locator('#inventory').selectOption('active');
   await click('new_group');
   await fill('label', 'name');
   await fill('quantity', '2');

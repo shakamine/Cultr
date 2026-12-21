@@ -9,7 +9,7 @@ editable_fields <- function(kind, operation) {
     "passage",
     switch(kind,
       register_group=c("medium","location"),
-      observe=c("value_basis","occurred_at","scope","sampled_quantity"),
+      observe="occurred_at",
       feed=c("medium","washed","occurred_at"),
       treat=c("treatment","ongoing","occurred_at"),
       end_treatment="occurred_at",
@@ -25,7 +25,7 @@ replacement_key <- function(field) {
     vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,live_cells_ml=,cells_per_vial="replacement_value",
     measurement="replacement_measurement",destinations="destination_changes",freeze="replacement_freeze",
     ongoing="replacement_ongoing", washed="replacement_washed",
-    quantity=,vials=,sampled_quantity="replacement_quantity", passage="replacement_passage",
+    quantity=,vials="replacement_quantity", passage="replacement_passage",
     source_quantities=,destination_quantities="replacement_quantities",
     vial_contents=names(vial_fields), "replacement_text")
 }
@@ -42,9 +42,9 @@ group_creation_event <- function(db,id) {
 
 edit_target <- function(db, id, group, child_passage=FALSE) {
   rows <- records(query(db, "SELECT e.id,e.kind,e.occurred_at,e.event_order,e.effective_note AS note,
-    e.performed_by,e.medium,e.target_quantity,o.effective_pct AS confluence_pct,o.value_basis,
+    e.performed_by,e.medium,e.target_quantity,o.effective_pct AS confluence_pct,
     o.effective_live_cells_ml AS live_cells_ml,o.effective_volume_ml AS volume_per_vessel_ml,
-    o.sampled_quantity,o.scope,d.detail_json,s.storage_location
+    d.detail_json,s.storage_location
     FROM effective_events e LEFT JOIN effective_observations o ON o.event_id=e.id
     LEFT JOIN event_details d ON d.event_id=e.id
     LEFT JOIN frozen_stocks s ON s.freeze_event_id=e.id WHERE e.id=? AND
@@ -145,7 +145,7 @@ prepare_correction <- function(db, op, group, target=edit_target(db,op$event_id,
   if (clear) {
     if (target$kind=="note") invalid("field","A standalone note requires text and a date.")
     optional <- c("note","performed_by","location","stock_label","storage_location","vial_contents","instrument","passage","sample_label",
-                  "medium","volume_ml","volume_per_vessel_ml","viability_pct","external_source","sampled_quantity",names(freezing_fields))
+                  "medium","volume_ml","volume_per_vessel_ml","viability_pct","external_source",names(freezing_fields))
     if (!field %in% optional) input_error("field","This field is required. Enter a value before saving.",label)
     after <- NULL
   } else if (field=="vial_contents") {
@@ -265,8 +265,6 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   if (treatment) before <- branch_treatments(db,group_id)
   moved <- if (field=="occurred_at") revise_event_time(db,changes)
   if (field=="performed_by") execute(db,"UPDATE events SET performed_by=? WHERE id=?",value,id)
-  if (field=="value_basis") execute(db,"UPDATE observations SET value_basis=? WHERE event_id=?",value,id)
-  if (field=="scope") execute(db,"UPDATE observations SET scope=? WHERE event_id=?",value,id)
   if (field=="medium") {
     execute(db,"UPDATE events SET medium=? WHERE id=?",value,id)
     if (kind!="feed") execute(db,"UPDATE culture_groups SET medium=? WHERE id=?",value,group_id)

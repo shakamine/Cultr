@@ -19,7 +19,7 @@ test_record_edits <- function() {
   id <- registration$entity_id
   edit <- function(record,field,...) draft("correct",group_id=id,event_id=record$event_id,
     field=field,reason="Checked the source record",...)
-  obs <- save(draft("observe",group_id=id,occurred_at=start,confluence_pct=60,sampled_quantity=1L))
+  obs <- save(draft("observe",group_id=id,occurred_at=start,confluence_pct=60))
   save(edit(obs,"confluence_pct",replacement_pct=65))
   origin <- save(draft("register_group",label="Stock source",cell_line_id=line,vessel_id=dish,quantity=1L))
   stored <- save(draft("freeze",group_id=origin$entity_id,occurred_at=start,quantity=1L,vials=1L,
@@ -58,11 +58,10 @@ test_record_edits <- function() {
   save(second,"second-edit")
   save(second,"second-edit")
   save(edit(registration,"location",replacement_text="Shelf"))
-  save(edit(obs,"value_basis",replacement_text="measured"))
+  reject(edit(obs,"value_basis",replacement_text="measured"))
   save(edit(obs,"performed_by",replacement_text="Operator"))
   save(edit(obs,"occurred_at",replacement_at="2026-12-01T18:00:00Z"))
   reject(edit(obs,"occurred_at",replacement_at="2026-11-30T18:00:00Z"))
-  reject(edit(obs,"value_basis",replacement_text="unknown"))
   reject(edit(obs,"medium",replacement_text="Other"))
   freeze <- function(...) draft("freeze",group_id=id,occurred_at=at,quantity=1L,vials=2L,...)
   reject(freeze(wells_per_vial=1))
@@ -131,7 +130,7 @@ test_record_edits <- function() {
             is.na(query(db,"SELECT volume_ml FROM harvest_samples WHERE id=?",cells$sample_id)$volume_ml))
   stopifnot(group_snapshot(db,id)$current_medium=="Second",group_snapshot(db,id)$location=="Shelf",
             is.null(record(feed)$note),record(feed)$original_note=="Previous",is.na(stock$label),
-            record(obs)$performed_by=="Operator",record(obs)$value_basis=="measured",
+            record(obs)$performed_by=="Operator",is.null(record(obs)$value_basis),
             record(obs)$confluence_pct==65,record(obs)$original_confluence_pct==60,
             query(db,"SELECT count(*) AS n FROM event_corrections WHERE field='medium'")$n==2,
             stock$storage_location=="Box B",stock$remaining_vials==1,stock$wells_per_vial==2.5,is.na(stock$cells_per_vial),

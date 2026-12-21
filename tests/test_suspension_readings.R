@@ -37,7 +37,7 @@ test_suspension_readings <- function() {
   reject(save("observe",group_id=other,occurred_at=day,confluence_pct=25,viability_pct=80))
   save("observe",group_id=other,occurred_at=day,confluence_pct=0)
   first <- enter("treat",treatment="Example",live_cells_ml=1250,volume_per_vessel_ml=2,
-                 viability_pct=100,note="Primary",value_basis="measured")$observation_event_id
+                 viability_pct=100,note="Primary")$observation_event_id
   viability <- function(event) read_history_record(db,event)$viability_pct
   stopifnot(isTRUE(viability(first)==100))
   reject(edit(first,"viability_pct",replacement_pct=101))

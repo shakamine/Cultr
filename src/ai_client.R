@@ -18,6 +18,37 @@ ai_route <- function(settings,selection,connections) {
        key=paste(settings$revision,selection,sep="/"),minutes=settings$minutes)
 }
 
+# Test one complete lookup on one model. Never dispatch a tool or open the logbook.
+ai_search_test <- function(call,endpoint,model,done) {
+  prompt <- list(role="user",content=paste(
+    "Call list_cultures once with search set to DEMO-1.",
+    "Then reply with only the code from the result."))
+  tools <- list(list(type="function",`function`=list(
+    name="list_cultures",description="Look up a synthetic test code.",
+    parameters=schema_object(list(search=string_field(values="DEMO-1")),"search"))))
+  call(endpoint,model,list(prompt),tools,done=function(first) {
+    if (!first$ok) return(done(first))
+    calls <- first$message$tool_calls
+    if (!length(calls))
+      return(done(ai_http_error("Received text only. The model did not request a lookup.")))
+    lookup <- if (length(calls)==1L) tryCatch(ai_read_call(calls[[1]]),cultr_error=function(e) NULL)
+    if (!identical(lookup$name,"list_cultures") || !identical(lookup$args,list(search="DEMO-1")))
+      return(done(ai_http_error("The model requested an unexpected lookup.")))
+
+    # The code is available only in the tool reply, never in the prompt.
+    code <- paste0("TEST-",sample.int(900000L,1L)+99999L)
+    messages <- list(prompt,list(role="assistant",content=NULL,tool_calls=list(lookup$wire)),
+                     list(role="tool",tool_call_id=lookup$id,content=json(list(code=code))))
+    call(endpoint,model,messages,tools,done=function(last) {
+      if (!last$ok) return(done(last))
+      if (length(last$message$tool_calls) || !identical(last$finish_reason %||% "stop","stop") ||
+          !grepl(paste0("\\b",code,"\\b"),last$message$content %||% ""))
+        return(done(ai_http_error("The model did not return the test result.")))
+      done(list(ok=TRUE))
+    })
+  })
+}
+
 ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=function() as.numeric(Sys.time())) {
   endpoints <- runtime$endpoints
   active <- NULL
@@ -56,15 +87,17 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     call(endpoints[[connection]],done=done)
   }
   send <- function(settings,selection,messages,done,tools=NULL,retry=FALSE,confirm=NULL,
-                   confirm_external=TRUE,on_attempt=NULL) {
+                   confirm_external=TRUE,on_attempt=NULL,search=FALSE) {
     route <- ai_route(settings,selection,names(endpoints))
     key <- route$key
     # A connection test can never authorize a later question about the logbook.
     test <- is.null(messages)
-    if (test) messages <- list(list(role="user",content="Reply with OK."))
-    consent <- paste(if (test) "test" else "question",key)
+    search <- test && isTRUE(search)
+    if (test && !search) messages <- list(list(role="user",content="Reply with OK."))
+    purpose <- if (search) "search tests" else if (test) "connection tests" else "questions and relevant records"
+    consent <- paste(purpose,key)
     # Consent covers the entire route, even when only its fallback is external.
-    # Tests always require separate consent. A settings edit invalidates both.
+    # Each test has its own consent. A settings edit invalidates all approvals.
     needs_consent <- test || !isFALSE(confirm_external)
     destinations <- unique(c(route$primary$connection,route$fallback$connection))
     external <- Filter(function(x) x$external,endpoints[destinations])
@@ -73,8 +106,7 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
         pending <<- list(consent=consent,token=digest::digest(runif(4)))
         return(done(list(confirm=pending$token,message=sprintf(
           "Allow %s to reach %s outside your local environment for this session?",
-          if (test) "connection tests" else "questions and relevant records",
-          paste(ai_values(external,"label"),collapse=", ")))))
+          purpose,paste(ai_values(external,"label"),collapse=", ")))))
       }
       approved <<- c(approved,consent)
       pending <<- NULL
@@ -84,16 +116,22 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     attempt <- function(fallback,primary_failure=NULL) {
       target <- if (fallback) route$fallback else route$primary
       if (!is.null(on_attempt)) on_attempt(target$model,fallback,primary_failure$error)
-      call(endpoints[[target$connection]],target$model,messages,tools,done=function(result) {
+      finish <- function(result) {
         if (!fallback && isTRUE(result$transient) && !is.null(route$fallback))
           return(attempt(TRUE,primary_failure=result))
+        if (test && !search && result$ok &&
+            (length(result$message$tool_calls) || !identical(result$finish_reason %||% "stop","stop")))
+          result <- ai_http_error("The model did not return a complete text reply.")
         if (!is.null(primary_failure) && result$ok) until[[key]] <<- now()+route$minutes*60
         result$selection <- route$selection
         result$used <- target$label
         result$fallback <- fallback
         result$remaining <- max(0,ceiling((expires()-now())/60))
         done(result)
-      })
+      }
+      endpoint <- endpoints[[target$connection]]
+      if (search) ai_search_test(call,endpoint,target$model,finish)
+      else call(endpoint,target$model,messages,tools,done=finish)
     }
     attempt(expires()>now())
   }
@@ -142,12 +180,14 @@ mount_ai <- function(input,session,runtime,backups) {
           settings <- ai_settings(runtime)
           ai_check_revision(settings$revision,a$revision)
           # Never forward browser text or logbook records in a connection test.
-          client$send(settings,a$selection,messages=NULL,
+          search <- isTRUE(a$search)
+          client$send(settings,a$selection,messages=NULL,search=search,
             retry=isTRUE(a$retry),confirm=a$confirm,done=function(r) {
               if (!is.null(r$confirm)) return(send("confirm",message=r$message,token=r$confirm))
-              message <- if (r$ok) paste0("Connected to ",r$used,if (r$fallback) " (fallback)." else ".")
-                         else paste0(r$used,": ",r$error)
-              send("result",ok=r$ok,message=message,selection=r$selection,
+              target <- paste0(r$used,if (r$fallback) " (fallback)")
+              message <- if (!r$ok) paste0(target,": ",r$error)
+                         else paste0(if (search) "Verified on " else "Connected to ",target,".")
+              send("result",ok=r$ok,search=search,message=message,selection=r$selection,
                    fallback=r$fallback,remaining=r$remaining)
             })
         },

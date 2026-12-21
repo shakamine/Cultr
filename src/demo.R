@@ -72,7 +72,7 @@ create_demo <- function(path) {
   latest <- observe(h11,at(-1,9),65)
 
   # Two fictional suspension runs share a stock, with independent volumes.
-  suspension <- function(id,when,count,...) event(id,"observe",when,live_cells_ml=count,value_basis="measured",...)
+  suspension <- function(id,when,count,...) event(id,"observe",when,live_cells_ml=count,...)
   c01 <- group("C01",cho,flask,-16,2L,8L,culture_mode="suspension",volume_per_vessel_ml=10,
                seed_live_per_unit=800000)
   suspension(c01,day(-15),120000,volume_per_vessel_ml=10)

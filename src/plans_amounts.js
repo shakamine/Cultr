@@ -159,8 +159,6 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     if (kind==='register_group' || kind==='thaw') {
       if (kind==='thaw') top.number('vials','Vials thawed');
       refresh=top.vesselFields(kind);
-    } else if (kind==='observe') {
-      units=top.number('sampled_quantity','Vessels observed');
     } else if (kind==='passage') {
       units=top.number('harvested','Harvested vessels');
       content.append(list);
@@ -176,7 +174,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     function sync(row,data) {
       if (units) {
         const unit=data.groups.find(g=>g.id===row.target.group.value)?.unit;
-        const action={passage:'Harvested',freeze:'Harvested',observe:'Observed',split_group:'First group ·'};
+        const action={passage:'Harvested',freeze:'Harvested',split_group:'First group ·'};
         top.caption(units,(action[kind] || 'Number of')+' '+plural(unit));
       }
       refresh?.(data.vessels);

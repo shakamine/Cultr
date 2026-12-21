@@ -106,9 +106,9 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.match(await observationLink.innerText(),/today’s observation · G01/);
   await screenshot('observation-link-today');
   await tap('.quick-details > summary');
-  await change('#sampled_quantity','3');
+  await change('#note','Follow up');
   await observationLink.locator('input').check();
-  assert.equal(await page.locator('#sampled_quantity').inputValue(),'3');
+  assert.equal(await page.locator('#note').inputValue(),'Follow up');
   await reselectDay();
   assert.ok(await observationLink.locator('input').isChecked());
   const today = await page.locator('#performed_day input').inputValue();
@@ -117,7 +117,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.ok(await observationLink.isHidden());
   await change('#performed_day input',today);
   assert.equal(await observationLink.locator('input').isChecked(),false);
-  assert.equal(await page.locator('#sampled_quantity').inputValue(),'3');
+  assert.equal(await page.locator('#note').inputValue(),'Follow up');
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();

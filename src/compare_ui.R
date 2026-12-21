@@ -63,9 +63,7 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
       reading <- if (!is.null(e$live_cells_ml)) list(`Live cells/mL`=e$live_cells_ml,
         `Volume per vessel (mL)`=e$volume_per_vessel_ml,`Total live cells`=e$total_live_cells)
         else list(Confluence=paste0(target$confluence_pct,"%"))
-      values <- c(values,reading,list(
-        Basis=target$value_basis,Scope=gsub("_"," ",target$scope),
-        Sampled=target$sampled_quantity,Quantity=target$target_quantity))
+      values <- c(values,reading,list(Quantity=target$target_quantity))
     } else if (e$kind=="treat") values$Treatment <- target$treatment
     else if (e$kind=="feed") values["Medium"] <- list(target$medium)
     else {

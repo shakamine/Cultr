@@ -5,13 +5,6 @@ feed_fields <- function(db,r) {
           checkboxInput("washed","Washed"))
 }
 
-observation_fields <- function(r) {
-  tagList(selectInput("scope","Observation scope",c("Representative"="representative",
-            "Group estimate"="group_estimate"),selectize=FALSE),
-          quantity_input("sampled_quantity","Vessels observed",NA,r$quantity),
-          selectInput("value_basis","Value basis",c("Estimate"="estimate","Measured"="measured"),selectize=FALSE))
-}
-
 # Keep the page order and plan revisions from the time the form opened.
 quick_session <- function(db,groups,scheduled=list()) {
   ids <- vapply(groups,`[[`,"","id")
@@ -31,10 +24,9 @@ quick_data <- function(f,zone) {
       paste0(relative_time(r$last_observed_at,zone),
              if (!is.null(r$last_observation_group_id) && r$last_observation_group_id!=r$id)
                paste0(" · From ",r$last_observation_group_label))
-    list(id=r$id,label=r$label,quantity=r$quantity,medium=r$medium,line=r$cell_line_id,previous=previous,
+    list(id=r$id,label=r$label,medium=r$medium,line=r$cell_line_id,previous=previous,
          suspension=identical(r$culture_mode,"suspension"),volume=r$observation_volume_ml,
          lastPct=r$last_confluence_pct,lastLive=r$last_live_cells_ml,
-         unit=r$quantity_unit,units=unit_name(r$quantity_unit %||% "vessel",TRUE),
          context=paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "),
          lastFeed=paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)),
          scheduled=f$scheduled[[r$id]]$id)
@@ -42,7 +34,7 @@ quick_data <- function(f,zone) {
   labels <- plan_link_labels(f$items)
   items <- lapply(f$items,function(i)
     list(id=i$id,kind=i$kind,group=i$group_id,label=labels[[i$id]],day=i$day,
-         time=i$time,plan=i$plan_name,count=i$amounts$sampled_quantity))
+         time=i$time,plan=i$plan_name))
   json(list(groups=unname(groups),items=unname(items),token=f$token,
             today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
 }
@@ -51,7 +43,7 @@ quick_modal <- function(db,f,r,zone,feed) {
   button <- function(id,text,...) tags$button(id=id,type="button",class="btn btn-default",...,text)
   plan_controls <- function(kind,what) {
     div(class="quick-link",`data-kind`=kind,hidden=NA,
-        div(class="quick-link-head",tags$strong(),tags$small(`aria-live`="polite")),
+        tags$strong(class="quick-link-head"),
         tags$label(tags$input(type="checkbox"),tags$span()),
         div(class="quick-choices",role="group",`aria-label`=paste("Link",what)),
         tags$select(class="form-control",`aria-label`=paste("Link",what),hidden=NA))
@@ -80,9 +72,10 @@ quick_modal <- function(db,f,r,zone,feed) {
       div(class="quick-scheduled",hidden=NA,tags$span(),
           tags$button(type="button",class="group-link",`data-performed-day`="","Use planned date")),
       plan_controls("observe","observation"),plan_controls("feed","feed"),
-      tags$details(class="quick-details extra-fields",tags$summary("More details"),
-        field_grid(wide_field(textAreaInput("note","Notes",rows=2)),operator_input(),
-          div(class="quick-observation wide-field",field_grid(observation_fields(r))),
+      tags$details(class="quick-details extra-fields",tags$summary("Notes & details"),
+        field_grid(wide_field(textAreaInput("note","Notes",rows=2)),
+          div(class="quick-note wide-field",hidden=NA,checkboxInput("keep_note","Keep as note")),
+          operator_input(),
           other("observe","observation"),other("feed","feed")))),
     fade=FALSE,footer=tagList(
       if (navigation) tags$small(class="quick-summary",`aria-live`="polite"),
@@ -113,7 +106,7 @@ quick_links <- function(f,r,values,op) {
 # Never start a second transaction for a companion observation or a plan.
 # A failure on any panel rolls back all drafts, events and plan completions.
 save_quick_entries <- function(db,f,entries,zone,ctx) {
-  if (!length(entries)) invalid("record","Enter a reading or select Feed.")
+  if (!length(entries)) invalid("record","Enter a reading, select Feed or save a note.")
   ids <- vapply(entries,`[[`,"","id")
   if (anyDuplicated(ids) || !all(ids %in% names(f$groups)))
     invalid("record","Check the groups and reopen the form.")
@@ -122,9 +115,17 @@ save_quick_entries <- function(db,f,entries,zone,ctx) {
       r <- f$groups[[values$id]]
       tryCatch({
         kind <- if (isTRUE(values$quick_feed)) "feed" else "observe"
+        if (isTRUE(values$keep_note)) {
+          if (kind=="feed" || has_reading(values) || !is.null(values$viability_pct) ||
+              (!is.null(values$volume_per_vessel_ml) && !isTRUE(values$volume_per_vessel_ml==r$observation_volume_ml)))
+            invalid("note","Clear the reading and Feed before saving a standalone note.")
+          if (blank(values$note)) invalid("note","Enter a note.")
+          kind <- "note"
+          values$operator_name <- values$performed_by
+        }
         op <- form_operation(list(group=r,kind=kind),values,zone)
         checked <- validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
-        links <- quick_links(f,r,values,op)
+        links <- if (kind!="note") quick_links(f,r,values,op)
         draft <- draft_operation(db,checked$operation)
         if (draft$expected_revision!=r$revision)
           invalid("group_id","This group changed. Reset it to save the others, or reopen the form.")

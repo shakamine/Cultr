@@ -45,7 +45,7 @@ test_event_dates <- function() {
   d <- draft("treat",group_id=id,occurred_at=day,treatment="First")
   t <- commit(d,"day-only")
   stopifnot(commit(d,"day-only")$event_id==t$event_id,identical(d$operation$occurred_at,day))
-  obs <- save("observe",group_id=id,occurred_at=day,scope="group_estimate",confluence_pct=15)
+  obs <- save("observe",group_id=id,occurred_at=day,confluence_pct=15)
   stopifnot(entry(id)$last_observed_at==day,entry(id)$recent_treatments[[1]]$occurred_at==day)
   last <- save("feed",group_id=id,occurred_at=late,medium="Evening")
   undated_time <- save("feed",group_id=id,occurred_at=day,medium="Same day")
@@ -88,7 +88,7 @@ test_event_dates <- function() {
   later <- next_group$children[[1]]$group_id
   reject(draft("feed",group_id=later,occurred_at="2026-03-08T14:11:00Z"),"occurred_at",
     'before Passage for "Bounds" (2026-03-08)',"2026-03-08 10:12 or later")
-  save("observe",group_id=later,occurred_at="2026-03-08T16:00:00Z",scope="group_estimate",confluence_pct=20)
+  save("observe",group_id=later,occurred_at="2026-03-08T16:00:00Z",confluence_pct=20)
   revise <- function(at) draft("correct",group_id=other,event_id=prior$event_id,field="occurred_at",replacement_at=at)
   position <- function() query(db,"SELECT sort_at FROM ordered_events WHERE id=?",next_group$event_id)$sort_at
   adjustment <- revise("2026-03-08T15:32:00Z")

@@ -286,12 +286,11 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
     g.culture_mode,g.volume_per_vessel_ml,
     COALESCE((SELECT f.medium FROM ordered_events f WHERE f.group_id=g.id AND f.kind='feed' AND f.medium IS NOT NULL
               ORDER BY f.sort_at DESC, f.rowid DESC LIMIT 1), g.medium) AS medium,
-    g.status, g.revision, last.occurred_at AS last_observed_at, o.scope AS last_scope,
-    o.sampled_quantity AS last_sampled_quantity, o.effective_pct AS last_confluence_pct,
+    g.status, g.revision, last.occurred_at AS last_observed_at, o.effective_pct AS last_confluence_pct,
     o.effective_live_cells_ml AS last_live_cells_ml,o.effective_volume_ml AS last_volume_per_vessel_ml,
     o.total_live_cells AS last_total_live_cells,
     ",observation_volume_sql,",
-    o.value_basis AS last_value_basis, last.group_id AS last_observation_group_id,
+    last.group_id AS last_observation_group_id,
     observed.label AS last_observation_group_label,
     (",membership_path("g.id"),", feeds(id) AS (
       SELECT f.id FROM path p JOIN events f ON f.group_id=p.gid
@@ -549,7 +548,7 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       WHEN o.live_cells_ml IS NOT NULL THEN 'suspension' WHEN o.confluence_pct IS NOT NULL THEN 'adherent' END AS culture_mode,
     CASE WHEN e.kind IN ('register_group','thaw') THEN owner.volume_per_vessel_ml
       ELSE o.effective_volume_ml END AS volume_per_vessel_ml,
-    o.scope, o.sampled_quantity, o.value_basis, owner.label AS owner_label, v.rename_only,
+    owner.label AS owner_label, v.rename_only,
     p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at",
     # Passage number and label edits on a shared transfer belong to one child.
     # Use the very same branch membership as the paged correction records.
@@ -670,7 +669,7 @@ group_history <- function(db,id) {
 # A combined entry shares the group and time checks with its primary record.
 has_reading <- function(op) !is.null(op$confluence_pct) || !is.null(op$live_cells_ml)
 
-observation_defaults <- function(op,group) {
+validate_observation <- function(op,group) {
   if (identical(group$culture_mode,"suspension")) {
     if (!is.null(op$confluence_pct) || is.null(op$live_cells_ml))
       invalid("live_cells_ml","Enter live cells/mL for this suspension group.")
@@ -682,10 +681,6 @@ observation_defaults <- function(op,group) {
     if (!is.null(op$viability_pct))
       invalid("viability_pct","Viability only applies to suspension readings.")
   }
-  if (!is.null(op$sampled_quantity) && op$sampled_quantity > group$quantity)
-    invalid("sampled_quantity",inventory_limit("observe",group$label,op$occurred_at,group$quantity,op$sampled_quantity))
-  op$scope <- op$scope %||% "representative"
-  op$value_basis <- op$value_basis %||% "estimate"
   op
 }
 
@@ -725,10 +720,10 @@ plan_operation <- function(db, op, draft_id=NULL) {
     revision <- group$revision
     check_time(db,group,op,structural=FALSE)
     if (kind == "observe") {
-      op <- observation_defaults(op,group)
+      op <- validate_observation(op,group)
     } else if (kind %in% c("feed","treat") && has_reading(op)) {
       shared <- c("group_id","occurred_at","performed_by",observation_keys)
-      observation <- observation_defaults(c(list(kind="observe"),op[intersect(shared,names(op))]),group)
+      observation <- validate_observation(c(list(kind="observe"),op[intersect(shared,names(op))]),group)
     } else if (kind %in% c("feed","treat") && any(observation_keys %in% names(op))) {
       if (group$culture_mode=="suspension") invalid("live_cells_ml","Enter live cells/mL to record observation details.")
       invalid("confluence_pct","Enter confluence to record observation details.")
@@ -818,8 +813,11 @@ apply_operation <- function(db, op, revision, ctx, now) {
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   }
   if (kind == "observe") {
-    execute(db, "INSERT INTO observations VALUES (?,?,?,?,?,?,?)", event, op$confluence_pct, op$scope,
-            op$sampled_quantity, op$value_basis,op$live_cells_ml,op$volume_per_vessel_ml)
+    # The 5.x schema still requires both retired columns. Keep its original
+    # defaults only at the storage boundary so existing backups remain usable.
+    execute(db, "INSERT INTO observations
+      (event_id,confluence_pct,scope,value_basis,live_cells_ml,volume_per_vessel_ml)
+      VALUES (?,?,'representative','estimate',?,?)",event,op$confluence_pct,op$live_cells_ml,op$volume_per_vessel_ml)
     # Viability describes the sample. The stored concentration is already live cells/mL.
     if (!is.null(op$viability_pct))
       execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(operation=op[c("kind","viability_pct")])))

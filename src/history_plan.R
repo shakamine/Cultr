@@ -6,6 +6,18 @@ history_plan_eligible <- function(e) {
   is.null(e$voided) && e$kind %in% history_plan_kinds && !is_rename_only(e$details)
 }
 
+# A single transfer can still involve several destinations or pooled sources.
+history_plan_branch <- function(e) {
+  op <- e$details$operation
+  e$kind=="split_group" || (e$kind=="passage" &&
+    (length(e$details$children)>1L || length(op$additional_pooled_sources)>0L || !is.null(op$freeze)))
+}
+
+history_plan_direct <- function(context,target) {
+  length(context$defaults)==1L && identical(unname(context$defaults),target) &&
+    target %in% names(context$active) && !any(vapply(context$events,history_plan_branch,TRUE))
+}
+
 history_plan_context <- function(db,group_id,ids,zone) {
   ids <- unique(ids)
   if (!is.character(ids) || !length(ids) || anyNA(ids)) invalid("history","Select one or more records.")
@@ -58,7 +70,6 @@ history_plan_amounts <- function(e,included) {
   op <- e$details$operation
   amounts <- switch(e$kind,
     register_group=list(quantity=e$target_quantity,vessel_id=e$vessel_id,seed_live_per_unit=e$details$seed_live_per_unit),
-    observe=list(sampled_quantity=e$sampled_quantity),
     passage=list(harvested=op$harvested,outputs=lapply(op$outputs[included],function(d)
       d[intersect(names(d),names(plan_output_fields))])),
     split_group=list(quantity=op$outputs[[1]]$quantity),

@@ -18,8 +18,8 @@ test_split_sort <- function() {
   b <- original$entity_id
   a <- register("A",started_on="2026-01-04")$entity_id
   c_id <- register("C")$entity_id
-  save("observe",group_id=a,occurred_at="2026-01-05T16:00:00Z",scope="representative",confluence_pct=40)
-  obs <- save("observe",group_id=b,occurred_at=at,scope="representative",confluence_pct=60)
+  save("observe",group_id=a,occurred_at="2026-01-05T16:00:00Z",confluence_pct=40)
+  obs <- save("observe",group_id=b,occurred_at=at,confluence_pct=60)
   labels <- function(...) vapply(call("list_cultures",...)$cultures,function(x) x$label,"")
   stopifnot(identical(labels(),c("B","A","C")),identical(labels(offset=1L,limit=1L),"A"),
     identical(labels(sort="last_observation_asc"),c("A","B","C")),
@@ -85,7 +85,7 @@ test_split_sort <- function() {
   # All events below share the same timestamp. Only the selected path's
   # transfers belong in the child's history, regardless of later corrections.
   root <- register("H3")$entity_id
-  observe <- function(id,n) save("observe",group_id=id,occurred_at=at,scope="representative",
+  observe <- function(id,n) save("observe",group_id=id,occurred_at=at,
                                  confluence_pct=n)
   first <- observe(root,60)
   other <- save("split_group",group_id=root,occurred_at=at,outputs=list(list(label="H5",quantity=1L)))
@@ -102,7 +102,7 @@ test_split_sort <- function() {
     match(first$event_id,h)<match(selected$event_id,h),identical(h,rev(event_ids(child(selected),order="desc"))))
   row <- call("list_cultures",search="H7")$cultures[[1]]
   stopifnot(row$last_observation_group_id==root,row$last_observation_group_label=="H3",
-    row$last_confluence_pct==65,row$last_scope=="representative",is.null(row$last_sampled_quantity))
+    row$last_confluence_pct==65,is.null(row$last_scope),is.null(row$last_sampled_quantity))
   reject(event_ids(root,order="alphabetical"))
   cat("PASS: ordered inventory, partial split reconciliation, reported destination passage and optional details.\n")
 }

@@ -45,8 +45,8 @@ test_export <- function() {
     grepl("\\[link\\](dest)",md,fixed=TRUE),grepl("<br>\\# Heading",md,fixed=TRUE),
     grepl("Thaw · Orion-04 · 2026-05-02T01:00:00Z",md,fixed=TRUE))
   execute(db,"PRAGMA query_only=OFF")
-  save("observe",group_id=id,occurred_at="2026-05-04",scope="representative",
-       sampled_quantity=1L,confluence_pct=49)
+  save("observe",group_id=id,occurred_at="2026-05-04",
+       confluence_pct=49)
   save("correct",group_id=id,event_id=group$event_id,field="note",
        replacement_note="NewMemo",reason="PrivateReason")
   # A later commit must never change the download for an existing preview.

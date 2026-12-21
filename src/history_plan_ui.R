@@ -5,6 +5,7 @@ history_plan_controls <- function() {
     div(class="history-plan-actions",
       div(class="history-selection",
         tags$span(class="history-selection-count",role="status","0 selected"),
+        tags$button(type="button",class="group-link history-select-matches",hidden=NA),
         tags$button(type="button",class="group-link history-show-selected",hidden=NA,"Show selected")),
       div(class="history-plan-buttons",
         tags$button(type="button",class="btn btn-primary history-create-schedule",disabled=NA,"Create schedule"),
@@ -14,10 +15,27 @@ history_plan_controls <- function() {
 history_plan_checkbox <- function(e,zone) {
   if (history_plan_eligible(e))
     tags$input(type="checkbox",class="history-select",value=e$id,
+      `data-branch`=if (history_plan_branch(e)) "true",
       `aria-label`=paste("Select",history_operation(e),local_time(e$occurred_at,zone),substr(e$id,1,8)))
 }
 
-history_plan_settings <- function(context,start) {
+history_plan_options <- function(prefix,options=NULL) {
+  div(class="history-plan-options",role="group",`aria-label`="Copy options",
+    tags$strong("Copy"),
+    checkboxInput(paste0(prefix,"amounts"),"Quantities",options$amounts %||% TRUE),
+    checkboxInput(paste0(prefix,"time"),"Time",isTRUE(options$time)),
+    checkboxInput(paste0(prefix,"notes"),"Notes",isTRUE(options$notes)))
+}
+
+history_plan_shortcut <- function(prefix) {
+  div(class="history-plan-shortcut",hidden=NA,
+    div(class="history-plan-target","Target",tags$strong(),
+      tags$button(type="button",class="group-link history-plan-change","Change")),
+    tags$label("Day 0",tags$input(type="date",class="form-control",required=NA,max="9999-12-31")),
+    history_plan_options(paste0(prefix,"-copy-")))
+}
+
+history_plan_settings <- function(context,start,options=NULL) {
   choices <- list("Unassigned"="")
   if (length(context$active)) choices[["Active cultures"]] <-
     stats::setNames(names(context$active),unname(context$active))
@@ -35,10 +53,7 @@ history_plan_settings <- function(context,start) {
           tags$span(if (event$kind=="note") "Task" else history_kind(event$kind)),
           tags$time(datetime=day,date_with_weekday(day)))
       })),
-    div(class="history-plan-options",
-      checkboxInput("history_plan_amounts","Include quantities",TRUE),
-      checkboxInput("history_plan_time","Include time",FALSE),
-      checkboxInput("history_plan_notes","Include notes",FALSE)),
+    history_plan_options("history_plan_",options),
     lapply(names(context$branches),function(id) {
       branch <- context$branches[[id]]
       div(class="history-plan-branch",`data-child`=branch$child,`data-position`=branch$position,
@@ -58,6 +73,12 @@ history_plan_settings <- function(context,start) {
 
 mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open_history) {
   selection <- reactiveVal(NULL)
+  open_draft <- function(group,source,rows) {
+    if (!is.null(source) || !is.null(selection())) removeModal()
+    selection(NULL)
+    session$sendCustomMessage("cultr-plan-from-history",
+      list(rows=rows,id=group,source=!is.null(source),reference=source$reuse_target))
+  }
   observeEvent(input$history_plan_pick,{
     require_current_session(session)
     pick <- input$history_plan_pick
@@ -74,9 +95,15 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
         direct <- !startsWith(context$defaults,"draft:")
         context$defaults[direct] <- if (target %in% names(context$active)) target else ""
       }
+      options <- pick$options
+      if (!is.null(options) && history_plan_direct(context,pick$target)) {
+        rows <- history_plan_rows(context,options$start,include_quantities=isTRUE(options$amounts),
+          include_time=isTRUE(options$time),include_notes=isTRUE(options$notes))
+        return(open_draft(group,source,rows))
+      }
       selection(list(group=group,source=source,ids=ids,context=context))
       showModal(modalDialog(title=help_title("Reuse in Plans","plan-from-history"),fade=FALSE,
-        history_plan_settings(context,format(Sys.time(),"%Y-%m-%d",tz=zone)),
+        history_plan_settings(context,options$start %||% format(Sys.time(),"%Y-%m-%d",tz=zone),options),
         footer=tagList(actionButton("history_plan_cancel","Cancel"),
           actionButton("history_plan_open","Open new schedule",class="btn-primary"))))
     },cultr_error=function(e) info(e$message,TRUE))
@@ -100,10 +127,7 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
       all <- Filter(function(id) isTRUE(input[[paste0("history_all_",id)]]),names(pick$context$branches))
       rows <- history_plan_rows(current,as.character(input$history_plan_start),assignments,
         isTRUE(input$history_plan_amounts),isTRUE(input$history_plan_time),isTRUE(input$history_plan_notes),all)
-      selection(NULL)
-      removeModal()
-      session$sendCustomMessage("cultr-history-planned",list(id=pick$group,source=!is.null(pick$source)))
-      session$sendCustomMessage("cultr-plan-from-history",rows)
+      open_draft(pick$group,pick$source,rows)
     },cultr_error=function(e) info(e$message,TRUE))
   })
 }
