@@ -30,6 +30,23 @@ function cultrChat(client,models) {
   const notice = text => { el('notice').textContent = text; };
   const bottom = () => { el('scroll').scrollTop = el('scroll').scrollHeight; };
 
+  const logBanner = el('log_banner');
+  if (logBanner) {
+    const key = 'cultr.ai.hideLogBanner.' + location.pathname;
+    try { logBanner.hidden = localStorage.getItem(key) === 'true'; }
+    catch { /* Show the notice when browser storage is unavailable. */ }
+    const dismiss = () => {
+      logBanner.hidden = true;
+      if (!compact.matches) prompt.focus({preventScroll:true});
+    };
+    el('log_dismiss').onclick = dismiss;
+    el('log_never').onclick = () => {
+      dismiss();
+      try { localStorage.setItem(key,'true'); }
+      catch { notice('Could not save this preference. The banner will return on reload.'); }
+    };
+  }
+
   function layout() {
     const full = visible() && !docked() && (compact.matches || panel.classList.contains('is-full'));
     for (const section of document.querySelectorAll('.mast,main.workspace')) section.inert = full;
@@ -83,7 +100,7 @@ function cultrChat(client,models) {
     dockScroll = null;
     if (!history()) undock();
     layout();
-    if (visible()) bottom();
+    if (visible() && el('welcome').hidden) bottom();
   });
   el('return').onclick = el('expand').onclick = () => {
     history()?.querySelector('[data-dismiss="modal"]').click();

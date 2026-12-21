@@ -58,7 +58,7 @@ Use a History button below an answer to open the original group. Cultr builds th
 
 **Retry** asks the same question again using the original page. **Try another model** does this with a one-time selection. Both keep earlier answers. **New chat** clears the active conversation. The [browser history](../../src/ai_history.js) stores the ten most recently updated conversations per app and supports individual and bulk deletion. History is on by default. Switching it off starts a fresh chat without saving new exchanges in browser history. Switching it back on starts another fresh chat. Previously saved chats remain available until deleted or evicted.
 
-The red recording icon indicates [server logging](openai-compatible-api.md#optional-server-logging), which is off by default. It operates independently of browser history and provider retention.
+The banner and red dot indicate [server logging](openai-compatible-api.md#optional-server-logging), which is off by default. The dot stays visible after the banner is dismissed. Logging operates independently of browser history and provider retention.
 
 Chat storage is scoped to the browser profile, site and app path. Operator names do not isolate conversations. Logbook backups, restores and resets leave browser history untouched. Review **Help → Ask Cultr** before sharing a browser or enabling an external model.
 

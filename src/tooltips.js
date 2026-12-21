@@ -244,6 +244,7 @@
   ];
 
   function describe(control) {
+    if (control.id === 'ask_recording') return control.getAttribute('aria-description');
     if (control.id === 'retained_label' && control.closest('#rename_remaining'))
       return 'Leave blank to keep the original label. Closing this section also skips the rename.';
     if (control.id === 'add_output' && control.closest('.split-editor'))
@@ -288,7 +289,7 @@
   function find(target) {
     if (target.closest('#help_page, .help-open, [title]:not([title=""]), .cm-chart, .selectize-dropdown')) return;
     const anchor = target.closest('.selectize-input, label') || target.closest(
-      'input, textarea, select, button, summary, th[scope=col], .history-meta strong, .history-time, .history-origin, .history-number, [data-condition], .cm-ref, .cm-key span, .backup-stats dt, .backup-kind');
+      'input, textarea, select, button, summary, #ask_recording, th[scope=col], .history-meta strong, .history-time, .history-origin, .history-number, [data-condition], .cm-ref, .cm-key span, .backup-stats dt, .backup-kind');
     if (!anchor) return;
     const control = anchor.control || (anchor.htmlFor && document.getElementById(anchor.htmlFor)) ||
       (anchor.matches('.selectize-input') && anchor.querySelector('input')) || anchor;

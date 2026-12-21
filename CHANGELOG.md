@@ -4,6 +4,10 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.0.1 · Ask Cultr logging notice
+
+- When server logging is enabled, Ask Cultr explains what the server records to help improve AI responses. **Dismiss** hides the banner until reload. **Never show again** remembers the choice in this browser for this app. Hover over the red dot or focus it with the keyboard to see the explanation again. Both choices leave logging enabled.
+
 ## 6.0.0 · Simpler observations and database schema 3
 
 - **Upgrade required for Cultr 5 data.** [Convert a standalone backup](docs/reference/upgrade.md) before switching. Startup and restore accept schema 3 only. Keep the original database and backup for rollback. A fresh installation creates schema 3 automatically.

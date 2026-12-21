@@ -146,7 +146,9 @@ Each `cultr-ask-YYYY-MM-DD.jsonl` file contains one UTF-8 JSON object per exchan
 
 Questions, answers and arguments may contain sensitive records. Cultr omits raw tool results, provider error bodies, connection credentials and both settings tests. Conversations in external MCP clients are outside this log.
 
-A red recording icon in Ask Cultr indicates that logging is enabled. Turning off browser history or deleting a chat has no effect on the server copies. Only server operators can configure logging or read the files. The web UI and MCP expose neither the files nor the settings.
+When logging is enabled, Ask Cultr shows a banner explaining what the server records to help improve AI responses. **Dismiss** hides the banner until the page reloads. **Never show again** saves that choice for this app in this browser. Hover over the red dot or focus it with the keyboard to see the explanation again.
+
+Hiding the banner, turning off browser history or deleting a chat has no effect on server logging. Only server operators can configure logging or read the files. The web UI and MCP expose neither the files nor the settings.
 
 ## Troubleshooting
 

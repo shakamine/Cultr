@@ -4,7 +4,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 
 ## Path to the first public release
 
-The **v6.0.0** release candidate uses [database schema 3](#observation-simplification). Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Provide a [local Docker build](container.md) from source only.
+The **v6.0.1** release candidate uses [database schema 3](#observation-simplification). Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Provide a [local Docker build](container.md) from source only.
 
 | Stage | Focus | Completion criteria |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ The **v6.0.0** release candidate uses [database schema 3](#observation-simplific
 | M28 | Review tests and installation | [Local checks completed](../verification.md#m28-installation-and-test-checks). Verified a fresh R installation, Linux AMD64 builds and independent restore and rollback. Kept all test scenarios, shared routine fixture setup and added targeted runs to the [test commands](checks.md). |
 | M29 | Check publication readiness and run independent reviews | [Pre-release review completed](../verification.md#m29-publication-review) on the 5.x tree. Resolved the review findings and documented the local build policy. |
 | M30 | Prepare the release candidate | [Local checks and independent reviews completed](../verification.md#m30-release-candidate). Coverage includes setup, the [v6.0.0 converter](#observation-simplification), rollback, application workflows and Docker. |
-| v6.0.0 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Include the Dockerfile and instructions for building locally. |
+| v6.0.1 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Include the Dockerfile and instructions for building locally. |
 
 ## Earlier milestones
 
@@ -257,7 +257,7 @@ Ask Cultr remains read-only.
 
 ### M23-1 · Server-side conversation logging
 
-[Server logging](openai-compatible-api.md#optional-server-logging) is **off by default**. When enabled, Ask Cultr shows a recording icon. The server records questions, replies, models, search arguments and outcomes independently of browser history. The retention period defaults to 30 days. Only server operators can configure logging or read logs.
+[Server logging](openai-compatible-api.md#optional-server-logging) is **off by default**. When enabled, Ask Cultr shows a dismissible banner and a persistent red dot with a tooltip. The server records questions, replies, models, search arguments and outcomes independently of browser history. The retention period defaults to 30 days. Only server operators can configure logging or read logs.
 
 ### M23-2 · Ask Cultr usage questions
 
