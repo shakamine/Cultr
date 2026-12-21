@@ -1,6 +1,6 @@
 # Database recovery
 
-Cultr 5 requires format 2. For a format 1 backup, [run the offline converter included in Cultr 5](upgrade.md) and restore the verified output. Retain the original for rollback.
+Cultr 6 requires schema 3. For a Cultr 5 backup (schema 2), [run the offline converter included in Cultr 6](upgrade.md) and restore the verified output. Keep the original backup for rollback with Cultr 5. Always run the file utilities from the version matching the database.
 
 For routine backups and restores, use **Options → Backup & restore** in Cultr. The steps below cover file-level recovery when the app cannot start and the managed deployment used in the [M4 drills](checks.md#m4-operational-drills).
 
@@ -34,6 +34,8 @@ The in-app restore keeps these two stores in place. A standalone snapshot contai
 With all workers stopped, copy the healthy stores alongside the restored database using its new filename as the prefix. Keep any SQLite journals with their own database. Never attach journals from the old culture database to the restored snapshot. If either store is missing or damaged, keep the original for recovery and check the new defaults before resuming work.
 
 ## Managed server recovery
+
+For a Cultr 5 to 6 upgrade, follow the [managed switch](upgrade.md#managed-shiny-server). The commands below restore data for the currently installed version.
 
 These commands assume the symlink layout created by [install-server.sh](../../scripts/install-server.sh). A direct checkout under `~/ShinyApps` has a different layout.
 

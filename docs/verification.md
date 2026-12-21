@@ -2,6 +2,17 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## M30 release candidate
+
+Cultr 6.0.0 uses SQLite schema 3. The MCP response schema and export formats keep their own versions. The checks below used disposable data and did not switch a live installation.
+
+- **Fresh installation.** On Windows with R 4.6.2, we ran setup in a copy containing only tracked files and an empty project library. All 40 package pins matched. Direct startup served HTTP 200 on loopback, MCP reported 6.0.0 and the new empty database passed the [schema and integrity checks](../scripts/check-db.R).
+- **Upgrade and rollback.** The [cross-release test](../tests/test_upgrade.R) used Cultr 5.7.0 at `034d66e` to generate a schema 2 backup with all three retired fields, a corrected suspension reading and scheduled observations. The [converter](../scripts/upgrade-db.R) preserved every committed row and row ID apart from the three removed columns. It discarded an uncommitted preview and left the input checksum unchanged. Tests covered invalid inputs, interruption, schema equivalence, receipt replay, restore, editing, voiding, reopening the linked item and rollback with the original application and a copy of the original backup.
+- **Application.** All 84 R suites and three Node.js checks passed. Shiny produced its usual mock HTTP request warnings. Eleven local Chrome scenarios covered initial use, backup, quick entry, suspension entry and comparison, planning, editing, export and Help. The separate [Ask Cultr checks](reference/checks.md#ask-cultr) used a loopback provider.
+- **Docker.** The Linux AMD64 build passed the layer inventory and [offline checks](reference/checks.md#container-image). In a separate rehearsal, the 6.0.0 image converted a read-only backup from the previous 5.7.0 image into an empty volume. Both versions reported 12 groups, four active groups, 47 records and five remaining vials. The backup checksum stayed unchanged.
+- **Source review.** The [M29 review](#m29-publication-review) covered the earlier history. We checked author and committer metadata through `ddca59e` (99 commits), scanned tracked files and reviewed the changes since that audit. Demo assets, example configuration and third-party notices were unchanged. The repository remained private with a single remote branch and no tags. Recheck the exact release revision and hosted assets before publication.
+- **Independent reviews.** The upgrade guide now uses a separate Docker tag and volume for Cultr 6. The [managed server procedure](reference/upgrade.md#managed-shiny-server) accounts for the installer's fixed database path, deployment lock and rollback link. We checked the procedure against the scripts without deploying to a server.
+
 ## M29 publication review
 
 The review covered the 98 commits through `4da4e96` on the only remote branch, plus the local M28 changes. The repository remained private. Repeat the review on the exact release revision after the v6 changes.
@@ -98,7 +109,7 @@ Chrome checks covered [editing one sibling from another's Compare view](../tests
 
 All 77 R suites and the three Node.js checks passed. A local HTTP MCP check registered a suspension group, saved a Feed with an observation and corrected its volume. The group summary, event search and saved receipt remained consistent after restarting Shiny.
 
-The Windows development build passed the [4.4.0 to 5.0.0 rehearsal](reference/checks.md#developer-checks) on temporary databases. The test used unmodified Cultr 4.4.0 from Git history to create the backup and verify rollback. The Cultr 5 converter left the format 1 backup unchanged, recovered missing label recipient IDs from the original receipts and preserved committed records and row order. The checks also covered interrupted conversion, committed request replay, schema equivalence with a fresh database and restore.
+The Windows development build passed the 4.4.0 to 5.0.0 rehearsal on temporary databases. The test used unmodified Cultr 4.4.0 from Git history to create the backup and verify rollback. The Cultr 5 converter left the format 1 backup unchanged, recovered missing label recipient IDs from the original receipts and preserved committed records and row order. The checks also covered interrupted conversion, committed request replay, schema equivalence with a fresh database and restore.
 
 Local Shiny checks in Chrome covered [group settings and destination edits](../tests/suspension_groups.mjs), [mixed observation entry](../tests/suspension_entry.mjs) and [Compare](../tests/suspension_compare.mjs) at desktop and phone widths. The C01 and C02 demo showed six concentration readings and five totals. The missing volume omitted one total, while [service tests](../tests/test_suspension_readings.R) preserved a measured zero, corrected historical readings and checked exports, MCP and Ask Cultr. The checks used synthetic records and browser viewports. Live migration, physical phones and hosted environments remain separate deployment checks.
 

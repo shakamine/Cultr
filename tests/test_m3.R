@@ -22,9 +22,6 @@ test_m3 <- function() {
   group <- save("register_group", label = "Source", cell_line_id = line, vessel_id = vessel,
                 quantity = 5L, passage = 3L)$entity_id
   observe <- save("observe",group_id=group,occurred_at=at,confluence_pct=60,note="First reading")
-  # Simulate a reading from a previous 5.x database before correcting it.
-  execute(db,"UPDATE observations SET scope='group_estimate', sampled_quantity=2,
-              value_basis='measured' WHERE event_id=?",observe$event_id)
   earlier <- save("register_group", label="Earlier parent", cell_line_id=line, vessel_id=vessel, quantity=2L)
   save("passage", group_id=earlier$entity_id, occurred_at=at, harvested=1L,
        outputs=list(list(label="Earlier child", vessel_id=vessel, quantity=1L, mode="ratio", dose=2)))

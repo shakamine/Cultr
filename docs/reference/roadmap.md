@@ -4,7 +4,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 
 ## Path to the first public release
 
-The baseline is Cultr 5.7.0 with the [M24 container work](#m24--cultr-container-image). Aim for **v6.0.0** after the release checks. Plan the [database schema upgrade](#observation-simplification) for v6.0.0. Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Provide a [local Docker build](container.md) from source only.
+The **v6.0.0** release candidate uses [database schema 3](#observation-simplification). Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Provide a [local Docker build](container.md) from source only.
 
 | Stage | Focus | Completion criteria |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ The baseline is Cultr 5.7.0 with the [M24 container work](#m24--cultr-container-
 | M27 | Align Help, README and screenshots | [Local checks completed](../verification.md#m27-help-and-readme). The [six highlights](../../README.md#highlights) cover routine entry, desktop and mobile, lineage and growth, planning, AI and deployment. The README includes paired demo views and marks Docker, Ask Cultr and suspension cultures as beta. |
 | M28 | Review tests and installation | [Local checks completed](../verification.md#m28-installation-and-test-checks). Verified a fresh R installation, Linux AMD64 builds and independent restore and rollback. Kept all test scenarios, shared routine fixture setup and added targeted runs to the [test commands](checks.md). |
 | M29 | Check publication readiness and run independent reviews | [Pre-release review completed](../verification.md#m29-publication-review) on the 5.x tree. Resolved the review findings and documented the local build policy. |
-| M30 | Prepare the release candidate | Fix and retest outstanding issues, verify the [v6.0.0 converter](#observation-simplification) and rollback, reconcile version identifiers and the changelog, and check the exact release files. |
+| M30 | Prepare the release candidate | [Local checks and independent reviews completed](../verification.md#m30-release-candidate). Coverage includes setup, the [v6.0.0 converter](#observation-simplification), rollback, application workflows and Docker. |
 | v6.0.0 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Include the Dockerfile and instructions for building locally. |
 
 ## Earlier milestones
@@ -152,7 +152,7 @@ Check [desktop and phone navigation](../../tests/grid.mjs), [group details and t
 
 ## M17 · Suspension cultures
 
-Implemented and [verified locally](../verification.md#m17-suspension-cultures) with disposable databases. Use the [upgrade guide](upgrade.md) for the separate production cutover.
+Implemented and [verified locally](../verification.md#m17-suspension-cultures) with disposable databases in Cultr 5. The [current upgrade guide](upgrade.md) covers migration from Cultr 5 to Cultr 6.
 
 **Decided · Observation and comparison.** Keep the existing **Observe** action. For suspension cultures, record **Live cells/mL** and an optional **Volume per vessel (mL)**. In **Compare**, let the user switch between **Live cells/mL** and **Total live cells**. A missing volume leaves the concentration available and the total unknown. A measured zero with a recorded volume gives a total of zero.
 
@@ -188,7 +188,7 @@ If the sources include both adherent and suspension cultures, show one nonblocki
 **Release sequence.** Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). Rehearse conversion and rollback on disposable databases before switching a live installation.
 
 1. **M17-1 · Storage and conversion.** Define SQLite format 2. Keep the mode and default volume on each group and the mode at Freeze on each stock. Store exactly one reading per observation, either a percentage or live cells/mL. Allow an optional per-vessel volume only for the latter. Use the recorded metric for corrections and calculate totals from effective readings and historical quantities. Keep the existing Passage seeding method and counter fields independent.
-   - **Cultr 5 converter.** Ship a [standalone script](../../scripts/upgrade-db.R) that verifies a format 1 backup from Cultr 4.1.1 through 4.4.0 and writes a new format 2 file. Leave the source untouched. Set existing groups and stocks to adherent, leave volumes empty and preserve percentages. Preserve IDs, event row order, correction history, balances, plans and committed receipts. Resolve any missing M16 handoff IDs from the original receipt or stop without guessing. Discard uncommitted previews in the copy.
+   - **Cultr 5 converter.** Cultr 5 shipped a standalone script that verifies a format 1 backup from Cultr 4.1.1 through 4.4.0 and writes a new format 2 file. Leave the source untouched. Set existing groups and stocks to adherent, leave volumes empty and preserve percentages. Preserve IDs, event row order, correction history, balances, plans and committed receipts. Resolve any missing M16 handoff IDs from the original receipt or stop without guessing. Discard uncommitted previews in the copy.
    - **Cultr 5 application.** Use the same format 2 schema for fresh and converted databases. Require format 2 for opening and restoring. Direct users with format 1 files to the separate converter. Remove the M16 receipt fallback from the app. Align the [database checker](../../scripts/check-db.R), [copy utility](../../scripts/copy-db.py) and installer checks.
    - **Exit check.** On synthetic populated data, compare schema definitions, integrity, foreign keys and the preserved records. Test an interrupted conversion, an unsupported input, replay of a committed request, startup after conversion and a backup/restore round trip. Verify that the original still opens in 4.x.
 2. **M17-2 · Group setup and correction.** Add **Suspension culture** to the existing optional fields for Register group, external and managed Thaw, and each Passage destination. Reuse the destination tabs in Edit. Apply the same defaults, validation and correction scope in Shiny and MCP.
@@ -280,19 +280,15 @@ Review recurring mistakes after enough real use. Reproduce them with synthetic e
 
 ### Observation simplification
 
-M25 keeps one Observe / Feed editor and [retires three supplemental observation fields](m25-workflows.md#observation-details). Cultr 5.x still uses database schema version 2. Existing values in the retired fields may disappear when records are edited or voided. Historical change entries can keep their original values.
+M25 consolidated Observe / Feed and [retired three supplemental observation fields](m25-workflows.md#observation-details). Cultr 6 removes `scope`, `sampled_quantity` and `value_basis` from `observations` and stops writing placeholders. The [offline converter](upgrade.md) creates a new schema 3 database from a standalone schema 2 backup. Historical change entries remain intact.
 
-**Planned for v6.0.0.** Remove `scope`, `sampled_quantity` and `value_basis` from `observations` and stop writing placeholder values. Advance the database schema version to 3 and ship the standalone conversion tool with Cultr 6. Convert a copy of a 5.x backup before opening it in Cultr 6. Leave the original backup and historical change entries intact.
+Check fresh and converted schemas, readings, dates, notes, `target_quantity`, links, corrections, edits and voids. Verify that older plans no longer supply observation counts. Test restore in Cultr 6 and rollback with the untouched Cultr 5 backup.
 
-Verify a fresh database and a converted copy against the same schema. Check readings, dates, notes, `target_quantity`, plan links and corrections, including edits and voids. Confirm older observation plans no longer supply a count. Test restore in Cultr 6 and rollback using the untouched 5.x backup.
-
-**M30 documentation check.** When switching to v6.0.0, replace the Cultr 4 → 5 instructions in [README Setup](../../README.md#setup) with the tested Cultr 5 → 6 procedure. Check the R and Docker startup commands, [setup guide](setup.md), [upgrade guide](upgrade.md) and in-app restore Help against the release candidate. Distinguish a fresh install from converting a schema 2 backup to schema 3 and explain rollback using the original backup with Cultr 5.
-
-In the [changelog](../../CHANGELOG.md), name the retired fields and explain what a standalone backup omits. Link the tested conversion steps and [recovery procedure](recovery.md#preserve-backup-history-and-ai-settings). Recheck the final files, history and [security contact](../../SECURITY.md) before changing visibility.
+Keep [README Setup](../../README.md#setup), [R setup](setup.md), [Docker instructions](container.md), the [changelog](../../CHANGELOG.md) and restore Help aligned with the tested procedure. Document the [companion stores](recovery.md#preserve-backup-history-and-ai-settings) excluded from a standalone backup.
 
 ### Release checks
 
-Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). The Cultr 5 offline converter resolves missing M16 label recipients. The application requires the resulting IDs and no longer looks them up in receipts.
+Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). Recheck the final files, history and [security contact](../../SECURITY.md) before changing visibility.
 
 - Review the release tree, all published Git history, author metadata, screenshots, demo records, example configuration and hosted attachments. Exclude credentials, local paths, site-specific deployment records, live databases and private check results.
 - Review licenses and notices for the source tree and build recipe. Verify that release assets exclude prebuilt images.

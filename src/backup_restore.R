@@ -143,13 +143,12 @@ restore_rows <- function(db) {
   for (name in triggers$name) execute(db, paste0("DROP TRIGGER main.", quote_id(name)))
   for (table in tables) {
     name <- quote_id(table)
-    # Preserve chronological ties. New columns take their schema defaults
-    # when importing a verified backup from an earlier format.
-    fields <- DBI::dbListFields(db, DBI::Id(schema="staged", table=table))
+    # Preserve chronological ties and copy only the current schema's columns.
+    fields <- DBI::dbListFields(db, DBI::Id(schema="main", table=table))
     columns <- paste(quote_id(c("rowid", fields)), collapse=",")
     execute(db, paste0("DELETE FROM main.", name))
     execute(db, paste0("INSERT INTO main.", name, " (", columns,
-                       ") SELECT rowid,* FROM staged.", name))
+                       ") SELECT ", columns, " FROM staged.", name))
   }
   for (sql in triggers$sql) execute(db, sql)
 }

@@ -24,9 +24,9 @@ def checked_copy(source, destination):
                     raise ValueError("Could not finalize a standalone snapshot.")
                 app = dst.execute("PRAGMA application_id").fetchone()[0]
                 version = dst.execute("PRAGMA user_version").fetchone()[0]
-                if app == 0x43554C54 and version == 1:
-                    raise ValueError("Run scripts/upgrade-db.R in Cultr 5 on a standalone Cultr 4 backup first.")
-                if app != 0x43554C54 or version != 2:
+                if app == 0x43554C54 and version == 2:
+                    raise ValueError("Run scripts/upgrade-db.R in Cultr 6 on a standalone Cultr 5 backup first.")
+                if app != 0x43554C54 or version != 3:
                     raise ValueError("Unsupported Cultr database format.")
                 if not dst.execute("SELECT version FROM change_state WHERE singleton=1").fetchone():
                     raise ValueError("Missing Cultr change counter.")

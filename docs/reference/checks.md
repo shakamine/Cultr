@@ -11,20 +11,20 @@ node tests/ai_history.mjs
 
 The R runner prints each filename, restores `CULTR_TZ` after each file and stops at the first failure. Pass one or more files to run a subset, for example `Rscript --vanilla tests/run.R tests/test_quick_entry.R tests/test_history_plan.R`.
 
-The full suite includes `tests/test_upgrade.R`. This test uses unmodified Cultr 4.4.0 from Git history to create disposable data and verify rollback. Run it from a full checkout. The [Cultr 5 converter](upgrade.md) itself needs only the configured release and a standalone backup. The conversion and copy checks need a temporary directory on a filesystem that permits hard links. Set `PYTHON` to your Python 3 executable if needed.
+The full suite includes `tests/test_upgrade.R`. It uses Cultr 5.7.0 at `034d66e` from Git history to generate records with the retired observation fields and verify rollback. Run it from a full checkout. The [Cultr 6 converter](upgrade.md) itself needs only the configured release and a standalone Cultr 5 backup. The conversion and copy checks need a temporary directory on a filesystem that permits hard links. Set `PYTHON` to your Python 3 executable if needed.
 
 ## Container image
 
 From the project root with Docker Engine and Buildx on Linux AMD64, build the [image](../../Dockerfile) and run its [offline check](../../tests/image.sh). The build downloads dependencies. The check creates disposable containers and two new Docker volumes. It uses no external network, published ports, host data or model service.
 
 ```sh
-docker build --platform linux/amd64 -t cultr:local .
-bash tests/image.sh cultr:local
+docker build --platform linux/amd64 -t cultr:6 .
+bash tests/image.sh cultr:6
 ```
 
 The [probe](../../tests/image.R) checks non-root startup, locked packages, Shiny, MCP, SQLite, disabled Ask Cultr and clean shutdown. It compares demo records, backup files, the catalog and synthetic AI preferences after container replacement and restart. A second instance uses a different port, time zone and allowed origin. It receives only a standalone snapshot, restores it and rolls back from its own safety backup.
 
-To rehearse a same-format update between two locally built images, pass the earlier image as the second argument, for example `bash tests/image.sh cultr:local cultr:previous`. The earlier image creates the data. The first argument selects the image that reopens and restores it. Both images must use the same database format and image layout.
+To rehearse a same-format update between two locally built images, pass the earlier image as the second argument, for example `bash tests/image.sh cultr:6 cultr:previous`. The earlier image creates the data. The first argument selects the image that reopens and restores it. Both images must use the same database format and image layout.
 
 ### Local image inventory
 

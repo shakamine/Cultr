@@ -4,18 +4,20 @@ Build the Docker image (beta) locally from the [Dockerfile](../../Dockerfile). C
 
 ## Local start
 
-From the [repository root](../../README.md#setup), build the image and give it the local tag `cultr:local`. The build downloads dependencies. Startup works offline.
+**Upgrading from Cultr 5?** [Convert a backup](upgrade.md#using-docker) before starting a container. Keep the original image tag and volume for rollback.
+
+From the [repository root](../../README.md#setup), build the image and give it the local tag `cultr:6`. The build downloads dependencies. Startup works offline.
 
 ```sh
-docker build --platform linux/amd64 -t cultr:local .
-docker run --rm -p 127.0.0.1:4317:4317 -v cultr-data:/data cultr:local
+docker build --platform linux/amd64 -t cultr:6 .
+docker run --rm -p 127.0.0.1:4317:4317 -v cultr-v6-data:/data cultr:6
 ```
 
 [Current cultures](http://127.0.0.1:4317/) should load with an empty list on a new volume. Check the lab time zone under **Options**. The [MCP endpoint](mcp.md) shares the same port at `http://127.0.0.1:4317/mcp`. Both interfaces can change records. Cultr has no built-in login. The example publishes the port only on this computer.
 
 ## Data and updates
 
-The named volume `cultr-data` survives container removal. Reuse it for the same logbook. Use a different, empty volume for a demo.
+The named volume `cultr-v6-data` survives container removal. Reuse it for the same logbook. Use a different, empty volume for a demo.
 
 **Keep the database inside a persistent mount.** For a custom filename, add `-e CULTR_DB=/data/lab.sqlite` to the example above. With `--rm`, stopping the container deletes any records, local backups and AI preferences stored outside persistent mounts.
 
@@ -27,7 +29,9 @@ The process runs as `cultr` (UID and GID 10001). If mounting an existing folder,
 | `/data/cultr.sqlite.backups/` | Backup generations, catalog and automatic backup settings |
 | `/data/cultr.sqlite.ai.sqlite` | Optional shared model and profile preferences |
 
-Before updating, download a standalone backup from **Options → Backup & restore**. Stop the old container before starting its replacement with the same volume and `CULTR_DB` path. A [standalone restore](recovery.md#preserve-backup-history-and-ai-settings) keeps the receiving instance's backup history and AI preferences. For a Cultr 4 database, [convert a backup first](upgrade.md).
+Before updating, download a standalone backup from **Options → Backup & restore**. For a Cultr 5 database, [convert the backup into a new volume](upgrade.md#using-docker) before starting Cultr 6. Keep the old volume and image for rollback.
+
+For updates within the same schema, stop the old container before starting its replacement with the same volume and `CULTR_DB` path. A [standalone restore](recovery.md#preserve-backup-history-and-ai-settings) keeps the receiving instance's backup history and AI preferences.
 
 ## Settings
 

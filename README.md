@@ -131,7 +131,9 @@ This sample reply uses a mock API and fictional [demo](#demo) records. Use the H
 
 ## Setup
 
-**Upgrading from Cultr 4?** Use the [offline converter included in Cultr 5](docs/reference/upgrade.md) to create a new database from a standalone backup. Keep the original for rollback.
+**New installation?** Cultr 6 creates an empty database on first use.
+
+**Upgrading from Cultr 5?** [Convert a standalone backup](docs/reference/upgrade.md) before starting Cultr 6 with your data. Keep the original for rollback. The converter removes three retired observation fields.
 
 Use Firefox 121+, Google Chrome 117+, Microsoft Edge 117+ or Safari 17.4+.
 

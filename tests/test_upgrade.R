@@ -1,4 +1,4 @@
-# Run from a full checkout, with the 4.4.0 commit in its Git history.
+# Run from a full checkout, with the 5.7.0 commit in its Git history.
 source("scripts/library.R")
 use_cultr_library()
 source("src/load.R")
@@ -13,25 +13,24 @@ test_upgrade <- function() {
 
   converter <- new.env(parent=parent.env(globalenv()))
   sys.source("scripts/upgrade-db.R",envir=converter)
-  stopifnot(startsWith(converter$cultr_version,"5."),converter$schema_version==2L,schema_version==2L)
+  stopifnot(startsWith(converter$cultr_version,"6."),converter$schema_version==3L,schema_version==3L)
 
-  # Only the fixture and rollback checks run against the original 4.4.0 code.
-  base <- "b67bd47e46e315b2612ab2f9187f21369bdc1f022b37ee5fe71a2752b6bd1422"
+  # This 5.7.0 revision still accepts all three retired fields and plan counts.
+  base <- "034d66e6a1571a6c1391083844ab14de619f3175d386ec33247e87ef373b934d"
   zip <- file.path(root,"source.zip")
   if (system2("git",c("archive","--format=zip","-o",shQuote(zip),base,"src"))!=0L)
-    stop("The upgrade test needs the Cultr 4.4.0 commit in the local Git history.")
-  release <- file.path(root,"4.4.0")
+    stop("The upgrade test needs the Cultr 5.7.0 commit in the local Git history.")
+  release <- file.path(root,"5.7.0")
   utils::unzip(zip,exdir=release)
   checkout <- setwd(release)
   on.exit(setwd(checkout),add=TRUE,after=FALSE)
   old <- new.env(parent=parent.env(globalenv()))
   sys.source("src/load.R",envir=old)
-  stopifnot(old$cultr_version=="4.4.0",old$schema_version==1L)
+  stopifnot(old$cultr_version=="5.7.0",old$schema_version==2L)
 
   live <- file.path(root,"original.sqlite")
-  input <- file.path(root,"backup 4.sqlite")
-  legacy <- file.path(root,"legacy.sqlite")
-  output <- file.path(root,"converted 5.sqlite")
+  input <- file.path(root,"backup 5.sqlite")
+  output <- file.path(root,"converted 6.sqlite")
   old$create_demo(live)
   db <- old$open_database(live)
   context <- list(channel="mcp",client="Conversion test")
@@ -59,38 +58,44 @@ test_upgrade <- function() {
   save("end",group_id=child,occurred_at=at,quantity=1L)
   old$commit_archive(db,old$archive_candidates(db),child)
   stopifnot(old$read_detail(db,transfer$event_id)$children[[1]]$label!="archived")
+  culture <- save("register_group",label="Suspension",quantity=3L,cell_line_id=line,vessel_id=dish,
+                  culture_mode="suspension",volume_per_vessel_ml=2,started_on="2026-01-01")$entity_id
+  plans <- old$plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="observe",day=at,group_id=culture),
+    list(kind="observe",day="2026-01-03",group_id=culture,amounts=list(sampled_quantity=2L)))))$ids
+  reading <- save("observe",group_id=culture,occurred_at=at,live_cells_ml=12500,volume_per_vessel_ml=2,
+                  viability_pct=90,note="Original note",scope="group_estimate",sampled_quantity=2L)
+  save("correct",group_id=culture,event_id=reading$event_id,field="value_basis",replacement_text="measured")
+  save("correct",group_id=culture,event_id=reading$event_id,field="live_cells_ml",replacement_value=14000)
+  old$plan_write(db,list(op="link",id=plans[[1]],revision=1L,event_id=reading$event_id))
+  stopifnot(identical(old$plan_item(db,plans[[2]])$amounts$sampled_quantity,2L))
   execute(db,"INSERT INTO counter_presets VALUES ('Old',1,2,NULL)")
   execute(db,"UPDATE events SET rowid=1000 WHERE rowid=(SELECT max(rowid) FROM events)")
   receipt <- query(db,"SELECT draft_id FROM operation_results WHERE request_id=?",transfer$request_id)$draft_id
 
-  # Both conversions must reproduce every committed row and drop the pending preview.
+  # Compare all committed data including history, receipts, row IDs and plan links.
   tables <- query(db,"SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name")$name
   expected <- setNames(lapply(tables,function(table)
     query(db,paste("SELECT rowid AS position_id,* FROM",table,"ORDER BY rowid"))),tables)
+  retired <- c("scope","sampled_quantity","value_basis")
+  stopifnot(all(retired %in% names(expected$observations)))
+  expected$observations[retired] <- NULL
   pending <- draft("observe",group_id=transfer$entity_id,occurred_at=at,confluence_pct=3)
   old$backup_copy(db,input,old$backup_revision(db))
   DBI::dbDisconnect(db)
   setwd(checkout)
 
-  # Simulate missing pre-release recipient IDs on a second copy only.
-  stopifnot(file.copy(input,legacy))
-  db <- DBI::dbConnect(RSQLite::SQLite(),legacy)
-  execute(db,"UPDATE event_details SET detail_json=json_remove(detail_json,
-    '$.changes.rename.recipient_id') WHERE event_id=?",transfer$event_id)
-  execute(db,"UPDATE voided_records SET record_json=json_remove(record_json,
-    '$.details.changes.rename.recipient_id') WHERE id=?",removed$event_id)
-  DBI::dbDisconnect(db)
-  fingerprint <- tools::sha256sum(c(input,legacy))
+  fingerprint <- tools::sha256sum(input)
   reject <- function(expr,pattern) {
     error <- tryCatch(force(expr),error=identity)
     stopifnot(inherits(error,"error"),grepl(pattern,conditionMessage(error),fixed=TRUE))
   }
 
-  # Invalid backups, ambiguous receipts, journals and an interrupted import
+  # Invalid backups, journals and an interrupted import
   # must never publish a partial destination or change the input.
   bad <- file.path(root,"bad.sqlite")
   invalid <- function(sql,pattern,...) {
-    stopifnot(file.copy(legacy,bad,overwrite=TRUE))
+    stopifnot(file.copy(input,bad,overwrite=TRUE))
     edit <- DBI::dbConnect(RSQLite::SQLite(),bad)
     execute(edit,sql,...)
     DBI::dbDisconnect(edit)
@@ -99,15 +104,11 @@ test_upgrade <- function() {
     stopifnot(!file.exists(output),identical(hash,tools::sha256sum(bad)))
   }
   invalid("PRAGMA application_id=0","Unsupported")
+  invalid("PRAGMA user_version=1","Unsupported")
   invalid("PRAGMA user_version=88","Unsupported")
   invalid("DROP INDEX expiring_drafts","Incompatible")
   invalid("UPDATE event_details SET detail_json='{'","Invalid JSON")
   invalid("UPDATE events SET group_id='missing' WHERE id=?","missing data",transfer$event_id)
-  invalid("DELETE FROM operation_results WHERE request_id=?","original label recipient",transfer$request_id)
-  invalid("UPDATE operation_results SET result_json=json_remove(result_json,'$.children[0].group_id')
-    WHERE request_id=?","original label recipient",transfer$request_id)
-  invalid("UPDATE operation_results SET result_json=json_insert(result_json,'$.children[#]',
-    json_extract(result_json,'$.children[0]')) WHERE request_id=?","original label recipient",transfer$request_id)
   invalid("PRAGMA journal_mode=WAL","WAL")
   reject(converter$convert_backup(input,input),"new destination")
   journal <- paste0(input,"-journal")
@@ -131,9 +132,7 @@ test_upgrade <- function() {
   rscript <- file.path(R.home("bin"),"Rscript")
   stopifnot(system2(rscript,c("--vanilla","scripts/upgrade-db.R",shQuote(input),shQuote(output)))==0L,
             system2(rscript,c("--vanilla","scripts/check-db.R",shQuote(output)))==0L)
-  repaired <- file.path(root,"repaired.sqlite")
-  converter$convert_backup(legacy,repaired)
-  stopifnot(identical(fingerprint,tools::sha256sum(c(input,legacy))))
+  stopifnot(identical(fingerprint,tools::sha256sum(input)))
   reject(converter$convert_backup(output,file.path(root,"again.sqlite")),"Unsupported")
 
   setwd(release)
@@ -142,28 +141,38 @@ test_upgrade <- function() {
   stopifnot(old$backup_check(original),old$change_version(original)==expected$change_state$version,
             nrow(query(original,"SELECT 1 FROM operation_drafts WHERE id=?",pending))==1L)
   DBI::dbDisconnect(original)
+  rollback <- file.path(root,"rollback.sqlite")
+  stopifnot(file.copy(input,rollback))
+  restored <- old$open_database(rollback)
+  stopifnot(old$backup_check(restored),
+            identical(old$plan_item(restored,plans[[2]])$amounts$sampled_quantity,2L),
+            identical(query(restored,"SELECT sampled_quantity FROM observations WHERE event_id=?",reading$event_id)[[1]],2L))
+  DBI::dbDisconnect(restored)
 
   setwd(checkout)
   reject(open_database(input),"scripts/upgrade-db.R")
-  stopifnot(identical(fingerprint,tools::sha256sum(c(input,legacy))))
+  stopifnot(identical(fingerprint,tools::sha256sum(input)))
   db <- open_database(output)
   on.exit(DBI::dbDisconnect(db),add=TRUE,after=FALSE)
-  fixed <- open_database(repaired)
-  on.exit(DBI::dbDisconnect(fixed),add=TRUE,after=FALSE)
   fresh <- open_database(file.path(root,"fresh.sqlite"))
   on.exit(DBI::dbDisconnect(fresh),add=TRUE,after=FALSE)
+  check_reading <- function(db) {
+    record <- read_history_record(db,reading$event_id)
+    linked <- plan_item(db,plans[[1]])
+    stopifnot(identical(record$occurred_at,at),identical(record$target_quantity,3L),
+              identical(record$note,"Original note"),isTRUE(record$live_cells_ml==14000),
+              isTRUE(record$volume_per_vessel_ml==2),isTRUE(record$viability_pct==90),
+              !any(retired %in% names(record)),identical(linked$event_id,reading$event_id),
+              identical(linked$status,"completed"),is.null(plan_item(db,plans[[2]])$amounts))
+  }
   stopifnot(identical(restore_schema(db),restore_schema(fresh)),backup_check(db),
-            !nrow(query(db,"SELECT 1 FROM culture_groups WHERE culture_mode!='adherent'
-                              OR volume_per_vessel_ml IS NOT NULL")),
-            !nrow(query(db,"SELECT 1 FROM frozen_stocks WHERE culture_mode!='adherent'")),
-            !nrow(query(db,"SELECT 1 FROM observations WHERE confluence_pct IS NULL
-                              OR volume_per_vessel_ml IS NOT NULL OR live_cells_ml IS NOT NULL")),
+            !any(retired %in% DBI::dbListFields(db,"observations")),
             nrow(query(db,"SELECT 1 FROM effective_observations
                           WHERE confluence_pct=0 AND effective_pct=24"))==2L)
-  for (converted in list(db,fixed)) for (table in tables) {
-    actual <- query(converted,paste("SELECT rowid AS position_id,* FROM",table,"ORDER BY rowid"))
-    if (!identical(expected[[table]],actual[names(expected[[table]])]))
-      stop("Changed rows in ",table)
+  check_reading(db)
+  for (table in tables) {
+    actual <- query(db,paste("SELECT rowid AS position_id,* FROM",table,"ORDER BY rowid"))
+    if (!identical(expected[[table]],actual)) stop("Changed rows in ",table)
   }
   revision <- backup_revision(db)
   stopifnot(identical(commit_operation(db,receipt,transfer$request_id,context),transfer),
@@ -174,12 +183,20 @@ test_upgrade <- function() {
   snapshot <- backup_path(store,backup$id)
   target <- backup_store(fresh)
   reject(backup_preview(target,input),"scripts/upgrade-db.R")
-  stopifnot(identical(fingerprint,tools::sha256sum(c(input,legacy))))
+  stopifnot(identical(fingerprint,tools::sha256sum(input)))
   backup_restore(target,backup_preview(target,snapshot))
   stopifnot(backup_check(fresh),identical(backup_revision(fresh),revision),
             identical(commit_operation(fresh,receipt,transfer$request_id,context),transfer),
             identical(query(fresh,"SELECT rowid AS position_id,* FROM events ORDER BY rowid"),expected$events))
-  cat("PASS: 4.4.0 to",converter$cultr_version,"conversion, refusal and rollback, exact rows, replay and restore.\n")
+  check_reading(fresh)
+  edit <- preview_operation(fresh,list(kind="correct",group_id=culture,event_id=reading$event_id,
+                                       field="note",replacement_note="Edited after upgrade"))
+  commit_operation(fresh,edit$draft_id,new_id(fresh),context)
+  stopifnot(identical(read_history_record(fresh,reading$event_id)$note,"Edited after upgrade"))
+  commit_void(fresh,preview_void(fresh,reading$event_id))
+  stopifnot(identical(plan_item(fresh,plans[[1]])$status,"pending"),backup_check(fresh),
+            identical(fingerprint,tools::sha256sum(input)))
+  cat("PASS: 5.7.0 to",converter$cultr_version,"conversion, refusal and rollback, exact rows, replay and restore.\n")
 }
 
 test_upgrade()

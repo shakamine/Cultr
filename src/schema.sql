@@ -79,9 +79,6 @@ CREATE TABLE group_relations (
 ) STRICT;
 CREATE TABLE observations (
   event_id TEXT PRIMARY KEY REFERENCES events(id), confluence_pct REAL CHECK(confluence_pct BETWEEN 0 AND 100),
-  scope TEXT NOT NULL CHECK(scope IN ('representative','group_estimate')),
-  sampled_quantity INTEGER CHECK(sampled_quantity > 0),
-  value_basis TEXT NOT NULL CHECK(value_basis IN ('estimate','measured')),
   live_cells_ml REAL CHECK(live_cells_ml>=0),
   volume_per_vessel_ml REAL CHECK(volume_per_vessel_ml IS NULL OR (volume_per_vessel_ml>0 AND live_cells_ml IS NOT NULL)),
   CHECK((confluence_pct IS NULL) != (live_cells_ml IS NULL))
