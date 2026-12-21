@@ -19,8 +19,9 @@ test_help <- function() {
             all(c("corrections","passage-number") %in% names(guide$history$topics)))
   stopifnot(all(c("note","void","plan-from-history") %in% keys))
   html <- as.character(help_page())
+  links <- regmatches(html,gregexpr('data-help-go="[^"]*"',html))[[1]]
+  stopifnot(setequal(links,sprintf('data-help-go="%s"',keys)))
   for (key in keys) {
-    stopifnot(grepl(sprintf('data-help-go="%s"',key),html,fixed=TRUE))
     id <- if (key %in% names(guide)) "help_chapter_" else "help_topic_"
     stopifnot(grepl(sprintf('id="%s%s"',id,key),html,fixed=TRUE))
   }

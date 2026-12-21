@@ -104,9 +104,9 @@ For one group with an active target, show the target, Day 0 and three **Copy** o
 - Keep corrections, void reasons, backup recovery and independent plan assignment available. Do not hide consequential warnings to shorten a flow. Avoid automatic writes, persistent browser drafts and new telemetry for this review.
 - Defer AI-assisted writes, browser Back/Forward and other [pending work](roadmap.md#pending-work) unless selected separately. Keep Docker, Ask Cultr and suspension features usable without making them prerequisites.
 
-## How to choose for M26
+## M26 acceptance criteria
 
-Compare each batch on a phone and a desktop using fictional records. Count deliberate selections, screen changes, repeated typing and avoidable scrolling. Include a correction after Save. Use existing tests where possible.
+The [M26 verification record](../verification.md#m26-workflow-checks) compares both builds using fictional records at phone and desktop widths. Check deliberate selections, screen changes, repeated typing and avoidable scrolling. Include a correction after Save. Use existing tests where possible.
 
 1. Start empty, then repeat with one prerequisite missing, a populated but inactive logbook and a search with no matches.
 2. Record different observations for two groups, Feed for only one and nothing for a third. Repeat with a suspension entry, an explicitly selected note, a scheduled observation, a changed date, a failed save and cancellation. Check exactly which events and links were saved.

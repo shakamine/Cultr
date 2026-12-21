@@ -39,6 +39,10 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   await click('help_open');
   await checkHelp('cultures');
   assert.equal(await page.locator('#help_back').innerText(),'Current cultures');
+  await chapter('start').click();
+  await followLink('cultures','observe');
+  await chapter('start').click();
+  await followLink('plans','plan-from-history');
   await chapter('ask').click();
   await chapter('ai-server').click();
   await checkHelp('ask','ai-server');

@@ -1,6 +1,6 @@
 # Set up an OpenAI-compatible API for Ask Cultr
 
-Ask Cultr runs on the computer hosting Shiny. The **server operator** sets the API address and credentials. Anyone using the logbook can then [add a model in Cultr](#3-add-and-test-a-model). If **Options → AI settings** is already visible, start there.
+Ask Cultr (beta) runs on the computer hosting Shiny. The **server operator** sets the API address and credentials. Anyone using the logbook can then [add a model in Cultr](#3-add-and-test-a-model). If **Options → AI settings** is already visible, start there.
 
 You need a running endpoint, a model ID and, if required, a bearer key. The model must support **Chat Completions with function calling**. Cultr sends a question, runs the model's requested read tools and returns the results to the model for its answer. A text-only connection test checks just the first exchange.
 
@@ -125,7 +125,7 @@ A model may receive your question, page identifiers, recent conversation and rec
 
 Start with a single manual model or assign a **Primary model** to **Quick**, **Standard** or **Deep**. These are editable names. Each profile can have one different **Fallback model**. Leave it at **None** to disable automatic switching. Save the profile and optionally choose it as the **Shared default**.
 
-After a timeout, temporary connection failure, rate limit or service outage, a successful fallback stays active for that profile in the current session. The default interval is 15 minutes, adjustable from 1 to 1,440. The next request after expiry tries the primary again. **Retry primary** in AI settings tests it immediately. A rejected key, invalid request or oversized prompt does not trigger fallback.
+After a timeout, temporary connection failure, rate limit or service outage, a successful fallback stays active for that profile in the current session. The default interval is 15 minutes, adjustable from 1 to 1,440. The next request after expiry tries the primary again. **Retry primary** immediately repeats the profile's last test on the primary model. It runs **Test connection** if there was no previous test. A rejected key, invalid request or oversized prompt does not trigger fallback.
 
 Model and profile changes are shared by everyone using the same database. They live in `<CULTR_DB>.ai.sqlite`, separately from logbook backups and resets. Each browser remembers its choice, including **Shared default**. With no saved choice, Ask Cultr selects the profile named **Quick** if available. Otherwise it uses the shared default if configured. **Try another model** affects one answer only. Chat history belongs to the browser and app address.
 

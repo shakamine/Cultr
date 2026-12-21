@@ -212,6 +212,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitText('#retained_label_status','available');
   await fill('dest_1_label','Fixture B');
   await fill('dest_1_quantity','6');
+  const plannedItem = await value('#planned_choice');
   await page.locator('#dest_1_label_status:not(:empty)').waitFor({state:'attached'});
   await tap('#use_planned');
   await waitValue('#dest_2_label','Fixture A');
@@ -220,6 +221,14 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   assert.equal(await value('#dest_1_quantity'),'6');
   assert.equal(await value('#dest_2_quantity'),'3');
   assert.equal(await value('#dest_2_ratio'),'7');
+  // Removing the added destination keeps the original entry and exact plan revision.
+  await tap('#destination_tabs a[data-value="2"]');
+  await click('remove_output');
+  await page.locator('#dest_2_label').waitFor({state:'detached'});
+  assert.equal(await value('#dest_1_label'),'Fixture B');
+  assert.equal(await value('#dest_1_quantity'),'6');
+  assert.equal(await value('#dest_1_cells'),'9,100');
+  assert.equal(await value('#planned_choice'),plannedItem);
   await dismiss();
 
   // Keep an unrelated named tab intact. Use the blank tab for A and append B.
