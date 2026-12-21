@@ -54,11 +54,9 @@ lineage_event_label <- function(e,stocks,zone,details=FALSE) {
   action <- if (e$kind=="passage") "Freeze & Passage" else lineage_kind(e$kind)
   header <- paste(local_time(e$occurred_at,zone),action,sep=" · ")
   if (e$kind=="observe") {
-    scope <- paste0(gsub("_"," ",e$scope),
-      if (!is.null(e$sampled_quantity)) paste(" ·",e$sampled_quantity,"sampled"))
     return(tagList(header," · ",observation_reading(e$confluence_pct,e$live_cells_ml),
       if (details && !is.null(e$volume_per_vessel_ml)) tagList(paste0(" · ",e$volume_per_vessel_ml," mL/vessel · "),
-        cell_count(e$total_live_cells)," total")," · ",scope))
+        cell_count(e$total_live_cells)," total")))
   }
   value <- switch(e$kind,
     feed=e$medium %||% "Medium unknown",

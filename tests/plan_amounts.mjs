@@ -84,6 +84,9 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   // Direct entry from the group can read the matching plan without completing it.
   await click('action_freeze');
   await waitText('.plan-transfer-summary','5,600');
+  assert.equal(await page.locator('.plan-transfer select').count(),0);
+  assert.match(await page.locator('.plan-transfer-detail').innerText(),/G01.*Freeze/);
+  assert.equal(await value('#vials'),'1','Copying still requires As planned');
   await fill('vial_mode','wells');
   await tap('#use_planned');
   await waitValue('#vial_mode input:checked','cells');

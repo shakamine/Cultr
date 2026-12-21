@@ -536,12 +536,8 @@ $(function () {
     feeds.querySelector('input').checked=settings.feed;
     const included=axis==='calendar'?series:series.filter(hasStart);
     if (density) key.replaceChildren(el('span','cm-seed','Seeding'),el('span','cm-passage','Passage'));
-    else {
-      const seeded=included.some(hasSeed);
-      const estimates=seeded && included.some(g=>g.event_ids.some(id=>hasReading(id) && events.get(id).value_basis!=='measured'));
-      key.replaceChildren(el('span','cm-measured','Measured'),
-        el('span','cm-estimate',seeded?(estimates?'Seeding / estimate':'Seeding density'):'Estimate'));
-    }
+    else key.replaceChildren(el('span','cm-observation','Observation'),
+      ...(included.some(hasSeed)?[el('span','cm-seed','Seeding density')]:[]));
     const hidden=axis==='calendar'?[]:series.filter(g=>!hasStart(g));
     message.replaceChildren();
     if (!hasStart(ref)) message.textContent='Calendar view · The reference has no recorded start.';

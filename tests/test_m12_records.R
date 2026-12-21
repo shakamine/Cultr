@@ -38,14 +38,17 @@ test_group_records <- function() {
   reject(observe(confluence_pct=20,scope="unsupported"))
   reject(observe(confluence_pct=20,sampled_quantity=5L))
   obs <- observe(confluence_pct=0,note="Checked")
-  stopifnot(!length(obs$warnings),obs$operation$scope=="representative",
-            obs$operation$value_basis=="estimate",is.null(obs$operation$sampled_quantity))
+  retired <- c("scope","sampled_quantity","value_basis")
+  stopifnot(!length(obs$warnings),!any(retired %in% names(obs$operation)))
+  for (kind in c("observe","feed","treat"))
+    stopifnot(!any(retired %in% names(operation_schemas[[kind]]$properties)))
+  stopifnot(!any(retired %in% names(edit_labels)))
   saved <- commit(obs)
   first <- event(saved$event_id)
   stopifnot(is.null(first$sampled_quantity),first$target_quantity==4L,
             first$confluence_pct==0,first$note=="Checked")
-  second <- commit(observe(confluence_pct=25,scope="group_estimate",sampled_quantity=3L,value_basis="measured"))
-  stopifnot(current()$last_sampled_quantity==3L,current()$last_value_basis=="measured",
+  second <- commit(observe(confluence_pct=25))
+  stopifnot(!any(paste0("last_",retired) %in% names(current())),
             identical(observed(),c(first$id,second$event_id)))
 
   # Clearing a slider omits the field entirely, including after selecting 0%.
@@ -53,9 +56,8 @@ test_group_records <- function() {
     f <- list(kind=kind,group=list(id=group))
     input <- list(performed_day=as.Date(day),performed_mode="day",confluence_pct=0,
       medium="Routine",treatment="Repeat",performed_by="User",note="Kept")
-    if (kind=="feed") input$sampled_quantity <- 2L
     op <- form_operation(f,input,zone)
-    stopifnot(identical(op$confluence_pct,0),identical(op$sampled_quantity,input$sampled_quantity))
+    stopifnot(identical(op$confluence_pct,0),!any(retired %in% names(op)))
     input$confluence_pct <- NULL
     op <- form_operation(f,input,zone)
     d <- call("preview_operation",operation=op)
@@ -67,10 +69,8 @@ test_group_records <- function() {
   reject(draft("feed",group_id=group,occurred_at=day,confluence_pct=101))
   reject(draft("feed",group_id=group,occurred_at=day,sampled_quantity=1L))
   reject(draft("feed",group_id=group,occurred_at=day,confluence_pct=0,sampled_quantity=5L))
-  paired <- draft("feed",group_id=group,occurred_at=day,confluence_pct=0,
-                  scope="group_estimate",sampled_quantity=3L,value_basis="measured")
-  stopifnot(paired$observation$scope=="group_estimate",paired$observation$sampled_quantity==3L,
-            paired$observation$value_basis=="measured")
+  paired <- draft("feed",group_id=group,occurred_at=day,confluence_pct=0)
+  stopifnot(paired$observation$confluence_pct==0,!any(retired %in% names(paired$observation)))
   reject(draft("treat",group_id=group,occurred_at=day,treatment=" ",confluence_pct=30))
   pair <- function() draft("feed",group_id=group,occurred_at=timed,medium="Later",
     confluence_pct=0,note="Primary only",performed_by="User")
@@ -149,4 +149,4 @@ test_group_records <- function() {
 }
 
 test_group_records()
-cat("PASS: standalone notes, observation defaults, atomic Feed/Treat pairs and schedule links.\n")
+cat("PASS: standalone notes, observation fields, atomic Feed/Treat pairs and schedule links.\n")

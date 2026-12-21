@@ -2,7 +2,8 @@
 // order is reversed. Discard records withdrawn by another session.
 (() => {
   const selections = new Map();
-  const key = (id,source) => (source ? 'source:' : 'main:') + id;
+  // Reusing one candidate for two different Compare references is two drafts.
+  const key = (id,source,reference) => (source ? 'source:'+(reference || '')+':' : 'main:') + id;
   const {dayNumber,add,dayText} = window.cultrDates;
   // The same lab dates drive the day headings and the dates in the draft.
   // Use UTC midnight for arithmetic across daylight-saving changes.
@@ -30,13 +31,20 @@
   window.cultrHistoryPlan = (panel, updateHistory) => {
     const group = panel.dataset.historyId;
     const source = !!panel.closest('#source_records');
-    const id = key(group,source);
+    const id = key(group,source,panel.dataset.reuseTarget);
     const start = panel.querySelector('.history-plan-toggle');
     const close = panel.querySelector('.history-plan-close');
     const count = panel.querySelector('.history-selection-count');
     const review = panel.querySelector('.history-show-selected');
+    const selectMatches = panel.querySelector('.history-select-matches');
     const create = panel.querySelector('.history-create-schedule');
+    const shortcut = panel.querySelector('.history-plan-shortcut');
+    const changeTarget = shortcut.querySelector('.history-plan-change');
+    const day = shortcut.querySelector('input[type=date]');
+    const copy = Object.fromEntries(['amounts','time','notes'].map(name =>
+      [name,shortcut.querySelector('[id$="-copy-'+name+'"]')]));
     const boxes = Array.from(panel.querySelectorAll('.history-select'));
+    let filtered = false;
     start.disabled = !boxes.length;
     let plan = selections.get(id);
     if (panel.dataset.reuseTarget && boxes.length && !plan) {
@@ -68,15 +76,51 @@
         }
       }
     }
-    function updateCount() {
-      if (!plan) return;
-      const hidden = panel.querySelectorAll('.history-item[hidden] > .history-select:checked').length;
+    function updateShortcut(selected) {
+      const owners = new Set(selected.map(box=>box.closest('.history-item').dataset.eventGroup));
+      const target = owners.size===1 && !selected.some(box=>box.hasAttribute('data-branch')) &&
+        window.cultrPlanTarget(panel.dataset.reuseTarget || [...owners][0]);
+      shortcut.hidden = !target;
+      create.textContent = target ? 'Open new schedule' : 'Create schedule';
+      if (!target) return;
+      shortcut.dataset.target = target.id;
+      shortcut.querySelector('.history-plan-target strong').textContent = target.label +
+        (panel.dataset.reuseTarget ? ' · '+target.id.slice(0,8) : '');
+      plan.options ??= {start:target.today,amounts:true,time:false,notes:false};
+      day.value = plan.options.start ?? '';
+      for (const [key,input] of Object.entries(copy)) input.checked = plan.options[key];
+    }
+    shortcut.addEventListener('input',() => {
+      if (!plan?.options) return;
+      plan.options.start = day.value || null;
+      for (const [key,input] of Object.entries(copy)) plan.options[key] = input.checked;
+    });
+    const matches = () => boxes.filter(box=>!box.closest('.history-item').hidden);
+    function updateCount(hasFilter=filtered) {
+      filtered = hasFilter;
+      if (!plan) {
+        shortcut.hidden = true;
+        return;
+      }
+      const selected = boxes.filter(box=>box.checked);
+      const hidden = selected.filter(box=>box.closest('.history-item').hidden).length;
       const summary = plan.ids.size + ' selected' + (hidden ? ' · ' + hidden + ' hidden' : '');
       if (count.textContent !== summary) count.textContent = summary;
+      const found = filtered && !plan.review ? matches() : [];
+      selectMatches.hidden = found.length<2;
+      selectMatches.disabled = found.every(box=>box.checked);
+      selectMatches.textContent = 'Select matches ('+found.length+')';
       create.disabled = !plan.ids.size;
       review.hidden = !plan.ids.size;
       review.textContent = plan.review ? 'Back to history' : 'Show selected';
+      updateShortcut(selected);
     }
+    selectMatches.addEventListener('click', () => {
+      for (const box of matches()) plan.ids.add(box.value);
+      syncMode();
+      updateHeadings();
+      updateCount();
+    });
     start.addEventListener('click', () => {
       plan = {ids:new Set(), review:false};
       selections.set(id,plan);
@@ -107,22 +151,30 @@
       updateHistory();
       (plan.review ? review : close).focus();
     });
-    create.addEventListener('click', () => {
+    function open(change) {
       const ids = Array.from(plan.ids);
-      if (ids.length) Shiny.setInputValue('history_plan_pick',{group_id:group,source,ids},{priority:'event'});
-    });
+      if (!ids.length) return;
+      const pick = {group_id:group,source,ids,options:plan.options};
+      if (!shortcut.hidden) {
+        if (!day.reportValidity()) return;
+        if (!change) pick.target = shortcut.dataset.target;
+      }
+      Shiny.setInputValue('history_plan_pick',pick,{priority:'event'});
+    }
+    create.addEventListener('click', () => open(false));
+    changeTarget.addEventListener('click', () => open(true));
     syncMode();
     if (plan?.ids.size) updateHeadings();
     return {reviewedIds: () => plan?.review ? plan.ids : null, updateCount};
   };
   window.cultrHistoryPlan.hasSelection = () => [...selections.values()].some(plan => plan.ids.size > 0);
-  $(function () {
-    Shiny.addCustomMessageHandler('cultr-history-planned',({id,source}) => {
-      selections.delete(key(id,source));
-      for (const panel of document.querySelectorAll('.history-browser')) {
-        if (panel.dataset.historyId===id && !!panel.closest('#source_records')===source)
-          panel.querySelector('.history-plan-close').click();
-      }
-    });
-  });
+  // Canceling a draft leaves the checked records available for another try.
+  window.cultrHistoryPlan.saved = ({id,source,reference}) => {
+    const saved = key(id,source,reference);
+    selections.delete(saved);
+    for (const panel of document.querySelectorAll('.history-browser')) {
+      if (key(panel.dataset.historyId,!!panel.closest('#source_records'),panel.dataset.reuseTarget)===saved)
+        panel.querySelector('.history-plan-close').click();
+    }
+  };
 })();

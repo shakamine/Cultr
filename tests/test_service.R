@@ -38,8 +38,8 @@ passage <- list(kind="passage",group_id=id,occurred_at="2026-12-01",harvested=1L
 check_input(passage,"dose",'Destination "North".*Live cells per vessel.*greater than 0')
 passage$outputs[[1]]$mode <- "ratio"
 check_input(passage,"dose",'Destination "North".*Split ratio.*greater than 0')
-check_input(list(kind="correct",group_id=id,event_id=group$event_id,field="sampled_quantity",
-                 replacement_quantity=-1L),"replacement_quantity","Sampled quantity.*whole number from 1 to 1,000,000")
+check_input(list(kind="correct",group_id=id,event_id=group$event_id,field="quantity",
+                 replacement_quantity=-1L),"replacement_quantity","Vessel quantity.*whole number from 1 to 1,000,000")
 check_input(list(kind="register_vessel",name="Example",unit="dish",area_cm2=-1),
             "area_cm2","Culture area.*greater than 0")
 criteria <- list(group_id = id)
@@ -62,12 +62,12 @@ code_is("VALIDATION_ERROR", call_tool("get_reference_data", list(unknown = "X"))
 code_is("CONFLICT", pre("register_cell_line", fixture$cell_line))
 rows <- call_tool("list_cultures", list(search = "example"))$cultures
 stopifnot(length(rows) == 1L, rows[[1]]$quantity == 5L, rows[[1]]$revision == 3L,
-          rows[[1]]$last_scope == "representative", rows[[1]]$last_confluence_pct == 60,
+          is.null(rows[[1]]$last_scope), rows[[1]]$last_confluence_pct == 60,
           rows[[1]]$start_precision == "date", is.null(rows[[1]]$started_at), is.null(rows[[1]]$passage))
 events <- call_tool("get_culture_history", criteria)$events
 stopifnot(length(events) == 3L)
 ob <- Filter(function(e) e$kind == "observe", events)[[1]]
-stopifnot(ob$sampled_quantity == 1L, ob$target_quantity == 5L, ob$channel == "mcp",
+stopifnot(!any(c("sampled_quantity","scope","value_basis") %in% names(ob)), ob$target_quantity == 5L, ob$channel == "mcp",
           ob$confluence_pct == 60, ob$revision_before == 1L)
 # Simulate a failure after mutating the group. Everything, including the audit receipt, must roll back.
 before <- change_version(db)

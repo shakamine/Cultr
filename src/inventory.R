@@ -1,4 +1,4 @@
-inventory_fields <- c("quantity","source_quantities","destination_quantities","vials","passage","sampled_quantity")
+inventory_fields <- c("quantity","source_quantities","destination_quantities","vials","passage")
 
 inventory_action <- function(kind,label,at) {
   sprintf("%s (%s)",time_action(kind,label),local_time(at,display_zone(),disambiguate=TRUE))
@@ -138,8 +138,8 @@ reconcile_passage_amounts <- function(db,detail,impact) {
 # Membership changes follow insertion order even for backdated observations.
 later_inventory_records <- function(db,gid,position) {
   records(query(db,paste0("SELECT e.id,e.group_id,",record_kind_sql," AS kind,",record_action_sql," AS display_kind,
-      e.occurred_at,e.target_quantity,o.sampled_quantity,d.detail_json
-    FROM events e LEFT JOIN observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
+      e.occurred_at,e.target_quantity,d.detail_json
+    FROM events e LEFT JOIN event_details d ON d.event_id=e.id
     WHERE e.rowid>? AND e.kind!='correct' AND (e.group_id=? OR
     (e.kind='passage' AND EXISTS (SELECT 1 FROM group_relations r WHERE r.event_id=e.id AND r.parent_id=?)))
     ORDER BY e.rowid"),position,gid,gid))
@@ -173,9 +173,9 @@ adjust_group_inventory <- function(db,gid,delta,position,impact,allow_split_chan
     primary <- e$group_id==gid
     qty <- if (primary) e$target_quantity+delta
     if (primary) {
-      if (qty<1 || qty<(e$sampled_quantity %||% 0L)) {
+      if (qty<1) {
         needed <- switch(e$kind,passage=ch$sources[[1]]$harvested,split_group=max(1L,e$target_quantity-ch$remaining),
-                         ch$affected_units %||% e$sampled_quantity %||% 1L)
+                         ch$affected_units %||% 1L)
         conflict(needed,qty)
       }
       if (qty>1000000) invalid("quantity",sprintf("%s would have %d vessels. The limit is 1,000,000.",action(),qty))
@@ -282,10 +282,6 @@ reconcile_inventory <- function(db,changes,group_id) {
     invalid("quantity",inventory_limit(action,label,changes$target_at,available,entered))
   }
 
-  if (field=="sampled_quantity") {
-    if (!is.null(value) && value>target$qty) limit(value)
-    execute(db,"UPDATE observations SET sampled_quantity=? WHERE event_id=?",value,id)
-  }
   if (field=="quantity") {
     delta <- value-changes$previous
     if (kind %in% c("register_group","thaw")) {

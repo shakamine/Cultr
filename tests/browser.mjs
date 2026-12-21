@@ -144,7 +144,7 @@ await runBrowser(url, mode, async controls => {
     await fill('quantity','5');
     await direct();
     await selected('UI group');
-    await click('observe'); await fill('confluence_pct', '60'); await fill('sampled_quantity','1'); await direct();
+    await click('observe'); await fill('confluence_pct', '60'); await direct();
     await history('observe').filter({hasText:'60% confluence'}).waitFor();
     await click('feed'); await fill('medium', 'Browser feed'); await direct();
     await history('feed').filter({hasText:'Browser feed'}).waitFor();
@@ -201,7 +201,7 @@ await runBrowser(url, mode, async controls => {
     await closeRecord('commit');
     await until(text('7 × Revised dish'), 'updated group');
     await page.locator('.history-event summary').filter({hasText:'60% confluence'}).click();
-    await until(text('sampled out of 7') + ' && ' + text('Entry'), 'updated observation details');
+    await until(text('Entry'), 'updated observation details');
     await previewCorrection('register_group','edit_passage','3');
     await closeRecord('commit');
     await page.locator('#details .history-number').filter({hasText:'P3'}).waitFor();
@@ -324,13 +324,13 @@ await runBrowser(url, mode, async controls => {
     await openGroup('G01');
     await openEdit('observe');
     await fill('note','Reviewed reading');
-    await fill('edit_value_basis','measured');
+    await fill('performed_by','Reviewer');
     await fill('reason','Reviewed the log');
     await direct();
-    await history('observe').filter({hasText:'60% confluence (measured)'}).waitFor();
+    await history('observe').filter({hasText:'60% confluence'}).waitFor();
     const audit = await changes('observe');
     assert.match(audit,/Visual estimate\s*→\s*Reviewed reading/);
-    assert.match(audit,/estimate\s*→\s*measured/);
+    assert.match(audit,/Performed by\s*\(empty\)\s*→\s*Reviewer/);
     assert.match(audit,/Reviewed the log/);
     await click('action_passage');
     await fill('dest_1_label','G01');
@@ -509,6 +509,7 @@ await runBrowser(url, mode, async controls => {
 
     // A partial Freeze keeps the new group's filter until the last vessel goes.
     await click('back_to_cultures');
+    await fill('inventory','active');
     await click('new_group');
     await fill('label','Fixture group');
     await fill('quantity','2');
@@ -662,8 +663,7 @@ await runBrowser(url, mode, async controls => {
     await tap('.modal-footer [data-dismiss=modal]');
     await page.locator('#shiny-modal').waitFor({state:'detached'});
     await openEdit('observe');
-    await click('edit_sampled_quantity-limit');
-    assert.equal(await page.locator('#edit_sampled_quantity').inputValue(),'5');
+    assert.equal(await page.locator('#edit_sampled_quantity,#edit_scope,#edit_value_basis').count(),0);
   }
   if (mode === 'lifecycle') {
     await openGroup('G01');

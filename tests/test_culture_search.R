@@ -108,8 +108,7 @@ test_culture_search <- function() {
     stopifnot(identical(query(db,"SELECT group_id FROM events WHERE kind='note'")$group_id,target))
     reading <- query(db,"SELECT id FROM events WHERE kind='observe' AND group_id=?",target)$id
     session$setInputs(pick_correction=list(id=reading,source=FALSE))
-    session$setInputs(performed_day="2026-04-03",edit_scope="representative",
-                      edit_value_basis="estimate",note="")
+    session$setInputs(performed_day="2026-04-03",note="")
     session$setInputs(save_record=3)
     check_page("30%")
     session$setInputs(pick_correction=list(id=reading,source=FALSE))

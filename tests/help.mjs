@@ -110,19 +110,19 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   const group = await page.locator('#details .detail').getAttribute('data-group-id');
   const observation = page.locator('#details .history-event').filter({hasText:'60% confluence'});
   await observation.locator('summary').click();
-  const scope = observation.locator('.history-meta strong').filter({hasText:'Scope / quantity'});
-  await scope.hover();
+  const entry = observation.locator('.history-meta strong').filter({hasText:'Entry'});
+  await entry.hover();
   await page.waitForTimeout(300);
   assert.ok(await tooltip.isHidden());
   await page.mouse.move(1,1);
   await page.waitForTimeout(850);
   assert.ok(await tooltip.isHidden(),'leaving before the delay cancels the hint');
-  await scope.hover();
+  await entry.hover();
   await tooltip.waitFor({timeout:2000});
   assert.ok((await tooltip.innerText()).trim());
   assert.equal(await page.locator('#cultr_tooltip:visible, [role=tooltip]:visible').count(),1);
-  assert.ok(await scope.evaluate(el => !el.closest('[title]:not([title=""])')));
-  await screenshot('history-scope-hint');
+  assert.ok(await entry.evaluate(el => !el.closest('[title]:not([title=""])')));
+  await screenshot('history-entry-hint');
   await page.mouse.move(1,1);
   await tooltip.waitFor({state:'hidden'});
 
@@ -151,7 +151,7 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
   assert.equal(await page.locator('#search').inputValue(),'G01');
   assert.equal(await page.locator('#details .detail').getAttribute('data-group-id'),group);
   assert.ok(await page.locator('#details [data-history-order="asc"]').isVisible());
-  assert.ok(await scope.isVisible());
+  assert.ok(await entry.isVisible());
 
   await click('action_split_group');
   await set('#retained_label','Edited name');

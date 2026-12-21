@@ -4,7 +4,7 @@ $(function () {
   const value = el => el.type === 'radio' || el.type === 'checkbox' ? el.checked : el.value;
   function updateActions(form) {
     const saved = form.querySelectorAll('.destination:not(.added-destination),.split-row:not(.added-destination)');
-    const structural = form.querySelector('.added-destination, .edit-changed :is(#edit_quantity,#edit_vials,#edit_passage,#harvested,[id^="harvest_"],[id$="_quantity"]:not(#edit_sampled_quantity))');
+    const structural = form.querySelector('.added-destination, .edit-changed :is(#edit_quantity,#edit_vials,#edit_passage,#harvested,[id^="harvest_"],[id$="_quantity"])');
     const mode = form.querySelector('.thaw-edit #performed_mode');
     const thawDate = mode && (mode.matches('.edit-changed') || form.querySelector('#performed_day.edit-changed') ||
       (mode.open && mode.querySelector('.edit-changed #performed_clock')));

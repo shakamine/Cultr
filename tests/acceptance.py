@@ -80,17 +80,17 @@ def verify(base, full):
         assert g["quantity"] == 5 and g["last_confluence_pct"] == 60
         events = c.call("get_culture_history", group_id=g["id"])["events"]
         obs, = [e for e in events if e["kind"] == "observe"]
-        assert obs["scope"] == "representative" and obs["sampled_quantity"] == 1 and obs["channel"] == "mcp"
+        assert "scope" not in obs and "sampled_quantity" not in obs and obs["channel"] == "mcp"
         assert c.call("get_operation_result", request_id="fixture-observe")["status"] == "committed"
         if full:
             ui, = [r for r in rows if r["label"] == "UI group"]
             assert ui["quantity"] == 5 and ui["medium"] == "Browser feed"
             history = c.call("get_culture_history", group_id=ui["id"])["events"]
             other, = [e for e in history if e["kind"] == "observe"]
-            assert {k: other[k] for k in ("scope", "confluence_pct", "sampled_quantity", "target_quantity")} == {
-                k: obs[k] for k in ("scope", "confluence_pct", "sampled_quantity", "target_quantity")}
+            assert {k: other[k] for k in ("confluence_pct", "target_quantity")} == {
+                k: obs[k] for k in ("confluence_pct", "target_quantity")}
             assert other["channel"] == "shiny" and len(history) == 3
-    print("PASS: Codex discovery, five dishes, one representative observation, history and durable receipt.")
+    print("PASS: Codex discovery, five dishes, one observation, history and durable receipt.")
 
 
 def live_browser(base, group_id):

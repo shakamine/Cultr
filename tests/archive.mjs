@@ -91,6 +91,9 @@ await runBrowser(process.argv[2], 'archive', async ({page,click,set,tap,screensh
   await cancel();
   await page.locator('#show_archived').uncheck();
   await page.locator('#current_table .empty').waitFor();
+  assert.ok(await page.locator('#new_group').isHidden());
+  await set('#inventory','active');
+  assert.equal(await page.inputValue('#search'),'H01');
   await click('new_group');
   await set('#label','H01');
   await modal.locator('.label-status').filter({hasText:'Label available'}).waitFor();

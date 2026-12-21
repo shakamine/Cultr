@@ -52,8 +52,8 @@ history_headline <- function(e,group,zone) {
     register_group=tagList(paste(e$target_quantity,"×",group$vessel),
       if (identical(e$culture_mode,"suspension")) paste("·",culture_description(e)),
       if (!is.null(d$seed_live_per_unit)) tagList(" · ",cell_count(d$seed_live_per_unit),paste(" live cells /",group$quantity_unit))),
-    observe=if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"% confluence (",e$value_basis,")")
-      else tagList(observation_reading(NULL,e$live_cells_ml),paste0(" (",e$value_basis,")"),
+    observe=if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"% confluence")
+      else tagList(observation_reading(NULL,e$live_cells_ml),
         if (!is.null(e$total_live_cells)) tagList(" · ",cell_count(e$total_live_cells)," total live cells"),
         if (!is.null(e$viability_pct)) paste0(" · ",e$viability_pct,"% viability")),
     feed=paste(c(e$medium %||% "Medium unknown",if (isTRUE(d$operation$washed)) "Washed"),collapse=" · "),
@@ -176,7 +176,7 @@ history_body <- function(e,group,zone) {
         if (!is.null(e$location)) tags$span(tags$strong("Location"),e$location),
         if (!is.null(e$medium)) tags$span(tags$strong("Medium"),e$medium),
         if (!is.null(e$initial_treatment)) tags$span(tags$strong("Initial treatment"),e$initial_treatment)),
-      tags$span(tags$strong("Scope / quantity"),history_scope(e,group)),
+      if (e$kind!="observe") tags$span(tags$strong("Scope / quantity"),history_scope(e,group)),
       tags$span(tags$strong("Entry"),entry)))
 }
 
@@ -285,7 +285,7 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
   filter_id <- paste0(prefix,"-filters")
   kinds <- unique(vapply(events,history_type,""))
   kinds <- kinds[order(vapply(kinds,history_kind,""))]
-  empty <- !any(vapply(events,function(e) is.null(e$voided),TRUE))
+  voided <- vapply(events,function(e) !is.null(e$voided),TRUE)
   jump <- function(target,direction,label) {
     tags$button(type="button",class="history-jump",`data-history-jump`=target,
       `aria-label`=label,hidden=NA,culture_icon(direction))
@@ -300,17 +300,18 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
     jump("oldest",if (oldest) "up" else "down","Oldest record"),
     jump("latest",if (oldest) "down" else "up","Latest record"),
     div(class="history-filter-controls",
-      tags$label(tags$input(type="checkbox",class="history-show-voided"),"Show voided"),
+      if (any(voided)) tags$label(tags$input(type="checkbox",class="history-show-voided"),"Show voided"),
       tags$button(type="button",class="history-filter",title="Filter history",`aria-label`="Filter history",
         `aria-controls`=filter_id,`aria-expanded`="false",icon("filter")),
       tags$button(type="button",class="group-link history-clear",hidden=NA,"Clear filters")))
   div(class="history-browser",`data-history-key`=paste(prefix,group$id),`data-history-id`=group$id,`data-order`=order,
     `data-reuse-target`=reuse_target,
     if (source) tagList(actions,tools) else div(class="history-bar",tools,actions),
+    history_plan_shortcut(prefix),
     div(class="history-filters",id=filter_id,hidden=NA,
       tags$label("Operation type",tags$select(class="form-control",tags$option(value="","All operations"),
         lapply(kinds,function(kind) tags$option(value=kind,history_kind(kind))))),
       tags$label("Search records",tags$input(type="search",class="form-control",placeholder="Text or note"))),
     div(class="history-list",div(class="history-entries",history_days(events,group,zone,prefix)),
-      p(class="empty history-empty",role="status",hidden=if (!empty) NA,"No matching records.")))
+      p(class="empty history-empty",role="status",hidden=if (!all(voided)) NA,"No matching records.")))
 }

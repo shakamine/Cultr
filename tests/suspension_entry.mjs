@@ -73,15 +73,27 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await change('#viability_pct','');
   await save();
 
-  // The prefilled volume and planned sample count cannot complete G02.
+  // Feed alone cannot complete G02's observation.
   await find('#plans_count').filter({hasText:'1 today'}).waitFor();
   await click('plans_count');
   const item = find('.pv-today .pv-item').filter({hasText:'G02'});
   await item.locator('[data-plan-record]').click();
+  await tap('.quick-details > summary');
+  await change('#note','Review later');
+  const keepNote = find('#keep_note');
+  await change('#viability_pct','80');
+  assert.ok(await keepNote.isHidden());
+  await change('#viability_pct','');
+  await change('#volume_per_vessel_ml','3');
+  assert.ok(await keepNote.isHidden());
+  await change('#volume_per_vessel_ml','3.5');
+  await keepNote.check();
+  assert.ok(await find('.quick-scheduled').isHidden());
+  await save();
+  await item.locator('[data-plan-record]').click();
   await change('#live_cells_ml','0');
   await change('#viability_pct','0');
   await tap('.quick-details > summary');
-  await change('#value_basis','measured');
   await save();
   await click('tab_cultures');
   await card('G02').locator('.card-reading').filter({hasText:'0 live cells/mL'}).waitFor();
@@ -96,7 +108,7 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   assert.equal(await observed.count(),1);
   assert.equal(await history('feed').count(),1);
   const zero = await headline.innerText();
-  assert.match(zero,/0 live cells\/mL \(measured\)/);
+  assert.match(zero,/0 live cells\/mL\b/);
   assert.match(zero,/\b0% viability/);
   assert.match(zero,/\b0 total live cells/);
   await observed.locator('summary').click();
@@ -167,15 +179,14 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await change('#live_cells_ml','500K');
   await change('#viability_pct','92.5');
   await tap('.record-form .extra-fields > summary');
-  await change('#value_basis','measured');
-  await change('#sampled_quantity','2');
+  assert.equal(await modal.locator('#scope,#value_basis,#sampled_quantity').count(),0);
   await click('save_record');
   await find('#record-review').filter({hasText:'500K live cells/mL'}).waitFor();
   assert.match(await find('#record-review').innerText(),/Total live cells\s*5M/i);
   assert.match(await find('#record-review').innerText(),/Viability\s*92\.5%/);
   await screenshot('suspension-treat-preview');
   await save('commit');
-  await headline.filter({hasText:'500K live cells/mL (measured)'}).waitFor();
+  await headline.filter({hasText:'500K live cells/mL'}).waitFor();
   assert.match(await headline.innerText(),/92\.5% viability/);
   assert.match(await headline.innerText(),/\b5M total live cells/);
   const desktop = page.viewportSize();
@@ -194,7 +205,7 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   }
   await format('compact');
   await history('observe').locator('summary').click();
-  assert.match(await history('observe').innerText(),/2 sampled out of 5/);
+  assert.doesNotMatch(await history('observe').innerText(),/sampled|Scope \/ quantity/i);
   await history('treat').locator('[data-correct-id]').click();
   await change('#edit_treatment','Revised');
   assert.equal(await modal.locator('#edit_live_cells_ml').count(),0);

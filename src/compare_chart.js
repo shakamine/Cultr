@@ -178,13 +178,10 @@ window.cultrCompareChart = function(host) {
     const total=settings.metric==='total_live_cells';
     const amount=()=>e.live_cells_ml==null ? e.confluence_pct+'%' :
       total ? count(e.total_live_cells)+' live cells' : count(e.live_cells_ml)+' live cells/mL';
-    const value=p.reading ? amount()+' · '+(e.value_basis==='measured'?'Measured':'Estimate') : names[e.kind];
+    const value=p.reading ? amount() : names[e.kind];
     const volume=e.volume_per_vessel_ml==null?null:
       [total?count(e.live_cells_ml)+' live cells/mL':null,e.target_quantity+' × '+e.volume_per_vessel_ml+' mL'].filter(Boolean).join(' · ');
-    const scope=e.scope?.replaceAll('_',' ');
-    const sampled=e.sampled_quantity!=null ? e.sampled_quantity+(e.target_quantity?' of '+e.target_quantity:'')+' sampled' : null;
-    const detail=p.reading ? [scope,sampled].filter(Boolean).join(' · ')
-      : e.kind==='feed' ? e.medium : e.treatment;
+    const detail=e.kind==='feed' ? e.medium : e.treatment;
     return [owner+' · '+value,time.filter(Boolean).join(' · '),volume,detail,shared,e.note].filter(Boolean);
   }
   function closePopup(restore=false) {
@@ -243,7 +240,7 @@ window.cultrCompareChart = function(host) {
     if (p.reading) {
       button.classList.add('cp-reading');
       svg(button,'circle',{r:p.groups[0].reference?5:4.5,'stroke-width':2,stroke:'currentColor',
-        fill:e.kind==='passage'||e.value_basis==='measured'?'currentColor':'white','data-basis':e.value_basis??e.kind});
+        fill:e.kind==='seeding'?'white':'currentColor','data-basis':e.kind});
     } else {
       svg(button,'circle',{r:10,fill:'white',stroke:'currentColor','stroke-opacity':.32});
       svg(button,'path',{d:paths[e.kind],fill:'none',stroke:'currentColor','stroke-width':2.1,

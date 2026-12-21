@@ -178,8 +178,7 @@ export async function exerciseExport({page, click, fill, save, tap, screenshot, 
   assert.equal(reading.group_id,source);
   assert.deepEqual(reading.applies_to.sort(),selection.group_ids);
   assert.equal(reading.confluence_pct,60);
-  assert.equal(reading.value_basis,'estimate');
-  assert.equal(reading.scope,'representative');
+  for (const key of ['scope','value_basis','sampled_quantity']) assert.ok(!(key in reading));
   assert.equal(records.find(r=>r.kind==='split_group').performed_by,'Fixture operator');
   assert.doesNotMatch(raw,/Private fixture note|Visual estimate/);
 

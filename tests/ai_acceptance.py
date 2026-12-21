@@ -45,7 +45,8 @@ def main():
                 lines = [line for path in logs.glob("cultr-ask-*.jsonl")
                          for line in path.read_text(encoding="utf-8").split("\n") if line]
                 assert all(env["CULTR_FIXTURE_KEY"] not in line and fixture not in line
-                           and "Synthetic provider error" not in line for line in lines)
+                           and "Synthetic provider error" not in line and "DEMO-1" not in line
+                           and "Reply with OK." not in line for line in lines)
                 entries = [json.loads(line) for line in lines]
                 assert any(e["question"] == "Private question" and e["answer"] == "Private reply"
                            and e["chat_id"] for e in entries)

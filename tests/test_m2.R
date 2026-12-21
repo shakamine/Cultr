@@ -12,7 +12,7 @@ dish <- save("register_vessel", name = "Example dish", unit = "dish")$entity_id
 accession <- preview("register_group", label = "G01", cell_line_id = line, vessel_id = dish, quantity = 5L,
           started_at = "2026-12-01T15:00:00Z", passage = 3L)
 g <- commit(accession,"accession")$entity_id
-save("observe",group_id=g,occurred_at=at,scope="representative",sampled_quantity=1L,confluence_pct=60)
+save("observe",group_id=g,occurred_at=at,confluence_pct=60)
 DBI::dbDisconnect(db)
 db <- open_database(path)
 stopifnot(commit(accession,"accession")$entity_id==g)
@@ -44,9 +44,9 @@ stopifnot(row("G02")$treatment=="Plasmid A", row("G03")$treatment=="Plasmid B")
 save("split_group",group_id=row("G02")$id,occurred_at=at,outputs=list(list(label="Tracked dish",quantity=1L)))
 stopifnot(row("Tracked dish")$quantity == 1, row("G02")$quantity == 1, row("Tracked dish")$episode_id == ep,
           row("Tracked dish")$last_observation_group_id==g,row("Tracked dish")$last_confluence_pct==60)
-save("observe",group_id=row("Tracked dish")$id,occurred_at=at,scope="representative",confluence_pct=65)
+save("observe",group_id=row("Tracked dish")$id,occurred_at=at,confluence_pct=65)
 stopifnot(query(db,"SELECT count(*) AS n FROM observations")$n == 2,
-          row("Tracked dish")$last_confluence_pct==65,row("Tracked dish")$last_scope=="representative",
+          row("Tracked dish")$last_confluence_pct==65,is.null(row("Tracked dish")$last_scope),
           row("G02")$last_confluence_pct==60)
 later_feed <- save("feed",group_id=row("G02")$id,occurred_at=at,medium="After separation")
 history <- function(group,...) api("get_culture_history",group_id=row(group)$id,...)$events

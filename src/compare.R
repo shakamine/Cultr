@@ -119,7 +119,7 @@ compare_data <- function(db,group_id,zone) {
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
         ordered.sort_at,e.target_quantity,e.effective_note AS note,e.medium,
         json_extract(d.detail_json,'$.operation.treatment') AS treatment,
-        o.effective_pct AS confluence_pct,o.value_basis,o.scope,o.sampled_quantity,
+        o.effective_pct AS confluence_pct,
         o.effective_live_cells_ml AS live_cells_ml,o.effective_volume_ml AS volume_per_vessel_ml,o.total_live_cells
       FROM effective_events e JOIN culture_groups g ON g.id=e.group_id
       JOIN ordered_events ordered ON ordered.id=e.id

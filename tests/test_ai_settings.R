@@ -49,8 +49,10 @@ test_ai_settings <- function() {
   ready <- NULL
   stopped <- FALSE
   result <- NULL
+  sent <- NULL
   mock <- function(endpoint,model,messages,tools,done) {
     calls <<- c(calls,model %||% "list")
+    sent <<- messages
     ready <<- done
     function() stopped <<- TRUE
   }
@@ -118,6 +120,9 @@ test_ai_settings <- function() {
   client$send(settings,"standard",NULL,receive,confirm=token)
   ready(success)
   stopifnot(result$ok)
+  client$send(settings,"standard",NULL,receive)
+  ready(list(ok=TRUE,message=list(content="O"),finish_reason="length"))
+  stopifnot(!result$ok)
   ask("standard")
   stopifnot(!is.null(result$confirm),identical(settings,read()))
   ask()
@@ -144,6 +149,65 @@ test_ai_settings <- function() {
     stopifnot(!is.null(result$confirm),identical(calls,before))
     client$cancel()
   }
+
+  # A synthetic lookup never runs the real read tools, even for a valid tool name.
+  probe <- function(selection="m1",...) {
+    result <<- NULL
+    client$send(settings,selection,NULL,receive,search=TRUE,...)
+  }
+  lookup <- list(id="sample",type="function",
+    `function`=list(name="list_cultures",arguments=json(list(search="DEMO-1"))))
+  request <- function(...) ready(list(ok=TRUE,message=list(tool_calls=list(...))))
+  reply <- function(text,reason="stop") ready(list(ok=TRUE,message=list(content=text),finish_reason=reason))
+  code <- function() decode(sent[[3]]$content)$code
+  unexpected <- lookup
+  unexpected[["function"]]$name <- "get_culture_history"
+  malformed <- lookup
+  malformed[["function"]]$arguments <- "{"
+  wrong <- lookup
+  wrong[["function"]]$arguments <- json(list(search="other"))
+  for (batch in list(list(unexpected),list(malformed),list(wrong),list(lookup,lookup))) {
+    probe()
+    do.call(request,batch)
+    stopifnot(identical(result$ok,FALSE),!client$busy(),length(sent)==1L)
+  }
+  probe()
+  reply("Some private text")
+  stopifnot(!result$ok,!grepl("private",result$error))
+  probe()
+  request(lookup)
+  reply("Wrong code")
+  stopifnot(!result$ok)
+  probe()
+  request(lookup)
+  reply(code(),"length")
+  stopifnot(!result$ok)
+  probe()
+  request(lookup)
+  request(lookup)
+  stopifnot(!result$ok,!client$busy())
+  probe()
+  request(lookup)
+  client$cancel()
+  reply(code())
+  stopifnot(is.null(result),!client$busy())
+
+  # If the second leg fails transiently, restart with a fresh prompt on the fallback.
+  client <- ai_client(runtime,transport=mock)
+  probe("quick",confirm_external=FALSE)
+  token <- result$confirm
+  stopifnot(!is.null(token),grepl("search tests",result$message))
+  probe("quick",confirm=token)
+  request(lookup)
+  stopifnot(length(sent)==3L,sent[[3]]$tool_call_id=="sample")
+  ready(transient)
+  stopifnot(length(sent)==1L,tail(calls,1)=="two")
+  request(lookup)
+  reply(code())
+  stopifnot(result$ok,result$fallback,result$used=="Second",!file.exists(db))
+  ask("quick")
+  stopifnot(!is.null(result$confirm))
+  client$cancel()
   cat("PASS: AI configuration, shared preferences, external consent, fallback clock and cancellation.\n")
 }
 test_ai_settings()

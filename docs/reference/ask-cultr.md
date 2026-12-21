@@ -22,7 +22,9 @@ For “What is H01 called now?”, search current and former labels with `list_c
 
 Keep AI off until configured. Set endpoint URLs, local or external classification and credentials on the Shiny server. Store shared model names, editable profiles and fallback duration separately from culture data. Manage these shared settings in the web UI. Offer Quick, Standard and Deep, plus manual model selection. Remember the selection per browser.
 
-Each profile may name one fallback. Show where data may go, including the fallback. By default, ask before the first question each session for each external model or profile, including when a shared profile gains an external fallback. Turning off **Confirm external questions each session** skips this prompt for the current browser and app address. This preference applies to new questions and retries. Connection tests have separate approval. Never select an unconfigured alternative.
+Each profile may name one fallback. Show where data may go, including the fallback. By default, ask before the first question each session for each external model or profile, including when a shared profile gains an external fallback. Turning off **Confirm external questions each session** skips this prompt for the current browser and app address. This preference applies to new questions and retries. Each external test has separate approval. Never select an unconfigured alternative.
+
+**Test connection** checks for a text reply. **Test search** separately checks whether the model requests a synthetic lookup and returns the code it receives. It uses the same parser as Ask Cultr and accepts one fixed request. Neither test opens the logbook, sends chat context or writes conversation logs. A temporary failure restarts the test on the configured fallback with a fresh prompt. See [testing a model](openai-compatible-api.md#3-add-and-test-a-model) for costs and an optional demo check.
 
 The default fallback interval is 15 minutes. On a transient connection failure, timeout, rate limit or service outage, use the fallback for that profile in this session. Retry the primary on the first request after expiry or on **Retry primary**. Skip fallback for cancellation, invalid configuration, authentication or oversized input. Test with a simulated clock.
 
@@ -34,7 +36,7 @@ The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, b
 
 Compare selections and Plans filters include up to eight IDs per list. A longer list carries its total count so the model can report what was omitted. Retries and saved conversations preserve the counts.
 
-The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and one Ask Cultr tool, `get_cultr_help`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. An external model may receive the question, recent conversation, page identifiers and retrieved records. A connection test never grants permission to send this information.
+The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and one Ask Cultr tool, `get_cultr_help`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. An external model may receive the question, recent conversation, page identifiers and retrieved records. Neither settings test grants permission to send this information.
 
 For “How do I rename a group?”, the model can request **Regroup** from the [current Help content](../../src/help_content.R). A Help lookup returns just that topic as plain text. A batch with only Help lookups opens no database. Cultr adds buttons for the verified topics below the answer, including in saved chats.
 

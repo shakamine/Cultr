@@ -35,8 +35,8 @@ test_branch_edits <- function() {
   exists_group <- function(id) nrow(query(db,"SELECT id FROM culture_groups WHERE id=?",id))==1L
   remaining <- function(id) group_snapshot(db,id)$quantity
   source <- group("A")
-  observed <- save("observe",group_id=source,occurred_at=day,scope="representative",
-    sampled_quantity=3L,confluence_pct=70)
+  observed <- save("observe",group_id=source,occurred_at=day,
+    confluence_pct=70)
   first <- save("split_group",group_id=source,occurred_at=day,outputs=list(row("B",2L),row("C",3L)))
   b <- first$children[[1]]$group_id
   c_id <- first$children[[2]]$group_id

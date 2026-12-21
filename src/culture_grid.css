@@ -1,4 +1,5 @@
 .inventory-filters { align-items: flex-end; }
+#current_table .empty a { color: var(--teal); font-weight: 600; padding: 8px 4px; text-decoration: underline; }
 #inventory_title { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
 #review_batch { font-size: 14px; min-height: 32px; }
 .saved-batch { overflow-wrap: anywhere; }
@@ -29,7 +30,7 @@ body:has(#shiny-modal, dialog[open], .card-menu:not([hidden])) .shiny-notificati
   #inventory_page > .toolbar { align-items: center; gap: 6px; }
   #inventory_title h1 { font-size: clamp(19px,5.7vw,25px); }
   #inventory_title { flex-direction: column; align-items: flex-start; gap: 0; }
-  #new_group, #external_thaw { padding-inline: 8px; font-size: 14px; }
+  #registration_action .btn, #external_thaw { padding-inline: 8px; font-size: 14px; }
   .saved-row .group-link { min-height: 42px; }
 }
 #inventory_more { display: none; }

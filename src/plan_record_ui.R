@@ -26,8 +26,12 @@ plan_record_bar <- function(db,f,scheduled) {
   keys <- vapply(items,function(i) paste(i$id,i$revision,sep=":"),"")
   tags$div(class="wide-field plan-transfer",
     div(class="plan-transfer-detail",
-        selectInput("planned_choice","Planned quantities",choices=stats::setNames(keys,labels),
-                    selected=keys[1],selectize=FALSE,width="100%"),
+        if (length(items)==1L) tagList(
+          tags$strong(labels[[1]]),
+          # Keep the same Shiny value and revision check as the multi-item picker.
+          tags$input(id="planned_choice",type="text",hidden=NA,readonly=NA,value=keys[[1]])
+        ) else selectInput("planned_choice","Planned quantities",choices=stats::setNames(keys,labels),
+                           selected=keys[1],selectize=FALSE,width="100%"),
         tags$span(class="plan-transfer-summary")),
     actionButton("use_planned","As planned",title="Copy the planned quantities into this record"))
 }

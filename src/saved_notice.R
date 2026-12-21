@@ -4,7 +4,7 @@ saved_entries <- function(db,ids) {
   if (!length(ids)) return(list())
   rows <- records(query(db,"SELECT e.*,g.label,v.name AS vessel,v.unit AS quantity_unit,
       o.effective_pct AS confluence_pct,o.effective_live_cells_ml AS live_cells_ml,
-      o.value_basis,d.detail_json
+      d.detail_json
     FROM json_each(?) saved JOIN effective_events e ON e.id=saved.value
     JOIN culture_groups g ON g.id=e.group_id JOIN vessels v ON v.id=g.vessel_id
     LEFT JOIN effective_observations o ON o.event_id=e.id

@@ -23,7 +23,7 @@ def run():
                 assert "G01" not in rows
                 assert rows["G03"]["quantity"] == 2 and rows["G02"]["quantity"] == 1
                 assert rows["Tracked dish"]["quantity"] == 1 and rows["Tracked dish"]["passage"] == 3
-                assert rows["Tracked dish"]["last_scope"] == "representative"
+                assert "last_scope" not in rows["Tracked dish"]
                 assert rows["Tracked dish"]["last_confluence_pct"] == 65
                 child = rows["Child plates"]
                 assert child["quantity_unit"] == "plate" and child["quantity"] == 3 and child["passage"] == 4

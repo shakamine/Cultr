@@ -13,7 +13,6 @@ window.cultrAmountText = (item,data)=>{
     return q.quantity?units(q.quantity,unit):'';
   };
   const parts=[];
-  if (a.sampled_quantity) parts.push(units(a.sampled_quantity,source?.unit)+' observed');
   if (a.harvested) parts.push(units(a.harvested,source?.unit)+' harvested');
   if (a.quantity || a.vessel_id) {
     const prefix=item.kind==='split_group'?'First group · ':'';

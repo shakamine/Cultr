@@ -73,9 +73,13 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   await table.getByText(/No matches in this lineage/).waitFor();
   await click('clear-search');
   await ordered(['G04','G08','G06']);
+  await change('#search','missing');
+  await table.getByText(/No matches in this lineage/).waitFor();
   await click('inventory_more');
-  await click('clear_origin');
+  await click('clear_inventory');
   await ordered(grouped);
+  assert.equal(await page.inputValue('#search'),'');
+  assert.equal(await page.locator('#clear_origin').count(),0);
   await tap('#culture_view [data-view=grid]');
   await table.locator('.culture-card').first().waitFor();
   for (const width of [1024,760,390,320]) {

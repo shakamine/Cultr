@@ -17,7 +17,7 @@ test_review <- function() {
   root <- save("register_group",label="Source",quantity=4L,cell_line_id=line,vessel_id=vessel,
                started_on="2026-05-01",location="Shelf",treatment="Initial")$entity_id
   day <- "2026-05-02"
-  obs <- save("observe",group_id=root,occurred_at=day,scope="representative",
+  obs <- save("observe",group_id=root,occurred_at=day,
               confluence_pct=41,note="Old message",performed_by="Observer")
   split <- save("split_group",group_id=root,occurred_at=day,
                 outputs=list(list(label="A",quantity=1L),list(label="B",quantity=1L)))

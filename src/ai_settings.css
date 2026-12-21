@@ -41,7 +41,7 @@
 .ai-remove:hover { background: var(--danger-bg); }
 #ai_settings_dialog footer { justify-content: end; border-top: 1px solid var(--line); background: var(--subtle); }
 #ai_message { flex: 1 1 150px; margin: 0; max-height: 26dvh; overflow: auto; }
-#ai_message.is-error { color: var(--danger); }
+#ai_message.is-error, #ai_message .is-error { color: var(--danger); }
 #ai_message.ai-warning { padding: 8px 10px; border-radius: 5px; }
 @media (min-width: 691px) {
   #ai_body :is(.ai-model,.ai-profile):not(:first-child) label span {

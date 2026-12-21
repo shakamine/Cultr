@@ -33,7 +33,7 @@ test_quick_entry <- function() {
             identical(unname(labels),paste(label,substr(names(labels),1,8),sep=" · ")))
   f <- quick_session(db,rows(),fixed)
   first <- list(id=a,quick_feed=TRUE,confluence_pct=0,washed=TRUE,
-                feed_link=scheduled[[2]],performed_day=day,performed_mode="day",sampled_quantity=2L)
+                feed_link=scheduled[[2]],performed_day=day,performed_mode="day")
   second <- list(id=b,confluence_pct=46.7,performed_day=day,performed_mode="pick",performed_clock="11:23")
   count <- function() sapply(c("events","observations","operation_drafts","operation_results","plan_history"),
     function(table) DBI::dbGetQuery(db,paste("SELECT COUNT(*) n FROM",table))$n)
@@ -47,14 +47,33 @@ test_quick_entry <- function() {
   baseline <- count()
   version <- change_version(db)
   # The last panel fails after the first panel saved both its links.
-  err <- reject(batch(first,c(second,list(sampled_quantity=4L))))
-  stopifnot(err$group_id==b,err$field=="sampled_quantity",identical(count(),baseline),
+  err <- reject(batch(first,modifyList(second,list(confluence_pct=101))))
+  stopifnot(err$group_id==b,err$field=="confluence_pct",identical(count(),baseline),
             all(statuses()=="pending"),change_version(db)==version)
   reject(batch(first,first))
   reject(batch(first,list(id=b,performed_day=day,performed_mode="day",note="Only notes")))
   reject(batch(first,list(id=b,quick_feed=TRUE,performed_day=day,performed_mode="day",feed_link=scheduled[[2]])))
   stopifnot(identical(count(),baseline),all(statuses()=="pending"))
 
+  # Only an explicit standalone note can bypass the planned reading.
+  note <- list(id=b,keep_note=TRUE,note="Review later",performed_by="Operator",
+               performed_mode="day",performed_day=day,observe_link=scheduled[[3]])
+  for (extra in list(list(note=" "),list(quick_feed=TRUE),list(confluence_pct=0),
+                     list(live_cells_ml=0),list(viability_pct=0),list(volume_per_vessel_ml=2)))
+    reject(batch(first,modifyList(note,extra)))
+  reject(batch(note,modifyList(first,list(confluence_pct=101))))
+  stopifnot(identical(count(),baseline),all(statuses()=="pending"))
+  # The user may uncheck Feed after selecting a link. Neither link applies.
+  former_feed <- list(id=a,keep_note=TRUE,note="Follow up",feed_link=scheduled[[2]],
+                      performed_day=day,performed_mode="pick",performed_clock="09:15")
+  notes <- batch(note,former_feed)
+  note_row <- query(db,"SELECT kind,note,performed_by,occurred_at FROM events WHERE id=?",notes[[1]]$event_id)
+  stopifnot(note_row$kind=="note",note_row$note==note$note,note_row$performed_by=="Operator",
+            note_row$occurred_at==day,all(statuses()=="pending"),
+            query(db,"SELECT occurred_at FROM events WHERE id=?",notes[[2]]$event_id)$occurred_at=="2026-12-14T14:15:00Z",
+            count()[["observations"]]==baseline[["observations"]])
+  f <- quick_session(db,rows(),fixed)
+  baseline <- count()
   result <- batch(first,second)
   stopifnot(length(result)==2L,all(statuses()=="completed"),
     plan_item(db,scheduled[[1]])$event_id==result[[1]]$observation_event_id,
@@ -77,11 +96,11 @@ test_quick_entry <- function() {
     plan_item(db,another)$status=="pending",!nrow(query(db,"PRAGMA foreign_key_check")))
 
   # Decide later leaves the source active after a partial split. Only the
-  # item confirmed with Keep on source should supply a badge, link or count.
+  # item confirmed with Keep on source should supply a badge or link.
   pending <- plan_write(db,list(op="save",mode="new",rows=list(
-    list(kind="observe",group_id=c1,day=day,amounts=list(sampled_quantity=2L)),
+    list(kind="observe",group_id=c1,day=day),
     list(kind="feed",group_id=c1,day=day),
-    list(kind="observe",group_id=c1,day=day,amounts=list(sampled_quantity=1L)))),zone)$ids
+    list(kind="observe",group_id=c1,day=day))),zone)$ids
   save("split_group",group_id=c1,occurred_at=day,outputs=list(list(label="D",quantity=1L)))
   held_obs <- plan_item(db,pending[[1]])
   held_feed <- plan_item(db,pending[[2]])
@@ -90,7 +109,7 @@ test_quick_entry <- function() {
   plan_write(db,list(op="keep",id=kept$id,revision=kept$revision),zone)
   f <- quick_session(db,list(info(c1),info(a)))
   choices <- decode(quick_data(f,zone))$items
-  stopifnot(length(choices)==1L,choices[[1]]$id==kept$id,choices[[1]]$count==1L)
+  stopifnot(length(choices)==1L,choices[[1]]$id==kept$id,is.null(choices[[1]]$count))
   reading <- list(id=c1,performed_day=day,performed_mode="day",confluence_pct=40)
   feed <- list(id=c1,performed_day=day,performed_mode="day",quick_feed=TRUE,feed_link=held_feed$id)
   baseline <- count()
@@ -106,7 +125,7 @@ test_quick_entry <- function() {
   reject(batch(feed))
   stopifnot(count()[["events"]]==baseline[["events"]])
   f <- direct(held_obs)
-  stopifnot(setequal(names(f$items),c(held_obs$id,kept$id)),f$items[[held_obs$id]]$amounts$sampled_quantity==2L)
+  stopifnot(setequal(names(f$items),c(held_obs$id,kept$id)),is.null(f$items[[held_obs$id]]$amounts))
   recorded <- batch(reading)[[1]]
   held_feed <- plan_item(db,held_feed$id)
   stopifnot(identical(plan_item(db,held_obs$id)$event_id,recorded$event_id),held_feed$needs_review==1L)

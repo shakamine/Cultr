@@ -73,6 +73,31 @@ search_control <- function(id,label,placeholder) {
 ended_sorts <- c("End date · newest first"="end_date_desc",
                  "End date · oldest first"="end_date_asc",culture_sorts)
 
+registration_action <- function(db) {
+  available <- query(db,"SELECT EXISTS(SELECT 1 FROM cell_lines) AS lines,
+                               EXISTS(SELECT 1 FROM vessels) AS vessels")
+  if (!available$lines) return(actionButton("setup_line","Add cell line",class="btn-primary"))
+  if (!available$vessels) return(actionButton("setup_vessel","Add vessel",class="btn-primary"))
+  actionButton("new_group",tagList(culture_icon("register_group"),"Register group"),class="btn-primary")
+}
+
+empty_inventory <- function(db,status,search,origin=NULL,show_archived=FALSE) {
+  if (!blank(search) || !is.null(origin)) {
+    message <- if (!is.null(origin)) "No matches in this lineage." else switch(status,
+      frozen="No frozen stock matches this search.",ended="No matching ended cultures.",
+      active="No cultures match this search.")
+    return(div(class="empty actions",message,
+      actionLink("clear_inventory",if (is.null(origin)) "Clear search" else "Clear filters")))
+  }
+  if (status=="frozen") return(p(class="empty","No frozen stock on this page."))
+  ended <- nrow(query(db,"SELECT 1 FROM culture_groups WHERE status='ended' LIMIT 1"))>0L
+  if (status=="ended") return(div(class="empty actions","No matching ended cultures.",
+    if (ended && !show_archived) actionLink("view_archived","Show archived")))
+  div(class="empty actions","No active cultures.",
+    if (nrow(query(db,"SELECT 1 FROM frozen_stocks LIMIT 1"))) actionLink("view_frozen","Frozen stock"),
+    if (ended) actionLink("view_ended","Ended cultures"))
+}
+
 inventory_filters_ui <- function() {
   div(class="search-row inventory-filters",
     selectInput("inventory","Inventory",c("Active cultures"="active","Frozen stock"="frozen",

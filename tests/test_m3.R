@@ -21,7 +21,10 @@ test_m3 <- function() {
   vessel <- save("register_vessel", name = "Fixture dish", unit = "dish")$entity_id
   group <- save("register_group", label = "Source", cell_line_id = line, vessel_id = vessel,
                 quantity = 5L, passage = 3L)$entity_id
-  observe <- save("observe",group_id=group,occurred_at=at,confluence_pct=60,sampled_quantity=1L,note="First reading")
+  observe <- save("observe",group_id=group,occurred_at=at,confluence_pct=60,note="First reading")
+  # Simulate a reading from a previous 5.x database before correcting it.
+  execute(db,"UPDATE observations SET scope='group_estimate', sampled_quantity=2,
+              value_basis='measured' WHERE event_id=?",observe$event_id)
   earlier <- save("register_group", label="Earlier parent", cell_line_id=line, vessel_id=vessel, quantity=2L)
   save("passage", group_id=earlier$entity_id, occurred_at=at, harvested=1L,
        outputs=list(list(label="Earlier child", vessel_id=vessel, quantity=1L, mode="ratio", dose=2)))
@@ -87,7 +90,9 @@ test_m3 <- function() {
   expect_code("VALIDATION_ERROR", draft("delete", group_id = group))
   events <- api("get_culture_history", group_id = group)$events
   original <- Filter(function(e) e$id == observe$event_id, events)[[1]]
-  stopifnot(original$confluence_pct == 65, original$original_confluence_pct == 60, original$scope == "representative",
+  stopifnot(original$confluence_pct == 65, original$original_confluence_pct == 60,
+            original$target_quantity==5L, original$note=="First reading",
+            !any(c("scope","sampled_quantity","value_basis") %in% names(original)),
             length(Filter(function(e) e$kind == "correct", events)) == 2,
             length(api("list_cultures", status = "ended")$cultures) == 3,
             query(db, "SELECT count(*) AS n FROM observations")$n == 1)

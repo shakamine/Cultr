@@ -1,7 +1,6 @@
 # Only store the user's optional entries. Reuse the record field types without
 # requiring a complete operation or checking today's inventory.
 plan_amount_fields <- list(
-  observe=list(sampled_quantity=int_field()),
   passage=list(harvested=int_field()),
   split_group=list(quantity=int_field()),
   freeze=c(list(quantity=int_field(),vials=int_field()),vial_fields),

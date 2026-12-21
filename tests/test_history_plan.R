@@ -34,7 +34,7 @@ test_history_plan <- function() {
   note <- event("note",day,note="First line\nSecond line")
   simple <- event("note",day,note="Single line")
   long <- event("note",day,note=strrep("Long ",42))
-  observation <- event("observe",day,confluence_pct=90,sampled_quantity=3L,value_basis="measured")
+  observation <- event("observe",day,confluence_pct=90)
   split <- event("split_group",day,outputs=list(list(label="Subset",quantity=1L)))
   subset <- split$children[[1]]$group_id
   end <- save("end",group_id=subset,occurred_at="2026-03-11",quantity=1L)
@@ -56,6 +56,11 @@ test_history_plan <- function() {
   stopifnot(record$note=="Latest",
             identical(fetched,list(vapply(item$events,`[[`,"","id"),pair$event_id)))
   before <- change_version(db)
+  direct <- pick(child,pair$event_id,observation$event_id)
+  stopifnot(history_plan_direct(direct,child), !history_plan_direct(direct,root),
+    !history_plan_direct(item,child), !history_plan_direct(pick(root,transfer$event_id),root),
+    !history_plan_direct(pick(child,split$event_id),child),
+    !history_plan_direct(pick(subset,end$event_id),subset))
   defaults <- history_plan_rows(item,start)
   stopifnot(length(defaults)==5L,
     identical(vapply(defaults,`[[`,"","kind"),c("passage","feed","observe","task","end")),
@@ -85,7 +90,7 @@ test_history_plan <- function() {
   independent <- history_plan_rows(pick(subset,observation$event_id,simple$event_id,long$event_id),start)
   stopifnot(independent[[1]]$group_id==child,independent[[1]]$title=="Single line",
     is.null(independent[[1]]$notes),nchar(independent[[2]]$title)<=120L,
-    nchar(independent[[2]]$notes)>120L,independent[[3]]$amounts$sampled_quantity==3L)
+    nchar(independent[[2]]$notes)>120L,is.null(independent[[3]]$amounts))
   all <- history_plan_rows(pick(root,transfer$event_id),start)
   stopifnot(length(all[[1]]$destinations)==2L,change_version(db)==before,plan_version(db)==0L)
   expired <- event("note",day,note="Void")
@@ -94,6 +99,12 @@ test_history_plan <- function() {
   reject(pick(child,expired$event_id))
   fresh <- register("New")
   g <- fresh$entity_id
+  # Compare can select the active reference by ID, but it cannot bypass a branch.
+  parent <- pick(root,transfer$event_id)
+  direct <- pick(child,pair$event_id,observation$event_id)
+  parent$defaults[] <- g
+  direct$defaults[] <- g
+  stopifnot(!history_plan_direct(parent,g),history_plan_direct(direct,g))
   freeze <- save("freeze",group_id=g,occurred_at=day,quantity=1L,vials=2L,cells_per_vial=100)
   collect <- save("harvest_supernatant",group_id=g,occurred_at=day,quantity=2L,
                   volume_ml=0.025,display_volume_unit="uL")

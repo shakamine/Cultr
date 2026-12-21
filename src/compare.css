@@ -61,7 +61,7 @@
 .cm-key { font-size: 12px; gap: 13px; color: var(--cm-muted); }
 .cm-key span::before { content: ''; display: inline-block; border: 1.7px solid currentColor;
   border-radius: 50%; margin: 0 6px 1px 0; width: 9px; height: 9px; }
-.cm-measured::before, .cm-passage::before { background: currentColor; }
+.cm-observation::before, .cm-passage::before { background: currentColor; }
 .cm-expand::before { content: '⤢'; font-size: 17px; line-height: 12px; margin-right: 6px; vertical-align: -1px; }
 .cm-expand[aria-pressed=true]::before { content: '↙'; }
 .cm-chart { margin: 6px 15px 10px; height: clamp(232px,33dvh,368px); }

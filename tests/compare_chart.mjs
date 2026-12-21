@@ -32,7 +32,7 @@ const events=new Map();
 function record(id,date,kind,pct) {
   const occurred_at='2026-12-0'+date;
   events.set(id,{id,kind,occurred_at,time_label:occurred_at,sort_at:occurred_at+'T00:00:00Z',
-    confluence_pct:pct,value_basis:id==='b'?'estimate':'measured',scope:'representative'});
+    confluence_pct:pct});
 }
 record('first',1,'observe',11);
 record('common',2,'observe',32);
@@ -61,7 +61,7 @@ render([a,b]);
 assert.equal(points().length,4);
 assert.equal(lines().length,4);
 assert.equal(mark('a').children[1].fill,'currentColor');
-assert.equal(mark('b').children[1].fill,'white');
+assert.equal(mark('b').children[1].fill,'currentColor');
 const x=nodes('cp-separation')[0].x1;
 const stem=lines().find(l=>l.x2===x);
 const branches=lines().filter(l=>l.x1===x);

@@ -26,21 +26,14 @@ await runBrowser(process.argv[2], 'validation-messages', async ({page,openGroup,
   await click('observe');
   await page.locator('#confluence_pct').waitFor();
   assert.equal(await page.locator('#save_record').isDisabled(),true);
-  await fill('sampled_quantity','7');
-  await notice('save_record',/Enter confluence or select Feed/);
+  await fill('note','Check later');
+  await notice('save_record',/Choose Keep as note, enter a reading or select Feed/);
+  await modal.locator('#keep_note:focus').waitFor();
   await error.getByRole('button',{name:'Dismiss error'}).click();
   await error.waitFor({state:'detached'});
-  await page.locator('#confluence_pct').press('Home');
-  await notice('save_record',/Observation for "G01".*5 vessels available.*entered 7/);
-  await focused('sampled_quantity');
   await click('quick_cancel');
   await tap('.quick-discard [data-dismiss=modal]');
   await modal.waitFor({state:'detached'});
-  await tap('#details [data-event-kind=observe] [data-correct-id]');
-  await fill('edit_sampled_quantity','-1');
-  await notice('save_record',/Sampled quantity.*whole number from 1 to 1,000,000/);
-  await focused('edit_sampled_quantity');
-  await cancel();
 
   await click('action_passage');
   await set('#dest_1_label','North');

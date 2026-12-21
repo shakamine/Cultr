@@ -79,7 +79,7 @@ export_scope_events <- function(db,paths) {
     SELECT e.*,d.detail_json,o.effective_pct AS confluence_pct,
       o.effective_live_cells_ml AS live_cells_ml,o.effective_volume_ml AS volume_per_vessel_ml,o.total_live_cells,
       s.culture_mode AS stock_culture_mode,
-      o.scope,o.sampled_quantity,o.value_basis,v.applies_to,v.rename_only
+      v.applies_to,v.rename_only
     FROM grouped v JOIN effective_events e ON e.id=v.id
     LEFT JOIN effective_observations o ON o.event_id=e.id LEFT JOIN event_details d ON d.event_id=e.id
     LEFT JOIN frozen_stocks s ON s.freeze_event_id=e.id

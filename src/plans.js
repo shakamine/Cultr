@@ -6,6 +6,11 @@ $(function () {
   const dialog = el('plan_dialog'), body = el('plan_content'), alert = el('plan_error');
   const notice = el('plan_notice');
   let data, waiting, noticeTimer, refreshEditor, printPreview;
+  // History uses the same active IDs and lab day as the schedule editor.
+  window.cultrPlanTarget = id => {
+    const group = data?.groups.find(g => g.id===id && g.status==='active');
+    return group && {id,label:group.label,today:data.today};
+  };
   const get = id => data.items.find(i=>i.id===id);
   const amountText=i=>i?.amounts?window.cultrAmountText(i,data):'';
   const dateLabel = window.cultrDates.dayText;
@@ -121,6 +126,7 @@ $(function () {
       close,
       save:payload=>request({op:'save',...payload},result=>{
         close();
+        if (options.history) window.cultrHistoryPlan.saved(options.history);
         toast(result.ids.length===1?'Item saved.':result.ids.length+' items saved.',
           panel.hidden ? button('View plans',()=>{
             switchPage(true);
@@ -131,8 +137,8 @@ $(function () {
     body.querySelector('.pe-header').append(helpButton('schedule'));
     show();
   }
-  Shiny.addCustomMessageHandler('cultr-plan-from-history',rows=>{
-    openEditor({mode:'history',rows});
+  Shiny.addCustomMessageHandler('cultr-plan-from-history',({rows,...history})=>{
+    openEditor({mode:'history',rows,history});
   });
   // Going back from a group keeps the open schedule, including Today and its filters.
   let planScroll=0;
@@ -530,13 +536,13 @@ $(function () {
   }
   $(document).on('shiny:bound change','#performed_day, #start_unknown',refreshPerformedDay);
   function transferSummary() {
-    const select=el('planned_choice');
-    if (!select || !data) return;
-    const [id,revision]=select.value.split(':');
+    const choice=el('planned_choice');
+    if (!choice || !data) return;
+    const [id,revision]=choice.value.split(':');
     const item=get(id);
     const current=item && item.revision===Number(revision) && item.status==='pending';
     el('use_planned').disabled=!current;
-    select.closest('.plan-transfer').querySelector('.plan-transfer-summary').textContent=
+    choice.closest('.plan-transfer').querySelector('.plan-transfer-summary').textContent=
       current?amountText(item):'Schedule changed. Reopen the record.';
   }
   $(document).on('shiny:bound change','#planned_choice',transferSummary);

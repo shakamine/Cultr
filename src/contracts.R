@@ -22,11 +22,9 @@ suspension_reading <- list(
   volume_per_vessel_ml=c(positive_field,list(description="Medium volume per vessel at this observation, in mL. Omit if unknown.")),
   viability_pct=list(type="number",minimum=0,maximum=100,
     description="Optional viability (%) for a suspension observation. Does not change the live cell count."))
-observation_options <- list(scope = string_field(values = c("representative", "group_estimate")),
-  sampled_quantity = int_field(), value_basis = string_field(values = c("estimate", "measured")))
-observation_keys <- c("confluence_pct",names(suspension_reading),names(observation_options))
+observation_keys <- c("confluence_pct",names(suspension_reading))
 optional_confluence <- c(confluence_field, list(description = paste(
-  "If supplied, also save a separate observation. The default is a representative estimate.",
+  "If supplied, also save a separate observation.",
   "The note belongs only to the primary record.")))
 operation_schema <- function(kind, fields, required) {
   schema_object(c(list(kind = string_field(values = kind)), fields), c("kind", required))
@@ -45,11 +43,11 @@ operation_schemas <- list(
     treatment = string_field(), location = string_field()), culture_fields, note_fields),
     c("label", "cell_line_id", "vessel_id", "quantity")),
   observe = operation_schema("observe", c(list(group_id = id_field, occurred_at = performed_field,
-    confluence_pct = confluence_field), suspension_reading, observation_options, note_fields),
+    confluence_pct = confluence_field), suspension_reading, note_fields),
     c("group_id", "occurred_at")),
   feed = operation_schema("feed", c(list(group_id = id_field, occurred_at = performed_field,
     medium = string_field(), washed = list(type="boolean",default=FALSE),
-    confluence_pct = optional_confluence), suspension_reading, observation_options, note_fields), c("group_id", "occurred_at")),
+    confluence_pct = optional_confluence), suspension_reading, note_fields), c("group_id", "occurred_at")),
   note = operation_schema("note", c(list(group_id = id_field, occurred_at = performed_field),
     note_fields), c("group_id", "occurred_at", "note"))
 )
@@ -99,7 +97,7 @@ operation_schemas$treat <- operation_schema("treat", c(source_fields,list(
   treatment=string_field(description="One treatment entry. Repeated treatments are separate events."),
   ongoing=list(type="boolean",default=FALSE,description="Keep this entry active until End treatment."),
   confluence_pct=optional_confluence),
-  suspension_reading, observation_options, note_fields),c(names(source_fields),"treatment"))
+  suspension_reading, note_fields),c(names(source_fields),"treatment"))
 operation_schemas$end_treatment <- operation_schema("end_treatment", c(source_fields,list(
   treatment_ids=array_field(c(id_field,list(description="An ongoing_treatments entry ID for this group.")))),
   note_fields),c(names(source_fields),"treatment_ids"))
@@ -134,9 +132,9 @@ for (kind in harvest_kinds) {
     "quantity")
 }
 operation_schemas$end <- lifecycle_schema("end", list(quantity = int_field()), "quantity")
-edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
+edit_labels <- c(note="Note",confluence_pct="Confluence (%)",performed_by="Performed by",
   culture_mode="Culture mode",live_cells_ml="Live cells/mL",volume_per_vessel_ml="Volume per vessel (mL)",viability_pct="Viability (%)",
-  occurred_at="Performed at",value_basis="Value basis",
+  occurred_at="Performed at",
   medium="Medium",washed="Washed",location="Culture location",treatment="Treatment",ongoing="Keep active",
   instrument="Counter or method",
   stock_label="Frozen stock label",storage_location="Freezer / box location",vial_contents="Contents per vial",
@@ -144,7 +142,7 @@ edit_labels <- c(scope="Observation scope",note="Note",confluence_pct="Confluenc
   sample_label="Sample label",volume_ml="Collected volume",external_source="External vial source",
   quantity="Vessel quantity", vials="Vial quantity", passage="Passage number",
   source_quantities="Harvested quantities", destination_quantities="Destination quantities",
-  sampled_quantity="Sampled quantity",group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
+  group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
   culture_start="Culture start",seed_live_per_unit="Initial live cells per vessel",
   initial_treatment="Initial treatment",cells_per_vial="Cells per vial (label)",
   measurement="Measurement",destinations="Destinations",freeze="Frozen stock")

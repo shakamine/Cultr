@@ -57,7 +57,7 @@ test_plan_amounts <- function() {
             identical(item(dupe)$amounts,quantities))
 
   cases <- list(
-    observe=list(sampled_quantity=3L),split_group=list(quantity=2L),end=list(quantity=3L),
+    split_group=list(quantity=2L),end=list(quantity=3L),
     freeze=list(quantity=2L,vials=4L,cells_per_vial=123456L),
     thaw=list(quantity=2L,vials=1L,vessel_id=vessel),
     register_group=list(quantity=2L,vessel_id=vessel,seed_live_per_unit=0L),
@@ -68,6 +68,19 @@ test_plan_amounts <- function() {
     stopifnot(identical(item(create(kind,values))$amounts,values))
   }
   reject(create("unknown",list(quantity=1L)))
+  reject(create("observe",list(sampled_quantity=3L)))
+  old <- create("observe",NULL)
+  execute(db,"UPDATE plan_items SET amounts_json=? WHERE id=?",json(list(sampled_quantity=3L)),old)
+  # A pre-M25 observation count must not reach the form, MCP or Ask Cultr.
+  args <- object(domain="plans",ids=list(old),fields=list("kind","amounts"))
+  found <- dispatch_read_tool(db,"search_records",args)$records
+  answer <- ai_tool_result(db,"search_records",args)
+  stopifnot(is.null(item(old)$amounts),length(found)==1L,found[[1]]$kind=="observe",
+            is.null(found[[1]]$amounts),identical(decode(answer$content)$records,found))
+  edited <- item(old)[c("id","revision",plan_fields)]
+  edited$notes <- "Updated note"
+  write(op="save",mode="edit",rows=list(edited))
+  stopifnot(item(old)$notes==edited$notes,is.null(item(old)$amounts))
   stopifnot(snapshot$kinds$split_group=="Split",identical(names(snapshot$kinds),names(plan_kinds)))
   wells <- list(wells_per_vial=1.25,confluence_pct=0L)
   stopifnot(identical(item(create("freeze",wells))$amounts,wells),

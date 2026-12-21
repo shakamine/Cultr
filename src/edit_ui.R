@@ -19,7 +19,7 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
     id <- paste0("edit_",field)
     switch(field,
       occurred_at=performed_input(zone,value),
-      quantity=,sampled_quantity=quantity_input(id,label,value,target$max_quantity %||% target$target_quantity),
+      quantity=quantity_input(id,label,value,target$max_quantity %||% target$target_quantity),
       vials=quantity_input(id,label,value,target$vial_limit),
       passage=numericInput(id,label,value %||% NA,min=0,step=1),
       confluence_pct=confluence_slider("replacement_pct","Confluence",value),
@@ -31,14 +31,11 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       medium=medium_input(media,id,label,value),
       freezing_medium=medium_input(freezing_media,id,label,value,"Recent freezing media"),
       volume_per_vial_ml=numericInput(id,label,value %||% NA,min=0,step="any"),
-      value_basis=selectInput(id,label,c("Estimate"="estimate","Measured"="measured"),selected=value,selectize=FALSE),
-      scope=selectInput(id,label,c("Representative"="representative","Group estimate"="group_estimate"),
-                        selected=value,selectize=FALSE),
       volume_ml=collection_inputs("edit_",value,target$display_volume_unit),
       vial_contents=vial_inputs(value),
       textInput(id,label,value %||% ""))
   }
-  more <- intersect(c("scope","sampled_quantity","value_basis","location",
+  more <- intersect(c("location",
                       if (kind %in% c("register_group","thaw")) "medium"),fields)
   main <- setdiff(fields,c(more,"note","performed_by"))
   order <- c("occurred_at","confluence_pct",names(suspension_reading),"quantity","vials",

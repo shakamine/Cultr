@@ -91,7 +91,7 @@ test_lineage <- function() {
   dish <- save("register_vessel",name="Example",unit="dish")$entity_id
   output <- function(label,n=1L) list(label=label,vessel_id=dish,quantity=n,mode="ratio",dose=10)
   reading <- function(id,day,pct) save("observe",group_id=id,occurred_at=at(day),
-                                       scope="representative",confluence_pct=pct)
+                                       confluence_pct=pct)
   root <- save("register_group",label="Root",quantity=7L,vessel_id=dish,cell_line_id=line,
                started_on="2026-01-01",passage=2L)$entity_id
   # Same-second events straddle both membership changes. Only the original
@@ -149,7 +149,7 @@ test_lineage <- function() {
     for (mode in c("timeline","tree")) render(view,tracked,mode)
     if (observe) {
       o <- one(view$events,early$event_id)
-      stopifnot(o$group_id==root,o$confluence_pct==45,o$scope=="representative",is.null(o$sampled_quantity))
+      stopifnot(o$group_id==root,o$confluence_pct==45,is.null(o$scope),is.null(o$sampled_quantity))
     }
     if (feed) {
       f <- one(view$events,medium$event_id)

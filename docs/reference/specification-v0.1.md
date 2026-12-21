@@ -14,7 +14,7 @@ Use [M12](#m12-simplification-and-refinement) for the current workflows where ea
 
 Begin at the current-cultures list. Select a culture and record daily work with few inputs. History and provenance follow from those operations. The first release runs in a single lab, for one operator, on a trusted intranet. Shiny Server is the main deployment, with local launch supported. Unify routine startup, shutdown and upgrades. One-time setup and auxiliary processes are acceptable.
 
-Prioritize the active list, observation, feed, passage, groups, counter input and external MCP reads and writes. Under [M12-1c](#m12-1c-record-fields), a culture group represents one or more vessels managed together. The operator can mark a vessel with its group label. Standard seeding quantities use live cells. Confluence is a separate metric. Preserve the scope and independence of observations throughout a group's history.
+Prioritize the active list, observation, feed, passage, groups, counter input and external MCP reads and writes. Under [M12-1c](#m12-1c-record-fields), a culture group represents one or more vessels managed together. The operator can mark a vessel with its group label. Standard seeding quantities use live cells. Confluence is a separate metric. Keep each observation linked to the group and vessel count it described.
 
 ## 1. Release scope
 
@@ -24,7 +24,7 @@ Defer lineage graphs, historical curve comparison, culture plans, protocol outpu
 
 ## 2. Operator workflow
 
-Show one row or grid card per active group. Default to the grid and remember the layout in the browser. Highlight the search field while a filter is active. Switching layouts preserves search, sort order, pagination and selected group. Expand history on demand. Display the label, searchable cell line/clone, nullable passage and its provenance, vessel type and occupied quantity, medium, treatment, location, elapsed time since seeding/thawing, status and the latest observation with unit, scope and date. Frozen inventory is a separate view. Internal IDs remain stable as display labels change. Long notes belong in details.
+Show one row or grid card per active group. Default to the grid and remember the layout in the browser. Highlight the search field while a filter is active. Switching layouts preserves search, sort order, pagination and selected group. Expand history on demand. Display the label, searchable cell line/clone, nullable passage and its provenance, vessel type and occupied quantity, medium, treatment, location, elapsed time since seeding/thawing, status and the latest observation with its unit and date. Frozen inventory is a separate view. Internal IDs remain stable as display labels change. Long notes belong in details.
 
 For passage, choose the source groups and the vessel count from each. Show the available quantity beside each parent's harvested quantity field. State whether several parents are collected separately or physically pooled. Enter recovery and optional counting, then enter one destination row per condition with vessel, quantity and seeding instruction. Reuse applicable values. Preview the source consumption, remaining parents, destination quantities and conditions, required live cells, suspension volume and warnings. After save, return to current groups and the recorded history.
 
@@ -47,9 +47,9 @@ An episode spans a biological start (seeding or thawing) through passage or term
 | Cell collection | End only consumed units. The unused remainder can continue. |
 | Supernatant collection | Record sample provenance and volume. The cultured vessels continue. |
 
-Represent biological and administrative relations with distinct types. Use a relation table allowing multiple parents. For five dishes, store one group with quantity five. After consuming one dish, record the group-level source and quantity one, leaving four. Splitting those four into two groups of two preserves their combined quantity. Do not generate dish IDs 1–5. Successors can reference earlier group history with its original scope. Count each plate as one vessel. Well equivalents per frozen vial remain a separate measure.
+Represent biological and administrative relations with distinct types. Use a relation table allowing multiple parents. For five dishes, store one group with quantity five. After consuming one dish, record the group-level source and quantity one, leaving four. Splitting those four into two groups of two preserves their combined quantity. Do not generate dish IDs 1–5. Successors can reference earlier events with their original group and vessel count. Count each plate as one vessel. Well equivalents per frozen vial remain a separate measure.
 
-Record representative observations and group estimates with the sampled quantity where known. An estimate over five dishes is one observation. A representative reading from one of five dishes and a reading from a group of one have different target quantities. Preserve the target quantity and scope at the time of observation across later splits and changes in membership. Retain all historical scopes.
+Record one observation per entry. Preserve the group and vessel count at the time of the reading across later splits and changes in membership. Use the note for any sampling or method details. Older records can contain observation scope, sampled vessel count and value basis. Edits and voids may discard these retired fields.
 
 Batch handling does not imply physical pooling. A pooled suspension has its own identity, actual source groups and counts used. Several destination conditions can share the same single counter reading. Exclude mixed cell lines or incompatible passages from routine pooling. Do not silently average unlike vessels.
 
@@ -93,7 +93,7 @@ Use SQLite on persistent local disk, with DBI/RSQLite and shared R functions. Pl
 | Line/clone and vessel | Stable master IDs, name, clone, source and notes; vessel unit and culture area with source. |
 | Episode and group | Line, biological start and precision, passage, start event; group ID, episode, label, vessel, active quantity, conditions, status and revision. |
 | Event and target | Operation, performed/recorded time, channel, target group ID, quantity and target revision at the event. |
-| Observation | Value, scope, target, optional sample count, time and measured or estimated basis. |
+| Observation | Reading, target group, performed date and optional time. |
 | Suspension and measurement | Sources and actual counts harvested, reference volume, original counter values and calculated results for the passage. |
 | Allocation and relationships | Parent, child, suspension, event, amount, relation type and provenance precision. |
 | Frozen stock | Optional label, initial and remaining vial counts, storage, source and thaw use. |
@@ -133,7 +133,7 @@ In Timeline, drop the dotted blue stock link a short distance below Freeze, run 
 - **M20.** Emphasize only the selected group's ancestors and their links. Label the transfer above each child in Family tree. Draw sibling destinations as separate arms from a common stem in Timeline. **Since last Thaw** excludes transfers through frozen stocks in both directions. Each path starts at its own Thaw or registration. Retain the stock name at a managed Thaw.
 - **M21.** Ended cultures opens in List. Lineage uses the same effective local end dates, search and archive rules. Offer ending months with matches, starting at the latest. Show one calendar month by default or include the preceding month. Keep only links between visible groups with transfers inside the window. Mark earlier starts and preserve the range when returning from a group.
 - **Lineage events** show recorded origins, passage, pooling, freeze through frozen stock to thaw, and group endings. Use dotted blue links for Freeze and Thaw and solid lines for Split. Separate a combined Freeze from the Passage marker with a short branch. Respect unknown or date-only starts.
-- **Observation** (`observe`) and **Medium change** (`feed`, shown as Feed in History) are independent switches. Medium change starts on and Observation starts off. Show enabled events on the original group within the displayed branch and time interval. Keep corrected values and original observation scope. A reading before a split appears once on its source. These filters apply to Lineage only.
+- **Observation** (`observe`) and **Medium change** (`feed`, shown as Feed in History) are independent switches. Medium change starts on and Observation starts off. Show enabled events on the original group within the displayed branch and time interval. Keep corrected values and the original observation target. A reading before a split appears once on its source. These filters apply to Lineage only.
 
 ### M6 planning
 
@@ -222,7 +222,7 @@ Compare displays confluence and live cell density and opens the original records
 
 **Chart.** Plot recorded confluence against time since start by default, with a calendar axis available. Preserve date-only precision. Groups without a known start can use the calendar axis. Start a new curve at passage. Split groups retain the original start and earlier observations. Show shared observations once, branch at separation and include that shared segment when a child is viewed alone. Deduplicate by record ID. A graphical junction at a split has no observation value or editable record of its own.
 
-Use color for groups and a thicker stroke for the reference. One **Opacity** control applies to all curves, points and legend swatches and defaults to 100%. Connect observations with straight lines. Use filled circles for measured values and open circles for estimates. Hover for details including time, value, basis and scope. Open the source record for review or editing on click. Display Treat and Feed icons below the plot, with independent controls enabled by default.
+Use color for groups and a thicker stroke for the reference. One **Opacity** control applies to all curves, points and legend swatches and defaults to 100%. Connect observations with straight lines. Use filled circles for observations. Hover for the time and reading. Open the source record for review or editing on click. Display Treat and Feed icons below the plot, with independent controls enabled by default.
 
 **Selection and preferences.** Update the chart immediately without a group limit. Hover over a legend entry to emphasize its curve and dim the others. Click to pin or release emphasis. Provide individual removal and **Clear all**, always retaining the reference group. Store match field selections, tolerances, axis, event visibility and sort order in browser local storage with **Reset to defaults**. Keep selected groups and temporary filters within the session.
 
@@ -253,7 +253,7 @@ Exclude unrelated branches and source events after the relevant transfer. Includ
 
 **Export preview.** Before download, show the group count, distinct record count, date range, list of included groups and record counts by event type. Use the same snapshot for the preview and download. Count shared records only once in the event breakdown. Keep the full file contents out of the preview.
 
-**Export fields.** Always include group and cell line identifiers and labels, clone, passage number, vessel type and quantity, event type, performed date and recorded time when available, observation values, basis and scope, recorded quantities and units, conditions, lineage links and source record IDs. Preserve the distinction between measured, estimated and derived values. Export the latest corrected values even when correction history is off.
+**Export fields.** Always include group and cell line identifiers and labels, clone, passage number, vessel type and quantity, event type, performed date and recorded time when available, observation values, recorded quantities and units, conditions, lineage links and source record IDs. Preserve the distinction between measured, estimated and derived values. Export the latest corrected values even when correction history is off.
 
 With **Treatment details** enabled, include the original start ID, name and performed date or time of each treatment inherited by a Passage destination. Include these details even if the original start falls outside the selected history.
 
@@ -351,7 +351,7 @@ When Help was opened from a dialog, return to that dialog with its unsaved value
 
 **Feature guide.** Cover Getting started, Cultures & operations, History & corrections, Lineage, Plans, Compare, Export & MCP, and Backup & restore. Explain how to use each feature, what Cultr saves and how a change affects later records or views.
 
-**Glossary.** Explain how to read expanded History entries. **Scope / quantity** depends on the operation. It can show the observation scope and sample count, the number of destinations, the affected vessels, a related group or the corrected field. **Entry** shows the input channel, the performer when supplied and the time the record was saved. Distinguish this from **Performed**, which can be a date without a time.
+**Glossary.** Explain how to read expanded History entries. **Scope / quantity** depends on the operation. It can show the number of destinations, the affected vessels, a related group or the corrected field. **Entry** shows the input channel, the performer when supplied and the time the record was saved. Distinguish this from **Performed**, which can be a date without a time.
 
 ### M12 Simplification and refinement
 
@@ -407,13 +407,13 @@ Keep former names searchable. Reserve them for the same group through further re
 
 When a continuing source later splits, include its earlier name changes in the child's History and export. Show only the name change from a transfer to a sibling. Omit the sibling's details, notes and scheduling actions. If the selection includes the full transfer, export that event once.
 
-**History.** Each group created by Split keeps the source episode, passage, start date and relevant earlier history. Preserve the scope, target group size and sampled quantity of earlier observations. A change in group size never reclassifies earlier readings. Keep plan links attached to their original group IDs.
+**History.** Each group created by Split keeps the source episode, passage, start date and relevant earlier history. Preserve the target group size of earlier observations. A change in group size never reclassifies earlier readings. Keep plan links attached to their original group IDs.
 
-**Observe / Feed.** Show the date, **+ Time**, confluence and Feed together. Keep the active draft above the controls and date-specific links below them. Choosing a scheduled observation applies its quantity and link in one action. Switching drafts retains any manual correction. Saving Feed alone leaves the observation pending. Keep notes under **More details**.
+**Observe / Feed.** Show the date, **+ Time**, confluence and Feed together. Keep the active draft above the controls and date-specific links below them. Link a scheduled observation by item ID. Switching drafts retains manual input. Keep notes under **Notes & details**. Saving only Feed or a Note leaves the observation pending.
 
 **Confluence input.** Pair a slider in 5% steps with a directly editable percentage from 0 to 100. Preserve decimals until a new value is chosen. Enter in the number field advances to the next group without saving. Use the same numeric and slider controls for edits and optional observations.
 
-Under **More details**, keep **Observation scope**, **Vessels observed**, **Value basis** and **Performed by**. Offer **Representative** (default) and **Group estimate** for new observations. Allow a blank sampled count. Default **Value basis** to **Estimate** and retain **Measured** so Compare can distinguish the two. Use the browser's operator name as the editable performer default.
+**Notes & details** contains the note, editable performer and optional links. Default to the browser's operator name. Show **Keep as note** only for a comment without a reading, partial measurement or Feed. The operator must choose it explicitly to include that note in the batch. Skip blank groups. Save all ready groups together, or none if validation fails.
 
 Retire **Method** as a separate field for new observations. Use **Note** for any method details. Do not insert a default method or warn about a missing method. Save one observation regardless of the number of vessels sampled.
 
@@ -577,8 +577,8 @@ Recheck the link and item revision before saving. Commit the record cancellation
 | Operation | Initial display |
 | --- | --- |
 | Passage, Freeze, Thaw, Split, Harvest cells | Expanded |
-| Collect supernatant, End, Observation | Collapsed unless values are present |
-| Medium change (Feed), Treat, Task | No quantity section |
+| Collect supernatant, End | Collapsed unless values are present |
+| Observation, Medium change (Feed), Treat, Task | No quantity section |
 
 For **Passage**, show each planned group and its quantities together. Allow the operator to enter quantities before naming a destination. Keep **Add destination** beside the destination list. Preserve the association between each destination and its values when rows change.
 
@@ -637,11 +637,11 @@ In **Culture**, list items in date order within each section, with undated items
 
 ##### M12-4a Record selection and dates
 
-**Select records.** Choose **Plan from history** in group History to show a checkbox beside each eligible record. Allow one or more records, including nonconsecutive entries. Show the selection count and enable **Create schedule** when at least one record is selected. Use the latest corrected version of each selected record once. Exclude voided records and change history entries.
+**Select records.** Choose **Reuse in Plans** in group History to show a checkbox beside each eligible record. Allow one or more records, including nonconsecutive entries. Show the selection count, including the number hidden by filters. With an operation or text filter and at least two eligible matches, **Select matches (N)** adds all matching records to the selection, including those below the fold. Preserve earlier selections. **Show selected** reviews the whole selection. Use the latest corrected version of each selected record once. Exclude voided records, rename-only records and change history entries.
 
 **Set the start date.** Open the existing **New schedule** editor with one draft item per selected record. Assign the chosen start date to the earliest selected performed date. Shift the remaining items by the same number of calendar days in the lab time zone, regardless of selection order or History sort direction. Keep same-day records together. Preserve gaps even when intervening records are skipped. Show the resulting weekdays.
 
-**Review and save.** Let the operator change the target group, adjust dates, edit individual items and remove unwanted rows before saving. Canceling the draft creates no schedule. Saving creates new pending items without completion links. Leave source records, existing plans, inventory and Lineage unchanged.
+**Review and save.** Let the operator change the target group, adjust dates, edit individual items and remove unwanted rows before saving. Canceling the draft keeps the History selection without creating a schedule. Saving clears the selection and creates new pending items without completion links. Leave source records, existing plans, inventory and Lineage unchanged.
 
 ##### M12-4b Fields copied from History
 
@@ -649,15 +649,17 @@ Keep the calendar-day spacing and use the [item type for each selected record](#
 
 | Option | Default | Effect when selected |
 | --- | --- | --- |
-| Include quantities | On | Prefill supported **Planned quantities** from the corrected record. Include vessel types and counts where supported, Passage quantities for each included destination and Freeze quantities. Keep missing values blank. |
-| Include time | Off | Copy the local performed time to the new date. Keep date-only entries without a time. |
-| Include notes | Off | Copy the note attached to each selected operation into its editable schedule item. |
+| Quantities | On | Prefill supported **Planned quantities** from the corrected record. Include vessel types and counts where supported, Passage quantities for each included destination and Freeze quantities. Keep missing values blank. |
+| Time | Off | Copy the local performed time to the new date. Keep date-only entries without a time. |
+| Notes | Off | Copy the note attached to each selected operation into its editable schedule item. |
 
 Leave excluded fields blank and editable. The **Always show schedule time fields** preference controls visibility only. Never substitute the record creation or correction time for a missing performed time. Keep observation results, counter readings, calculated results, operator names and correction details out of the copied fields. Preserve the association between each Passage destination and its quantities throughout editing.
 
 ##### M12-4c Group assignment
 
-**Assign once per group.** In **Plan from history**, show one **Group assignment** row per distinct original group represented by the selected operations. Match groups by stable ID. When two groups share a label, show a short ID beside each label to distinguish them. Offer active cultures, planned groups and **Unassigned** as targets. Preselect the original group if it is still active. Otherwise start with **Unassigned**, even if another active group now uses the same label.
+**Single active group.** For one source with an active target and no branching decisions, show the target, Day 0 and copy options in History. **Open new schedule** goes directly to the draft. **Change** opens the assignment dialog. From Compare, use the active reference as the default target. Check the selected records and target ID again before opening the draft.
+
+**Assign once per group.** For branching operations, multiple source groups or missing active targets, **Create schedule** opens the assignment dialog. Show one **Group assignment** row per distinct original group represented by the selected operations. Match groups by stable ID. When two groups share a label, show a short ID beside each label to distinguish them. Offer active cultures, planned groups and **Unassigned** as targets. Preselect the original group if it is still active. Otherwise start with **Unassigned**, even if another active group now uses the same label.
 
 **Review individual items.** Apply each assignment to all matching items when opening **New schedule**. Allow a different target on any single item without changing the other items. Recheck target availability on save. Keep the draft editable if a target has become unavailable.
 
@@ -665,7 +667,7 @@ Leave excluded fields blank and editable. The **Always show schedule time fields
 
 **Default selection.** Match the branch shown in History. When viewing a destination group, include only the destination leading to that group. For an inherited Passage, follow the branch through any later Split events. Match by group ID even when the same label appears in different generations. When viewing the original source group with no single destination in focus, start with all destinations.
 
-**Include all destinations.** For a Passage with sibling destinations outside the selected branch, offer this checkbox on that Passage only. Leave it unchecked initially. Checking it includes every destination from the corrected Passage in its original order. Keep them together in one schedule item. With **Include quantities** enabled, copy each included destination's vessel type, count and recorded seeding amount with its method. Never merge quantities from different branches.
+**Include all destinations.** For a Passage with sibling destinations outside the selected branch, offer this checkbox on that Passage only. Leave it unchecked initially. Checking it includes every destination from the corrected Passage in its original order. Keep them together in one schedule item. With **Quantities** checked under **Copy**, copy each included destination's vessel type, count and recorded seeding amount with its method. Never merge quantities from different branches.
 
 **Destination names.** Leave new group labels blank. Allow one or more unnamed destinations to retain their separate quantities through saving and reopening the schedule. The operator can name each group in **New schedule** or when recording the Passage. Never assign a new destination to an existing group just because its label matches a historical one.
 
@@ -681,7 +683,7 @@ Leave excluded fields blank and editable. The **Always show schedule time fields
 
 **Operations.** Offer selection for Register group, Observe, Feed, Treat, Passage, Split, Freeze, Thaw, Harvest cells, Collect supernatant and End. Create the corresponding schedule item for each selected record. When Feed or Treat was saved together with an observation, let the operator select either entry or both independently. Selecting both creates two pending items.
 
-**Standalone notes.** Convert each explicitly selected **Note** into an editable **Task**. The **Include notes** option controls only notes attached to operations. A selected standalone note always supplies the task text. Use the note as the title if it fits the single-line, 120-character limit. Otherwise use a short title from the first nonblank line and preserve the complete text, including line breaks, in the task's editable **Notes** field.
+**Standalone notes.** Convert each explicitly selected **Note** into an editable **Task**. The **Notes** option under **Copy** controls only notes attached to operations. A selected standalone note always supplies the task text. Use the note as the title if it fits the single-line, 120-character limit. Otherwise use a short title from the first nonblank line and preserve the complete text, including line breaks, in the task's editable **Notes** field.
 
 **Exclusions.** Exclude corrections and voided entries from selection. A corrected operation is eligible once with its latest values.
 

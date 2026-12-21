@@ -212,8 +212,7 @@ export_records <- function(db, events, group_ids, fields) {
       out$live_basis <- "recorded"
     }
     if (kind=="observe") out <- c(out,export_scalars(e,
-      c("confluence_pct","live_cells_ml","viability_pct","volume_per_vessel_ml","total_live_cells",
-        "value_basis","scope","sampled_quantity")))
+      c("confluence_pct","live_cells_ml","viability_pct","volume_per_vessel_ml","total_live_cells")))
     if (!is.null(e$stock_culture_mode)) out$stock_culture_mode <- e$stock_culture_mode
     if (kind=="feed") {
       out["medium"] <- list(e$medium)
@@ -273,8 +272,6 @@ export_field_definitions <- function() list(
   viability_pct="Optional viability percentage for a suspension observation. The recorded concentration already counts live cells.",
   volume_per_vessel_ml="Medium volume per vessel in mL. Group defaults and observation values are separate.",
   total_live_cells="Observation concentration times volume per vessel times target_quantity. Missing volume leaves the total unknown.",
-  scope="A representative sample or a group estimate. sampled_quantity counts vessels observed when known.",
-  value_basis="Measured observations use measured. Estimates use estimate. An estimate is still a source record.",
   seed_live_per_unit="Live cells per vessel entered at registration, including an explicit zero.",
   sources="Source groups in scope. harvested counts vessels used. The passage total and correction totals previous_harvested and replacement_harvested cover the entire pool.",
   destinations="Groups created by the event within scope. A split continues the episode. Destinations of one passage share a suspension_id.",

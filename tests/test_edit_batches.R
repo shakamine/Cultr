@@ -12,7 +12,7 @@ test_edit_batches <- function() {
   vessel <- save("register_vessel",name="Test",unit="dish")$entity_id
   registration <- save("register_group",label="A",cell_line_id=line,vessel_id=vessel,quantity=4L)
   id <- registration$entity_id
-  record <- save("observe",group_id=id,scope="representative",sampled_quantity=3L,
+  record <- save("observe",group_id=id,
                  confluence_pct=23,occurred_at="2026-02-01",performed_by="Original")
   draft <- function(receipt) {
     g <- group_snapshot(db,id)
@@ -20,18 +20,17 @@ test_edit_batches <- function() {
          event_id=receipt$event_id,version=change_version(db))
   }
   form <- draft(record)
-  values <- list(performed_mode="day",performed_day="2026-02-01",edit_scope="group_estimate",
-                 edit_value_basis="estimate",performed_by="Original",note="Added note",
-                 editor_name="Editor",edit_sampled_quantity=NA)
+  values <- list(performed_mode="day",performed_day="2026-02-01",replacement_pct=24,
+                 performed_by="Original",note="Added note",editor_name="Editor")
   edited <- record_edit_values(form,values,"UTC",integer(),character())
   stopifnot(!review_edit(db,form,edited)$required,
-            !length(record_changes(db,record$event_id)),draft(record)$target$sampled_quantity==3)
+            !length(record_changes(db,record$event_id)),draft(record)$target$confluence_pct==23)
   commit_edit(db,form,edited,ctx)
   current <- draft(record)$target
   changes <- record_changes(db,record$event_id)
-  stopifnot(current$confluence_pct==23,current$scope=="group_estimate",
+  stopifnot(current$confluence_pct==24,
             is.null(current$sampled_quantity),current$note=="Added note",current$performed_by=="Original",
-            length(changes)==1,length(changes[[1]]$fields)==3,changes[[1]]$editor=="Editor")
+            length(changes)==1,length(changes[[1]]$fields)==2,changes[[1]]$editor=="Editor")
   conflict <- tryCatch(commit_edit(db,form,edited,ctx),cultr_error=identity)
   stopifnot(inherits(conflict,"cultr_error"))
   registration_form <- draft(registration)
@@ -49,7 +48,7 @@ test_edit_batches <- function() {
   saved <- commit_edit(db,registration_form,quantity,ctx)
   stopifnot(runs==2L,identical(preview$impact,saved$impact),draft(record)$target$target_quantity==6)
   bad_edit <- list(fields=list(list(field="performed_by",replacement_text="Changed"),
-                               list(field="sampled_quantity",replacement_quantity=7L)))
+                               list(field="confluence_pct",replacement_pct=101)))
   error <- tryCatch(commit_edit(db,draft(record),bad_edit,ctx),cultr_error=identity)
   stopifnot(inherits(error,"cultr_error"),draft(record)$target$performed_by=="Original",
             length(record_changes(db,record$event_id))==1L)

@@ -17,7 +17,7 @@ test_export_fields <- function() {
   event <- function(kind,...) save(kind,group_id=root,occurred_at=date,...)
   edit <- function(record,field,reason="Checked",...) save("correct",group_id=root,
     event_id=record$event_id,field=field,reason=reason,performed_by="PersonEditor",...)
-  obs <- event("observe",scope="representative",sampled_quantity=2L,
+  obs <- event("observe",
     confluence_pct=11,note="MemoOld",performed_by="PersonFirst")
   feed <- event("feed",medium="FeedOld",note="MemoClear")
   treat <- event("treat",treatment="DrugOld",note="MemoTreat")
@@ -33,7 +33,6 @@ test_export_fields <- function() {
   perf <- edit(obs,"performed_by","PersonReason",replacement_text="PersonNew")
   cleared <- edit(feed,"note",clear_value=TRUE)
   edit(feed,"medium",replacement_text="FeedNew")
-  edit(obs,"value_basis",replacement_text="measured")
   pct <- edit(obs,"confluence_pct",replacement_pct=0)
   drug <- edit(treat,"treatment","DrugReason",replacement_text="DrugNew")
   loc <- edit(lot,"storage_location","ShelfReason",replacement_text="ShelfStock")
@@ -52,7 +51,7 @@ test_export_fields <- function() {
     plan_write(db,list(op="link",id=id,revision=1L,event_id=record$event_id))
     id
   }
-  observe_plan <- linked(obs,notes="MemoPlan",amounts=list(sampled_quantity=4L))
+  observe_plan <- linked(obs,notes="MemoPlan")
   linked(sample,amounts=list(quantity=1L,volume=70,volume_unit="uL"))
   linked(treat,notes="DrugPlanMemo")
   pending("feed",notes="HiddenPending")
@@ -73,9 +72,9 @@ test_export_fields <- function() {
   actual <- find(rows,obs)
   frozen <- find(rows,lot)
   thawed <- find(rows,thaw)
-  stopifnot(identical(actual$occurred_at,date),actual$scope=="representative",
-    actual$confluence_pct==0,actual$value_basis=="measured",
-    actual$sampled_quantity==2L,actual$target_quantity==8L,actual$quantity_unit=="dish",
+  stopifnot(identical(actual$occurred_at,date),!any(c("scope","sampled_quantity","value_basis") %in% names(actual)),
+    actual$confluence_pct==0,
+    actual$target_quantity==8L,actual$quantity_unit=="dish",
     actual$note=="MemoNew",is.null(actual$performed_by),is.null(actual$linked_plan),
     find(rows,registration)$seed_live_per_unit==0,find(rows,registration)$live_basis=="recorded",
     find(rows,registration)$treatment=="DrugInitial",find(rows,registration)$medium=="Entry",
@@ -95,7 +94,7 @@ test_export_fields <- function() {
     !grepl("OldLot|MemoOld|MemoClear|DrugOld|FeedOld|Shelf|Person|FixturePlan|PrivateClient|original_",json(rows)))
   full <- snapshot(all_on)
   item <- find(full,obs)$linked_plan
-  stopifnot(item$id==observe_plan,item$event_id==obs$event_id,item$amounts$sampled_quantity==4L,
+  stopifnot(item$id==observe_plan,item$event_id==obs$event_id,is.null(item$amounts),
     item$status=="completed",item$notes=="MemoPlan",find(full,sample)$linked_plan$amounts$volume==70,
     find(full,lot)$storage_location=="ShelfStock",find(full,registration)$location=="ShelfNew",
     identical(find(full,medium)$previous,"Frozen A"),identical(find(full,medium)$replacement,"Frozen B"),

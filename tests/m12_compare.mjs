@@ -100,7 +100,7 @@ await runBrowser(process.argv[2],'compare',async ({page,tap,screenshot,openGroup
     reading('Sibling','2026-01-06',{event_ids:['Focus']}),
     reading('Related','2026-01-02',{event_ids:['Third']})];
   const readings=groups.slice(0,5).map((g,i)=>({id:g.id,group_id:g.id,kind:'observe',
-    occurred_at:g.started_on,time_label:g.start_label,confluence_pct:i*20,value_basis:'estimate'}));
+    occurred_at:g.started_on,time_label:g.start_label,confluence_pct:i*20}));
   const next={reference:'Focus',zone:snapshot.zone,events:readings,groups};
   const chips=()=>compare.locator('.cm-chip').evaluateAll(items=>items.map(i=>i.dataset.series));
   await publish(next);
