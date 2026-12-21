@@ -2,6 +2,33 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## M27 Help and README
+
+The [Help checks](../tests/test_help.R) verified chapter and topic targets, including links in the articles. The [Ask Cultr tool checks](../tests/test_ai_tools.R) retrieved all 50 topics and compared the text after JSON serialization. In local Chrome, [Help](../tests/help.mjs) linked the first steps to Observe and Reuse in Plans and preserved open drafts. The [loopback AI fixture](../tests/ai_acceptance.py) exercised separate text and search tests, consent, fallback and links from answers to Help.
+
+We captured [11 desktop and phone pairs](../README.md#screenshots-on-desktop-and-mobile) in Chrome with a fresh demo, Light theme and the demo operator. The examples include two ready groups and two blank groups, H11 observations reused at days 0, 2 and 4, and a mock reply comparing H11 (65%) with H13 (59%). The capture left the demo records unchanged. A local Markdown preview at 1,180 and 390 pixels loaded all images side by side within each pair. These checks used browser viewports and a mock API.
+
+## M26 workflow checks
+
+Local Chrome ran Cultr 5.7.0 at `034d66e` and the M25 changes at `087f50c` against separate copies of the same fictional databases created by the earlier build. The desktop viewport was 1440 × 900 CSS pixels and the phone viewport was 390 × 844. These checks measure actions and layout in Chrome. They do not estimate time saved or cover physical phones.
+
+| Check | Before M25 | After M25 |
+| --- | --- | --- |
+| Open an editable schedule from three filtered H11 observations | 5 actions, including the assignment dialog | 2 actions with **Select matches** and **Open new schedule** |
+| Selected records after canceling that draft | 0 | 3 |
+| Expanded H11 observation form body on desktop | 702 px | 565 px |
+| Expanded H11 observation form body on phone | 751 px, 700 px visible | 605 px, fully visible |
+
+The action count starts with **Reuse in Plans** open and the Observation filter applied. Saving after cancellation created exactly three pending items on the original H11 ID at Day 0, 2 and 4 in each run. Notes and times stayed blank. The collapsed form body stayed at 413 px on desktop and 441 px on phone.
+
+For batch entry, we discarded an initial edit, recorded two distinct readings, included Feed on only one group and corrected its **Washed** flag. Both builds saved two observations, one Feed and one correction. The untouched third group gained no records. Only the selected 10:00 item completed. We checked the correction timestamp against each run's clock. The other compared fields included group IDs, performed dates, readings, group sizes and plan links. All copies passed SQLite integrity and foreign key checks at schema version 2.
+
+Other local checks passed on the updated build.
+
+- **First use.** Starting empty, the next action advanced from **Add cell line** to **Add vessel** to **Register group**. Canceling each form left the same action available. With only an ended group and frozen stock, the empty active view linked to both lists at both widths. The [inventory test](../tests/inventory_lineage.mjs) also cleared a zero-result search with the phone filters closed.
+- **Entry.** The [browser checks](../tests/quick_entry.mjs) and [transaction tests](../tests/test_quick_entry.R) cover an invalid date, recovery, rollback and an explicit standalone note that leaves a planned observation pending. The [suspension scenario](../tests/suspension_entry.mjs) checks mixed drafts, viability and correction.
+- **Planning.** The [History and Compare tests](../tests/test_history_plan.R) check day offsets and target IDs. The [planned quantity scenario](../tests/plan_amounts.mjs) checks single and multiple matches, manual overrides and removal of an added destination without losing the first entry or the chosen plan revision.
+
 ## Container image
 
 For M24-1, Docker Engine 29.10.2 on Ubuntu 24.04 under WSL 2 built the [Linux AMD64 image](../Dockerfile) with R 4.6.2. The [offline check](../tests/image.sh) passed at startup and after restart as UID 10001. All 40 locked packages loaded, Shiny served the page, MCP listed eight tools and SQLite returned `ok`. A normal stop exited with code 0. The application directory matched the 135 expected files byte for byte.

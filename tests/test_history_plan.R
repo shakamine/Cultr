@@ -102,9 +102,13 @@ test_history_plan <- function() {
   # Compare can select the active reference by ID, but it cannot bypass a branch.
   parent <- pick(root,transfer$event_id)
   direct <- pick(child,pair$event_id,observation$event_id)
+  expected <- function(id) list(list(kind="feed",day=start,group_id=id),
+                                list(kind="observe",day="2026-11-02",group_id=id))
+  stopifnot(identical(history_plan_rows(direct,start),expected(child)))
   parent$defaults[] <- g
   direct$defaults[] <- g
-  stopifnot(!history_plan_direct(parent,g),history_plan_direct(direct,g))
+  stopifnot(!history_plan_direct(parent,g),history_plan_direct(direct,g),
+            identical(history_plan_rows(direct,start),expected(g)))
   freeze <- save("freeze",group_id=g,occurred_at=day,quantity=1L,vials=2L,cells_per_vial=100)
   collect <- save("harvest_supernatant",group_id=g,occurred_at=day,quantity=2L,
                   volume_ml=0.025,display_volume_unit="uL")

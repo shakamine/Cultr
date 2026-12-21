@@ -9,8 +9,8 @@ The baseline is Cultr 5.7.0 with the [M24 container work](#m24--cultr-container-
 | Stage | Focus | Completion criteria |
 | --- | --- | --- |
 | M25 | [Review everyday workflows](m25-workflows.md) | Implemented M25-1 and M25-4 for initial setup and contextual controls, then M25-2, M25-5 and M25-7 for Observe / Feed. M25-3 and M25-9 add filtered selection and a direct path to a schedule draft. M25-6 is deferred. M25-8 adds an optional synthetic search test in AI settings. |
-| M26 | Implement selected improvements | Compare steps and saved records with the M25 baseline on desktop and phone. Verify cancellation, corrections, plan links and existing data using disposable databases. |
-| M27 | Align Help, README and screenshots | Check Help against the app, including topics returned by Ask Cultr. Keep **Desktop and mobile** in the README highlights, with the same recording and planning workflow on PC and phone. Agree on the remaining highlights **before** editing the README or replacing screenshots. Use fictional data, paired desktop and phone views, and clear beta labels. |
+| M26 | Verify the selected workflow improvements | [Local comparison completed](../verification.md#m26-workflow-checks) at desktop and phone widths. Checked cancellation, corrections, plan links and existing 5.x data. Reusing three filtered observations took two actions, down from five. |
+| M27 | Align Help, README and screenshots | [Local checks completed](../verification.md#m27-help-and-readme). The [six highlights](../../README.md#highlights) cover routine entry, desktop and mobile, lineage and growth, planning, AI and deployment. The README includes paired demo views and marks Docker, Ask Cultr and suspension cultures as beta. |
 | M28 | Review tests and installation | Retain coverage of distinct failure modes. Consolidate duplicate work only where it simplifies maintenance. Try a fresh checkout, direct R and the Linux AMD64 build. Restore a populated backup on an independent instance. |
 | M29 | Check publication readiness and run independent reviews | Complete the [release checks](#release-checks). Review defects independently from redundancy and unnecessary complexity. Prioritize fixes and record limitations. |
 | M30 | Prepare the release candidate | Fix and retest outstanding issues, verify the [v6.0.0 converter](#observation-simplification) and rollback, reconcile version identifiers and the changelog, and check the exact release files. |
@@ -285,6 +285,8 @@ M25 keeps one Observe / Feed editor and [retires three supplemental observation 
 **Planned for v6.0.0.** Remove `scope`, `sampled_quantity` and `value_basis` from `observations` and stop writing placeholder values. Advance the database schema version to 3 and ship the standalone conversion tool with Cultr 6. Convert a copy of a 5.x backup before opening it in Cultr 6. Leave the original backup and historical change entries intact.
 
 Verify a fresh database and a converted copy against the same schema. Check readings, dates, notes, `target_quantity`, plan links and corrections, including edits and voids. Confirm older observation plans no longer supply a count. Test restore in Cultr 6 and rollback using the untouched 5.x backup.
+
+**M30 documentation check.** When switching to v6.0.0, replace the Cultr 4 → 5 instructions in [README Setup](../../README.md#setup) with the tested Cultr 5 → 6 procedure. Check the R and Docker startup commands, [setup guide](setup.md), [upgrade guide](upgrade.md) and in-app restore Help against the release candidate. Distinguish a fresh install from converting a schema 2 backup to schema 3 and explain rollback using the original backup with Cultr 5.
 
 ### Release checks
 
