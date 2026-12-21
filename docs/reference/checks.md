@@ -11,6 +11,44 @@ node tests/ai_history.mjs
 
 To repeat the cross-release conversion check, run `Rscript --vanilla tests/test_upgrade.R` from a full checkout. This test uses unmodified Cultr 4.4.0 from Git history to create disposable data and verify rollback. The [Cultr 5 converter](upgrade.md) itself needs only the configured release and a standalone backup. The conversion and copy checks need a temporary directory on a filesystem that permits hard links. Set `PYTHON` to your Python 3 executable if needed.
 
+## Container image
+
+From the project root with Docker Engine and Buildx on Linux AMD64, build the [image](../../Dockerfile) and run its [offline check](../../tests/image.sh). The build downloads dependencies. The check creates disposable containers and two new Docker volumes. It uses no external network, published ports, host data or model service.
+
+```sh
+docker build --platform linux/amd64 -t cultr:local .
+bash tests/image.sh cultr:local
+```
+
+The [probe](../../tests/image.R) checks non-root startup, locked packages, Shiny, MCP, SQLite, disabled Ask Cultr and clean shutdown. It compares demo records, backup files, the catalog and synthetic AI preferences after container replacement and restart. A second instance uses a different port, time zone and allowed origin. It receives only a standalone snapshot, restores it and rolls back from its own safety backup.
+
+To rehearse a same-format update between two locally built images, pass the earlier image as the second argument, for example `bash tests/image.sh cultr:local cultr:previous`. The earlier image creates the data. The first argument selects the image that reopens and restores it. Both images must use the same database format and image layout.
+
+### Image release candidate
+
+Run this local rehearsal from a clean Git checkout on Linux AMD64. It creates a local tag and writes an inventory to the ignored `.local` directory. It does not publish an image or create a Git tag.
+
+```sh
+(
+  set -eu
+  test -z "$(git status --porcelain)"
+  version=$(awk -F'"' '/^cultr_version <- / {print $2}' src/transport.R)
+  test -n "$version"
+  docker build --check --platform linux/amd64 .
+  docker build --platform linux/amd64 -t cultr:candidate \
+    --build-arg "CULTR_VERSION=$version" \
+    --build-arg "CULTR_REVISION=$(git rev-parse HEAD)" \
+    --build-arg "CULTR_CREATED=$(date -u +%Y-%m-%dT%H:%M:%SZ)" .
+  bash tests/image.sh cultr:candidate
+  mkdir -p .local
+  python3 tests/image_inventory.py cultr:candidate > .local/image-inventory.tsv
+  docker image inspect cultr:candidate
+  docker history --no-trunc cultr:candidate
+)
+```
+
+The [inventory check](../../tests/image_inventory.py) uses Python 3 and temporary space for one Docker image archive. It checks application files against the checkout, rejects data files under `/data` and lists R package descriptions and dpkg records across layers. The list includes superseded versions and residual configurations. Review system licenses in `/usr/share/doc/<package>/copyright` and follow the [distribution checklist](installation-options.md#before-distribution). Package metadata alone cannot establish the terms for embedded code or fonts.
+
 ## Browser checks
 
 Install Python 3, Node.js 20+, pnpm and Google Chrome. Make sure `Rscript` and `node` are on the command path. Set `CULTR_CHROME` to the executable path for a custom Chrome installation.

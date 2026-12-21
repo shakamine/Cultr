@@ -1,0 +1,18 @@
+# Send only the build inputs and application files to the builder.
+**
+!LICENSE
+!docker/NOTICE.md
+!docker/Font-Awesome-6.5.2.txt
+!docker/Ubuntu-Font-1.0.txt
+!app.R
+!renv.lock
+!scripts/library.R
+!scripts/run.R
+!scripts/setup.R
+!src/*.R
+!src/*.css
+!src/*.js
+!src/schema.sql
+!src/assets/cultr.png
+!src/assets/marked-*/LICENSE.md
+!src/assets/marked-*/marked.umd.js

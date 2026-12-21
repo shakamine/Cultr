@@ -253,9 +253,14 @@ Ask Cultr reads individual topics from the same source as Help. The chat links t
 
 Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
 
-### M24 · Easier installation and a Docker image
+### M24 · Cultr container image
 
-Build a Docker image for Cultr and document a short path to the first launch with persistent data. Compare it with installation options that could be easier than Docker for users starting from scratch. Consider prerequisites, setup steps, updates and keeping existing data safe.
+Deliver a [Linux container image](installation-options.md) with a documented port, data directory and environment variables. The same application can also run [directly in R or on Shiny Server](setup.md).
+
+1. **M24-1** [Verified locally](../verification.md#container-image) on Linux AMD64 with the locked R library, non-root startup and offline restart.
+2. **M24-2** [Verified locally](../verification.md#container-image) across container replacement, a same-format update, separate volumes, standalone recovery and rollback.
+3. **M24-3** [Documented the image](container.md) and [verified locally](../verification.md#container-image) with Chrome, MCP, alternate settings and a simulated API.
+4. **M24-4** [Rehearsed the Linux AMD64 build](../verification.md#container-image) with notices, version checks and a layer inventory. [Source delivery and licensing checks](installation-options.md#before-distribution) remain open before any registry release.
 
 ### Observation fields after further use
 

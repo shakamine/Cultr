@@ -1,3 +1,7 @@
 src/schema.sql text eol=lf
+src/transport.R text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
+docker/*.txt text eol=lf
 *.sh text eol=lf
 tests/test_upgrade.R export-ignore

@@ -28,7 +28,7 @@ Copy [config/ai.example.json](../../config/ai.example.json). If the service give
 
 ### Local model without a key
 
-This example assumes the service runs on the Shiny host and keeps requests local. Even when you open Cultr on a phone, `127.0.0.1` refers to the Shiny host. Change the port and API prefix to match your service.
+This example assumes the service runs alongside Shiny and keeps requests local. The address `127.0.0.1` refers to the environment running R. With the [Docker image](container.md#settings), that is the container. Use an address and API prefix reachable from there.
 
 ```json
 {
@@ -56,6 +56,10 @@ For multiple services, put their objects in the same `connections` array, separa
 ## 2. Start Shiny with the configuration
 
 Set `CULTR_AI_CONFIG` to the absolute path of the JSON file. Set each variable named by `key_env` in the **same R worker environment**. Restart the worker after changing the file or rotating a key. Cultr checks every entry at startup, including unused connections.
+
+### Run in a container
+
+Make the connection file readable by the container user and set `CULTR_AI_CONFIG` to its path inside the container. Pass any variables named by `key_env` at runtime. See the [image settings](container.md#settings).
 
 ### Run from a terminal
 
