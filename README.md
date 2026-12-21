@@ -2,14 +2,14 @@
 
 Cultr is a cell culture logbook and planner for small labs. Record observations, compare growth across runs and turn past records into your next schedule.
 
-> **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
-
 <p>
   <img src="docs/demo/cultures.png" width="79%" align="top" alt="Four demo groups in Current cultures with readings, last feed and active treatment duration">
   <img src="docs/demo/phone.png" width="18%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
 </p>
 
 ## Highlights
+
+> **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
 
 - **Lightweight and easy to use** — Record observations and feeds for several groups in one save. Cultr runs in R Shiny and stores the logbook in a single SQLite database.
 - **Desktop and mobile** — Open the same logbook in a PC or phone browser. Record work from the grid or list, check History and update plans on either device.
