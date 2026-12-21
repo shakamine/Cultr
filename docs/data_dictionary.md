@@ -8,7 +8,7 @@ Use IDs to join records. Entity IDs are 32 lowercase hexadecimal characters. Lab
 
 The database schema version (also called the format version) is stored in SQLite’s `PRAGMA user_version`. It is independent of the Cultr release number and the MCP response schema version.
 
-Cultr 5 uses SQLite application ID `0x43554C54` and format version 2. Cultr 4.1.1 through 4.4.0 use the same ID and format version 1. [Run the Cultr 5 converter](reference/upgrade.md) on a standalone format 1 backup to create a new format 2 file. It sets existing groups and stocks to adherent, leaves volumes empty and preserves recorded percentages. Keep the original file for rollback.
+Cultr 6 uses SQLite application ID `0x43554C54` and schema 3. Cultr 5 uses the same ID and schema 2. [Convert a standalone Cultr 5 backup](reference/upgrade.md) to a new schema 3 file. Keep the original file for rollback. Earlier formats require their own release's upgrade path first.
 
 When a major version introduces a new format, ship a standalone converter with that version. It must work from a backup without the previous application or Git history. Startup and restore accept only the current format and direct users with older files to the converter. Before release, test conversion of a populated backup, restore and rollback.
 
@@ -34,7 +34,7 @@ When a major version introduces a new format, ship a standalone converter with t
 | `events` | One operation on a group. Includes the kind, timestamps, performer, channel, group size at entry and optional note. A standalone Note requires text. |
 | `event_details` | Operation inputs, resulting changes and destination IDs. Passage, Freeze and Thaw store the counter input and calculated counts in `changes.measurement` and use the operation date and optional time. |
 | `event_day_order`, `ordered_events` | Ordering keys place date-only entries alongside timed entries while preserving their recorded precision. |
-| `observations` | Exactly one of `confluence_pct` (0–100) or `live_cells_ml` (nonnegative). Only a concentration can have a positive `volume_per_vessel_ml`. The 5.x storage columns `scope`, `value_basis` and `sampled_quantity` are retired. Older rows may still contain values. Cultr does not guarantee their retention when editing or voiding records. New rows use `representative` and `estimate` for the two required columns and leave `sampled_quantity` null. These values have no effect on readings or comparisons. |
+| `observations` | Each `event_id` has exactly one of `confluence_pct` (0–100) or `live_cells_ml` (nonnegative). Only a concentration can have a positive `volume_per_vessel_ml`. Schema 3 drops `scope`, `sampled_quantity` and `value_basis`. Historical JSON may still mention them. The vessel count at observation remains in `events.target_quantity`. |
 | `suspensions`, `suspension_sources` | Each Passage has a source snapshot, a total vessel count and one row per contributing group. |
 | `allocations` | One row per Passage destination. Vessel count and mode are required. An omitted amount and any results that depend on it stay unknown. |
 | `frozen_stocks` | One stock per Freeze or combined Freeze & Passage. The stock tracks the primary source's culture mode at Freeze, initial and remaining vials, optional unique label, location, contents and revision. A managed Thaw inherits the mode and starts with a blank volume. |

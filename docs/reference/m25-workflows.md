@@ -66,7 +66,7 @@ Edit one group at a time. Keep the draft strip, direct numeric entry, Prev/Next,
 
 Retire **Observation scope**, **Vessels observed** and **Value basis** together. The earlier folding experiment was only a baseline. Keep observation dates, readings, notes and links to planned work.
 
-[Plan links](../../src/quick_entry.js) identify the scheduled item without supplying a count. The [comparison point](../../src/compare_ui.R), [correction form](../../src/edit_ui.R), History, MCP inputs and standard export readings omit these fields. Observations use filled circles. The 5.x schema stays in place until the [v6.0.0 upgrade](roadmap.md#observation-simplification). Reads, searches and copies ignore old observation plan counts. Editing a plan or voiding a record can discard the retired values. Existing change history can still contain them. Preserve the actual group size at the time of the observation (`target_quantity`), readings, dates, notes and plan links.
+[Plan links](../../src/quick_entry.js) identify the scheduled item without supplying a count. The [comparison point](../../src/compare_ui.R), [correction form](../../src/edit_ui.R), History, MCP inputs and standard export readings omit these fields. Observations use filled circles. The [v6.0.0 upgrade](roadmap.md#observation-simplification) removes the three columns. Reads, searches and copies ignore old observation plan counts. Existing change history can still contain them. Preserve the actual group size at the time of the observation (`target_quantity`), readings, dates, notes and plan links.
 
 ### M25-3 · Make History easier to scan and reuse
 

@@ -543,8 +543,9 @@ help_content <- function() {
         p("Manual, ", label("Before restore"), " and ", label("Before reset"), " copies remain until you delete them. ", label("Delete"),
           " permanently removes the selected backup and leaves current records in place.")),
       restore = topic("Restore a backup",
-        p("For a Cultr 4 backup, run ",code("Rscript --vanilla scripts/upgrade-db.R backup.sqlite new.sqlite"),
-          " from the Cultr 5 directory. Keep the original backup and restore the new file."),
+        p("For a Cultr 5 backup, run ",code("Rscript --vanilla scripts/upgrade-db.R backup.sqlite new.sqlite"),
+          " from the Cultr 6 directory. Restore the new file. Keep the original backup for rollback in Cultr 5. ",
+          "Conversion removes the old observation scope, vessels observed and value basis fields."),
         ol(
           li("Finish work in every tab before choosing a backup. Restoring replaces the database and discards unsaved input."),
           li("Choose ", label("Restore"), " on a stored copy. For ", label("Restore from file"), ", use a ",

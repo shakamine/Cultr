@@ -8,6 +8,8 @@
 !renv.lock
 !scripts/library.R
 !scripts/run.R
+!scripts/upgrade-db.R
+!scripts/check-db.R
 !scripts/setup.R
 !src/*.R
 !src/*.css

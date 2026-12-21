@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.0.0 · Simpler observations and database schema 3
+
+- **Upgrade required for Cultr 5 data.** [Convert a standalone backup](docs/reference/upgrade.md) before switching. Startup and restore accept schema 3 only. Keep the original database and backup for rollback. A fresh installation creates schema 3 automatically.
+- Remove **Observation scope** (`scope`), **Vessels observed** (`sampled_quantity`) and **Value basis** (`value_basis`) from observation storage. Preserve readings, vessel totals, dates, plan links and correction history. Old plan counts no longer populate an observation. Recreate uncommitted previews after conversion.
+- A standalone backup contains the logbook. Keep the [backup catalog, automatic backup settings and shared AI settings](docs/reference/recovery.md#preserve-backup-history-and-ai-settings) separately.
+- Use a single Observe / Feed editor, select filtered records for reuse and open schedule drafts directly. Test AI record search with fictional data. Docker, Ask Cultr and suspension cultures remain in beta.
+- Setup uses the main CRAN repository. Local Docker builds include the offline conversion and verification scripts.
+
 ## 5.7.0 · Ask Cultr help and optional server logs
 
 - Ask Cultr can look up the current Help text, explain how to use a feature and link to the relevant topic. It remains read-only.
@@ -91,7 +99,7 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 - Choose a culture mode at registration, Thaw or each Passage destination. Correct it in History while preserving earlier readings and frozen stock.
 - Record live cells/mL and optional medium volume per vessel in Observe, Feed or Treat. Compare concentration or total live cells across groups. Review the same values in search, exports, Ask Cultr and MCP.
-- Cultr 5 opens and restores only format 2 databases. The included [offline converter](docs/reference/upgrade.md) creates a new file from a standalone Cultr 4 backup and leaves the original unchanged.
+- Cultr 5 opens and restores only format 2 databases. The offline converter shipped with Cultr 5 creates a new file from a standalone Cultr 4 backup and leaves the original unchanged.
 
 ## 4.4.0 · Group views and treatment duration
 

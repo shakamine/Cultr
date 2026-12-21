@@ -29,7 +29,7 @@ def inventory(archive):
         raise ValueError("Save one platform and one image at a time")
     tracked = subprocess.check_output([
         "git", "ls-files", "-z", "--", "app.R", "LICENSE", "renv.lock",
-        "scripts/library.R", "scripts/run.R", "src",
+        "scripts/library.R", "scripts/run.R", "scripts/upgrade-db.R", "scripts/check-db.R", "src",
     ]).decode().split("\0")
     expected = {"opt/cultr/" + path: Path(path) for path in tracked if path}
     seen = set()

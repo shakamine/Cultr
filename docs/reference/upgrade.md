@@ -1,33 +1,64 @@
-# Upgrading a Cultr 4 database to Cultr 5
+# Upgrading from Cultr 5 to Cultr 6
 
-Cultr 5 includes an [offline converter](../../scripts/upgrade-db.R) that creates a **new format 2 file** from a standalone format 1 backup made by Cultr 4.1.1 through 4.4.0. Shiny startup and restore accept only format 2 and never convert files automatically.
+**New installation?** [Start Cultr 6](setup.md) with a new database path or an empty Docker volume. Cultr creates schema 3 automatically.
+
+**Existing logbook?** The [offline converter](../../scripts/upgrade-db.R) creates a new schema 3 database from a standalone Cultr 5 backup (schema 2). Starting Cultr or restoring a file never converts it. If you have a Cultr 4 backup, first use the converter shipped with Cultr 5 to create a schema 2 file.
+
+## What changes
+
+Conversion removes **Observation scope** (`scope`), **Vessels observed** (`sampled_quantity`) and **Value basis** (`value_basis`) from the observations table. The group size at observation, readings, dates, notes, corrections, inventory, plans, links and committed requests remain intact. Historical entries may still mention the retired fields. Old observation plan counts are ignored. Recreate uncommitted previews.
+
+A standalone backup excludes the [backup catalog, automatic backup settings and shared AI preferences](recovery.md#preserve-backup-history-and-ai-settings). Keep those stores and any external credentials separately.
+
+## Prepare the backup
+
+1. Rehearse on a copy first. Before the final backup, finish outstanding work and pause new entries from all browsers and MCP clients.
+2. In Cultr 5, choose **Options → Backup & restore → Back up now**, then **Download** in **Backup history**. Alternatively, use the [backup command](recovery.md#back-up-and-restore-to-a-separate-database) from your Cultr 5 installation.
+3. Stop the old workers. Keep the original installation, database, companion stores and backup for rollback. Choose a private local destination with room for a working copy and the new file. The filesystem must support hard links.
 
 ## Convert a standalone backup
 
-[Set up Cultr 5](setup.md) in a separate directory. If you already have a standalone backup, skip to step 2. Conversion requires no older application, intermediate release or Git history.
+### Using R
 
-1. For a live installation, rehearse with disposable data first. Pause Shiny and MCP writes before the final backup. In Cultr 4, choose **Options → Backup & restore → Back up now**, then **Download** in **Backup history**. Alternatively, use the [backup command](recovery.md#back-up-and-restore-to-a-separate-database) from your existing Cultr 4 installation. Keep the original installation and database intact.
-2. Choose a private local directory with space for a working copy and the converted file. The destination filesystem must support hard links. Use a new filename with no existing database or SQLite journals.
-3. From the Cultr 5 directory, replace `BACKUP.sqlite` and `NEW.sqlite` with the full paths to your backup and destination. Run the converter, then check its output.
+[Set up Cultr 6](setup.md) in a separate directory. From that directory, replace `BACKUP.sqlite` with the backup path and `NEW.sqlite` with a new destination path.
 
 ```sh
 Rscript --vanilla scripts/upgrade-db.R BACKUP.sqlite NEW.sqlite
 Rscript --vanilla scripts/check-db.R NEW.sqlite
 ```
 
-The converter opens only a temporary copy of the input in SQLite. It rejects WAL databases and backups with journal files. Never remove journals to force conversion. The converter checks the format, full schema, integrity, references and JSON. It publishes the verified file without overwriting an existing destination.
+### Using Docker
 
-The new file preserves IDs, event order, corrections, balances, plans and committed operations with their drafts and receipts. It omits uncommitted previews. Groups and stocks start as adherent, volumes are empty and percentages retain their original and corrected values.
+Leave the Cultr 5 image and volume in place. From the Cultr 6 directory, build with a separate tag (`cultr:6` in this example). Mount a private directory containing the standalone `backup.sqlite` read-only. The container user (UID 10001) needs read access. Replace `/path/to/backups` with that directory and choose an unused volume name.
 
-If an earlier partial Passage lacks a label recipient ID, the converter checks the original receipt. Missing or ambiguous evidence stops conversion. Keep the source and try a verified backup containing that receipt. Avoid guessing from current labels as they may have been reused. If interrupted, keep the backup and retry with a new output filename. A forced process exit may leave a private `.cultr-upgrade-*` working directory. Treat it as sensitive and never use its files for recovery.
+```sh
+docker build --platform linux/amd64 -t cultr:6 .
+docker run --rm --network none -v /path/to/backups:/input:ro -v cultr-v6-data:/data cultr:6 Rscript --vanilla scripts/upgrade-db.R /input/backup.sqlite /data/cultr.sqlite
+docker run --rm --network none -v cultr-v6-data:/data cultr:6 Rscript --vanilla scripts/check-db.R /data/cultr.sqlite
+```
 
 ## Verify and switch
 
-Wait for both commands to succeed. To recover a single older backup in Cultr 5, choose **Options → Backup & restore → Restore from file** and select the verified output. Follow the same procedure for a downloaded format 1 entry from an older backup catalog.
+Wait for conversion and verification to succeed. The converter opens a temporary copy, checks the schema, integrity, references and JSON, then writes the verified database without replacing an existing file. If it reports a journal or WAL file, obtain a standalone backup again. Never remove journals to force conversion. After an interruption, retry with a new destination. Treat any leftover `.cultr-upgrade-*` directory as sensitive.
 
 For a live upgrade, keep writes paused until verification is complete.
 
-1. Rehearse a backup and restore on a separate worker with disposable data before changing the active installation.
-2. With all workers stopped, [copy the backup catalog and AI settings](recovery.md#preserve-backup-history-and-ai-settings) alongside the converted file. Keep the old culture database journals with the old database.
-3. Point `CULTR_DB` at the converted database and start Cultr 5. Check group and vial counts, History, a corrected reading, a linked plan and a known request via `get_operation_result`. Check the backup schedule and AI profiles. Recreate unsaved previews. Resume writes only after the checks pass.
-4. If a check fails, stop Cultr 5 and restart Cultr 4 with its unchanged database and companion stores. Cultr 4 cannot open the converted file. Keep the newer copy for investigation. Reconcile any writes made after the switch before returning to routine entry.
+1. If you need the backup catalog or AI preferences, [copy the companion stores](recovery.md#preserve-backup-history-and-ai-settings) alongside the new database while both instances are stopped. Leave the original journals with the original database.
+2. For direct R or a manually configured Shiny Server, set `CULTR_DB` to the new file and start Cultr 6. For Docker, use the new tag and volume in the [startup command](container.md#local-start). For an installation managed by `scripts/deploy.sh`, follow the [managed switch](#managed-shiny-server) instead.
+3. Check active groups, vial counts, History, a corrected reading and a linked plan. Verify the backup schedule and any AI profiles. Resume writes only after the checks pass.
+
+To restore a single old backup into an existing Cultr 6 logbook, convert it first, then use **Options → Backup & restore → Restore from file** with the verified output. Check the comparison before replacing the current data. An older catalog entry can be downloaded and converted the same way.
+
+### Managed Shiny Server
+
+The [Git deployment script](setup.md#optional-deployment-from-git) sets a fixed database path. A shell override of `CULTR_DB` has no effect. The installer checks the database before publishing the new application.
+
+1. Keep the route closed to users and MCP clients. Follow the [managed recovery precautions](recovery.md#managed-server-recovery) to save the current `~/ShinyApps/cultr` link and drain the old workers. Keep the deployment lock while switching data. Skip the same-version restore and republish commands.
+2. Retain the complete old `~/.local/share/cultr/live/data` directory under a separate name. Put the verified schema 3 database at `~/.local/share/cultr/live/data/cultures.sqlite` in a fresh private directory owned by the server account. Copy any required companion stores there. Keep the old link withdrawn.
+3. Release the lock before running `scripts/deploy.sh` from the committed Cultr 6 checkout. The script acquires the same lock and publishes the new link. Check the installation before reopening access.
+
+If deployment or verification fails, withdraw the new link if present. With the lock held and workers stopped, set aside the new directory, return the original directory to `live/data` and restore the saved Cultr 5 link together. Verify the old installation before reopening access.
+
+## Roll back
+
+Stop Cultr 6. Restart Cultr 5 with its original database and companion stores or use [a separate restore](recovery.md#back-up-and-restore-to-a-separate-database) of the untouched schema 2 backup with Cultr 5. For Docker, use the old image and old volume together. Cultr 5 cannot open schema 3. Keep the newer database and reconcile any entries made after the switch before resuming work.

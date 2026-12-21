@@ -31,7 +31,7 @@ COPY --from=packages /opt/cultr-library /opt/cultr-library
 COPY --from=packages /notices/ /usr/share/doc/cultr/
 COPY docker/ /usr/share/doc/cultr/
 COPY LICENSE app.R renv.lock ./
-COPY scripts/library.R scripts/run.R ./scripts/
+COPY scripts/library.R scripts/run.R scripts/upgrade-db.R scripts/check-db.R ./scripts/
 COPY src/ ./src/
 # Local checkouts can have restrictive permissions or writable Windows mounts.
 RUN chmod -R a+rX,go-w /opt/cultr /usr/share/doc/cultr

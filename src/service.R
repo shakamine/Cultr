@@ -813,11 +813,9 @@ apply_operation <- function(db, op, revision, ctx, now) {
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(detail))
   }
   if (kind == "observe") {
-    # The 5.x schema still requires both retired columns. Keep its original
-    # defaults only at the storage boundary so existing backups remain usable.
     execute(db, "INSERT INTO observations
-      (event_id,confluence_pct,scope,value_basis,live_cells_ml,volume_per_vessel_ml)
-      VALUES (?,?,'representative','estimate',?,?)",event,op$confluence_pct,op$live_cells_ml,op$volume_per_vessel_ml)
+      (event_id,confluence_pct,live_cells_ml,volume_per_vessel_ml)
+      VALUES (?,?,?,?)",event,op$confluence_pct,op$live_cells_ml,op$volume_per_vessel_ml)
     # Viability describes the sample. The stored concentration is already live cells/mL.
     if (!is.null(op$viability_pct))
       execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(operation=op[c("kind","viability_pct")])))

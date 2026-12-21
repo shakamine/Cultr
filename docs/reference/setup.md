@@ -1,6 +1,6 @@
 # Starting Cultr
 
-For an existing Cultr 4 installation, set up Cultr 5 in a separate directory and [convert a backup with its offline script](upgrade.md) before starting the app. Keep the old installation and database together for rollback.
+For a new installation, Cultr 6 creates a schema 3 database on first use. If you use Cultr 5, set up Cultr 6 in a separate directory and [convert a standalone backup](upgrade.md) before starting the app. Keep the old installation and database together for rollback.
 
 The [Docker image](container.md) includes R and its packages. The steps below cover direct R and Shiny Server installations.
 
@@ -45,6 +45,8 @@ Sys.setenv(
 If the server runs apps under a shared account, ask the administrator to provision a library readable by that account and a separate writable database directory for each installation. If app profiles are disabled, configure the worker's R library path and environment before launch. Restart the worker after changes.
 
 ### Optional deployment from Git
+
+If the managed installation runs Cultr 5, [switch the database during maintenance](upgrade.md#managed-shiny-server) before deploying Cultr 6.
 
 For a Linux server using the per-user layout above, [deploy.sh](../../scripts/deploy.sh) transfers the committed revision over SSH. The remote account needs Bash, R, tar, flock, sha256sum, sqlite3 and shiny-server on its path. The acceptance worker also uses a systemd user service. Set the live URL to the full address of the published app, including its path. The installer derives the browser origin from it.
 
