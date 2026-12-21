@@ -2,15 +2,21 @@
 
 For an existing Cultr 4 installation, set up Cultr 5 in a separate directory and [convert a backup with its offline script](upgrade.md) before starting the app. Keep the old installation and database together for rollback.
 
-Run the [setup command](../../README.md#setup) once from the checkout on the machine that runs R. Repeat it after changing R or [renv.lock](../../renv.lock). Setup needs CRAN access and may need build tools and development headers on Linux, including libcurl when building the R package `curl` from source.
+The [Docker image](container.md) includes R and its packages. The steps below cover direct R and Shiny Server installations.
+
+## R environment
+
+Use R 4.6.x and run the [setup command](../../README.md#setup) from the project root on the machine that runs R. Setup needs CRAN access. Repeat it after changing R or [renv.lock](../../renv.lock).
+
+Some pinned versions may need to be compiled from source. Common prerequisites include [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, [Command Line Tools for Xcode](https://cran.r-project.org/bin/macosx/) on macOS, or a compiler toolchain, GNU make and development headers for libcurl, libuv and zlib on Linux.
 
 [Setup](../../scripts/setup.R) restores the pinned packages into `.local/library/<platform>/<R major.minor>`. To use a different library, set `CULTR_LIBRARY` to the same absolute path during setup and startup.
 
 ## Starting R directly
 
-`Rscript --vanilla scripts/run.R` loads the project library and starts [app.R](../../app.R). The default port is 4317. Set `CULTR_PORT` to change it.
+`Rscript --vanilla scripts/run.R` loads the project library and starts [app.R](../../app.R). It listens on `127.0.0.1:4317` by default. `CULTR_HOST` and `CULTR_PORT` set the listening address and port. Browser origins are configured separately.
 
-The launcher listens on the computer running R. To work from both a computer and a phone, open the same hosted Cultr instance in each browser.
+The app listens on the computer running R. To work from both a computer and a phone, open the same hosted Cultr instance in each browser.
 
 ## Shiny Server user directories
 

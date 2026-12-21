@@ -2,6 +2,28 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## Container image
+
+For M24-1, Docker Engine 29.10.2 on Ubuntu 24.04 under WSL 2 built the [Linux AMD64 image](../Dockerfile) with R 4.6.2. The [offline check](../tests/image.sh) passed at startup and after restart as UID 10001. All 40 locked packages loaded, Shiny served the page, MCP listed eight tools and SQLite returned `ok`. A normal stop exited with code 0. The application directory matched the 135 expected files byte for byte.
+
+In a separate loopback test, Chrome on Windows connected to the container, displayed an empty Current cultures page and opened Help. Ask Cultr was disabled by default. MCP returned an empty inventory. Direct R startup on Windows also passed the page, MCP and SQLite checks.
+
+For M24-2, the [volume check](reference/checks.md#container-image) replaced a 5.7.0 container and separately upgraded a 5.6.3 instance to 5.7.0. The earlier test image used the 5.6.3 application with the same container launcher. Both used database format 2. After replacement and restart, the record revision, catalog, backup policy, checksums of three backup generations and synthetic AI preferences matched.
+
+On a fresh volume, a standalone snapshot restored only the records and plans present at backup time. The destination retained its own settings. Its safety backup recovered the pre-restore state. The running worker's MCP inventory matched SQLite after both operations. The source volume was unchanged.
+
+For M24-3, both [local port examples](reference/container.md) served the UI, issued a session ticket and returned the expected MCP inventory. A separate test mapped a custom browser port to container port 4333. The worker rejected unlisted hosts and origins. Chrome showed a 15:00 UTC record at midnight the next day in Tokyo. The [backup checks](../tests/backup.mjs) verified identical SQLite downloads through the normal and fallback paths, upload, two-tab restore and rollback. The Codex MCP client read the restored records, rejected a stale draft and saved a new one.
+
+With no connection file, Ask Cultr was absent and MCP remained available. With synthetic credentials and a [loopback API](../tests/fixtures/ai_server.py), Chrome passed the [AI checks](../tests/ai_settings.mjs) including consent, fallback, Help, history links and responsive Shiny and MCP during a delayed reply. Server logs contained the expected searches without the fixture key or endpoint. The logbook revision stayed unchanged. These tests covered Linux AMD64 with disposable data. They did not exercise a live provider, a format conversion or ARM64.
+
+For M24-4, the local Cultr 5.7.0 candidate used `rocker/r-ver:4.6.2` on Linux AMD64. The base index digest was `sha256:bb60d7b0725fd528a847fc8d5193c8c6c215e7b453cd6d5440627d6ee21984a4` and the AMD64 manifest digest was `sha256:e2efb8350ba94b94cb8da7bf25f296657a6845b4ffcd851982c6aaa4e22987e3`. The uncommitted rehearsal left the revision label empty. The build rejected an incorrect application version. Both the default build and candidate passed the offline check.
+
+The [layer check](../tests/image_inventory.py) found 135 matching application files and no files under `/data` across 18 layers. The final system had 287 installed packages with copyright files. Including superseded versions and residual configurations brought the Ubuntu inventory to 180 distinct source and version pairs. All 564 files matched the [snapshot](https://snapshot.ubuntu.com/) checksums and each source descriptor's file list was checked.
+
+The R inventory covered 14 base packages, translations, 15 recommended packages, two Rocker additions and 40 application pins. Local copies of R, the additional packages and the Rocker build scripts matched the expected versions. All 39 source archives retained by renv and all 37 Rocker scripts also matched the retrieved copies byte for byte. The [distribution review](reference/installation-options.md#before-distribution) remains open. No image or source bundle was published.
+
+After the M24 review, a test build used owner-only application and notice files, source directories with mode 0700 and a CRLF version file. UID 10001 could read the application and notices without write access. The build accepted 5.7.0 and rejected 0.0.0. The offline check also passed with the profile order reversed and a different recovery port. Replacing an auto-removed container with the same volume and `CULTR_DB=/data/lab.sqlite` preserved records, backup checksums, catalog settings and AI preferences.
+
 ## M23 · Ask Cultr 5.7.0
 
 With a disposable demo, a [loopback model](../tests/ai_acceptance.py) and Chrome, the **Regroup** button opened the requested topic and remained available in a saved chat. The recording indicator fit a 320 px header. With browser history off, the server still logged the synthetic question, reply and search arguments. Raw search results, connection tests and credentials stayed out of the logs. The logbook remained unchanged.

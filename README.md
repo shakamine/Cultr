@@ -105,15 +105,15 @@ To keep the demo separate, [generate a new SQLite file](docs/reference/setup.md#
 
 **Upgrading from Cultr 4?** Use the [offline converter included in Cultr 5](docs/reference/upgrade.md) to create a new database from a standalone backup. Keep the original for rollback.
 
-Use R 4.6.x with Firefox 121+, Google Chrome 117+, Microsoft Edge 117+ or Safari 17.4+.
+Use Firefox 121+, Google Chrome 117+, Microsoft Edge 117+ or Safari 17.4+.
 
 ```sh
 git clone https://github.com/shakamine/Cultr.git
 cd Cultr
-Rscript --vanilla scripts/setup.R
 ```
 
-Setup installs the packages in [renv.lock](renv.lock). See [startup and configuration](docs/reference/setup.md) for the Shiny entry point and database settings.
+- **[Docker](docs/reference/container.md)** — Build and run the Linux AMD64 image with R and all required packages included.
+- **[R 4.6.x or Shiny Server](docs/reference/setup.md)** — Run `Rscript --vanilla scripts/setup.R` to install the packages in [renv.lock](renv.lock).
 
 Open **Help (?)** in Cultr for step-by-step instructions. See the [changelog](CHANGELOG.md) for version history.
 
