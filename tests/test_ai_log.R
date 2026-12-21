@@ -6,7 +6,7 @@ test_ai_log <- function() {
   dir.create(folder)
   on.exit(unlink(folder,recursive=TRUE))
   stopifnot(is.null(ai_log_runtime("")),
-    !grepl("ask_recording",as.character(ai_chat_panel()),fixed=TRUE),
+    !grepl("ask_recording|ask_log_banner",as.character(ai_chat_panel())),
     is.null(suppressMessages(ai_log_runtime("src/assets"))),
     is.null(suppressMessages(ai_log_runtime(folder,"0"))))
   log <- ai_log_runtime(folder,"30")

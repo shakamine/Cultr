@@ -1,4 +1,5 @@
 ai_chat_panel <- function(logging=FALSE) {
+  log_notice <- "To help improve AI responses, the server logs questions, replies and search arguments even when chat history is off."
   button <- function(id,...,class=NULL) tags$button(type="button",id=paste0("ask_",id),class=class,...)
   icon <- function(path) tags$svg(viewBox="0 0 24 24",width=19,height=19,fill="none",
     stroke="currentColor",`stroke-width`=1.8,`stroke-linecap`="round",`stroke-linejoin`="round",
@@ -8,8 +9,8 @@ ai_chat_panel <- function(logging=FALSE) {
     icon("M5 12h14m-6-6 6 6-6 6"))
   tags$aside(id="ask_panel",hidden="hidden",`aria-labelledby`="ask_title",
     tags$header(div(id="ask_title",help_icon("ask"),"Ask Cultr",
-      if (logging) tags$span(id="ask_recording",role="img",`aria-label`="Server logging on",
-        title="Server logging on. Questions, replies and search arguments are recorded.")),
+      if (logging) tags$span(id="ask_recording",role="img",tabindex="0",
+        `aria-label`="Server logging on",`aria-description`=log_notice)),
       action("new","New chat",icon("M12 4v16M4 12h16")),
       action("history","Chat history",
         icon("M6 15H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 3h11a2.5 2.5 0 0 1 2.5 2.5V9a2.5 2.5 0 0 1-2.5 2.5h-6L6 15ZM9 16.5h6l5 4v-4a2 2 0 0 0 2-2V9"),
@@ -27,6 +28,9 @@ ai_chat_panel <- function(logging=FALSE) {
         div(id="ask_saved"),
         button("delete_all","Delete all chats"))),
     div(id="ask_thread",
+      if (logging) div(id="ask_log_banner",class="ask-inner",role="note",`aria-label`="Server logging",
+        tags$strong("Server logging is on"),log_notice,
+        div(class="ask-row",button("log_never","Never show again"),button("log_dismiss","Dismiss"))),
       tags$template(id="ask_group_icon",
         icon("M6 3h10a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v18m3-13h4m-4 4h3")),
       div(id="ask_scroll",
