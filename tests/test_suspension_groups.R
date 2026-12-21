@@ -177,7 +177,7 @@ test_suspension_groups <- function() {
     !nrow(query(db,"PRAGMA foreign_key_check")))
   # An active successor now holds the old label of the second destination.
   # Its original History edit must still lead to that destination's tab.
-  path <- Sys.getenv("CULTR_HISTORY_FIXTURE")
+  path <- Sys.getenv("CULTR_BROWSER_FIXTURE")
   if (nzchar(path)) {
     commit(passage(b,list(out("H03")),retained_label="H03 kept"))
     execute(db,"VACUUM INTO ?",path)

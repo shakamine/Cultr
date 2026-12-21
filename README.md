@@ -2,6 +2,8 @@
 
 Cultr is a cell culture logbook and planner for small labs. Record observations, compare growth across runs and turn past records into your next schedule.
 
+> **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
+
 <p>
   <img src="docs/demo/cultures.png" width="79%" align="top" alt="Four demo groups in Current cultures with readings, last feed and active treatment duration">
   <img src="docs/demo/phone.png" width="18%" align="top" alt="Current cultures on a phone with the same four groups and quick actions">
@@ -139,7 +141,7 @@ cd Cultr
 ```
 
 - **[R 4.6.x or Shiny Server](docs/reference/setup.md)** — Run `Rscript --vanilla scripts/setup.R` to install the packages in [renv.lock](renv.lock). For direct use, start Cultr with `Rscript --vanilla scripts/run.R`.
-- **[Docker (beta)](docs/reference/container.md)** — Build and run the Linux AMD64 image with R and all required packages included.
+- **[Docker (beta)](docs/reference/container.md)** — Use the Dockerfile to build a Linux AMD64 image locally with R and all required packages.
 
 Export records as JSON or Markdown. Use **Options → Backup & restore** for manual and automatic backups or to restore the database.
 

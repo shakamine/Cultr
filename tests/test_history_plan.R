@@ -117,8 +117,11 @@ test_history_plan <- function() {
   stopifnot(rows$register_group$amounts$quantity==4L,rows$register_group$amounts$seed_live_per_unit==0,
     rows$freeze$amounts$quantity==1L,rows$freeze$amounts$vials==2L,rows$freeze$amounts$cells_per_vial==100,
     rows$harvest_supernatant$amounts$volume==25,rows$harvest_supernatant$amounts$volume_unit=="uL")
-  path <- Sys.getenv("CULTR_HISTORY_PLAN_FIXTURE")
-  if (nzchar(path)) execute(db,"VACUUM INTO ?",path)
+  path <- Sys.getenv("CULTR_BROWSER_FIXTURE")
+  if (nzchar(path)) {
+    execute(db,"VACUUM INTO ?",path)
+    return(invisible(NULL))
+  }
 
   separated <- history_plan_rows(pick(child,split$event_id),start)
   stopifnot(separated[[1]]$kind=="split_group",separated[[1]]$amounts$quantity==1L)
@@ -150,7 +153,8 @@ test_history_plan <- function() {
             all(vapply(saved,function(row) row$status=="pending" && is.null(row$event_id),TRUE)),
             length(unique(vapply(passage$destinations,`[[`,"","planned_id")))==2L,
             all(vapply(passage$destinations,`[[`,"","label")==""),
-            all(vapply(saved[2:4],`[[`,"","planned_id")==destination$planned_id))
+            identical(vapply(saved[2:4],`[[`,"","planned_id",USE.NAMES=FALSE),
+                      rep(planned_destination$planned_id,3L)))
   # Bringing quantities into a record must keep the two blank labels and
   # avoid routing both sets of amounts to the first unnamed tab.
   sent <- list()
@@ -178,7 +182,7 @@ test_history_plan <- function() {
     stopifnot(row$status=="pending",is.null(row$planned_id),is.null(row$event_id),
               row$group_id==linked$children[[1]]$group_id)
   }
+  cat("PASS: History planning dates, assignment by ID, quantities, follow-ups and note tasks.\n")
 }
 
 test_history_plan()
-cat("PASS: History planning dates, assignment by ID, quantities, follow-ups and note tasks.\n")

@@ -2,16 +2,12 @@ source("src/load.R")
 
 test_medium_order <- function() {
   zone <- "America/New_York"
-  old_zone <- Sys.getenv("CULTR_TZ",unset=NA_character_)
   Sys.setenv(CULTR_TZ=zone)
-  on.exit(if (is.na(old_zone)) Sys.unsetenv("CULTR_TZ") else Sys.setenv(CULTR_TZ=old_zone))
   db <- open_database(":memory:")
-  on.exit(DBI::dbDisconnect(db),add=TRUE)
+  on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Medium order test")
-  save <- function(kind,...) {
-    draft <- dispatch_tool(db,"preview_operation",list(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",list(draft_id=draft$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   line <- save("register_cell_line",name="Example")$entity_id
   vessel <- save("register_vessel",name="Fixture",unit="dish")$entity_id
   media <- function(id=NULL) media_by_line(db,id)$default

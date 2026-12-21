@@ -104,13 +104,13 @@ mount_plans <- function(input,session,db,zone,version,plan_revision,start_record
         candidates=list(events=plan_link_candidates(db,a$id)),
         observations={
           queue <- plan_observation_queue(db,a$items,format(Sys.time(),"%Y-%m-%d",tz=zone))
-          start_record(queue[[1]],queue=queue[-1L])
+          start_record(queue)
           list()
         },
         record={
           item <- plan_item(db,a$id)
           plan_validate_revision(item,a$revision)
-          start_record(item)
+          start_record(list(item))
           list()
         },
         plan_write(db,a,zone))

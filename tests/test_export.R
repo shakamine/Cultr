@@ -3,11 +3,9 @@ source("src/load.R")
 test_export <- function() {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
-  call <- function(tool,...) dispatch_tool(db,tool,object(...),list(channel="shiny",client="Fixture"))
-  save <- function(kind,...) {
-    draft <- call("preview_operation",operation=list(kind=kind,...))
-    call("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
-  }
+  ctx <- list(channel="shiny",client="Fixture")
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   invalid_request <- function(expr) tryCatch({force(expr); FALSE},cultr_error=function(e) TRUE)
   line <- save("register_cell_line",name="Example")$entity_id
   vessel <- save("register_vessel",name="Fixture",unit="dish",area_cm2=10)$entity_id

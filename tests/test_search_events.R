@@ -1,16 +1,12 @@
 source("src/load.R")
 
 test_search_events <- function() {
-  zone <- Sys.getenv("CULTR_TZ",unset=NA)
-  on.exit(if (is.na(zone)) Sys.unsetenv("CULTR_TZ") else Sys.setenv(CULTR_TZ=zone))
   Sys.setenv(CULTR_TZ="America/New_York")
   db <- open_database(":memory:")
-  on.exit(DBI::dbDisconnect(db),add=TRUE)
-  api <- function(name,...) dispatch_tool(db,name,object(...),list(channel="mcp",client="Event search"))
-  save <- function(kind,...) {
-    draft <- api("preview_operation",operation=list(kind=kind,...))
-    api("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
-  }
+  on.exit(DBI::dbDisconnect(db))
+  ctx <- list(channel="mcp",client="Event search")
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   events <- function(id=NULL) search_event_rows(db,list(group_id=id))
   edits <- function(id=NULL) search_correction_rows(db,list(group_id=id))
   voids <- function(id=NULL) search_void_rows(db,list(group_id=id))

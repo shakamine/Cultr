@@ -117,6 +117,8 @@ For the hosted example, put a line of the form `CULTR_AI_KEY=your-key-here` in t
 
 The two tests report results separately. Neither sends logbook records or chats. Each model can receive one request for the text test and up to two for the search test. A profile can repeat the test on its fallback after a temporary failure. Providers may charge for these requests.
 
+A single question can also incur multiple charges. The model may request records over several [search rounds](ask-cultr.md#m14-3--context-and-search-loop) before it answers. A fallback, **Retry** or **Try another model** can send additional requests. Cultr does not set a spending limit.
+
 By default, Cultr asks once per session for each model or profile with an external primary or fallback. Editing shared settings requires fresh approval. To skip the question prompt, turn off **Confirm external questions each session** in **AI settings**. This applies immediately to this browser and app address. Each external test still asks separately.
 
 A model may receive your question, page identifiers, recent conversation and records it requests, including notes. See [what can be sent and saved](ask-cultr.md#m14-3--context-and-search-loop).

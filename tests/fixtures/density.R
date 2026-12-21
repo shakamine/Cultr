@@ -4,11 +4,9 @@ source("tests/fixtures/browser.R")
 density_fixture <- function(path) {
   db <- open_database(path)
   on.exit(DBI::dbDisconnect(db))
-  call <- function(tool,...) dispatch_tool(db,tool,object(...),list(channel="shiny",client="Density fixture"))
-  save <- function(kind,...) {
-    draft <- call("preview_operation",operation=list(kind=kind,...))
-    call("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
-  }
+  ctx <- list(channel="shiny",client="Density fixture")
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   line <- query(db,"SELECT id FROM cell_lines")$id
   vessel <- query(db,"SELECT id FROM vessels")$id
   # G03 and G07 start in the same passage as G02's final reading.
@@ -33,4 +31,4 @@ density_fixture <- function(path) {
   invisible(NULL)
 }
 
-density_fixture(Sys.getenv("CULTR_DB"))
+density_fixture(Sys.getenv("CULTR_BROWSER_FIXTURE"))

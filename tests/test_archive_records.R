@@ -4,10 +4,8 @@ test_archive_records <- function() {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Archive test")
-  save <- function(kind,...) {
-    d <- dispatch_tool(db,"preview_operation",list(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",list(draft_id=d$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   day <- "2026-01-02"
   line <- save("register_cell_line",name="Fixture")$entity_id
   dish <- save("register_vessel",name="Fixture",unit="dish")$entity_id

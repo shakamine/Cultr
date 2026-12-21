@@ -6,7 +6,7 @@ The [Docker image](container.md) includes R and its packages. The steps below co
 
 ## R environment
 
-Use R 4.6.x and run the [setup command](../../README.md#setup) from the project root on the machine that runs R. Setup needs CRAN access. Repeat it after changing R or [renv.lock](../../renv.lock).
+Use R 4.6.x and run the [setup command](../../README.md#setup) from the project root on the machine that runs R. Setup downloads packages from [CRAN](https://cran.r-project.org). Repeat it after changing R or [renv.lock](../../renv.lock).
 
 Some pinned versions may need to be compiled from source. Common prerequisites include [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, [Command Line Tools for Xcode](https://cran.r-project.org/bin/macosx/) on macOS, or a compiler toolchain, GNU make and development headers for libcurl, libuv and zlib on Linux.
 
@@ -20,7 +20,7 @@ The app listens on the computer running R. To work from both a computer and a ph
 
 ## Shiny Server user directories
 
-Cultr has no built-in user login. Limit access to trusted users and devices because both the web app and MCP can change shared records.
+Cultr has no built-in user login. Limit access to trusted users and devices because both the web app and MCP can change shared records. See [Access to a logbook](../../SECURITY.md#access-to-a-logbook) for the trust boundary and private reporting address.
 
 Check the [Shiny Server configuration](https://docs.posit.co/shiny-server/) for the account running R. With `user_apps` or `user_dirs` and `run_as :HOME_USER:`, the directory owner runs the app. For example, as that user on the server, run the following once.
 

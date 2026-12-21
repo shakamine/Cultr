@@ -4,10 +4,8 @@ test_edit_batches <- function() {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Edit check")
-  save <- function(kind,...) {
-    draft <- dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",object(draft_id=draft$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   line <- save("register_cell_line",name="Test")$entity_id
   vessel <- save("register_vessel",name="Test",unit="dish")$entity_id
   registration <- save("register_group",label="A",cell_line_id=line,vessel_id=vessel,quantity=4L)

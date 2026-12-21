@@ -1,11 +1,9 @@
 source("src/load.R")
 
 test_search_records <- function() {
-  previous <- Sys.getenv("CULTR_TZ",unset=NA)
-  on.exit(if (is.na(previous)) Sys.unsetenv("CULTR_TZ") else Sys.setenv(CULTR_TZ=previous))
   Sys.setenv(CULTR_TZ="America/New_York")
   db <- open_database(":memory:")
-  on.exit(DBI::dbDisconnect(db),add=TRUE)
+  on.exit(DBI::dbDisconnect(db))
   mcp <- function(name,args) dispatch_tool(db,name,args,list(channel="mcp",client="Lookup test"))
   save <- function(kind,...) {
     draft <- mcp("preview_operation",list(operation=list(kind=kind,...)))

@@ -178,13 +178,15 @@ Check new labels against actual groups, pending planned groups and new labels in
 
 Once the actual group is registered, the user can link an unassigned item individually or link the pending items for a planned group together. Preview the affected items and the target group before saving. Use the selected IDs for the link, even when labels match. Keep the previous and new associations in schedule history. Assigning a group leaves the items pending until their usual completion criteria are met.
 
+<a id="linking-scheduled-operations-to-actual-records"></a>
+
 **Linking scheduled operations to actual records.** Support three entry points.
 
-- From a scheduled observation, **Record now** identifies the exact item. **Save** completes it without another confirmation. Recheck the item ID, revision, status and group before linking. For other operations, show the proposed link for confirmation.
+- From Plans, **Record now** on an observation and **Record observations** for a batch identify the exact scheduled item for each group. Saving a reading, including 0% confluence or a reading alongside Feed, completes that observation without another confirmation. A feed or note alone leaves it pending. For other operations, show the proposed link for confirmation.
 - From Cultures, offer matching scheduled items. Show the number due **Today** in the lab time zone and list those matches first. The user can select a candidate or save the record without a link.
 - For an existing record, allow the user to confirm a link later, including when the performed date differs from the planned date. Reuse the saved record and preserve both dates.
 
-A suggested match alone never completes an item. Saving an observation opened with **Record now** confirms its link. Apply the link and mark the item complete in the same transaction as the record. Canceling Preview or saving without a link leaves the scheduled item unchanged.
+Recheck the item ID, revision, status and group before linking. Apply the link and mark the item complete in the same transaction as the record. Canceling Preview or saving without a link leaves the scheduled item unchanged.
 
 **Pending items when groups change.** When a group branches or ends, show its pending operations and linked tasks in Preview. Exclude any operation the user has chosen to complete with the current record. Identify groups by stable ID, including when a successor reuses a label.
 
@@ -409,7 +411,7 @@ When a continuing source later splits, include its earlier name changes in the c
 
 **History.** Each group created by Split keeps the source episode, passage, start date and relevant earlier history. Preserve the target group size of earlier observations. A change in group size never reclassifies earlier readings. Keep plan links attached to their original group IDs.
 
-**Observe / Feed.** Show the date, **+ Time**, confluence and Feed together. Keep the active draft above the controls and date-specific links below them. Link a scheduled observation by item ID. Switching drafts retains manual input. Keep notes under **Notes & details**. Saving only Feed or a Note leaves the observation pending.
+**Observe / Feed.** Show the date, **+ Time**, confluence and Feed together. Keep the active draft above the controls and [scheduled links](#linking-scheduled-operations-to-actual-records) for that date below them. Switching drafts retains manual input. Keep notes under **Notes & details**.
 
 **Confluence input.** Pair a slider in 5% steps with a directly editable percentage from 0 to 100. Preserve decimals until a new value is chosen. Enter in the number field advances to the next group without saving. Use the same numeric and slider controls for edits and optional observations.
 
@@ -423,7 +425,7 @@ Retire **Method** as a separate field for new observations. Use **Note** for any
 
 **Suspension observations.** Use **Live cells/mL** with optional **Volume per vessel (mL)** and **Viability (%)**. Accept decimal viability from 0 through 100 only with a live reading. Start viability blank for each new observation. Show the recorded percentage and any known total live cells in the History summary. Calculate the total from live concentration, volume and the vessel count at observation, without applying viability again.
 
-**Combined save.** When a reading is entered, reuse the group, performed date, optional time and performer. Save the primary action and the observation together as two independently editable History entries. If either entry fails validation, save neither. Count the observation once in Compare. A matching scheduled observation still requires explicit confirmation before completion.
+**Combined save.** When a reading is entered, reuse the group, performed date, optional time and performer. Save the primary action and the observation together as two independently editable History entries. If either entry fails validation, save neither. Count the observation once in Compare. Apply the [scheduled linking rules](#linking-scheduled-operations-to-actual-records) to each entry.
 
 **Note ownership.** Keep a single **Note** field on the Feed or Treat form. Save its text only on the Feed or Treat entry, even when it includes comments about the observation. Leave the accompanying observation's note blank. Standalone Observe keeps its own optional note.
 

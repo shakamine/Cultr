@@ -4,17 +4,17 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 
 ## Path to the first public release
 
-The baseline is Cultr 5.7.0 with the [M24 container work](#m24--cultr-container-image). Aim for **v6.0.0** after the release checks. Plan the [database schema upgrade](#observation-simplification) for v6.0.0. Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Decide separately when to distribute a prebuilt image.
+The baseline is Cultr 5.7.0 with the [M24 container work](#m24--cultr-container-image). Aim for **v6.0.0** after the release checks. Plan the [database schema upgrade](#observation-simplification) for v6.0.0. Treat **Docker**, **Ask Cultr** and **suspension cultures** as beta features. Provide a [local Docker build](container.md) from source only.
 
 | Stage | Focus | Completion criteria |
 | --- | --- | --- |
 | M25 | [Review everyday workflows](m25-workflows.md) | Implemented M25-1 and M25-4 for initial setup and contextual controls, then M25-2, M25-5 and M25-7 for Observe / Feed. M25-3 and M25-9 add filtered selection and a direct path to a schedule draft. M25-6 is deferred. M25-8 adds an optional synthetic search test in AI settings. |
 | M26 | Verify the selected workflow improvements | [Local comparison completed](../verification.md#m26-workflow-checks) at desktop and phone widths. Checked cancellation, corrections, plan links and existing 5.x data. Reusing three filtered observations took two actions, down from five. |
 | M27 | Align Help, README and screenshots | [Local checks completed](../verification.md#m27-help-and-readme). The [six highlights](../../README.md#highlights) cover routine entry, desktop and mobile, lineage and growth, planning, AI and deployment. The README includes paired demo views and marks Docker, Ask Cultr and suspension cultures as beta. |
-| M28 | Review tests and installation | Retain coverage of distinct failure modes. Consolidate duplicate work only where it simplifies maintenance. Try a fresh checkout, direct R and the Linux AMD64 build. Restore a populated backup on an independent instance. |
-| M29 | Check publication readiness and run independent reviews | Complete the [release checks](#release-checks). Review defects independently from redundancy and unnecessary complexity. Prioritize fixes and record limitations. |
+| M28 | Review tests and installation | [Local checks completed](../verification.md#m28-installation-and-test-checks). Verified a fresh R installation, Linux AMD64 builds and independent restore and rollback. Kept all test scenarios, shared routine fixture setup and added targeted runs to the [test commands](checks.md). |
+| M29 | Check publication readiness and run independent reviews | [Pre-release review completed](../verification.md#m29-publication-review) on the 5.x tree. Resolved the review findings and documented the local build policy. |
 | M30 | Prepare the release candidate | Fix and retest outstanding issues, verify the [v6.0.0 converter](#observation-simplification) and rollback, reconcile version identifiers and the changelog, and check the exact release files. |
-| v6.0.0 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Distribute a prebuilt image only after its [distribution checks](installation-options.md#before-distribution) pass. |
+| v6.0.0 | First public release, subject to approval | Publish approved artifacts and verify the public checkout and installation steps. Include the Dockerfile and instructions for building locally. |
 
 ## Earlier milestones
 
@@ -265,12 +265,12 @@ Ask Cultr reads individual topics from the same source as Help. The chat links t
 
 ## M24 · Cultr container image
 
-Deliver a [Linux container image](installation-options.md) with a documented port, data directory and environment variables. The same application can also run [directly in R or on Shiny Server](setup.md).
+Provide a [local Linux image build](installation-options.md) with a documented port, data directory and environment variables. The same application can also run [directly in R or on Shiny Server](setup.md).
 
 1. **M24-1** [Verified locally](../verification.md#container-image) on Linux AMD64 with the locked R library, non-root startup and offline restart.
 2. **M24-2** [Verified locally](../verification.md#container-image) across container replacement, a same-format update, separate volumes, standalone recovery and rollback.
 3. **M24-3** [Documented the image](container.md) and [verified locally](../verification.md#container-image) with Chrome, MCP, alternate settings and a simulated API.
-4. **M24-4** [Rehearsed the Linux AMD64 build](../verification.md#container-image) with notices, version checks and a layer inventory. [Source delivery and licensing checks](installation-options.md#before-distribution) remain open before any registry release.
+4. **M24-4** [Rehearsed the Linux AMD64 build](../verification.md#container-image) with notices, version checks and a layer inventory. See the [local build policy](installation-options.md#m24-4--check-local-builds).
 
 ## Pending work
 
@@ -288,12 +288,14 @@ Verify a fresh database and a converted copy against the same schema. Check read
 
 **M30 documentation check.** When switching to v6.0.0, replace the Cultr 4 → 5 instructions in [README Setup](../../README.md#setup) with the tested Cultr 5 → 6 procedure. Check the R and Docker startup commands, [setup guide](setup.md), [upgrade guide](upgrade.md) and in-app restore Help against the release candidate. Distinguish a fresh install from converting a schema 2 backup to schema 3 and explain rollback using the original backup with Cultr 5.
 
+In the [changelog](../../CHANGELOG.md), name the retired fields and explain what a standalone backup omits. Link the tested conversion steps and [recovery procedure](recovery.md#preserve-backup-history-and-ai-settings). Recheck the final files, history and [security contact](../../SECURITY.md) before changing visibility.
+
 ### Release checks
 
 Follow the [database upgrade policy](../data_dictionary.md#database-upgrades). The Cultr 5 offline converter resolves missing M16 label recipients. The application requires the resulting IDs and no longer looks them up in receipts.
 
 - Review the release tree, all published Git history, author metadata, screenshots, demo records, example configuration and hosted attachments. Exclude credentials, local paths, site-specific deployment records, live databases and private check results.
-- Review third-party licenses, asset notices and source obligations separately for the repository and the container. Keep an unresolved image out of the release.
+- Review licenses and notices for the source tree and build recipe. Verify that release assets exclude prebuilt images.
 - Verify the default local binding, document the trust boundary and provide a private route for reporting vulnerabilities. Check MCP permissions, external model consent including fallback, request costs, server logs and credential handling with synthetic keys.
 - Confirm that exports are usable outside Cultr. Test a fresh install, an existing 5.x backup, restore into a separate instance and rollback. Verify the release notes describe any conversion and the limits of standalone backups.
 

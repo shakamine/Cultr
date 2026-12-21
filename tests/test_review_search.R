@@ -1,11 +1,9 @@
 source("src/load.R")
 
 test_review_search <- function() {
-  zone <- Sys.getenv("CULTR_TZ",unset=NA)
-  on.exit(if (is.na(zone)) Sys.unsetenv("CULTR_TZ") else Sys.setenv(CULTR_TZ=zone))
   Sys.setenv(CULTR_TZ="America/New_York")
   db <- open_database(":memory:")
-  on.exit(DBI::dbDisconnect(db),add=TRUE)
+  on.exit(DBI::dbDisconnect(db))
   api <- function(name,...) dispatch_tool(db,name,object(...),list(channel="mcp",client="Review search"))
   save <- function(kind,...) {
     draft <- api("preview_operation",operation=list(kind=kind,...))

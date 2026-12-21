@@ -149,4 +149,4 @@ browser_fixture <- function(path,scenario) {
   execute(db,"VACUUM INTO ?",path)
 }
 
-browser_fixture(Sys.getenv("CULTR_DB"),Sys.getenv("CULTR_BROWSER_SCENARIO"))
+browser_fixture(Sys.getenv("CULTR_BROWSER_FIXTURE"),Sys.getenv("CULTR_BROWSER_SCENARIO"))

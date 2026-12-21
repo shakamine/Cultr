@@ -4,10 +4,8 @@ test_archive <- function(path="") {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Archive test")
-  add <- function(kind,...) {
-    d <- dispatch_tool(db,"preview_operation",list(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",list(draft_id=d$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  add <- function(...) record_fixture(db,ctx,...)
   a <- add("register_cell_line",name="Alpha (Demo)")$entity_id
   b <- add("register_cell_line",name="Beta (Demo)",clone="B4")$entity_id
   vessel <- add("register_vessel",name="Demo vessel",unit="dish")$entity_id
@@ -86,4 +84,4 @@ test_archive <- function(path="") {
   cat("PASS: archive selection, local dates, labels, reservations, scope and change history.\n")
 }
 
-test_archive(if (Sys.getenv("CULTR_BROWSER_SCENARIO")=="archive") Sys.getenv("CULTR_DB") else "")
+test_archive(Sys.getenv("CULTR_BROWSER_FIXTURE"))

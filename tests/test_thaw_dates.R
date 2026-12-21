@@ -7,10 +7,8 @@ test_thaw_dates <- function() {
   db <- open_database(path)
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Thaw date test")
-  save <- function(kind,...) {
-    d <- dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",object(draft_id=d$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   move <- function(thaw,at,commit=FALSE) {
     g <- group_snapshot(db,thaw$entity_id)
     f <- list(kind="correct",group=g,target=edit_target(db,thaw$event_id,g),

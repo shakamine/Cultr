@@ -6,10 +6,8 @@ test_compare_density <- function() {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Compare density fixture")
-  save <- function(kind,...) {
-    draft <- dispatch_tool(db,"preview_operation",object(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",object(draft_id=draft$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   line <- save("register_cell_line",name="Fixture")$entity_id
   vessel <- save("register_vessel",name="A",unit="dish",area_cm2=10)$entity_id
   other <- save("register_vessel",name="B",unit="plate",area_cm2=20)$entity_id

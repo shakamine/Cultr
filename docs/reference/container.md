@@ -1,6 +1,6 @@
 # Run Cultr with Docker
 
-The [Docker image (beta)](../../Dockerfile) includes R, the locked packages and Cultr. The tested platform is Linux AMD64. You can also [run Cultr directly in R or on Shiny Server](setup.md).
+Build the Docker image (beta) locally from the [Dockerfile](../../Dockerfile). Cultr does not distribute prebuilt images. The tested platform is Linux AMD64. You can also [run Cultr directly in R or on Shiny Server](setup.md).
 
 ## Local start
 

@@ -2,6 +2,35 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## M29 publication review
+
+The review covered the 98 commits through `4da4e96` on the only remote branch, plus the local M28 changes. The repository remained private. Repeat the review on the exact release revision after the v6 changes.
+
+- **History and files.** We checked author and committer metadata, paths, text and configuration examples. We inspected all three historical demo SQLite files and checked 92 distinct PNG files for metadata and text using local OCR. No unexpected credentials, personal contacts or site-specific identifiers were identified. The maintainer identity and demo operator are intentional. Pattern matching and OCR can miss content. GitHub showed no tags, releases, issue or pull request threads, commit comments or Actions artifacts.
+- **Access and AI.** The [security policy](../SECURITY.md) documents the trust boundary and private reporting route. We checked default local binding, MCP tool names and the read-only Ask Cultr subset. Local tests covered synthetic bearer keys, external consent including fallback, separate test approvals, request limits and opt-in server logs. These checks used a loopback API. We did not contact the reporting mailbox or test a hosted deployment.
+- **Portability.** Chrome downloaded JSON and Markdown and checked field exclusions. An independent JSON reader and a CommonMark renderer opened a second demo export. The four selected groups and all 25 record IDs appeared in both formats. The [installation and recovery checks](#m28-installation-and-test-checks) cover schema 2. The v6 converter and release notes remain [M30 work](reference/roadmap.md#observation-simplification).
+- **Source and image.** The source tree includes the [Cultr MIT license](../LICENSE) and the [Marked 17.0.5 notices](../src/assets/marked-17.0.5/LICENSE.md). A Windows checkout produced different line endings from the review tree. Rebuilding from the exact review files passed the byte-for-byte [image inventory](../tests/image_inventory.py) and offline restore checks. The Linux AMD64 inventory contained 72 R package records and 330 system package records across layers. All 40 locked package versions and declared licenses matched. We checked the bundled notices and build history. This local build has no release identity.
+
+**Docker distribution.** The project ships the [build recipe and instructions](reference/container.md) only. The inventory does not establish redistribution rights. For example, fs 2.1.0 declares MIT in DESCRIPTION and refers to GPLv3 in COPYRIGHTS. Both notices remain in local builds.
+
+**Independent review follow-up.** The [History planning test](../tests/test_history_plan.R) now checks all three follow-ups against the selected destination. Redirecting just one to the other destination in memory made the test fail as expected. The [R runner](../tests/run.R) restored the original lab time zone after both success and failure. The treatment and inventory edit suites passed in both orders.
+
+Routine test entries now share a [recording helper](../tests/fixtures/record.R). Browser fixtures use the same R runner as the suites. Single and batch recording from Plans use one queue and the [specification](reference/specification-v0.1.md#linking-scheduled-operations-to-actual-records) now states when a reading completes a scheduled observation.
+
+All 84 R suites and three Node.js checks passed. The mock session warnings described below recurred. We also ran 12 Chrome scenarios across all fixture sources, covering scheduled recording, quick entry, History, archive, suspension cultures, density and plan layouts. The rebuilt Linux AMD64 image passed the layer inventory and offline persistence and recovery checks.
+
+## M28 installation and test checks
+
+We cloned `4da4e96` from GitHub into a separate directory. On Windows with R 4.6.2, the original setup twice returned an empty package index for the cloud mirror and stopped with a subscript error. The main CRAN host returned the index and the pinned renv archive. With the M28 changes applied to the clone, [setup](../scripts/setup.R) used an empty project library and a separate renv cache. All 40 locked package versions matched. A second run installed nothing. The package versions and database schema stayed unchanged.
+
+The [README startup command](../README.md#setup) served the Shiny page on loopback with HTTP 200. The new SQLite file passed [schema and integrity checks](../scripts/check-db.R).
+
+All 84 [R suites](../tests/run.R) passed in the new checkout, including conversion from 4.4.0 and rollback. An initial run stopped when the sandbox denied hard link creation. We repeated the entire suite in a regular Windows temporary directory. Shiny warned that its mock session cannot fully simulate an HTTP request. Browser checks used real local Shiny workers.
+
+The [browser runner](../tests/m12_acceptance.py) kept all 44 scenario names, scripts and fixture assignments. We ran nine scenarios covering every fixture source in the new checkout. These were `routine`, `quick-entry`, `history-plan`, `history`, `archive`, `suspension-groups`, `suspension-compare`, `density` and `backup`. The three Node.js checks and the [Ask Cultr browser checks](../tests/ai_acceptance.py) also passed. AI requests used a loopback fixture.
+
+We built Linux AMD64 images under WSL2 for both the checkout and the revised setup. The [offline image checks](../tests/image.sh) passed with a fresh volume and across an update from an earlier local 5.7.0 image. They verified the eight tool names returned by MCP, active group IDs from `list_cultures`, container replacement, restart and clean shutdown. A second instance restored a populated standalone backup on a separate volume, preserved its own settings and rolled back to its previous data. The source instance still matched its original state.
+
 ## M27 Help and README
 
 The [Help checks](../tests/test_help.R) verified chapter and topic targets, including links in the articles. The [Ask Cultr tool checks](../tests/test_ai_tools.R) retrieved all 50 topics and compared the text after JSON serialization. In local Chrome, [Help](../tests/help.mjs) linked the first steps to Observe and Reuse in Plans and preserved open drafts. The [loopback AI fixture](../tests/ai_acceptance.py) exercised separate text and search tests, consent, fallback and links from answers to Help.
@@ -47,7 +76,7 @@ For M24-4, the local Cultr 5.7.0 candidate used `rocker/r-ver:4.6.2` on Linux AM
 
 The [layer check](../tests/image_inventory.py) found 135 matching application files and no files under `/data` across 18 layers. The final system had 287 installed packages with copyright files. Including superseded versions and residual configurations brought the Ubuntu inventory to 180 distinct source and version pairs. All 564 files matched the [snapshot](https://snapshot.ubuntu.com/) checksums and each source descriptor's file list was checked.
 
-The R inventory covered 14 base packages, translations, 15 recommended packages, two Rocker additions and 40 application pins. Local copies of R, the additional packages and the Rocker build scripts matched the expected versions. All 39 source archives retained by renv and all 37 Rocker scripts also matched the retrieved copies byte for byte. The [distribution review](reference/installation-options.md#before-distribution) remains open. No image or source bundle was published.
+The R inventory covered 14 base packages, translations, 15 recommended packages, two Rocker additions and 40 application pins. Local copies of R, the additional packages and the Rocker build scripts matched the expected versions. All 39 source archives retained by renv and all 37 Rocker scripts also matched the retrieved copies byte for byte. The [local build policy](reference/installation-options.md#m24-4--check-local-builds) applies. No image or source bundle was published.
 
 After the M24 review, a test build used owner-only application and notice files, source directories with mode 0700 and a CRLF version file. UID 10001 could read the application and notices without write access. The build accepted 5.7.0 and rejected 0.0.0. The offline check also passed with the profile order reversed and a different recovery port. Replacing an auto-removed container with the same volume and `CULTR_DB=/data/lab.sqlite` preserved records, backup checksums, catalog settings and AI preferences.
 
