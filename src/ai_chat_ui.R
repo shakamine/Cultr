@@ -7,7 +7,7 @@ ai_chat_panel <- function(logging=FALSE) {
   action <- function(id,label,svg,...) button(id,class="ask-icon",title=label,`aria-label`=label,svg,...)
   example <- function(symbol,text) tags$button(type="button",class="ask-example",symbol,tags$span(text),
     icon("M5 12h14m-6-6 6 6-6 6"))
-  tags$aside(id="ask_panel",hidden="hidden",`aria-labelledby`="ask_title",
+  tags$aside(id="ask_panel",hidden="hidden",tabindex="-1",`aria-labelledby`="ask_title",
     tags$header(div(id="ask_title",help_icon("ask"),"Ask Cultr",
       if (logging) tags$span(id="ask_recording",role="img",tabindex="0",
         `aria-label`="Server logging on",`aria-description`=log_notice)),
@@ -55,6 +55,14 @@ ai_chat_panel <- function(logging=FALSE) {
           div(id="ask_destination"),div(class="ask-row",
             button("decline","Cancel"),button("confirm","Allow for this session",class="btn btn-primary"))),
         div(id="ask_notice",role="status"),
+        div(id="ask_share",hidden="hidden",
+          tags$label(tags$input(id="ask_include",type="checkbox",checked=NA),"Include form"),
+          tags$details(id="ask_review",
+            tags$summary("Review fields"),
+            div(id="ask_fields",
+              tags$label(tags$input(id="ask_sensitive",type="checkbox"),"Add notes, reasons and operator for this question"),
+              tags$strong(id="ask_form_title"),tags$dl(id="ask_values"),
+              tags$small(id="ask_limit",hidden="hidden","Partial form. Some fields were omitted.")))),
         div(id="ask_composer",
           tags$textarea(id="ask_prompt",rows=2,maxlength=4000,`aria-label`="Question",
             placeholder="Ask about your records or Cultr…",autocomplete="off"),

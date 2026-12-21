@@ -22,7 +22,7 @@ ai_settings_dialog <- function() {
           tags$input(type="checkbox",id="ai_confirm_external",checked=NA,
                      'aria-describedby'="ai_confirm_hint"),
           "Confirm external questions each session"),
-        tags$p(id="ai_confirm_hint","Off lets this browser send questions and records to external models",
+        tags$p(id="ai_confirm_hint","Off lets this browser send questions, attached fields and records to external models",
                "and fallbacks without asking.")),
       tags$fieldset(id="ai_shared",
         div(class="section-head",tags$h3("Shared models"),button("add_model","Add model")),

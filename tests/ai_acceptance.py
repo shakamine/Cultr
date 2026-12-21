@@ -46,7 +46,8 @@ def main():
                          for line in path.read_text(encoding="utf-8").split("\n") if line]
                 assert all(env["CULTR_FIXTURE_KEY"] not in line and fixture not in line
                            and "Synthetic provider error" not in line and "DEMO-1" not in line
-                           and "Reply with OK." not in line for line in lines)
+                           and "Reply with OK." not in line and "unsent-form-value" not in line
+                           and "private-form-note" not in line and "private-operator" not in line for line in lines)
                 entries = [json.loads(line) for line in lines]
                 assert any(e["question"] == "Private question" and e["answer"] == "Private reply"
                            and e["chat_id"] for e in entries)

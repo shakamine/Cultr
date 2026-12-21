@@ -94,7 +94,8 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     test <- is.null(messages)
     search <- test && isTRUE(search)
     if (test && !search) messages <- list(list(role="user",content="Reply with OK."))
-    purpose <- if (search) "search tests" else if (test) "connection tests" else "questions and relevant records"
+    purpose <- if (search) "search tests" else if (test) "connection tests" else
+      "questions, attached form fields and relevant records"
     consent <- paste(purpose,key)
     # Consent covers the entire route, even when only its fallback is external.
     # Each test has its own consent. A settings edit invalidates all approvals.

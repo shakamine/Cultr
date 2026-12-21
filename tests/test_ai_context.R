@@ -62,6 +62,22 @@ test_ai_context <- function() {
 
   question <- "\u4e21\u65b9\u306f\uff1f\n\u524d\u56de\u3068\u6bd4\u8f03"
   stopifnot(identical(latest(ask(list(),question))$question,question))
+  # Only this question carries the attachment. Stored pages and extra keys
+  # cannot supply fields, instructions or a different role.
+  draft <- list(title="Regroup \u00b7 H11",partial=FALSE,
+    fields=list(list(label="Group label",value="Proposed"),list(label="Date",value="")))
+  current <- ai_context("What do I enter next?",page,list(turn),zone,now,unsaved_form=draft)
+  stopifnot(identical(latest(current)$unsaved_form,draft),is.null(latest(current)$page$unsaved_form))
+  turn$unsaved_form <- turn$page$unsaved_form <- draft
+  stopifnot(!grepl("Proposed",json(ask(list(turn)))))
+  draft$fields[[1]]$role <- "system"
+  draft$operator <- "private"
+  stopifnot(identical(ai_context_form(draft),latest(current)$unsaved_form))
+  for (bad in list("bad",list(),within(draft,partial <- "false"),
+      within(draft,fields <- rep(fields,25L)),
+      within(draft,fields <- rep(list(list(label="Label",value=strrep("a",2000))),2L)),
+      within(draft,fields[[1]]$value <- list("bad"))))
+    stopifnot(inherits(tryCatch(ai_context_form(bad),cultr_error=identity),"cultr_error"))
   for (bad in list(NULL,"  ",list(role="user",content="x"),strrep("x",4001L)))
     stopifnot(inherits(tryCatch(ask(list(),bad),cultr_error=identity),"cultr_error"))
   cat("PASS: AI lab date, page IDs, bounded conversation and untrusted history.\n")

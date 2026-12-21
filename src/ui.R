@@ -47,7 +47,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
   if (ai_enabled) {
     styles <- c(styles,"ai_settings","ai_chat")
-    scripts <- c(scripts,"ai_ask","ai_history","ai_markdown","ai_chat","ai_settings")
+    scripts <- c(scripts,"ai_ask","ai_history","ai_markdown","ai_form","ai_chat","ai_settings")
   }
   fluidPage(lang = "en", title = "Cultr | Current cultures",
     tags$head(tags$meta(name = "viewport", content = "width=device-width, initial-scale=1, interactive-widget=resizes-content"),
@@ -174,11 +174,6 @@ record_footer <- function(kind,steps=FALSE,void_action=NULL) tagList(void_action
   if (kind %in% c(optional_preview,"passage_number","correct","branch_edit",reference_edits))
     actionButton("preview", "Preview", class="btn-primary"))
 optional_preview <- c("passage","split_group","freeze","thaw","harvest_cells","end")
-record_modal <- function(title, ..., topic, wide=FALSE, steps=FALSE,kind="correct",saved_rows=0L,void_action=NULL) {
-  showModal(modalDialog(div(class="record-form field-grid",
-    `data-saved-rows`=if (kind %in% c("correct","branch_edit")) saved_rows, ...), title=help_title(title,topic),
-    size=if (wide) "l" else "m", fade=FALSE, footer=record_footer(kind,steps,void_action)))
-}
 info <- function(message, error = FALSE) {
   # Replace the last error on retry so conflicting instructions don't stack.
   if (!error) removeNotification("cultr-error")
@@ -702,6 +697,14 @@ mount_workspace <- function(input, output, session, db, zone) {
     pending(NULL)
     form(list(kind=kind,group=group,...))
   }
+  record_modal <- function(title, ..., topic, wide=FALSE, steps=FALSE,kind="correct",saved_rows=0L,void_action=NULL) {
+    f <- form()
+    showModal(modalDialog(div(class="record-form field-grid",
+      `data-group-id`=f$group$id,
+      `data-continues-draft`=if (isTRUE(f$continued)) "true",
+      `data-saved-rows`=if (kind %in% c("correct","branch_edit")) saved_rows, ...), title=help_title(title,topic),
+      size=if (wide) "l" else "m", fade=FALSE, footer=record_footer(kind,steps,void_action)))
+  }
   reference_form <- function(kind,id=NULL) {
     editing <- kind %in% reference_edits
     row <- if (editing) reference_row(db,kind,id)
@@ -1070,7 +1073,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       parents <- Filter(function(x) x$id!=row$id,parents)
       pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
     }
-    begin_form(kind,row,vessels=vessels,
+    begin_form(kind,row,vessels=vessels,continued=!is.null(draft),
                target=target,event_id=target$id,version=if (editing) change_version(db),
                destination_ids=destination_ids,renamed_ids=renamed_ids)
     initial <- if (kind=="passage") max(1L,length(destinations)) else length(destinations)

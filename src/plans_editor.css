@@ -96,6 +96,8 @@
    retain the full-width editor and the read-only Preview action. */
 @media (min-width: 1120px) {
   #plan_dialog.plan-wide:has(.pe-editor) { width: min(1560px,calc(100% - 40px)); }
+}
+@container pe-editor (min-width: 1080px) {
   .pe-workspace:has(.pe-live) {
     display: grid; grid-template-columns: 40% minmax(0,1fr);
     grid-template-rows: minmax(0,1fr);

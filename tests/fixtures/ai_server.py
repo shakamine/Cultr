@@ -35,6 +35,66 @@ def model_reply(request):
     messages = request["messages"]
     current = next(m for m in reversed(messages) if m["role"] == "user")
     context = json.loads(current["content"])
+    # Form attachments belong only to the current question, never replayed pages.
+    assert all("unsaved_form" not in m["content"] for m in messages if m is not current and m["role"] == "user")
+    draft = context.get("unsaved_form")
+    if context["question"] == "What else do I need to enter?":
+        assert "Regroup" in draft["title"] and "unsent-form-value" in json.dumps(draft)
+        assert "private-" not in json.dumps(draft)
+        if messages[-1]["role"] != "tool":
+            return tool_call("get_cultr_help", {"topic": "Regroup"})
+        assert "Original group label" in json.loads(messages[-1]["content"])["text"]
+        return {"content": "Review the proposed group label before saving."}
+    if context["question"] == "What fields are attached?":
+        if not draft:
+            return {"content": "No form."}
+        assert not draft["partial"]
+        fields = {}
+        for item in draft["fields"]:
+            assert item["label"] not in fields, f"Duplicate field: {item['label']}"
+            fields[item["label"]] = item["value"]
+        if "Regroup" in draft["title"]:
+            assert "H11" in draft["title"] and fields["Original group label"] == "unsent-form-value"
+            if "Note" in fields:
+                assert fields["Note"] == "private-form-note" and fields["Performed by"] == "private-operator"
+                return {"content": "Regroup with extras."}
+            assert "Performed by" not in fields
+            return {"content": "Regroup only."}
+        if "End" in draft["title"]:
+            assert fields["Number of dishes"] == "2", fields
+            return {"content": "End with 2 dishes."}
+        if draft["title"] == "Observe / Feed · H13":
+            if "Notes" not in fields:
+                assert "Keep as note" not in fields
+                return {"content": "No note fields."}
+            assert fields["Notes"] == "private-form-note" and fields["Keep as note"] == "Yes"
+            return {"content": "Standalone note."}
+        if "Passage" in draft["title"]:
+            assert fields["Destination 1 · Number of dishes"] == "3"
+            assert fields["Destination 2 · Number of dishes"] == "5"
+            return {"content": "Two destinations."}
+        if draft["title"] == "New schedule":
+            if fields["Item 1 · Item"] == "Freeze":
+                assert fields["Item 1 · Contents per vial"] == "Well equivalents", fields
+                assert "draft:" not in json.dumps(fields)
+                return {"content": "Freeze by well equivalents."}
+            if fields["Item 1 · Item"] == "Passage":
+                for index, (label, amount) in enumerate([("Alpha", "2"), ("Beta", "4")], 1):
+                    prefix = f"Item 1 · Destination {index} · "
+                    assert fields[prefix + "Planned group label"] == label
+                    assert fields[prefix + "Number of vessels"] == amount
+                return {"content": "Two planned destinations."}
+            assert fields["Item 3 · Task"] == "Ordinary task"
+            note = "Images filed under U01."
+            if note not in json.dumps(draft):
+                return {"content": "Ordinary task only."}
+            assert fields["Item 1 · Task"] == fields["Item 2 · Task"] == note
+            return {"content": "Both note titles and ordinary task."}
+        assert draft["title"] == "Preview · New schedule" and fields["Plan name"] == "unsent-form-value", fields
+        assert "group_id" not in context["page"]
+        assert fields["Item 1 · Planned group label"] == "New draft"
+        assert fields["Item 1 · Item"] == "Observation" and "private-form-note" not in json.dumps(draft), fields
+        return {"content": "Schedule only."}
     if context["question"] == "How do I rename a group?":
         if messages[-1]["role"] != "tool":
             assert "Regroup" in tools["get_cultr_help"]["parameters"]["properties"]["topic"]["enum"]
@@ -90,6 +150,9 @@ def model_reply(request):
         name = "search_records"
         args = {"domain": "events", "kind": "observation"}
     elif latest:
+        if draft and "schedule" in draft["title"] and "group_id" not in context["page"]:
+            assert "group_ids" not in context["page"]
+            return {"content": "Which group do you mean?"}
         name = "list_cultures"
         args = ({"search": "H11"} if "H11" in context["question"]
                 else {"group_id": context["page"]["group_id"]})

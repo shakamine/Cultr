@@ -224,6 +224,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     switching = true;
     pos = i;
     const g = groups[i], d = drafts[i];
+    form.dataset.groupId = g.id;
     find('.quick-nav strong').textContent = g.label;
     find('.quick-context').textContent = g.context;
     find('.quick-previous').textContent = g.previous ?

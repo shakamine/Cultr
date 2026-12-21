@@ -2,6 +2,22 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## M31–M33 · Current cultures and Ask Cultr
+
+Local Shiny checks used disposable data and Chrome at desktop and phone widths. The [inventory scenario](../tests/inventory_lineage.mjs) covered grouping defaults and saved choices. The [chat scenario](../tests/ai_chat.mjs) switched between chat, Regroup, Help and a schedule without losing edits. A [loopback model](../tests/fixtures/ai_server.py) checked the submitted form, opt-out, one-question extras and Help lookup. Live model quality and physical phones remain untested in these checks.
+
+The 6.2.0 follow-up checked **Plans → Record now → Ask Cultr** at both widths. The model received the original Regroup draft after the operator switched to End during confirmation. **Max** updated the reviewed and submitted quantity together. A schedule draft omitted both copies of a note-derived title until the operator enabled extras. The context test passed under both C and UTF-8 locales on Windows.
+
+In a second pass, Escape preserved an unfinished schedule after a click on the full-screen chat title. Four plan actions kept the chat button. Moving from H11 to H13 in Observe / Feed returned H13's 59% reading, including with **Include form** off. **Keep as note** followed the notes setting. Checks also covered destination numbering after removal and across schedule items. In a separate Edit check, the confluence value matched the review after Enter and Space, and the submitted value matched the review.
+
+After the modal and focus fixes, the preapproved external fixture received no attachment after a change of input method or a Freeze toggle with **Include form** off. In side-by-side chat, Escape preserved both the schedule name and the task after sending or selecting a reply. A separate delayed reply left focus in the schedule field being edited.
+
+Switching from Freeze to Freeze & Passage kept the draft, unsent question and attachment opt-out on desktop and phone widths. New records started with attachments enabled. In separate Edit and Void checks, opening an earlier H11 observation from H13 returned H11's latest reading (65%). Opening H13 through a chat link over H11 returned H13's 59%. Closing the editor restored the underlying group's context.
+
+In **Reuse in Plans**, an H11 item opened from H13 used H11's 65% reading through Preview. Mixed, unassigned and newly planned targets had no single group ID. Removing the first item left **Item 1 · Contents per vial** in both the review and the attachment. Separate checks covered History opened from Frozen stock and a filtered Plans view. Clearing **Include form** preserved the underlying page context and omitted the draft's selection.
+
+Keep the read-only chat test separate from manual record previews. In a separate run, **Preview** created one temporary draft and **Cancel** left the saved record count unchanged. Opening **Edit** and **Void** then canceling advanced SQLite's `data_version` while the schema and every row in the SQL dump remained identical.
+
 ## M30 release candidate
 
 Cultr 6.0.0 uses SQLite schema 3. The MCP response schema and export formats keep their own versions. The checks below used disposable data and did not switch a live installation.

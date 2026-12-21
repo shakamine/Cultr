@@ -39,7 +39,7 @@ $(function () {
     const {topic,name}=window.cultrWorkspace();
     // A second native modal leaves the original Shiny or Plans form mounted.
     // Its values and scroll containers never have to be serialized or rebuilt.
-    const fromDialog=!!button.closest('.modal,dialog');
+    const fromDialog=!!button.closest('.modal,dialog,#ask_panel.with-form');
     page.querySelector('.brand').disabled=fromDialog;
     byId('help_back').textContent=fromDialog?'Back':name;
     page.showModal();

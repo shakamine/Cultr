@@ -6,6 +6,11 @@ function cultrChat(client,models) {
   const visible = () => !panel.hidden;
   const docked = () => panel.classList.contains('is-docked');
   const history = () => document.getElementById('source_records')?.closest('#shiny-modal');
+  const plan = document.getElementById('plan_dialog'), planContent = document.getElementById('plan_content');
+  const home = panel.parentElement;
+  const formButton = el('open').cloneNode(true);
+  formButton.id = 'ask_form';
+  let form;
   const node = (tag,cls,text) => {
     const item = document.createElement(tag);
     item.className = cls;
@@ -24,6 +29,7 @@ function cultrChat(client,models) {
     return {id,turns:[]};
   }
   let chat = fresh(), saving = store.enabled(), pending, failed, catalog;
+  const attachment = cultrFormAttachment(()=>!!pending);
   const last = () => failed || chat.turns.at(-1);
   const selected = () => model.value || catalog?.default;
   const choices = () => Array.from(models.source.options).filter(o=>o.value && !o.disabled);
@@ -49,18 +55,62 @@ function cultrChat(client,models) {
 
   function layout() {
     const full = visible() && !docked() && (compact.matches || panel.classList.contains('is-full'));
-    for (const section of document.querySelectorAll('.mast,main.workspace')) section.inert = full;
+    for (const section of document.querySelectorAll('.mast,main.workspace')) section.inert = full && form!==plan;
+    if (form) (form===plan ? planContent : form).inert = full;
     document.body.classList.toggle('ask-full',full);
     el('open').setAttribute('aria-expanded',String(visible()));
+    formButton.setAttribute('aria-expanded',String(visible()));
+    const back = form && full ? 'Back to form' : 'Close Ask Cultr';
+    el('close').title = back;
+    el('close').setAttribute('aria-label',back);
     const label = panel.classList.contains('is-full') ? 'Restore side panel' : 'Full screen';
     el('expand').title = label;
     el('expand').setAttribute('aria-label',label);
   }
+  function placeButton() {
+    attachment.connect(form);
+    const heading = form?.querySelector('.modal-title, .pe-header, .plan-head');
+    if (heading) heading.insertBefore(formButton,heading.querySelector(':scope > .help-open'));
+    else formButton.remove();
+  }
+  // Keep the same conversation and draft nodes. A native modal makes all
+  // elements outside it inert, so the schedule dialog must host the panel.
+  function setForm(dialog) {
+    form = dialog;
+    // Record now can show the record form before the plan dialog closes.
+    const host = form===plan ? plan : home;
+    if (panel.parentElement !== host) host.append(panel);
+    placeButton();
+    if (form && docked()) {
+      undock();
+      if (compact.matches) panel.hidden = true;
+    }
+    panel.classList.toggle('with-form',!!form);
+    for (const link of panel.querySelectorAll('[data-ask-group]')) link.disabled = !!form;
+    layout();
+  }
+  // Preview replaces the header inside the same modal. Shiny conditional
+  // panels also emit bubbling shown/hide events, but keep the same draft.
+  const preview = new MutationObserver(placeButton);
+  $(document).on('shown.bs.modal hide.bs.modal','#shiny-modal',function(event) {
+    if (event.target!==this) return;
+    if (event.type==='hide' && form!==this) return;
+    preview.disconnect();
+    setForm(event.type==='shown' && !history() ? this : null);
+    if (form) preview.observe(this.querySelector('.modal-content'),{childList:true});
+  });
+  // Plan actions replace the header without reopening the native dialog.
+  new MutationObserver(()=>{
+    if (plan.open) setForm(plan);
+  }).observe(planContent,{childList:true});
+  plan.addEventListener('close',()=>{
+    if (!plan.open && form===plan) setForm(null);
+  });
   // Keep the selected reference in view when the thread becomes shorter.
   // Restore the original position unless the reader scrolled in the meantime.
   let dockScroll;
   function openHistory(link,id) {
-    if (document.getElementById('shiny-modal') && !history()) return;
+    if (plan.open || (document.getElementById('shiny-modal') && !history())) return;
     if (!docked()) {
       const scroll = el('scroll'), before = scroll.scrollTop;
       const wasFull = panel.classList.contains('is-full');
@@ -80,12 +130,13 @@ function cultrChat(client,models) {
   }
   function close() {
     undock();
+    if (form) panel.classList.remove('is-full');
     panel.hidden = true;
     layout();
-    (history() || el('open')).focus({preventScroll:true});
+    (formButton.isConnected ? formButton : history() || el('open')).focus({preventScroll:true});
   }
   el('close').onclick = close;
-  el('open').onclick = () => {
+  formButton.onclick = el('open').onclick = () => {
     if (compact.matches && docked()) return el('return').click();
     if (visible()) return close();
     panel.hidden = false;
@@ -110,23 +161,36 @@ function cultrChat(client,models) {
     if (compact.matches) el('close').focus({preventScroll:true});
     else bottom();
   };
-  // Stop the same jQuery focus event that Bootstrap uses to refocus the modal.
-  $(panel).on('focusin',event=>{
-    if (docked() && history()) event.stopPropagation();
+  // Bootstrap otherwise pulls focus back to the form on every keystroke.
+  $(panel).add('#ai_settings_dialog').on('focusin',event=>{
+    if (form || (docked() && history())) event.stopPropagation();
   });
+  function escapeChat() {
+    if (!el('library').hidden) library(false);
+    else if (!el('switch').hidden) alternate(false);
+    else close();
+  }
   panel.addEventListener('keydown',event => {
     if (event.key==='Escape' && !event.isComposing) {
+      event.preventDefault();
       event.stopPropagation();
-      if (!el('library').hidden) library(false);
-      else if (!el('switch').hidden) alternate(false);
-      else close();
+      escapeChat();
     }
   });
+  // A native cancel may target the dialog when focus falls back to the
+  // dialog or body. Only let Escape dismiss a plan being edited directly.
+  plan.addEventListener('cancel',event=>{
+    if (event.target!==plan || form!==plan || !visible()) return;
+    if (!planContent.inert && planContent.contains(document.activeElement)) return;
+    event.preventDefault();
+    escapeChat();
+  },{capture:true});
 
   // Options owns the browser preference. An alternate only overrides one send.
   function controls() {
     const ready = !!catalog && !models.stale() && !models.busy();
     const busy = !!pending;
+    attachment.updateVisibility();
     const options = choices();
     const valid = id => options.some(o=>o.value===id);
     model.disabled = busy || !ready || !options.length;
@@ -192,9 +256,11 @@ function cultrChat(client,models) {
         const link = button(label,()=>openHistory(link,ref.group_id));
         link.prepend(el('group_icon').content.firstElementChild.cloneNode(true));
         link.dataset.askGroup = ref.group_id;
+        link.disabled = !!form;
         link.title = 'Open History for '+ref.label;
         links.append(link);
       }
+      links.append(node('span','ask-history-hint','Close the form to open History.'));
       box.append(links);
     }
     if (turn.help_topics?.length) {
@@ -213,27 +279,34 @@ function cultrChat(client,models) {
     return box;
   }
   function work(message,error=false) {
+    const focused = panel.querySelector(':focus');
     el('work').hidden = !message;
     el('question').textContent = pending?.question || failed?.question || '';
     el('progress').textContent = message;
     el('progress').classList.toggle('is-error',error);
     controls();
+    // Send, Stop and approval buttons disappear as a request progresses.
+    // Preserve focus in chat without interrupting someone typing in the form.
+    if (focused && (focused.disabled || !focused.getClientRects().length))
+      panel.focus({preventScroll:true});
     bottom();
   }
   function ask(repeat,selection) {
     if (pending) return;
     const question = repeat ? last().question : prompt.value.trim();
     if (!question) return;
+    const unsaved_form = repeat ? undefined : attachment.take();
     let count = chat.turns.length;
     // Trying a different model should not include the answer being compared.
     if (repeat) while (count && chat.turns[count-1].question===question) count--;
-    pending = {question,selection,save:saving,page:repeat ? last().page : undefined};
+    pending = {question,selection,save:saving,page:repeat ? last().page : undefined,
+      formTitle:unsaved_form?.title};
     failed = null;
     alternate(false);
     if (!repeat) prompt.value = '';
     notice('');
     work('Checking…');
-    pending.page = client.ask({...pending,chat_id:el('recording') ? chat.id : undefined,
+    pending.page = client.ask({...pending,unsaved_form,chat_id:el('recording') ? chat.id : undefined,
       history:repeat ? chat.turns.slice(0,count) : chat.turns});
   }
   el('send').onclick = () => ask(false,selected());
@@ -267,9 +340,10 @@ function cultrChat(client,models) {
     if (!pending || (pending.canceling && !['canceled','error'].includes(result.type))) return;
     if (result.type==='confirm') {
       pending.token = result.token;
-      el('destination').textContent = result.message;
+      el('destination').textContent = result.message +
+        (pending.formTitle ? ' This question includes the “'+pending.formTitle+'” form.' : '');
       work('Waiting for your permission.');
-      if (visible()) el('decline').focus({preventScroll:true});
+      if (visible() && panel.contains(document.activeElement)) el('decline').focus({preventScroll:true});
       return;
     }
     const request = pending;
@@ -294,6 +368,7 @@ function cultrChat(client,models) {
 
   function reset(next=fresh()) {
     chat = next;
+    attachment.resetReview();
     panel.removeAttribute('data-unsaved');
     failed = null;
     prompt.value = '';

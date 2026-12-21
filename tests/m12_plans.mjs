@@ -252,6 +252,8 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await click('pe-preview');
     await click('pe-save');
     await find('#plan_dialog').waitFor({state:'hidden'});
+    // The refreshed list arrives separately from the save acknowledgement.
+    await january.locator('.pv-open').nth(3).waitFor();
     await open('Edit');
     assert.deepEqual(await dates(),['2027-01-20','2027-01-21','2027-01-23','']);
     assert.equal(await followup.locator('.pv-group').innerText(),'B-01 · planned');

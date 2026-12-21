@@ -121,7 +121,7 @@ A single question can also incur multiple charges. The model may request records
 
 By default, Cultr asks once per session for each model or profile with an external primary or fallback. Editing shared settings requires fresh approval. To skip the question prompt, turn off **Confirm external questions each session** in **AI settings**. This applies immediately to this browser and app address. Each external test still asks separately.
 
-A model may receive your question, page identifiers, recent conversation and records it requests, including notes. See [what can be sent and saved](ask-cultr.md#m14-3--context-and-search-loop).
+External models and fallbacks can receive unsaved form fields and saved records. Review [what can be sent and saved](ask-cultr.md#form-attachments) before enabling them. Clear **Include form** to omit the attachment.
 
 ## 4. Choose profiles and fallback
 
