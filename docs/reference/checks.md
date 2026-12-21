@@ -1,15 +1,17 @@
 # Developer checks
 
-Run from the project root after R setup. The R suites use temporary databases. The Compare and chat history unit tests use Node.js.
+Run from the project root after [R setup](setup.md#r-environment). The R suites use temporary databases. The Compare and chat history unit tests use Node.js.
 
 ```sh
-Rscript --vanilla -e 'source("scripts/library.R"); use_cultr_library(); options(warnPartialMatchDollar=TRUE); for (f in list.files("tests", "^test_.*[.]R$", full.names=TRUE)) source(f, local=new.env(parent=globalenv()))'
+Rscript --vanilla tests/run.R
 node tests/compare_match.mjs
 node tests/compare_chart.mjs
 node tests/ai_history.mjs
 ```
 
-To repeat the cross-release conversion check, run `Rscript --vanilla tests/test_upgrade.R` from a full checkout. This test uses unmodified Cultr 4.4.0 from Git history to create disposable data and verify rollback. The [Cultr 5 converter](upgrade.md) itself needs only the configured release and a standalone backup. The conversion and copy checks need a temporary directory on a filesystem that permits hard links. Set `PYTHON` to your Python 3 executable if needed.
+The R runner prints each filename, restores `CULTR_TZ` after each file and stops at the first failure. Pass one or more files to run a subset, for example `Rscript --vanilla tests/run.R tests/test_quick_entry.R tests/test_history_plan.R`.
+
+The full suite includes `tests/test_upgrade.R`. This test uses unmodified Cultr 4.4.0 from Git history to create disposable data and verify rollback. Run it from a full checkout. The [Cultr 5 converter](upgrade.md) itself needs only the configured release and a standalone backup. The conversion and copy checks need a temporary directory on a filesystem that permits hard links. Set `PYTHON` to your Python 3 executable if needed.
 
 ## Container image
 
@@ -24,9 +26,9 @@ The [probe](../../tests/image.R) checks non-root startup, locked packages, Shiny
 
 To rehearse a same-format update between two locally built images, pass the earlier image as the second argument, for example `bash tests/image.sh cultr:local cultr:previous`. The earlier image creates the data. The first argument selects the image that reopens and restores it. Both images must use the same database format and image layout.
 
-### Image release candidate
+### Local image inventory
 
-Run this local rehearsal from a clean Git checkout on Linux AMD64. It creates a local tag and writes an inventory to the ignored `.local` directory. It does not publish an image or create a Git tag.
+Run this check from a clean Git checkout on Linux AMD64. It creates a local image tag and writes an inventory to the ignored `.local` directory.
 
 ```sh
 (
@@ -47,7 +49,7 @@ Run this local rehearsal from a clean Git checkout on Linux AMD64. It creates a 
 )
 ```
 
-The [inventory check](../../tests/image_inventory.py) uses Python 3 and temporary space for one Docker image archive. It checks application files against the checkout, rejects data files under `/data` and lists R package descriptions and dpkg records across layers. The list includes superseded versions and residual configurations. Review system licenses in `/usr/share/doc/<package>/copyright` and follow the [distribution checklist](installation-options.md#before-distribution). Package metadata alone cannot establish the terms for embedded code or fonts.
+The [inventory check](../../tests/image_inventory.py) uses Python 3 and temporary space for one Docker image archive. It checks application files against the checkout, rejects data files under `/data` and lists R package descriptions and dpkg records across layers. The list includes superseded versions and residual configurations. Review system licenses in `/usr/share/doc/<package>/copyright` and the [image notices](../../docker/NOTICE.md). Package metadata alone cannot establish the terms for embedded code or fonts.
 
 ## Browser checks
 
@@ -58,7 +60,7 @@ pnpm --dir tests install --frozen-lockfile
 python3 tests/m12_acceptance.py
 ```
 
-This runner starts a local Shiny worker and a fresh temporary database for each scenario. It covers routine entry, editing and voiding, History, branching, schedules and follow-ups, Compare, export and Help. No running app or Codex CLI is required. Use `python3 tests/m12_acceptance.py --help` to list individual scenarios. To repeat just the schedule draft from History, run `python3 tests/m12_acceptance.py history-plan`.
+The runner starts a local Shiny worker and a fresh temporary database for each scenario. It covers routine entry, editing and voiding, History, branching, schedules and follow-ups, Compare, export and Help. No running app or Codex CLI is required. Use `python3 tests/m12_acceptance.py --help` to list scenarios. Pass one or more names to run a subset in order, for example `python3 tests/m12_acceptance.py routine quick-entry history-plan`.
 
 For suspension cultures, run the individual scenarios `suspension-groups`, `suspension-entry` and `suspension-compare`. They exercise desktop and phone layouts.
 

@@ -1217,15 +1217,13 @@ mount_workspace <- function(input, output, session, db, zone) {
     observeEvent(input[[paste0("action_",kind)]],group_form(kind,req(selected())),ignoreInit=TRUE)
   })
 
-  mount_plans(input,session,db,zone,version,plan_revision,function(item,queue=list()) {
+  mount_plans(input,session,db,zone,version,plan_revision,function(queue) {
+    item <- queue[[1]]
     kind <- item$kind
-    row <- plan_record_group(db,item)
+    rows <- lapply(queue,plan_record_group,db=db)
+    row <- rows[[1]]
     form(NULL)
-    if (kind %in% c("observe","feed")) {
-      scheduled <- c(list(item),queue)
-      rows <- c(list(row),lapply(queue,plan_record_group,db=db))
-      return(quick_form(row,kind,rows,scheduled))
-    }
+    if (kind %in% c("observe","feed")) return(quick_form(row,kind,rows,queue))
     if (kind=="register_group") register_form(item)
     else if (kind=="thaw") thaw_form(scheduled=item)
     else group_form(kind,row,item)

@@ -1,16 +1,12 @@
 source("src/load.R")
 
 test_search_inventory <- function() {
-  zone <- Sys.getenv("CULTR_TZ",unset=NA)
-  on.exit(if (is.na(zone)) Sys.unsetenv("CULTR_TZ") else Sys.setenv(CULTR_TZ=zone))
   Sys.setenv(CULTR_TZ="America/New_York")
   db <- open_database(":memory:")
-  on.exit(DBI::dbDisconnect(db),add=TRUE)
-  api <- function(tool,...) dispatch_tool(db,tool,object(...),list(channel="shiny",client="Inventory search"))
-  save <- function(kind,...) {
-    draft <- api("preview_operation",operation=list(kind=kind,...))
-    api("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
-  }
+  on.exit(DBI::dbDisconnect(db))
+  ctx <- list(channel="shiny",client="Inventory search")
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   rows <- function(domain,group_id=NULL) search_inventory_rows(db,list(domain=domain,group_id=group_id))
   domains <- c("plans","stocks","samples","cell_lines","vessels")
   for (domain in domains) stopifnot(nrow(rows(domain))==0L)

@@ -4,11 +4,9 @@ test_plans <- function() {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   zone <- "America/New_York"
-  call <- function(name,...) dispatch_tool(db,name,object(...),list(channel="shiny",client="Plans test"))
-  record <- function(kind,...) {
-    draft <- call("preview_operation",operation=list(kind=kind,...))
-    call("commit_operation",draft_id=draft$draft_id,request_id=new_id(db))
-  }
+  ctx <- list(channel="shiny",client="Plans test")
+  source("tests/fixtures/record.R",local=TRUE)
+  record <- function(...) record_fixture(db,ctx,...)
   write <- function(...) plan_write(db,list(...),zone)
   create <- function(...,name=NULL) unlist(write(op="save",mode="new",rows=list(...),name=name)$ids)
   item <- function(id) plan_item(db,id)

@@ -25,26 +25,15 @@ The [replacement check](checks.md#container-image) verifies the [persistent stor
 
 The [image guide](container.md) covers local startup, data permissions and settings. [Local verification](../verification.md#container-image) covered Chrome, backup transfers, time zones, origins, MCP and Ask Cultr with a simulated API.
 
-### M24-4 · Prepare distribution
+### M24-4 · Check local builds
 
-The [local release rehearsal](../verification.md#container-image) covers Linux AMD64. The [image notices](../../docker/NOTICE.md) are installed under `/usr/share/doc/cultr`. The [candidate checks](checks.md#image-release-candidate) also inspect older layers that a running container can no longer see.
+Cultr distributes the [Dockerfile](../../Dockerfile) and [local build instructions](container.md). The project does not publish prebuilt images to a registry or attach them to releases.
 
-#### Proposed release tags
-
-Use [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) under `ghcr.io/shakamine/cultr`. Match the application version to the source tag, for example `v5.7.0` in Git and `:5.7.0` for the image. Use `:5.7.0-r2` for a second packaging build of the same application. Keep existing tags fixed, omit `latest` and record the registry digest for each release. These names are examples. The [local guide](container.md) builds from source.
-
-#### Before distribution
-
-1. Build from a clean, identified revision. Record the application version, Git revision, platform, base index and platform manifest digests. Validate Linux ARM64 separately before adding it to a [multi-platform image](https://docs.docker.com/build/building/multi-platform/).
-2. Review the inventory, image history, build provenance and licenses. Include the original notices, embedded assets and native libraries. Check new source archives for notices that R installation omits. The Dockerfile extracts the current set from the builder.
-3. Collect the matching Cultr build inputs, Rocker scripts, R source with recommended packages, additional CRAN archives and Ubuntu source packages including patches. Match the source names and versions in every layer against signed package indexes, using [Ubuntu snapshots](https://snapshot.ubuntu.com/) for superseded versions. Verify archive checksums and the files listed by each `.dsc`. Include required build and relinking materials. Check the [license terms](#r-and-package-licenses) for each component.
-4. Provide corresponding source downloads with the binaries and verify access as a recipient. Keep a release manifest with checksums and retrieval instructions. Check [package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility) separately from repository visibility. Test the published digest on a clean host before recommending it.
-
-**Open checks for the first release.** Clarify how [Canonical's redistribution policy](https://canonical.com/legal/intellectual-property-policy) applies to the Ubuntu-based Rocker image. The policy also preserves rights under individual open-source licenses. In the [fs 2.1.0 source](https://cran.r-project.org/src/contrib/fs_2.1.0.tar.gz), `DESCRIPTION` declares MIT while `inst/COPYRIGHTS` refers to GPLv3. Both notices are retained. Resolve the discrepancy and verify the complete source delivery route before distributing the image.
+The [Linux AMD64 checks](checks.md#local-image-inventory) compare the application with the checkout and inspect older image layers. Review the [image notices](../../docker/NOTICE.md) under `/usr/share/doc/cultr` when dependencies change. The [verification record](../verification.md#container-image) describes the tested builds.
 
 ## Dependency findings
 
-- [Setup](../../scripts/setup.R) bootstraps `renv` 1.3.0 from the [CRAN cloud mirror](https://cran.r-project.org/mirrors.html), restores [renv.lock](../../renv.lock) and checks every pinned version. The lock records R 4.6.1. The supported line is R 4.6.x. The Windows test used R 4.6.2.
+- [Setup](../../scripts/setup.R) bootstraps `renv` 1.3.0 from [CRAN](https://cran.r-project.org/), restores [renv.lock](../../renv.lock) and checks every pinned version. The lock records R 4.6.1. The supported line is R 4.6.x. The Windows test used R 4.6.2.
 - The lock has **40 packages**, including **24** marked `NeedsCompilation: yes`. The tested Windows library contained 24 DLLs. Linux builds need a compiler toolchain, GNU make, zlib, [libcurl](https://cran.r-project.org/web/packages/curl/index.html) and [libuv or CMake](https://cran.r-project.org/web/packages/fs/index.html) among other build dependencies.
 - On the review date, the current R 4.6 binary indexes for [Windows x64](https://cran.r-project.org/bin/windows/contrib/4.6/), [Apple silicon](https://cran.r-project.org/bin/macosx/sonoma-arm64/contrib/4.6/) and [Intel Mac](https://cran.r-project.org/bin/macosx/big-sur-x86_64/contrib/4.6/) each matched **33 of 40** exact pins. The same seven differed on all three. The listings change over time.
 
@@ -78,7 +67,7 @@ This supports [CRAN's Windows relocation guidance](https://cran.r-project.org/bi
 
 ## Distribution and licensing
 
-This is a release planning assessment. Confirm obligations against the exact artifacts, recipients and institutional agreements before distribution.
+The project ships Cultr source and a build recipe. This comparison records the additional work considered for prebuilt images and desktop bundles.
 
 | Distribution | Practical licensing work |
 | --- | --- |
@@ -99,5 +88,5 @@ Before shipping binaries, record exact versions, checksums, licenses and upstrea
 
 - [Docker Engine](https://docs.docker.com/engine/) uses Apache 2.0 and runs directly on Linux. Registry access is a separate service.
 - The [Desktop overview](https://docs.docker.com/subscription-billing/desktop-license/) lists free-use categories. Check the [subscription agreement](https://www.docker.com/legal/docker-subscription-service-agreement/) for the actual user and organization. A lab's headcount alone does not establish eligibility. The agreement restricts coordinated use of personal accounts by research groups, and government entities require a paid subscription. In particular, US public education entities may fall under public-sector terms. Do not assume a shared academic project qualifies automatically.
-- [Docker Hub terms §§4–5](https://www.docker.com/legal/docker-terms-use/) also cover anonymous downloads. Check the applicable terms for incorporating a base image in a product and for third-party content. [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry) supports anonymous pulls of public images. A private release adds authentication. Keep publication a separate decision from building.
+- [Docker Hub terms §§4–5](https://www.docker.com/legal/docker-terms-use/) also cover anonymous downloads. Check the applicable terms for incorporating a base image in a product and for third-party content.
 - [Rocker r-ver](https://rocker-project.org/images/versioned/r-ver.html) provides fixed R versions on Ubuntu LTS and treats ARM64 as experimental. For redistribution, review [Canonical's policy](https://canonical.com/legal/intellectual-property-policy), particularly trademarks and modified images. The [official r-base manifest](https://raw.githubusercontent.com/docker-library/official-images/master/library/r-base) lists AMD64 and ARM64 for 4.6.2. Its [Dockerfile](https://raw.githubusercontent.com/rocker-org/rocker/43028b68febaeda68c9c574f08824488405063d4/r-base/4.6.2/Dockerfile) uses Debian testing and packages from unstable. Check the [licenses of all layers](https://github.com/docker-library/docs/blob/master/r-base/README.md#license) with either base.

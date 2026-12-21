@@ -3,12 +3,15 @@ source("scripts/library.R")
 lib <- cultr_library()
 dir.create(lib, recursive = TRUE, showWarnings = FALSE, mode = "0700")
 .libPaths(c(lib, .libPaths()))
-repo <- "https://cloud.r-project.org"
+repo <- "https://cran.r-project.org"
 options(repos = c(CRAN = repo))
 pin <- "1.3.0"
 if (!requireNamespace("renv", quietly = TRUE) || as.character(utils::packageVersion("renv")) != pin) {
   if ("renv" %in% loadedNamespaces()) unloadNamespace("renv")
-  current <- utils::available.packages(repos = repo)["renv", "Version"]
+  index <- utils::available.packages(repos = repo)
+  if (!"renv" %in% rownames(index))
+    stop("Could not find renv in the CRAN package index at ", repo, ". Check the connection and rerun setup.")
+  current <- index["renv", "Version"]
   subdir <- if (identical(unname(current), pin)) "" else "Archive/renv/"
   url <- sprintf("%s/src/contrib/%srenv_%s.tar.gz", repo, subdir, pin)
   utils::install.packages(url, repos = NULL, type = "source", lib = lib)

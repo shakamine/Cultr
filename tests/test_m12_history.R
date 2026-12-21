@@ -100,7 +100,7 @@ test_history_browser <- function() {
             !nrow(query(db,"PRAGMA foreign_key_check")))
 
   # Optional browser fixture. VACUUM INTO refuses to overwrite a database.
-  path <- Sys.getenv("CULTR_HISTORY_FIXTURE")
+  path <- Sys.getenv("CULTR_BROWSER_FIXTURE")
   if (nzchar(path)) execute(db,"VACUUM INTO ?",path)
 }
 

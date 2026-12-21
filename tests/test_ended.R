@@ -4,10 +4,8 @@ test_ended <- function() {
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   ctx <- list(channel="shiny",client="Ended cultures test")
-  save <- function(kind,...) {
-    draft <- dispatch_tool(db,"preview_operation",list(operation=list(kind=kind,...)),ctx)
-    dispatch_tool(db,"commit_operation",list(draft_id=draft$draft_id,request_id=new_id(db)),ctx)
-  }
+  source("tests/fixtures/record.R",local=TRUE)
+  save <- function(...) record_fixture(db,ctx,...)
   edit <- function(record,field,...) save("correct",group_id=record$entity_id,event_id=record$event_id,
     field=field,reason="Checked the original entry",...)
   line <- save("register_cell_line",name="Example")$entity_id
