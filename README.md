@@ -166,6 +166,4 @@ Open **Help (?)** in Cultr for step-by-step instructions. See the [changelog](CH
 
 ## License
 
-Cultr's code, documentation, and original interface icons are covered by the [MIT License](LICENSE) © 2026 Shoshin Akamine.
-
-The [Cultr logo](src/assets/cultr.png) in the header and browser tab is excluded from the MIT License. You may copy and display it unchanged when installing, configuring, or running an unmodified copy of Cultr. All other rights in the logo are reserved.
+[MIT License](LICENSE) © 2026 Shoshin Akamine
