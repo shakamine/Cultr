@@ -19,12 +19,15 @@ ai_id <- function(x) {
 
 ai_values <- function(rows,key) vapply(rows,`[[`,"",key,USE.NAMES=FALSE)
 
+ai_model_allowed <- function(endpoint,model)
+  is.null(endpoint$allowed_models) || model %in% endpoint$allowed_models
+
 ai_connections <- function(path) {
   entries <- decode(paste(readLines(path,encoding="UTF-8",warn=FALSE),collapse="\n"))$connections
   if (!is.list(entries) || !length(entries) || !is.null(names(entries)))
     invalid("ai","Provide a list of AI connections.")
   endpoints <- lapply(entries,function(x) {
-    if (!is_object(x) || length(setdiff(names(x),c("id","label","external","base_url","key_env"))) ||
+    if (!is_object(x) || length(setdiff(names(x),c("id","label","external","base_url","key_env","allowed_models"))) ||
         !is.logical(x$external) || length(x$external)!=1L || is.na(x$external))
       invalid("ai","Check the server connection fields.")
     url <- sub("/+$","",ai_text(x$base_url,"a base URL",2048L))
@@ -37,8 +40,16 @@ ai_connections <- function(path) {
       key <- Sys.getenv(x$key_env)
       if (!nzchar(trimws(key)) || grepl("[[:cntrl:]]",key)) invalid("ai","Check the server API key.")
     }
+    allowed <- NULL
+    if ("allowed_models" %in% names(x)) {
+      ids <- x$allowed_models
+      if (!is.list(ids) || !length(ids) || !is.null(names(ids)))
+        invalid("ai","Provide a nonempty list of allowed model IDs.")
+      allowed <- vapply(ids,ai_text,"",field="an allowed model ID",max=160L)
+      if (anyDuplicated(allowed)) invalid("ai","Use distinct allowed model IDs.")
+    }
     list(id=ai_id(x$id),label=ai_text(x$label,"a connection name"),external=x$external,
-         base_url=url,api_key=key)
+         base_url=url,api_key=key,allowed_models=allowed)
   })
   names(endpoints) <- ai_values(endpoints,"id")
   if (anyDuplicated(names(endpoints)) || anyDuplicated(tolower(ai_values(endpoints,"label"))))
@@ -69,13 +80,16 @@ ai_validate_settings <- function(x,connections) {
       !is.list(x$profiles) || !is.null(names(x$profiles)))
     invalid("ai","Reopen AI settings and check the model and profile lists.")
   models <- lapply(x$models,function(m) {
-    if (!is_object(m) || !scalar_text(m$connection) || !m$connection %in% connections)
+    if (!is_object(m) || !scalar_text(m$connection) || !m$connection %in% names(connections))
       invalid("ai","Choose an available connection for each model.")
+    model <- ai_text(m$model,"a model ID",160L)
+    if (!ai_model_allowed(connections[[m$connection]],model))
+      invalid("ai","This model is not allowed on the selected connection.")
     effort <- m[["effort"]] %||% ""
     if (!scalar_text(effort) || !effort %in% c("",ai_efforts))
       invalid("ai","Choose a listed reasoning effort or Default.")
     list(id=ai_id(m$id),label=ai_text(m$label,"a model name"),connection=m$connection,
-         model=ai_text(m$model,"a model ID",160L),effort=effort)
+         model=model,effort=effort)
   })
   ids <- ai_values(models,"id")
   profiles <- lapply(x$profiles,function(p) {
@@ -124,7 +138,7 @@ ai_settings <- function(runtime,save=NULL) {
     stored
   }
   if (is.null(save)) return(read())
-  value <- ai_validate_settings(save,names(runtime$endpoints))
+  value <- ai_validate_settings(save,runtime$endpoints)
   write_transaction(db,{
     current <- read()
     ai_check_revision(current$revision,save$revision)
@@ -135,6 +149,10 @@ ai_settings <- function(runtime,save=NULL) {
 }
 
 ai_public_settings <- function(runtime,settings) {
-  settings$connections <- unname(lapply(runtime$endpoints,`[`,c("id","label","external")))
+  settings$connections <- unname(lapply(runtime$endpoints,function(endpoint) {
+    connection <- endpoint[c("id","label","external")]
+    if (!is.null(endpoint$allowed_models)) connection$allowed_models <- as.list(endpoint$allowed_models)
+    connection
+  }))
   settings
 }

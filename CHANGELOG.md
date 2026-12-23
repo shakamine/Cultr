@@ -4,6 +4,10 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.3.1 · Allowed AI models
+
+- Server operators can restrict each AI connection to specific model IDs. Ask Cultr filters model discovery and enforces the same list when saving settings or sending requests.
+
 ## 6.3.0 · Reasoning effort and response times
 
 - Choose **Reasoning effort** for each shared model. **Default** keeps existing requests unchanged. Both connection tests use the selected model's setting.

@@ -222,6 +222,26 @@ test_ai_settings <- function() {
   ask("quick")
   stopifnot(!is.null(result$confirm))
   client$cancel()
+
+  local$allowed_models <- list("one")
+  cloud$allowed_models <- list("other")
+  configure(local,cloud)
+  restricted <- ai_runtime(config,db)
+  stopifnot(identical(ai_public_settings(restricted,settings)$connections[[1]]$allowed_models,list("one")))
+  reject(ai_settings(restricted,settings))
+  client <- ai_client(restricted,transport=function(endpoint,model,messages,tools,done,...) {
+    stopifnot(is.null(model))
+    ready <<- done
+    function() NULL
+  })
+  client$list_models("local",receive)
+  ready(list(ok=TRUE,models=list("one","two","cloud-model")))
+  stopifnot(identical(result$models,list("one")))
+  reject(probe("m2"))
+  reject(probe("quick"))
+  local$allowed_models <- "one"
+  configure(local,cloud)
+  stopifnot(is.null(suppressMessages(ai_runtime(config,db))))
   cat("PASS: AI configuration, shared preferences, external consent, fallback clock and cancellation.\n")
 }
 test_ai_settings()

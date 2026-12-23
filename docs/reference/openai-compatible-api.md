@@ -50,6 +50,7 @@ This example assumes the service runs alongside Shiny and keeps requests local. 
 | `external` | Set to `true` if requests can leave your local environment. A local gateway that forwards to a cloud model is external. This flag controls confirmation and does not enforce routing. |
 | `base_url` | The API prefix, including any required path. Cultr appends `/models` or `/chat/completions`. Use HTTPS for remote services. Omit credentials, query strings and fragments. Redirects are disabled. |
 | `key_env` | The **name** of the environment variable holding the raw API key. Cultr adds the `Bearer` prefix. Omit this field entirely for keyless connections. |
+| `allowed_models` | Optional nonempty array of exact model IDs for this connection. **List models** shows only matching IDs. Cultr rejects other IDs when saving settings or sending requests, including saved fallbacks. Omit this field to allow all provider models. |
 
 For multiple services, put their objects in the same `connections` array, separated by commas. One connection can serve several models. For local-only operation, configure only services that keep requests local, including any fallback.
 
