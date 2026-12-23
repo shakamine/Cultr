@@ -141,7 +141,8 @@ $(function () {
         const kind = document.createElement('strong');
         kind.textContent = server.external ? 'External' : 'Local';
         if (server.external) kind.className = 'ai-external';
-        line.append(i ? 'Fallback · ' : 'Primary · ',model.label,' · ',server.label,' ',kind);
+        line.append(i ? 'Fallback · ' : 'Primary · ',model.label,
+          model.effort ? ' · '+model.effort+' effort' : '', ' · ',server.label,' ',kind);
         route.append(line);
       });
     } else if (id) route.textContent = 'This choice needs a configured model and connection.';
@@ -167,7 +168,8 @@ $(function () {
   function models() {
     return Array.from(el('models').children,row => ({
       id:row.dataset.id, label:row.querySelector('.ai-label').value.trim(),
-      connection:row.querySelector('.ai-connection').value, model:row.querySelector('.ai-model-id').value.trim()
+      connection:row.querySelector('.ai-connection').value, model:row.querySelector('.ai-model-id').value.trim(),
+      effort:row.querySelector('.ai-effort').value
     }));
   }
   function profiles() {
@@ -223,6 +225,7 @@ $(function () {
       const servers = settings.connections.map(c => ({id:c.id,label:(c.external ? 'External · ' : 'Local · ') + c.label}));
       fill(select,servers,item.connection || servers[0]?.id,item.connection && !connection(item) ? 'Unavailable' : undefined);
       field.value = item.model || '';
+      row.querySelector('.ai-effort').value = item.effort || '';
       list.disabled = !select.value;
       select.addEventListener('change',() => {
         list.disabled = !select.value;
@@ -266,6 +269,7 @@ $(function () {
     for (const item of settings.profiles) addRow('profile',item);
     refreshProfiles(settings.profiles,settings.default);
     el('minutes').value = settings.minutes;
+    el('timeout').value = settings.timeout_seconds;
     renderChoices();
     el('body').scrollTop = 0;
   }
@@ -274,7 +278,8 @@ $(function () {
       if (!field.reportValidity()) return;
     }
     send({op:'save',revision:settings.revision,models:models(),profiles:profiles(),
-      default:el('default').value,minutes:el('minutes').valueAsNumber},'Saving…');
+      default:el('default').value,minutes:el('minutes').valueAsNumber,
+      timeout_seconds:el('timeout').valueAsNumber},'Saving…');
   });
   function load() {
     send({op:'load'},'Loading settings…');

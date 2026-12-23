@@ -166,6 +166,7 @@ def model_reply(request):
 class ModelAPI(BaseHTTPRequestHandler):
     models = ("good", "fast", "slow", "busy", "invalid", "denied")
     requests = []
+    efforts = []
     pending = set()
 
     def log_message(self, *args):
@@ -187,6 +188,8 @@ class ModelAPI(BaseHTTPRequestHandler):
             self.reply({"object": "list", "data": [{"id": name} for name in self.models]})
         elif self.path == "/requests":
             self.reply(self.requests)
+        elif self.path == "/efforts":
+            self.reply(self.efforts)
         elif self.path == "/pending":
             self.reply(bool(self.pending))
         else:
@@ -199,6 +202,11 @@ class ModelAPI(BaseHTTPRequestHandler):
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         model = request.get("model")
         self.requests.append(model)
+        effort = request.get("reasoning_effort", "omitted")
+        self.efforts.append(effort)
+        if model == "fast" and effort == "max" and request.get("tools"):
+            self.reply({"error": {"param": "reasoning_effort", "message": "Synthetic provider error"}}, 400)
+            return
         if model == "slow":
             self.pending.add(self)
             time.sleep(5)
@@ -209,7 +217,10 @@ class ModelAPI(BaseHTTPRequestHandler):
             return
         message = {"role": "assistant", **model_reply(request)}
         reason = message.pop("finish_reason", "tool_calls" if "tool_calls" in message else "stop")
-        self.reply({"choices": [{"index": 0, "message": message, "finish_reason": reason}]})
+        self.reply({"choices": [{"index": 0, "message": message, "finish_reason": reason}],
+                    "usage": {"prompt_tokens": 21, "completion_tokens": 11, "total_tokens": 32,
+                              "completion_tokens_details": {"reasoning_tokens": 4},
+                              "other": "Synthetic provider error"}})
 
 
 if __name__ == "__main__":

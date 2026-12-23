@@ -51,3 +51,20 @@ ai_log_search <- function(call,result,model) {
   list(model=model,tool=call$name,arguments=call$args,count=result$count,
        error=if (result$incomplete) result$error,field=result$field)
 }
+
+# Record the selected model before dispatch so canceled calls remain visible.
+ai_log_attempt <- function(job,model,effort,fallback,reason) {
+  if (!is.null(reason)) {
+    change <- list(from=job$entry$model,to=model,reason=reason)
+    job$entry$switches <- c(job$entry$switches,list(change))
+  }
+  job$entry$model <- model
+  job$entry$fallback <- fallback
+  index <- length(job$entry$requests)+1L
+  started <- proc.time()[["elapsed"]]
+  job$entry$requests[[index]] <- list(model=model,effort=if (nzchar(effort)) effort else "default")
+  function(result) {
+    job$entry$requests[[index]]$elapsed_ms <- ai_elapsed_ms(started)
+    job$entry$requests[[index]]$usage <- result$usage
+  }
+}

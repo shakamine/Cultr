@@ -19,18 +19,18 @@ ai_route <- function(settings,selection,connections) {
 }
 
 # Test one complete lookup on one model. Never dispatch a tool or open the logbook.
-ai_search_test <- function(call,endpoint,model,done) {
+ai_search_test <- function(post,done) {
   prompt <- list(role="user",content=paste(
     "Call list_cultures once with search set to DEMO-1.",
     "Then reply with only the code from the result."))
   tools <- list(list(type="function",`function`=list(
     name="list_cultures",description="Look up a synthetic test code.",
     parameters=schema_object(list(search=string_field(values="DEMO-1")),"search"))))
-  call(endpoint,model,list(prompt),tools,done=function(first) {
+  post(list(prompt),tools,done=function(first) {
     if (!first$ok) return(done(first))
     calls <- first$message$tool_calls
     if (!length(calls))
-      return(done(ai_http_error("Received text only. The model did not request a lookup.")))
+      return(done(ai_http_error("Received text only. Check function calling support and reasoning effort.")))
     lookup <- if (length(calls)==1L) tryCatch(ai_read_call(calls[[1]]),cultr_error=function(e) NULL)
     if (!identical(lookup$name,"list_cultures") || !identical(lookup$args,list(search="DEMO-1")))
       return(done(ai_http_error("The model requested an unexpected lookup.")))
@@ -39,7 +39,7 @@ ai_search_test <- function(call,endpoint,model,done) {
     code <- paste0("TEST-",sample.int(900000L,1L)+99999L)
     messages <- list(prompt,list(role="assistant",content=NULL,tool_calls=list(lookup$wire)),
                      list(role="tool",tool_call_id=lookup$id,content=json(list(code=code))))
-    call(endpoint,model,messages,tools,done=function(last) {
+    post(messages,tools,done=function(last) {
       if (!last$ok) return(done(last))
       if (length(last$message$tool_calls) || !identical(last$finish_reason %||% "stop","stop") ||
           !grepl(paste0("\\b",code,"\\b"),last$message$content %||% ""))
@@ -69,9 +69,9 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     active
   }
   # The ticket also guards against a late response after Cancel or Restore.
-  call <- function(endpoint,model=NULL,messages=NULL,tools=NULL,done) {
+  call <- function(endpoint,model=NULL,messages=NULL,tools=NULL,done,timeout=60,effort="") {
     ticket <- start()
-    ticket$stop <- tryCatch(transport(endpoint,model,messages,tools,done=function(result) {
+    ticket$stop <- tryCatch(transport(endpoint,model,messages,tools,timeout=timeout,effort=effort,done=function(result) {
       if (!identical(active,ticket)) return()
       active <<- NULL
       if (current()) done(result)
@@ -116,8 +116,13 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
     if (retry) until[[key]] <<- NULL
     attempt <- function(fallback,primary_failure=NULL) {
       target <- if (fallback) route$fallback else route$primary
-      if (!is.null(on_attempt)) on_attempt(target$model,fallback,primary_failure$error)
+      effort <- target$effort %||% ""
+      timeout <- settings$timeout_seconds
+      # Leave time for a fallback even when the first call stalls.
+      if (!fallback && !is.null(route$fallback)) timeout <- timeout*2/3
+      record <- if (!is.null(on_attempt)) on_attempt(target$model,effort,fallback,primary_failure$error)
       finish <- function(result) {
+        if (!is.null(record)) record(result)
         if (!fallback && isTRUE(result$transient) && !is.null(route$fallback))
           return(attempt(TRUE,primary_failure=result))
         if (test && !search && result$ok &&
@@ -126,13 +131,15 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
         if (!is.null(primary_failure) && result$ok) until[[key]] <<- now()+route$minutes*60
         result$selection <- route$selection
         result$used <- target$label
+        result$effort <- effort
         result$fallback <- fallback
         result$remaining <- max(0,ceiling((expires()-now())/60))
         done(result)
       }
-      endpoint <- endpoints[[target$connection]]
-      if (search) ai_search_test(call,endpoint,target$model,finish)
-      else call(endpoint,target$model,messages,tools,done=finish)
+      post <- function(messages,tools,done)
+        call(endpoints[[target$connection]],target$model,messages,tools,done,timeout,effort)
+      if (search) ai_search_test(post,finish)
+      else post(messages,tools,finish)
     }
     attempt(expires()>now())
   }
@@ -188,6 +195,7 @@ mount_ai <- function(input,session,runtime,backups) {
               target <- paste0(r$used,if (r$fallback) " (fallback)")
               message <- if (!r$ok) paste0(target,": ",r$error)
                          else paste0(if (search) "Verified on " else "Connected to ",target,".")
+              if (nzchar(r$effort)) message <- paste0(message," Requested effort · ",r$effort,".")
               send("result",ok=r$ok,search=search,message=message,selection=r$selection,
                    fallback=r$fallback,remaining=r$remaining)
             })

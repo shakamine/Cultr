@@ -146,7 +146,9 @@ body.ask-full { overflow: hidden; }
 #ask_privacy:empty { display: none; }
 #ask_panel #ask_footnote button { padding: 0; width: 26px; height: 26px; }
 #ask_footnote .help-open span { width: 17px; height: 17px; font-size: 12px; }
-#ask_progress { color: var(--muted); font-size: 14px; }
+#ask_progress, #ask_elapsed { color: var(--muted); font-size: 14px; }
+#ask_elapsed, .ask-duration { font-variant-numeric: tabular-nums; }
+.ask-duration { font-weight: 400; color: var(--muted); }
 #ask_progress.is-error { color: var(--danger); }
 #ask_consent, #ask_notice:not(:empty), .ask-warning {
   padding: 10px 12px; font-size: 14px; background: var(--warn-bg); color: var(--warn);

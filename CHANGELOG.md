@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.3.0 · Reasoning effort and response times
+
+- Choose **Reasoning effort** for each shared model. **Default** keeps existing requests unchanged. Both connection tests use the selected model's setting.
+- Set a shared **Question timeout** of 10 to 600 seconds. The default is 90 seconds. Search rounds and fallback share this time.
+- Ask Cultr shows elapsed seconds while working and the processing time beside each answer. Waiting for external approval is excluded.
+- Optional server logs include the requested effort, timings and available token counts for each model request. Logging stays off by default.
+
 ## 6.2.0 · Ask about an unfinished form
 
 - **Ask Cultr** attaches the current record or schedule form to new questions by default. Use **Review fields** to inspect the attachment or clear **Include form** to omit it.

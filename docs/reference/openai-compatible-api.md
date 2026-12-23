@@ -115,6 +115,10 @@ For the hosted example, put a line of the form `CULTR_AI_KEY=your-key-here` in t
 5. Optionally choose **Test search**. Cultr asks the model to request a fictional lookup, then returns a fresh code. **Verified on** means the model used that code in its reply. A text-only reply leaves search unverified. Check the selected model's function calling support if this happens.
 6. To try actual record lookup in a fresh demo, select **H11** in **Current cultures**, then open **Ask Cultr**. Ask “When was this group last observed, and what was its confluence?” Expect **65%** and the day before the demo was generated. Open the **H11** link under the answer to check History.
 
+**Reasoning effort** applies to the selected model in both tests and in chat. **Default** omits `reasoning_effort` entirely. **None** sends `"none"` explicitly. Other choices are `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. Check which levels the endpoint supports **with function calling**. A gateway can ignore or override a setting. A successful search confirms the lookup worked with the request as sent. It cannot prove which effort the provider applied.
+
+To compare two levels, add the same model ID twice with distinct labels and select a different effort for each. If your gateway already sets effort through a model ID suffix, leave the drop-down at **Default** or remove the suffix first.
+
 The two tests report results separately. Neither sends logbook records or chats. Each model can receive one request for the text test and up to two for the search test. A profile can repeat the test on its fallback after a temporary failure. Providers may charge for these requests.
 
 A single question can also incur multiple charges. The model may request records over several [search rounds](ask-cultr.md#m14-3--context-and-search-loop) before it answers. A fallback, **Retry** or **Try another model** can send additional requests. Cultr does not set a spending limit.
@@ -124,6 +128,8 @@ By default, Cultr asks once per session for each model or profile with an extern
 External models and fallbacks can receive unsaved form fields and saved records. Review [what can be sent and saved](ask-cultr.md#form-attachments) before enabling them. Clear **Include form** to omit the attachment.
 
 ## 4. Choose profiles and fallback
+
+**Question timeout (seconds)** is shared across browsers. Choose 10 to 600 whole seconds (default 90). All search rounds, the final reply and any fallback share the same deadline. External approval pauses the clock. A retry starts a new clock. With a fallback configured, a single primary request can use up to two thirds of the configured timeout. A fallback only has the time left. Settings tests use the same per-request limits. Listing models has a separate 60-second limit.
 
 Start with a single manual model or assign a **Primary model** to **Quick**, **Standard** or **Deep**. These are editable names. Each profile can have one different **Fallback model**. Leave it at **None** to disable automatic switching. Save the profile and optionally choose it as the **Shared default**.
 
@@ -144,6 +150,8 @@ Use an existing writable directory and a positive whole number of days. The defa
 
 Each `cultr-ask-YYYY-MM-DD.jsonl` file contains one UTF-8 JSON object per exchange. Entries include timestamps, a chat ID when available, the question, the displayed answer, status and the last model used. Each search records the model that requested it, tool name, arguments, result count and any error. If a temporary failure triggers a fallback, `switches` records both model IDs and a short reason. Subsequent requests during the fallback interval do not repeat that failure.
 
+The exchange's `elapsed_ms` matches the processing time shown in chat before rounding. Each entry in `requests` identifies the model and requested `effort` (`default` if omitted). Completed calls include `elapsed_ms` and any available `usage` counts in tokens. The provider may report prompt, completion and total counts, plus cached prompt tokens and reasoning tokens. These breakdowns are already included in the corresponding counts. Missing values are unknown. An interrupted request can lack timing or usage.
+
 Questions, answers and arguments may contain sensitive records. Cultr omits raw tool results, provider error bodies, connection credentials and both settings tests. Conversations in external MCP clients are outside this log.
 
 When logging is enabled, Ask Cultr shows a banner explaining what the server records to help improve AI responses. **Dismiss** hides the banner until the page reloads. **Never show again** saves that choice for this app in this browser. Hover over the red dot or focus it with the keyboard to see the explanation again.
@@ -159,6 +167,7 @@ Hiding the banner, turning off browser history or deleting a chat has no effect 
 | **List models** fails | Check the prefix and the service's listing endpoint. A valid listing returns a JSON `data` array of objects with an `id`. Try a known model ID directly. |
 | Access denied or model not found | Check the raw key, permissions and exact model ID. Verify the final URL contains the API prefix and `/chat/completions` exactly once. |
 | Test succeeds but record searches fail | Choose a model supporting non-streaming Chat Completions, function `tools`, `tool_calls` with JSON-string arguments and follow-up `tool` messages. A service offering only the Responses API cannot run this workflow. |
-| Connection fails or requests time out | Check reachability and certificate trust from the worker. Each HTTP request has a 60-second timeout and a 4 MiB response limit. A question has a 90-second processing budget. Try a narrower question or another model. |
+| The model rejects the effort or search configuration | Try **Default** or **None**, save and run **Test search**. A rejected request does not trigger automatic fallback. |
+| Connection fails or requests time out | Check reachability and certificate trust from the worker. Each HTTP response is limited to 4 MiB. Try a narrower question, reduce reasoning effort or increase **Question timeout**. |
 
 To disable Ask Cultr, unset `CULTR_AI_CONFIG` and restart the workers. This leaves the logbook and MCP available. Saved settings and browser chats remain until removed.
