@@ -7,7 +7,9 @@ ai_route <- function(settings,selection,connections) {
     i <- match(id,ai_values(settings$models,"id"))
     if (is.na(i)) invalid("ai","Choose a configured model.")
     m <- settings$models[[i]]
-    if (!m$connection %in% connections) invalid("ai","The model's connection is unavailable.")
+    endpoint <- connections[[m$connection]]
+    if (is.null(endpoint)) invalid("ai","The model's connection is unavailable.")
+    if (!ai_model_allowed(endpoint,m$model)) invalid("ai","This model is not allowed on the selected connection.")
     m
   }
   i <- match(selection,ai_values(settings$profiles,"id"))
@@ -84,11 +86,15 @@ ai_client <- function(runtime,current=function() TRUE,transport=ai_http,now=func
   list_models <- function(connection,done) {
     if (!scalar_text(connection) || !connection %in% names(endpoints))
       invalid("ai","Choose an available connection.")
-    call(endpoints[[connection]],done=done)
+    endpoint <- endpoints[[connection]]
+    call(endpoint,done=function(result) {
+      if (result$ok) result$models <- Filter(function(model) ai_model_allowed(endpoint,model),result$models)
+      done(result)
+    })
   }
   send <- function(settings,selection,messages,done,tools=NULL,retry=FALSE,confirm=NULL,
                    confirm_external=TRUE,on_attempt=NULL,search=FALSE) {
-    route <- ai_route(settings,selection,names(endpoints))
+    route <- ai_route(settings,selection,endpoints)
     key <- route$key
     # A connection test can never authorize a later question about the logbook.
     test <- is.null(messages)

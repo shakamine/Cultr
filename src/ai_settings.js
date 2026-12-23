@@ -6,6 +6,7 @@ $(function () {
   const confirmExternal = el('confirm_external');
   const find = (items,id) => items.find(item => item.id === id);
   const connection = model => find(settings.connections,model.connection);
+  const modelAllowed = model => connection(model)?.allowed_models?.includes(model.model) ?? true;
   const selection = () => el('selection').value || settings.default;
   const fallbackUntil = new Map();
   const testResults = new Map();
@@ -80,7 +81,7 @@ $(function () {
   }
   function usable(id) {
     const models = targets(id);
-    return models.length > 0 && models.every(m => m && connection(m));
+    return models.length > 0 && models.every(m => m && connection(m) && modelAllowed(m));
   }
   function renderChoices() {
     const select = el('selection'), profile = find(settings.profiles,settings.default);
@@ -179,7 +180,7 @@ $(function () {
     }));
   }
   function refreshProfiles(current=profiles(),defaultId=el('default').value) {
-    const options = models().map(m => {
+    const options = models().filter(modelAllowed).map(m => {
       const server = connection(m);
       const prefix = !server ? 'Unavailable · ' : server.external ? 'External · ' : '';
       return {id:m.id,label:prefix + (m.label || 'Unnamed model')};
