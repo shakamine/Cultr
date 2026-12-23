@@ -40,7 +40,9 @@ The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src
 
 For “How do I rename a group?”, the model can request **Regroup** from the [current Help content](../../src/help_content.R). A Help lookup returns just that topic as plain text. A batch with only Help lookups opens no database. Cultr adds buttons for the verified topics below the answer, including in saved chats.
 
-Each question allows five search rounds, 12 tool calls and 90 seconds of processing. Results are limited to 8,000 characters per call and 24,000 in total. Oversized results return a suggestion to narrow the query. A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
+Each question allows five search rounds and 12 tool calls. The shared [question timeout](openai-compatible-api.md#4-choose-profiles-and-fallback) defaults to 90 seconds. Each model request uses that model's own reasoning effort, including after fallback.
+
+Results are limited to 8,000 characters per call and 24,000 in total. Oversized results return a suggestion to narrow the query. A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
 
 If every lookup fails, Cultr reports that it could not verify the records. A successful search can return zero matches. Warnings remain visible if a later search succeeds on a different topic or the provider cuts an answer short. Cultr skips interrupted tool requests, even if their arguments look complete.
 
@@ -71,6 +73,8 @@ The [browser](../../src/ai_form.js) reads form controls when you send a new ques
 The model receives the attachment as `unsaved_form`, separate from saved records. **Retry** and **Try another model** omit the attachment. Send a new question to share updated values. Cultr keeps the attachment out of browser chat history and server conversation logs. Questions, replies and search arguments can still contain the same details.
 
 ### Replies and history
+
+The counter beside **Checking…** shows seconds since sending or confirming a question. The time beside the answer is the server's processing time, including searches and fallback. It excludes time spent waiting for approval. Each retry has its own time. Saved answers from before 6.3.0 have no timing.
 
 Replies support headings, emphasis, lists, block quotes, inline code, code blocks and pipe tables. Scroll a wide table sideways or expand the panel. Questions stay plain text. Chat history stores the original reply and applies the same formatting when reopened.
 

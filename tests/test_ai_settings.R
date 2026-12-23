@@ -21,7 +21,7 @@ test_ai_settings <- function() {
   read <- function() ai_settings(runtime)
   reject <- function(expr) stopifnot(inherits(tryCatch(force(expr),cultr_error=identity),"cultr_error"))
   s <- read()
-  stopifnot(!file.exists(db),s$revision==0L,s$minutes==15L,
+  stopifnot(!file.exists(db),s$revision==0L,s$minutes==15L,s$timeout_seconds==90L,
     identical(ai_values(s$profiles,"label"),c("Quick","Standard","Deep")),
     identical(runtime$endpoints$local$base_url,"http://127.0.0.1:1234/v1"))
   s$models <- list(list(id="m1",label="First",connection="local",model="one"),
@@ -30,6 +30,19 @@ test_ai_settings <- function() {
   s$profiles[[1]]$fallback <- "m2"
   s$profiles[[2]]$primary <- "m1"
   s$default <- "quick"
+  # A 6.2 settings file has neither a timeout nor per-model efforts.
+  s$timeout_seconds <- NULL
+  store <- DBI::dbConnect(RSQLite::SQLite(),runtime$path)
+  execute(store,"INSERT INTO preferences VALUES (1,?)",json(s))
+  DBI::dbDisconnect(store)
+  s <- read()
+  stopifnot(s$timeout_seconds==90L,is.null(s$models[[1]]$effort))
+  for (value in list(9,601,60.5,"60",FALSE)) reject(ai_settings(runtime,within(s,{timeout_seconds <- value})))
+  bad <- s
+  bad$models[[1]]$effort <- "unlisted"
+  reject(ai_settings(runtime,bad))
+  s$timeout_seconds <- 180L
+  s$models[[1]]$effort <- "low"
   s$models[[1]]$base_url <- "https://untrusted.invalid"
   settings <- ai_settings(runtime,s)
   stopifnot(identical(read(),settings),settings$revision==1L,!file.exists(db),
@@ -50,7 +63,8 @@ test_ai_settings <- function() {
   stopped <- FALSE
   result <- NULL
   sent <- NULL
-  mock <- function(endpoint,model,messages,tools,done) {
+  mock <- function(endpoint,model,messages,tools,done,timeout,effort) {
+    stopifnot(effort==if (model=="one") "low" else "",timeout %in% c(120,180))
     calls <<- c(calls,model %||% "list")
     sent <<- messages
     ready <<- done

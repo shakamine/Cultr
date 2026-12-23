@@ -100,6 +100,9 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await screenshot('chat-welcome');
   await ask(question);
   assert.match(await answers.first().innerText(),/H11 was last observed .*65%/);
+  const duration = panel.locator('.ask-duration');
+  const firstTime = await duration.first().innerText();
+  assert.match(firstTime,/· <?\d+\.\d s/);
   const chatHistory = panel.getByRole('button',{name:'Chat history',exact:true});
   const groupHistory = panel.getByRole('button',{name:'H11',exact:true});
   assert.equal(await panel.locator('[data-ask-group]').count(),1);
@@ -136,6 +139,7 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await page.selectOption('#ask_other',remote);
   await click('try');
   await page.locator('#ask_confirm').waitFor();
+  assert.equal(await page.textContent('#ask_elapsed'),'');
   assert.equal((await log('/requests')).length,start);
   await screenshot('chat-confirm');
   await click('confirm');
@@ -238,6 +242,8 @@ export async function exerciseChat(page,log,screenshot,local,remote) {
   await click('history');
   await saved.filter({hasText:question}).click();
   await answers.nth(2).waitFor();
+  assert.equal(await duration.count(),await answers.count());
+  assert.equal(await duration.first().innerText(),firstTime);
   assert.equal(await model(),local);
 
   // Turning off history preserves older chats, but a private exchange must

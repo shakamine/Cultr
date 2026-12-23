@@ -5,7 +5,7 @@
 #ai_settings_open::after { content: "›"; float: right; font-size: 20px; line-height: 17px; }
 #ai_settings_open:hover { text-decoration: underline; }
 #ai_settings_dialog {
-  width: min(760px,100% - 24px); max-width: none; max-height: calc(100dvh - 24px); padding: 0;
+  width: min(920px,100% - 24px); max-width: none; max-height: calc(100dvh - 24px); padding: 0;
   border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);
   box-shadow: 0 15px 40px var(--shadow); font-size: 14px; overflow-wrap: anywhere;
 }
@@ -30,10 +30,10 @@
 #ai_changed { padding: 10px 18px; }
 #ai_shared .section-head { margin-top: 14px; }
 .ai-model, .ai-profile, .ai-defaults { display: grid; align-items: end; gap: 8px; margin-top: 9px; }
-.ai-model { grid-template-columns: 1fr 1.35fr 1.3fr auto auto; }
+.ai-model { grid-template-columns: 1fr 1.25fr 1.3fr 120px auto auto; }
 .ai-profile { grid-template-columns: 1fr 1.3fr 1.3fr auto; }
 .ai-picker { grid-column: 1 / -1; }
-.ai-defaults { grid-template-columns: 1.5fr 1fr; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ai-defaults { grid-template-columns: 1.3fr 1fr 1fr; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 #ai_body .ai-consent { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-weight: 600; }
 #ai_confirm_external { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--teal); }
 .ai-remove { color: var(--danger); background: transparent; border: 0; border-radius: 5px;
@@ -57,7 +57,7 @@
   .ai-browser label { flex-basis: 100%; }
   .ai-model, .ai-profile { grid-template-columns: minmax(0,1fr) auto; }
   .ai-remove { grid-area: 1 / 2; justify-self: end; }
-  .ai-model label:nth-child(2), .ai-profile label:not(:first-child) { grid-column: 1 / -1; }
+  .ai-model label:nth-child(2), .ai-model label:nth-child(3), .ai-profile label:not(:first-child) { grid-column: 1 / -1; }
   .ai-model + .ai-model, .ai-profile + .ai-profile { border-top: 1px solid var(--line); padding-top: 9px; }
   .ai-defaults { grid-template-columns: minmax(0,1fr); }
   #ai_message:not(:empty) { flex-basis: 100%; }

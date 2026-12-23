@@ -86,10 +86,12 @@ ai_answer_references <- function(refs,answer) {
   head(c(refs[cited],refs[labels %in% other]),8L)
 }
 
+ai_elapsed_ms <- function(started) round((proc.time()[["elapsed"]]-started)*1000)
+
 # One question per session. Only the final answer, its context and verified
 # group and Help references leave this controller for the browser.
 ai_assistant <- function(client,settings,reply,path=database_path(),zone=display_zone(),
-                         current=function() TRUE,seconds=90,rounds=5L,calls=12L,chars=24000L,log=NULL) {
+                         current=function() TRUE,rounds=5L,calls=12L,chars=24000L,log=NULL) {
   active <- NULL
   busy <- function() !is.null(active)
   finish <- function(status="canceled",answer=NULL,detail=NULL) {
@@ -98,9 +100,11 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     active <<- NULL
     if (is.function(job$timer)) job$timer()
     client$cancel()
+    job$elapsed_ms <- ai_elapsed_ms(job$started)
     # A declined external request has not been sent to the model.
     if (!is.null(job$entry$model)) {
-      entry <- c(job$entry,list(recorded_at=utc_now(),status=status,answer=answer,message=detail))
+      entry <- c(job$entry,list(recorded_at=utc_now(),elapsed_ms=job$elapsed_ms,
+                               status=status,answer=answer,message=detail))
       tryCatch(suppressWarnings(log$write(entry)),error=function(e)
         message("Could not write an Ask Cultr log. Check the server log directory."))
     }
@@ -121,18 +125,11 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     messages <- ai_context(question,page,a$history,zone,unsaved_form=a[["unsaved_form"]])
     job <- new.env(parent=emptyenv())
     active <<- job
-    # Record the actual target even if a request times out or is canceled.
-    on_attempt <- if (!is.null(log)) function(model,fallback,reason) {
+    on_attempt <- if (!is.null(log)) function(model,effort,fallback,reason) {
       if (is.null(job$entry)) job$entry <- list(
         chat_id=if (ai_context_id(a$chat_id)) a$chat_id,
         started_at=utc_now(),question=question,searches=list())
-      # A request already using the fallback during its cooldown has no new failure.
-      if (!is.null(reason)) {
-        change <- list(from=job$entry$model,to=model,reason=reason)
-        job$entry$switches <- c(job$entry$switches,list(change))
-      }
-      job$entry$model <- model
-      job$entry$fallback <- fallback
+      ai_log_attempt(job,model,effort,fallback,reason)
     }
     seen <- character()
     references <- list()
@@ -145,12 +142,13 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     tools <- ai_tools()
     # Waiting for the user to approve external access costs no search time.
     start <- function(token=NULL) {
+      job$started <- proc.time()[["elapsed"]]
       job$timer <- later::later(function() {
         if (identical(active,job)) {
           finish("timeout")
-          emit("error",message="Search timed out. Further matches were not checked. Try a narrower question.")
+          emit("error",message="Search timed out. Try a narrower question or increase Question timeout in AI settings.")
         }
-      },seconds)
+      },s$timeout_seconds)
       request(token)
     }
     request <- function(token=NULL) {
@@ -197,7 +195,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
         partial <- length(warnings)>0L
         detail <- if (partial) paste(warnings,collapse=" ")
         finish(if (partial) "partial" else "answer",answer,detail)
-        return(emit("answer",answer=answer,question=question,page=page,
+        return(emit("answer",answer=answer,question=question,page=page,elapsed_ms=job$elapsed_ms,
           references=ai_answer_references(references,answer),
           help_topics=as.list(help_topics),
           partial=partial,message=detail,selection=r$selection,used=r$used,

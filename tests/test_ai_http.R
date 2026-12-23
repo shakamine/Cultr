@@ -33,9 +33,9 @@ test_ai_http <- function() {
       later::run_now(0.05)
     }
   }
-  request <- function(model = "one", tools = NULL, connection = endpoint, timeout = 3) {
+  request <- function(model = "one", tools = NULL, connection = endpoint, timeout = 3, effort = "") {
     result <- NULL
-    cancel <- ai_http(connection, model, messages, tools, function(value) result <<- value, timeout)
+    cancel <- ai_http(connection, model, messages, tools, function(value) result <<- value, timeout,effort)
     stopifnot(is.function(cancel), is.null(result))
     wait_for(function() !is.null(result))
     cancel()
@@ -60,6 +60,23 @@ test_ai_http <- function() {
   chat <- request(tools = tools)
   stopifnot(chat$ok, identical(chat$message, tool_message), received[[3]]$auth == get$auth,
             identical(decode(received[[3]]$body)$tools, tools))
+  response <- reply(list(choices=list(list(message=message)),usage=list(
+    prompt_tokens=9, completion_tokens=7, total_tokens=16,
+    completion_tokens_details=list(reasoning_tokens=4,other="synthetic-secret"),
+    prompt_tokens_details=list(cached_tokens=0), extra="synthetic-secret")))
+  for (effort in ai_efforts) {
+    chat <- request(tools=tools,effort=effort)
+    post <- decode(received[[length(received)]]$body)
+    stopifnot(chat$ok,identical(post$reasoning_effort,effort),chat$usage$reasoning_tokens==4,
+              chat$usage$cached_tokens==0,chat$usage$total_tokens==16,!grepl("synthetic-secret",json(chat)))
+  }
+  stopifnot(is.null(ai_token_counts(list(prompt_tokens="secret",completion_tokens=-1,
+    total_tokens=1.5,completion_tokens_details="secret"))))
+  response <- reply(list(error=list(param="reasoning_effort",message="synthetic-secret")),400L)
+  issue <- request(effort="high")
+  stopifnot(!issue$ok,!issue$transient,grepl("Default",issue$error),!grepl("secret",json(issue)))
+  issue <- request(effort="high",tools=tools)
+  stopifnot(!issue$ok,!issue$transient,grepl("function calling",issue$error),!grepl("secret",json(issue)))
 
   completion <- function(message, reason)
     reply(list(choices = list(list(message = message, finish_reason = reason))))

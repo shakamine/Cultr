@@ -102,13 +102,16 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   assert.deepEqual(await profiles.locator('.ai-label').evaluateAll(inputs => inputs.map(el => el.value)),
                    ['Quick','Standard','Deep']);
   assert.equal(await page.inputValue('#ai_minutes'),'15');
+  assert.equal(await page.inputValue('#ai_timeout'),'90');
   assert.equal(await page.inputValue('#ai_selection'),'');
   assert.ok(await page.isChecked('#ai_confirm_external'));
-  async function model(label,connection,id) {
+  async function model(label,connection,id,effort='') {
     await page.click('#ai_add_model');
     const row = page.locator('#ai_models .ai-model').last();
     await row.locator('.ai-label').fill(label);
     await row.locator('.ai-connection').selectOption(connection);
+    assert.equal(await row.locator('.ai-effort').inputValue(),'');
+    if (effort) await row.locator('.ai-effort').selectOption(effort);
     if (id === 'slow') {
       await row.locator('.ai-list').click();
       await row.locator('.ai-picker').selectOption(id);
@@ -117,12 +120,13 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
     return row.getAttribute('data-id');
   }
   const slow = await model('Delayed','local','slow');
-  const busy = await model('Busy','local','busy');
-  const good = await model('Remote','cloud','good');
+  const busy = await model('Busy','local','busy','low');
+  const good = await model('Remote','cloud','good','high');
   const fast = await model('Local','local','fast');
   const quick = await profiles.first().getAttribute('data-id');
   await profiles.first().locator('.ai-primary').selectOption(slow);
   await page.fill('#ai_minutes','8');
+  await page.fill('#ai_timeout','180');
   await page.click('#ai_close');
   assert.equal(await page.locator('#ai_settings_dialog[data-unsaved]').count(),1);
   await settings(page);
@@ -158,6 +162,8 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   assert.equal(await other.inputValue('#ai_selection'),'');
   assert.equal(await other.inputValue('#ai_default'),quick);
   assert.equal(await other.inputValue('#ai_minutes'),'8');
+  assert.equal(await other.inputValue('#ai_timeout'),'180');
+  assert.equal(await other.locator('#ai_models .ai-effort').nth(2).inputValue(),'high');
   await other.click('#ai_close');
   assert.deepEqual(await log('/requests'),[]);
 
@@ -202,6 +208,7 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   await page.click('#ai_confirm');
   await status('Connected to Remote (fallback).');
   assert.deepEqual(await log('/requests'),['slow','busy','good']);
+  assert.deepEqual(await log('/efforts'),['omitted','low','high']);
   await page.click('#ai_test');
   await status('Connected to Remote (fallback).');
   assert.deepEqual(await log('/requests'),['slow','busy','good','good']);
@@ -257,12 +264,32 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   await page.click('#ai_retry');
   await status('Search · Verified on Remote (fallback).');
   assert.deepEqual((await log('/requests')).slice(-3),['busy','good','good']);
+  assert.deepEqual((await log('/efforts')).slice(-3),['low','high','high']);
   assert.ok(await dialog.evaluate(el => el.scrollWidth<=el.clientWidth+1));
   await page.setViewportSize({width:1280,height:720});
   await page.selectOption('#ai_selection',slow);
   await page.click('#ai_test');
   await page.click('#ai_cancel');
   await status('Canceled.');
+
+  await page.click('#ai_close');
+  await page.click('#ask_open');
+  await page.fill('#ask_prompt','Which page is open?');
+  await page.click('#ask_send');
+  await page.locator('#ask_elapsed').filter({hasText:/[1-9] s/}).waitFor();
+  await page.click('#ask_stop');
+  await page.locator('#ask_progress').filter({hasText:'Canceled.'}).waitFor();
+  assert.equal(await page.textContent('#ask_elapsed'),'');
+  await page.click('#ask_close');
+  await settings(page);
+  await page.locator('#ai_models .ai-effort').last().selectOption('max');
+  await save(page);
+  await page.selectOption('#ai_selection',fast);
+  await page.click('#ai_test');
+  await status('Connected to Local.');
+  await page.click('#ai_search');
+  await status('Try None or Default');
+  assert.doesNotMatch(await page.innerText('#ai_message'),/Synthetic provider error/);
 
   // A user can remove the last shared model and start over.
   const remove = page.locator('#ai_models .ai-remove');

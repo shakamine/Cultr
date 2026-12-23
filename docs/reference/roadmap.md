@@ -298,6 +298,7 @@ The [M29 review](../verification.md#m29-publication-review), [M30 checks](../ver
 | M31 | 6.0.2 | Current cultures starts grouped by lineage and respects saved choices. Small grids fit without nested scrolling. The logo keeps its color on hover. The [README](../../README.md#screenshots-on-desktop-and-mobile) includes refreshed desktop and phone examples. |
 | M32 | 6.1.0 | [Ask Cultr](ask-cultr.md#m14-4--conversation-and-navigation) stays available in record and schedule forms. Switching views preserves drafts on desktop and phone. |
 | M33 | 6.2.0 | [Form attachments](ask-cultr.md#form-attachments) let Ask Cultr guide data entry. New questions include unsaved fields by default. Users can inspect or omit the attachment and add notes, reasons and operator names for one question. |
+| AI settings | 6.3.0 | [Model settings](openai-compatible-api.md#3-add-and-test-a-model) include reasoning effort and a shared question timeout. Chat shows response times. Optional logs capture timings and available token counts. |
 
 ## Pending work
 
@@ -307,14 +308,13 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 
 | Order | Focus | First useful result |
 | --- | --- | --- |
-| M23-3 | Improve existing Ask Cultr and MCP lookups after M33 | Allow time for real use. Reproduce recurring failures with synthetic data before changing prompts or tools. |
 | M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
 
 Track beta feedback as it arrives. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
 
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
-Review recurring mistakes after enough real use. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
+**On hold until more real usage data is available.** Resume when recurring mistakes can be identified. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
 
 ### M34 · Future AI-assisted recording
 

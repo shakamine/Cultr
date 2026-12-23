@@ -16,7 +16,23 @@ ai_http_failure <- function(reason) {
   ai_http_error("The connection failed. Check the endpoint URL and certificate.")
 }
 
-ai_http_response <- function(response, discovery) {
+# Usage is optional. Never copy arbitrary provider metadata into the log.
+ai_token_counts <- function(usage) {
+  if (!is_object(usage)) return(NULL)
+  counts <- list()
+  add <- function(source,key) {
+    if (!is_object(source)) return()
+    n <- source[[key]]
+    if (is.numeric(n) && length(n)==1L && is.finite(n) && n>=0 && n==floor(n))
+      counts[[key]] <<- n
+  }
+  for (key in c("prompt_tokens","completion_tokens","total_tokens")) add(usage,key)
+  add(usage[["prompt_tokens_details"]],"cached_tokens")
+  add(usage[["completion_tokens_details"]],"reasoning_tokens")
+  if (length(counts)) counts
+}
+
+ai_http_response <- function(response, discovery, effort="", tools=FALSE) {
   status <- response$status_code
   body <- tryCatch({
     text <- rawToChar(response$content)
@@ -38,6 +54,17 @@ ai_http_response <- function(response, discovery) {
     return(ai_http_error("The model service reached its rate limit. Try again later.", TRUE))
   if (status %in% c(408, 500, 502, 503, 504, 529))
     return(ai_http_error("The model service is unavailable. Try again later.", TRUE))
+  if (!discovery && status %in% c(400,422)) {
+    # Match known parameter names locally. Never echo provider messages.
+    fields <- if (is_object(error)) error[c("param","message","code")] else list(error)
+    hint <- tolower(paste(Filter(scalar_text,fields),collapse=" "))
+    reasoning <- grepl("reasoning[._ ]effort",hint)
+    if (tools && (reasoning || grepl("tools|tool_choice|function.calling|tool.call",hint)))
+      return(ai_http_error(paste("The model rejected this search configuration.",
+        "Try None or Default for reasoning effort, or a model with function calling.")))
+    if (reasoning || nzchar(effort))
+      return(ai_http_error("Request rejected. Check the model ID or try Default for reasoning effort."))
+  }
   if (status != 200)
     return(ai_http_error("The request was rejected. Check the endpoint and model settings."))
 
@@ -78,10 +105,11 @@ ai_http_response <- function(response, discovery) {
   if (!length(calls) && empty) return(invalid)
   message <- list(role = "assistant", content = content)
   if (length(calls)) message$tool_calls <- calls
-  list(ok = TRUE, message = message, finish_reason = finish_reason)
+  list(ok = TRUE, message = message, finish_reason = finish_reason,
+       usage = ai_token_counts(body[["usage"]]))
 }
 
-ai_http <- function(endpoint, model = NULL, messages = NULL, tools = NULL, done, timeout = 60) {
+ai_http <- function(endpoint, model = NULL, messages = NULL, tools = NULL, done, timeout = 60, effort = "") {
   force(done)
   discovery <- is.null(model)
   active <- TRUE
@@ -103,6 +131,7 @@ ai_http <- function(endpoint, model = NULL, messages = NULL, tools = NULL, done,
     }
     if (!discovery) {
       body <- list(model = model, messages = messages)
+      if (nzchar(effort)) body$reasoning_effort <- effort
       if (!is.null(tools)) body$tools <- tools
       headers[["Content-Type"]] <- "application/json"
       curl::handle_setopt(h, postfields = charToRaw(enc2utf8(json(body))))
@@ -111,7 +140,7 @@ ai_http <- function(endpoint, model = NULL, messages = NULL, tools = NULL, done,
     url <- paste0(base, if (discovery) "/models" else "/chat/completions")
     pool <- curl::new_pool()
     curl::curl_fetch_multi(url, pool = pool, handle = h,
-      done = function(response) result <<- ai_http_response(response, discovery),
+      done = function(response) result <<- ai_http_response(response, discovery, effort, !is.null(tools)),
       fail = function(reason) result <<- ai_http_failure(reason))
   }, error = function(e) NULL)
 

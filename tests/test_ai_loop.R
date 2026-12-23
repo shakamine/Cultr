@@ -40,9 +40,9 @@ test_ai_loop <- function() {
   requests <- 0L
   stopped <- FALSE
   # Drive each asynchronous response individually, including late ones.
-  transport <- function(endpoint,model,messages,tools,done) {
+  transport <- function(endpoint,model,messages,tools,done,timeout,effort) {
     requests <<- requests+1L
-    last <<- list(messages=messages,tools=tools,respond=done)
+    last <<- list(messages=messages,tools=tools,respond=done,timeout=timeout,effort=effort)
     function() stopped <<- TRUE
   }
   setup <- function(...) {
@@ -58,9 +58,9 @@ test_ai_loop <- function() {
   call <- function(name="list_cultures",args=object(),id="a") {
     list(id=id,type="function",`function`=list(name=name,arguments=json(args)))
   }
-  respond <- function(...,text=NULL,finish=NULL) {
+  respond <- function(...,text=NULL,finish=NULL,usage=NULL) {
     reply <- last$respond
-    reply(list(ok=TRUE,used="Fixture",selection="m",finish_reason=finish,
+    reply(list(ok=TRUE,used="Fixture",selection="m",finish_reason=finish,usage=usage,
       message=list(role="assistant",content=text,tool_calls=list(...))))
   }
   payload <- function() decode(tail(last$messages,1)[[1]]$content)
@@ -82,9 +82,13 @@ test_ai_loop <- function() {
   assistant <- setup(log=audit)
   ask("Check a note.",chat_id=h11,history=list(first))
   respond(note)
-  respond(text="Found it.")
+  respond(text="Found it.",usage=list(total_tokens=17))
   entry <- entries[[1]]
   lookup <- entry$searches[[1]]
+  stopifnot(entry$elapsed_ms>=0,entry$elapsed_ms==response$elapsed_ms,
+            length(entry$requests)==2L,entry$requests[[1]]$effort=="default",
+            is.null(entry$requests[[1]]$usage),entry$requests[[2]]$usage$total_tokens==17,
+            entry$requests[[2]]$elapsed_ms>=0,is.null(response$usage),is.null(response$requests))
   stopifnot(identical(entry$question,"Check a note."),identical(entry$answer,"Found it."),
             identical(entry$chat_id,h11),identical(entry$model,"mock"),
             identical(lookup$tool,"search_records"),identical(lookup$arguments$group_id,h11),
@@ -221,8 +225,11 @@ test_ai_loop <- function() {
   stopifnot(response$partial,nchar(response$answer)==6000L)
 
   entries <- list()
-  assistant <- setup(seconds=0.02,log=audit)
+  s$timeout_seconds <- 0.02
+  assistant <- setup(log=audit)
   ask()
+  stopifnot(last$timeout==0.02)
+  s$timeout_seconds <- 180L
   late <- last$respond
   stopped <- FALSE
   for (i in 1:20) if (is.null(response)) later::run_now(0.02)
@@ -243,14 +250,19 @@ test_ai_loop <- function() {
   s$models[[2]] <- list(id="other",label="Other",connection="local",model="backup")
   s$profiles[[1]]$primary <- "m"
   s$profiles[[1]]$fallback <- "other"
+  s$models[[1]]$effort <- "low"
+  s$models[[2]]$effort <- "high"
   assistant <- setup(log=audit)
   ask("Can I rename a group or edit its original label?",selection="quick")
+  stopifnot(last$effort=="low",last$timeout==120)
   respond(call("get_cultr_help",object(topic="Regroup")))
   last$respond(ai_http_error("Rate limit reached.",TRUE))
+  stopifnot(last$effort=="high",last$timeout==180)
   respond(call("get_cultr_help",object(topic="Edit a record")))
   respond(text="Use Regroup for a new name.")
   entry <- entries[[1]]
   stopifnot(response$fallback,entry$model=="backup",
+            identical(ai_values(entry$requests,"effort"),c("low","low","high","high")),
             identical(ai_values(entry$searches,"model"),c("mock","backup")),
             identical(entry$switches,list(list(from="mock",to="backup",reason="Rate limit reached."))),
             !grepl("switches|Rate limit reached",json(response)))

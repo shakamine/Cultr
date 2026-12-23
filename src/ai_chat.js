@@ -244,9 +244,12 @@ function cultrChat(client,models) {
   // Only verified references outside the formatted reply can open a record.
   function turnView(turn) {
     const box = node('article','ask-turn','');
-    box.append(node('div','ask-bubble',turn.question),
-      node('div','ask-author',turn.used+(turn.fallback?' · Fallback':'')),
-      cultrAnswer(turn.answer));
+    const author = node('div','ask-author',turn.used+(turn.fallback?' · Fallback':''));
+    if (Number.isFinite(turn.elapsed_ms)) {
+      const time = turn.elapsed_ms<100 ? '<0.1' : (turn.elapsed_ms/1000).toFixed(1);
+      author.append(node('span','ask-duration',' · '+time+' s'));
+    }
+    box.append(node('div','ask-bubble',turn.question),author,cultrAnswer(turn.answer));
     if (turn.partial) box.append(node('p','ask-warning',turn.message));
     if (turn.references?.length) {
       const links = node('div','ask-links','History');
@@ -278,7 +281,17 @@ function cultrChat(client,models) {
     }
     return box;
   }
+  let timer;
   function work(message,error=false) {
+    clearInterval(timer);
+    const elapsed = el('elapsed');
+    elapsed.textContent = '';
+    if (pending && !pending.token) {
+      const start = performance.now();
+      const tick = () => { elapsed.textContent = ' · '+Math.floor((performance.now()-start)/1000)+' s'; };
+      tick();
+      timer = setInterval(tick,1000);
+    }
     const focused = panel.querySelector(':focus');
     el('work').hidden = !message;
     el('question').textContent = pending?.question || failed?.question || '';
@@ -291,6 +304,7 @@ function cultrChat(client,models) {
       panel.focus({preventScroll:true});
     bottom();
   }
+  $(document).on('shiny:disconnected',()=>clearInterval(timer));
   function ask(repeat,selection) {
     if (pending) return;
     const question = repeat ? last().question : prompt.value.trim();

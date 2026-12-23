@@ -1,5 +1,8 @@
 # Only server configuration can supply a URL, a credential or a trust boundary.
-# Shared preferences contain IDs and labels and survive a culture DB restore.
+# Shared inference preferences survive a culture DB restore.
+ai_efforts <- c("none","minimal","low","medium","high","xhigh","max")
+ai_default_timeout <- 90L
+
 ai_text <- function(value,field,max=80L,optional=FALSE) {
   if (optional && (is.null(value) || identical(value,""))) return("")
   if (!scalar_text(value) || !nzchar(trimws(value)) || nchar(value)>max ||
@@ -58,7 +61,7 @@ ai_runtime <- function(path=Sys.getenv("CULTR_AI_CONFIG"),db_path=database_path(
 ai_defaults <- function() {
   profiles <- lapply(c("Quick","Standard","Deep"),function(name)
     list(id=tolower(name),label=name,primary="",fallback=""))
-  list(models=list(),profiles=profiles,default="",minutes=15L,revision=0L)
+  list(models=list(),profiles=profiles,default="",minutes=15L,timeout_seconds=ai_default_timeout,revision=0L)
 }
 
 ai_validate_settings <- function(x,connections) {
@@ -68,8 +71,11 @@ ai_validate_settings <- function(x,connections) {
   models <- lapply(x$models,function(m) {
     if (!is_object(m) || !scalar_text(m$connection) || !m$connection %in% connections)
       invalid("ai","Choose an available connection for each model.")
+    effort <- m[["effort"]] %||% ""
+    if (!scalar_text(effort) || !effort %in% c("",ai_efforts))
+      invalid("ai","Choose a listed reasoning effort or Default.")
     list(id=ai_id(m$id),label=ai_text(m$label,"a model name"),connection=m$connection,
-         model=ai_text(m$model,"a model ID",160L))
+         model=ai_text(m$model,"a model ID",160L),effort=effort)
   })
   ids <- ai_values(models,"id")
   profiles <- lapply(x$profiles,function(p) {
@@ -93,7 +99,12 @@ ai_validate_settings <- function(x,connections) {
   if (!is.numeric(minutes) || length(minutes)!=1L || !is.finite(minutes) ||
       minutes!=floor(minutes) || minutes<1 || minutes>1440)
     invalid("ai","Enter a whole number of minutes from 1 to 1440.")
-  list(models=models,profiles=profiles,default=default,minutes=as.integer(minutes))
+  timeout <- x[["timeout_seconds"]] %||% ai_default_timeout
+  if (!is.numeric(timeout) || length(timeout)!=1L || !is.finite(timeout) ||
+      timeout!=floor(timeout) || timeout<10 || timeout>600)
+    invalid("ai","Enter a question timeout of 10 to 600 whole seconds.")
+  list(models=models,profiles=profiles,default=default,minutes=as.integer(minutes),
+       timeout_seconds=as.integer(timeout))
 }
 
 ai_check_revision <- function(current,revision) {
@@ -107,7 +118,10 @@ ai_settings <- function(runtime,save=NULL) {
   execute(db,"CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
   read <- function() {
     row <- query(db,"SELECT data FROM preferences WHERE id=1")
-    if (nrow(row)) decode(row$data) else ai_defaults()
+    if (!nrow(row)) return(ai_defaults())
+    stored <- decode(row$data)
+    stored$timeout_seconds <- stored$timeout_seconds %||% ai_default_timeout
+    stored
   }
   if (is.null(save)) return(read())
   value <- ai_validate_settings(save,names(runtime$endpoints))

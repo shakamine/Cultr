@@ -2,6 +2,12 @@
 
 See [Developer checks](reference/checks.md) for reproducible commands. The results below describe specific builds using disposable data. Validate a hosted installation separately before relying on it. Keep site addresses, account details, operational counts and server logs in a private deployment record.
 
+## 6.3.0 · Model settings and response times
+
+The [loopback checks](../tests/ai_acceptance.py) covered effort selection, omitted defaults, rejected search settings, saved response times and optional server logs. In a separate slow-response check, the 10-second question limit stopped the second request. Retry restarted the counter and Cancel prevented a late answer from appearing. Response times remained visible with server logging disabled.
+
+With a temporary demo database, GPT-6 Luna through an OpenAI-compatible gateway passed **Test search** at Low and High. Each question about H11 returned 65% and a History link in one lookup. The displayed times matched the server logs after rounding. The gateway reported zero reasoning tokens for both answers, so the effect of effort on internal reasoning remains unverified.
+
 ## M31–M33 · Current cultures and Ask Cultr
 
 Local Shiny checks used disposable data and Chrome at desktop and phone widths. The [inventory scenario](../tests/inventory_lineage.mjs) covered grouping defaults and saved choices. The [chat scenario](../tests/ai_chat.mjs) switched between chat, Regroup, Help and a schedule without losing edits. A [loopback model](../tests/fixtures/ai_server.py) checked the submitted form, opt-out, one-question extras and Help lookup. Live model quality and physical phones remain untested in these checks.

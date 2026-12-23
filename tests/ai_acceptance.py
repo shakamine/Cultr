@@ -54,6 +54,11 @@ def main():
                 latest = next(e for e in entries if e["question"] == "When was H11 last observed?")
                 assert latest["model"] == "good" and "65%" in latest["answer"]
                 assert latest["fallback"] and "switches" not in latest
+                assert latest["elapsed_ms"] >= 0 and len(latest["requests"]) == 2
+                for request in latest["requests"]:
+                    assert request["effort"] == "high" and request["elapsed_ms"] >= 0
+                    assert request["usage"] == {"prompt_tokens": 21, "completion_tokens": 11,
+                                                "total_tokens": 32, "reasoning_tokens": 4}
                 switch, = next(e["switches"] for e in entries if e.get("switches"))
                 assert switch["from"] == "busy" and switch["to"] == "good" and "rate limit" in switch["reason"]
                 search, = latest["searches"]
