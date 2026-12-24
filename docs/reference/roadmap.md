@@ -300,8 +300,8 @@ The [M29 review](../verification.md#m29-publication-review), [M30 checks](../ver
 | M33 | 6.2.0 | [Form attachments](ask-cultr.md#form-attachments) let Ask Cultr guide data entry. New questions include unsaved fields by default. Users can inspect or omit the attachment and add notes, reasons and operator names for one question. |
 | AI settings | 6.3.0 | [Model settings](openai-compatible-api.md#3-add-and-test-a-model) include reasoning effort and a shared question timeout. Chat shows response times. Optional logs capture timings and available token counts. |
 | AI connections | 6.3.1 | Server operators can [restrict each connection to specific model IDs](openai-compatible-api.md#1-choose-a-connection), including fallback models. |
-| Current cultures | 6.3.2-dev | Saving preserves the operator's filters. **Last feed** marks dates supplied by Passage with **(passage)**. **New plan** opens the schedule editor for the selected group from the grid, list or group page. |
-| Phone entry | 6.3.2-dev | Observe and Feed keep their scrollable group tabs with a more compact date row and footer. Enter advances through counter readings in Passage, Freeze and Thaw. The browser handles scrolling. |
+| Current cultures | 6.3.2 | Saving preserves the operator's filters. **Last feed** marks dates supplied by Passage with **(passage)**. **New plan** opens the schedule editor for the selected group from the grid, list or group page. |
+| Phone entry | 6.3.2 | Observe and Feed keep their scrollable group tabs with a more compact date row and footer. Enter advances through counter readings in Passage, Freeze and Thaw. The browser handles scrolling. |
 
 ## Pending work
 
