@@ -4,7 +4,7 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
-## 6.3.2-dev · Current cultures shortcuts and mobile entry
+## 6.3.2 · Current cultures shortcuts and mobile entry
 
 - Saving a record keeps your search and lineage filter without narrowing the list to a group name.
 - **Last feed** shows **(passage)** when the date comes from Passage. A separate Feed on the same day replaces that label.
