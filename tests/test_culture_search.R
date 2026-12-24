@@ -39,46 +39,47 @@ test_culture_search <- function() {
     session$setInputs(search="\t\u3000")
     stopifnot(!session$isClosed(),table_has("Group A"),table_has("Group B"))
   })
-  # Voiding an accidental registration removes its automatic filter only.
+  # Registration and Void leave the search untouched, even when the saved
+  # group falls outside the operator's search.
   testServer(server,{
     updates <- list()
     session$sendInputMessage <- function(name,message) updates[[name]] <<- message$value
     session$setInputs(inventory="active",search="")
-    for (i in 1:2) {
+    for (i in 1:3) {
+      if (i==2L) session$setInputs(search="Group A")
+      if (i==3L) {
+        session$setInputs(search="",group_by_lineage=TRUE)
+        session$setInputs(inventory_origin=query(db,"SELECT id FROM culture_groups WHERE label='Group A'")$id)
+      }
       name <- paste("Group Wrong",i)
       session$setInputs(new_group=i)
       session$setInputs(label=name,cell_line_id=line,vessel_id=vessel,quantity=1L,start_unknown=TRUE)
       session$setInputs(save_record=i)
-      stopifnot(identical(updates$search,name))
-      session$setInputs(search=name)
-      if (i==2L) session$setInputs(search="Wrong")
-      updates <- list()
+      stopifnot(is.null(updates$search),grepl(name,output$group_header$html,fixed=TRUE),
+                grepl("Group A",output$current_table$html,fixed=TRUE),
+                grepl(name,output$current_table$html,fixed=TRUE)==(i==1L))
       id <- query(db,"SELECT id FROM culture_groups WHERE label=?",name)$id
       session$setInputs(pick_correction=list(id=group_creation_event(db,id)$id,source=FALSE))
       session$setInputs(pick_void=i)
       session$setInputs(confirm_void=i)
-      stopifnot(!nrow(query(db,"SELECT id FROM culture_groups WHERE id=?",id)))
-      if (i==1L) {
-        stopifnot(identical(updates$search,""))
-        session$setInputs(search=updates$search)
-        stopifnot(grepl("Group A",output$current_table$html,fixed=TRUE))
-      } else stopifnot(is.null(updates$search))
+      stopifnot(!nrow(query(db,"SELECT id FROM culture_groups WHERE id=?",id)),
+                is.null(updates$search),grepl("Group A",output$current_table$html,fixed=TRUE))
     }
   })
-  # Twenty earlier matches fill the first page. The browser can acknowledge
-  # the search text and the inventory switch in different input batches.
+  # Twenty earlier matches fill the first page. Follow the saved ID when
+  # the browser acknowledges the inventory switch.
   for (label in sprintf("A%02d-target",1:20))
     add("register_group",label=label,cell_line_id=line,vessel_id=vessel,quantity=1L)
   testServer(server,{
-    session$setInputs(inventory="ended",search="")
+    session$setInputs(inventory="ended",search="targ")
     session$setInputs(new_group=1)
     session$setInputs(label="target",cell_line_id=line,vessel_id=vessel,quantity=1L,start_unknown=TRUE)
     session$setInputs(save_record=1)
     id <- query(db,"SELECT id FROM culture_groups WHERE label='target'")$id
     stopifnot(length(id)==1L)
-    session$setInputs(search="target")
     session$setInputs(inventory="active")
-    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE))
+    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE),
+              grepl(id,output$current_table$html,fixed=TRUE))
     session$setInputs(groups_prev=1)
     stopifnot(grepl("A01-target",output$current_table$html,fixed=TRUE))
   })
@@ -138,9 +139,10 @@ test_culture_search <- function() {
                       start_unknown=TRUE)
     session$setInputs(preview=1)
     session$setInputs(commit=1)
-    stopifnot(identical(updates$inventory,"active"),identical(updates$search,"Reopened"))
-    session$setInputs(inventory=updates$inventory,search=updates$search)
-    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE))
+    stopifnot(identical(updates$inventory,"active"),is.null(updates$search))
+    session$setInputs(inventory=updates$inventory)
+    stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE),
+              grepl("Reopened",output$group_header$html,fixed=TRUE))
   })
   # Record the newest freeze first, then a batch of older stocks. Sort before
   # paging and keep label order for ties, with or without a search.

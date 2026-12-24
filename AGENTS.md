@@ -1,3 +1,13 @@
+# Development and releases
+
+Use `develop` for routine work, reviews, commits and pushes. Keep it between releases. Mark the next version with `-dev` in `src/transport.R` and the changelog during testing.
+
+Check both the author and committer identities before publishing commits. Avoid email addresses generated from a machine's hostname.
+
+Reserve `main` for verified releases. Only on an explicit release request, finalize the version and changelog on `develop`, verify the final build, fast-forward `main` to the tested commit and tag it `vX.Y.Z`. If the branches have diverged, integrate the changes from `main` into `develop` and retest first. Leave GitHub Releases optional.
+
+Include routine roadmap additions with the next code change.
+
 # Code review
 
 Review Cultr as a small local or private-LAN logbook. Typically one operator records completed work on a group, either immediately or in a later batch.

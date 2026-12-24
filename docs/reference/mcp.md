@@ -136,7 +136,9 @@ A `note` requires a group, performed date and text. Use `stock_id` for a managed
 
 The optional `washed` flag belongs to `feed`. A `treat` is a one-time entry unless `ongoing` is true. Active treatments automatically continue into new `passage` destinations with their original IDs and start dates. To add an initial treatment, supply `treatment` and optional `ongoing: true` on the output. A matching name keeps the inherited start. Use `destination_changes` to correct either field. Clearing the initial treatment clears its active flag. Void a linked End treatment before removing the start.
 
-Use `list_cultures` to read `last_feed_at` and `ongoing_treatments`. To end selected entries, pass their returned IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. Other branches stay active and the original entries remain in History.
+Use `list_cultures` to read `last_feed_at` and `last_feed_kind`. The kind is `passage` when the date comes from the Passage that created the group and `feed` for a recorded Feed. Split carries both values forward.
+
+For active treatments, request `ongoing_treatments`. To end selected entries, pass their returned IDs as `treatment_ids` to `end_treatment` with the current group ID and performed date. Other branches stay active and the original entries remain in History.
 
 `passage`, `freeze` and `thaw` accept the same optional counter fields. Use `count_mode` (`live` or `total`) with the recorded `concentration` in cells/mL and any known `volume_ml`, `viability_pct`, `consumed_ml`, `uncorrected_dilution` and `instrument`. For a vial label, supply `cells_per_vial` separately. A measured count covers the entire suspension. Review calculated shortfall warnings before committing a Passage.
 

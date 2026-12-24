@@ -154,7 +154,7 @@ In Timeline, drop the dotted blue stock link a short distance below Freeze, run 
 
 For Passage, reserve matching destination labels first. Assign unmatched names to blank tabs or add tabs as needed. Apply unnamed destinations to the remaining tabs in order. If the result would exceed 50 tabs, leave the draft unchanged.
 
-A plan can span multiple groups and dates. Its name is optional. **Schedule** in group details starts with that group selected. Allow a single item to be saved directly without first creating or naming a plan. **Add another** adds items to the same plan. A one-item plan can grow later.
+A plan can span multiple groups and dates. Its name is optional. **New plan** in the Current cultures **…** menu or on the group page opens **New schedule** with that active group selected. Allow a single item to be saved directly without first creating or naming a plan. **Add another** adds items to the same plan. A one-item plan can grow later.
 
 **Postpone from here.** A pending dated item can start a shift by a positive whole number of calendar days. Include that item and pending items with later dates in the same plan ID across groups. Include the whole starting day for a date-only item. For a timed item, include only timed items at or after its time on that day. Preserve local times and reject a shift to a nonexistent local time. Preview the old and new weekdays, dates and times before confirmation. Recheck all affected IDs and revisions inside a single transaction. A conflict requires a fresh preview. Keep the optional reason in each item's schedule history.
 
@@ -437,7 +437,7 @@ For a supplied **Split ratio**, use live concentration and total suspension volu
 
 **Volume to seed.** In Preview, use μL below 1 mL and mL otherwise. Show at most one decimal place and use `<0.1 μL` for positive volumes below 0.1 μL. Keep calculations at full precision.
 
-**Chronology and selection.** Explain date conflicts using the action, the affected group or stock, the conflicting record and its local date and time when available. Clear the automatic search for a group when its last active vessel leaves or an edit or cancellation removes the group. Preserve manual searches.
+**Chronology and selection.** Explain date conflicts using the action, the affected group or stock, the conflicting record and its local date and time when available. Preserve the operator's inventory search and lineage filter when saving, correcting or voiding a record. Open saved groups by ID without inserting a group label into the search field.
 
 **Validation messages.** Name the affected field and group or destination. Give the allowed range or conflicting record when known. Keep MCP error codes and field keys separate from the message. Show the latest error above the record form buttons and keep the draft intact.
 

@@ -35,7 +35,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await card('G01').waitFor();
   page.setDefaultTimeout(7000);
   await tap('.display-options summary');
-  assert.match(await find('.app-version').innerText(),/^Cultr \d+\.\d+\.\d+$/);
+  assert.match(await find('.app-version').innerText(),/^Cultr \d+\.\d+\.\d+(?:-dev)?$/);
   await tap('.display-options summary');
 
   // Opening a ready-to-save Feed is not an edit. A real change on a
@@ -202,6 +202,20 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   assert.equal(await find('#quick_feed').isChecked(),true);
   assert.equal(await saveText(),'Save feed');
   assert.ok(await quick.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  // Keep the group strip, date and short save action usable on a phone.
+  assert.equal(await quick.locator('.quick-tabs button').count(),3);
+  assert.ok(await modal.evaluate(el=>{
+    const rect=s=>el.querySelector(s).getBoundingClientRect();
+    const day=rect('#performed_day input'), label=rect('#performed_day label');
+    const summary=rect('.quick-summary'), save=rect('#save_record');
+    return label.right<=day.left && label.top>=day.top && label.bottom<=day.bottom &&
+      summary.top>=save.top && summary.bottom<=save.bottom;
+  }));
+  const initialDay = await day.inputValue();
+  await tap('#performed_mode summary');
+  assert.ok(await find('#performed_clock').isVisible());
+  await tap('#performed_mode summary');
+  assert.equal(await day.inputValue(),initialDay);
   // Switching to Feed alone leaves the observation plan pending.
   const planned = find('#quick_observe_link');
   assert.ok(await planned.isHidden());
@@ -231,6 +245,10 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await find('#confluence_pct').press('Home');
   await find('#quick_feed').check();
   if (!await find('.quick-details').evaluate(el=>el.open)) await tap('.quick-details > summary');
+  assert.equal(await saveText(),'Save observation & feed');
+  assert.ok(await modal.locator('.modal-footer').evaluate(el=>
+    el.scrollWidth<=el.clientWidth+1 &&
+    el.querySelector('#quick_cancel').offsetTop===el.querySelector('#save_record').offsetTop));
   assert.ok(await keepNote.isHidden());
   assert.equal(await find('#quick_observe_link').inputValue(),planId);
   await save();

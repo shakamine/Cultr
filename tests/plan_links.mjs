@@ -15,7 +15,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   async function schedule(kind) {
     await empty();
-    const schedule = page.locator('#details [data-schedule]');
+    const schedule = page.locator('#details').getByRole('button',{name:'New plan',exact:true});
     await schedule.click();
     assert.equal(await page.locator('.pe-row [name=group]').inputValue(),await schedule.getAttribute('data-schedule'));
     await change('.pe-row [name=kind]',kind);
@@ -191,14 +191,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   const successor = page.locator('.saved-notice [data-saved-view]');
   const nextId = await successor.getAttribute('data-saved-view');
   assert.notEqual(nextId,previous);
-  assert.equal(await page.locator('#search').inputValue(),'','clear the old filter before offering View culture');
+  assert.equal(await page.inputValue('#search'),'');
   await successor.click();
-  // The reused label can be visible while the source filter is still clearing.
-  // Wait for View culture to finish applying its filter before changing it.
-  await page.waitForFunction(()=>document.querySelector('#search').value==='Planned child' &&
-    !document.querySelector('.saved-notice [data-saved-view]'));
   await page.locator(`#details [data-group-id="${nextId}"] h2`)
     .filter({hasText:/^Planned child$/}).waitFor();
+  assert.equal(await page.inputValue('#search'),'');
 
   // A correction to an earlier End can close a group with outstanding work.
   await click('back_to_cultures');

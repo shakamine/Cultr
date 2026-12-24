@@ -299,6 +299,9 @@ The [M29 review](../verification.md#m29-publication-review), [M30 checks](../ver
 | M32 | 6.1.0 | [Ask Cultr](ask-cultr.md#m14-4--conversation-and-navigation) stays available in record and schedule forms. Switching views preserves drafts on desktop and phone. |
 | M33 | 6.2.0 | [Form attachments](ask-cultr.md#form-attachments) let Ask Cultr guide data entry. New questions include unsaved fields by default. Users can inspect or omit the attachment and add notes, reasons and operator names for one question. |
 | AI settings | 6.3.0 | [Model settings](openai-compatible-api.md#3-add-and-test-a-model) include reasoning effort and a shared question timeout. Chat shows response times. Optional logs capture timings and available token counts. |
+| AI connections | 6.3.1 | Server operators can [restrict each connection to specific model IDs](openai-compatible-api.md#1-choose-a-connection), including fallback models. |
+| Current cultures | 6.3.2-dev | Saving preserves the operator's filters. **Last feed** marks dates supplied by Passage with **(passage)**. **New plan** opens the schedule editor for the selected group from the grid, list or group page. |
+| Phone entry | 6.3.2-dev | Observe and Feed keep their scrollable group tabs with a more compact date row and footer. Enter advances through counter readings in Passage, Freeze and Thaw. The browser handles scrolling. |
 
 ## Pending work
 
@@ -309,8 +312,9 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | Order | Focus | First useful result |
 | --- | --- | --- |
 | M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
+| M35 | [Printable plan worksheets](#m35--printable-plan-worksheets) | Compare paper layouts for Passage and other operations, with space to fill in undecided values by hand. |
 
-Track beta feedback as it arrives. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
+Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
 
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
@@ -328,8 +332,18 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 
 **Always show a confirmation screen before saving.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
 
+### M35 · Printable plan worksheets
+
+Offer a worksheet alongside the existing Plans checklist. Make it easy to see what each operation involves and write down details that were undecided when the plan was printed.
+
+1. **Compare layouts before implementation.** For Passage, start with **From** on the left half and **To** on the right. Try a single destination, several destinations and pooled sources. Compare how easily readers can match group labels, vessels and planned quantities. Explore simpler layouts for operations with no destination.
+2. **Leave room for handwriting.** Print known values with their units. Leave undecided values blank with the field label and enough space to write. Preserve explicit zeros and omit fields that do not apply.
+3. **Check printed examples.** Review mixed schedules on A4 and Letter paper, including long labels and page breaks. Keep sources and destinations together where possible. Reuse the existing print selection and status rules. Previewing or printing must leave plans and culture records unchanged.
+
 ### Deferred ideas
 
+- **Plans usability and design.** Revisit how people create, review and adjust plans. Explore a broader redesign if it simplifies routine work. Keep this separate from the printable worksheet project.
+- **Motion and navigation.** Compare subtle transitions with the current views to see whether they make changes of screen or context easier to follow. Keep frequent actions immediate and respect reduced motion preferences.
 - **Images for Ask Cultr.** Revisit the [image proposal](#m34--future-ai-assisted-recording) after text drafts and approval work reliably.
 - **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
 - **Repeat a previous target (M25-6).** Keep **As planned** as the only shortcut. [Do not predict or prefill a previous target](m25-workflows.md#decisions-and-remaining-options).
