@@ -68,7 +68,11 @@ $(function () {
   function fill(select,items,value,empty) {
     select.replaceChildren();
     if (empty !== undefined) select.add(new Option(empty,''));
-    for (const item of items) select.add(new Option(item.label,item.id));
+    for (const item of items) {
+      const option = new Option(item.label,item.id);
+      if (item.disabled) option.disabled = true;
+      select.add(option);
+    }
     select.value = value;
     if (select.selectedIndex < 0) select.selectedIndex = 0;
   }
@@ -180,10 +184,12 @@ $(function () {
     }));
   }
   function refreshProfiles(current=profiles(),defaultId=el('default').value) {
-    const options = models().filter(modelAllowed).map(m => {
+    // Keep references to the same row while its model ID is being typed.
+    const options = models().map(m => {
       const server = connection(m);
-      const prefix = !server ? 'Unavailable · ' : server.external ? 'External · ' : '';
-      return {id:m.id,label:prefix + (m.label || 'Unnamed model')};
+      const disabled = !server || !modelAllowed(m);
+      const prefix = disabled ? 'Unavailable · ' : server.external ? 'External · ' : '';
+      return {id:m.id,label:prefix + (m.label || 'Unnamed model'),disabled};
     });
     const defaults = [];
     current.forEach((p,i) => {
@@ -241,6 +247,7 @@ $(function () {
         if (!picker.value) return;
         field.value = picker.value;
         picker.hidden = true;
+        edited();
         field.focus();
       });
     }

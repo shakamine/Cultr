@@ -290,10 +290,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     drafts[pos] = empty(groups[pos]);
     show(pos);
   };
-  function confirmDiscard(confirm) {
-    discard.hidden = !confirm;
-    save.hidden = cancel.hidden = confirm;
-  }
   function needsDiscard(d,i) {
     if (i===pos && viability.validity.badInput) return true;
     if (!changed(d)) return false;
@@ -306,10 +302,10 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     capture();
     if (drafts.some(needsDiscard)) {
       event.stopPropagation();
-      confirmDiscard(true);
+      discard.hidden = false;
     }
   });
-  find('#quick_keep').onclick = () => confirmDiscard(false);
+  find('#quick_keep').onclick = () => { discard.hidden = true; };
   function problemAt(i,message,field) {
     if (i>=0 && i!==pos) show(i);
     find('#record-error')?.remove();

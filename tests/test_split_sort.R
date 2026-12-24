@@ -25,6 +25,10 @@ test_split_sort <- function() {
     identical(labels(sort="last_observation_asc"),c("A","B","C")),
     identical(labels(sort="time_since_start_desc"),c("B","A","C")),
     identical(labels(sort="time_since_start_asc"),c("A","B","C")))
+  for (sort in culture_sorts) {
+    page <- list_cultures(db,list(sort=sort),prior_ids=character())
+    stopifnot(identical(vapply(page$cultures,`[[`,"","label"),labels(sort=sort)))
+  }
   reject(labels(sort="other"))
   save("feed",group_id=a,occurred_at=at)
   moved <- function(n) draft("split_group",group_id=b,occurred_at=at,outputs=list(list(label="Moved",quantity=n)))

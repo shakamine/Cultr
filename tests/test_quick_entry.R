@@ -44,6 +44,9 @@ test_quick_entry <- function() {
     stopifnot(inherits(e,"cultr_error"))
     e
   }
+  # A failed batch rolls back draft cleanup too. Committed receipts must survive.
+  expired <- preview_operation(db,list(kind="note",group_id=b,occurred_at=day,note="Unused"))
+  execute(db,"UPDATE operation_drafts SET expires_at='2000-01-01T00:00:00Z'")
   baseline <- count()
   version <- change_version(db)
   # The last panel fails after the first panel saved both its links.
@@ -67,6 +70,8 @@ test_quick_entry <- function() {
   former_feed <- list(id=a,keep_note=TRUE,note="Follow up",feed_link=scheduled[[2]],
                       performed_day=day,performed_mode="pick",performed_clock="09:15")
   notes <- batch(note,former_feed)
+  stopifnot(!nrow(query(db,"SELECT 1 FROM operation_drafts WHERE id=?",expired$draft_id)),
+            count()[["operation_drafts"]]==baseline[["operation_drafts"]]-1L+length(notes))
   note_row <- query(db,"SELECT kind,note,performed_by,occurred_at FROM events WHERE id=?",notes[[1]]$event_id)
   stopifnot(note_row$kind=="note",note_row$note==note$note,note_row$performed_by=="Operator",
             note_row$occurred_at==day,all(statuses()=="pending"),

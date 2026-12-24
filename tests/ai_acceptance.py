@@ -31,9 +31,10 @@ def main():
         port = free_port()
         fixture = f"http://127.0.0.1:{port}"
         config = Path(tmp) / "connections.json"
+        endpoint = dict(base_url=fixture + "/v1", key_env="CULTR_FIXTURE_KEY")
         config.write_text(json.dumps({"connections": [
-            dict(id=name, label=label, external=external, base_url=fixture + "/v1", key_env="CULTR_FIXTURE_KEY")
-            for name, label, external in [("local", "Local fixture", False), ("cloud", "External fixture", True)]
+            dict(id="local", label="Local fixture", external=False, **endpoint, allowed_models=["slow", "busy", "fast"]),
+            dict(id="cloud", label="External fixture", external=True, **endpoint)
         ]}), encoding="utf-8")
         logs = Path(tmp) / "server-logs"
         logs.mkdir()

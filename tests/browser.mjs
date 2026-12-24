@@ -580,16 +580,21 @@ await runBrowser(url, mode, async controls => {
     await selected('Child plates');
     await click('back_to_cultures');
     assert.doesNotMatch(await page.locator('.culture-card.chosen').innerText(), /Example medium|Example incubator/);
+    // Search labels without matching the shared origin. Wait for the filtered
+    // inventory before opening G01 so the button cannot move during the click.
+    await tap('.lineage-toggle');
     await fill('search','G01');
-    await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).click();
-    await selected('G01');
+    await page.locator('#current_table [data-culture-id]').filter({hasText:'Child plates'}).waitFor({state:'hidden'});
+    await openGroup('G01');
     await click('action_split_group');
     await click('add_output');
     await fill('dest_1_label','G02'); await fill('dest_1_quantity','2');
     assert.equal(await page.locator('#retained_quantity').innerText(),'2');
     await click('add_output');
     await fill('dest_2_label','G03'); await fill('dest_2_quantity','2'); await save();
-    await selected('G02'); await click('action_treat'); await fill('treatment','Plasmid A'); await direct();
+    await selected('G02');
+    assert.equal(await page.inputValue('#search'),'G01');
+    await click('action_treat'); await fill('treatment','Plasmid A'); await direct();
     await page.locator('#details .history-item').filter({hasText:'Plasmid A'}).waitFor();
     await click('action_split_group');
     await click('add_output');

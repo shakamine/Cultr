@@ -112,6 +112,7 @@ save_quick_entries <- function(db,f,entries,zone,ctx) {
   if (anyDuplicated(ids) || !all(ids %in% names(f$groups)))
     invalid("record","Check the groups and reopen the form.")
   write_transaction(db,{
+    clear_expired_drafts(db)
     lapply(entries,function(values) {
       r <- f$groups[[values$id]]
       tryCatch({
