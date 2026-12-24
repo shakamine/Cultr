@@ -114,7 +114,7 @@ compare_data <- function(db,group_id,zone) {
     if (!nrow(groups)) cultr_error("NOT_FOUND","Group does not exist.","group_id")
     groups$start_label <- local_time(ifelse(is.na(groups$started_at),groups$started_on,groups$started_at),zone)
     ids <- json(as.list(groups$id))
-    inherited <- passage_inheritance(db,groups$seed_event[groups$seed_kind=="passage"])
+    inherited <- passage_inheritance(db,groups$seed_event[groups$seed_kind=="passage"],by_child=TRUE)
     passages <- compare_passages(db,ids,zone)
     events <- query(db,"SELECT e.id,e.group_id,g.label AS group_label,e.kind,e.occurred_at,
         ordered.sort_at,e.target_quantity,e.effective_note AS note,e.medium,
@@ -154,7 +154,7 @@ compare_data <- function(db,group_id,zone) {
     if (any(!is.na(media))) row$medium <- tail(media[!is.na(media)],1L)
     # Starts arrive newest first in History. Compare them in chronological
     # order, followed by a distinct initial condition and this episode's Treats.
-    continued <- rev(vapply(inherited[[groups$seed_event[i]]],`[[`,"","treatment"))
+    continued <- rev(vapply(inherited[[groups$seed_origin[i]]],`[[`,"","treatment"))
     initial <- row$treatment
     if (length(initial) && initial %in% continued) initial <- NULL
     row["treatment"] <- list(combined(c(continued,initial,events$treatment[at])))

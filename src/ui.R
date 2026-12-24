@@ -43,7 +43,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
   styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
-               "plans_editor","plans_print","plan_record","plans","forms","lineage","backup",
+               "plans_editor","plans_paper","plans_print","plan_record","plans","forms","lineage","backup",
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
   if (ai_enabled) {
     styles <- c(styles,"ai_settings","ai_chat")
@@ -304,6 +304,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
         k <- key
         if (key=="dose") k <- seeding_input(input[[paste0(prefix,"mode")]])
         value <- input[[paste0(prefix,k)]]
+        if (key=="end_treatment_ids") value <- as.list(value)
         if (!blank(value) || (key %in% keep_blank && scalar_text(value))) row[[key]] <- value
       }
       if (!isTRUE(row$ongoing) || blank(row$treatment)) row$ongoing <- NULL
@@ -1050,6 +1051,21 @@ mount_workspace <- function(input, output, session, db, zone) {
       parents <- passage_pool_candidates(db,row$id)
     }
     parent_ids <- vapply(parents,`[[`,"","id")
+    if (kind=="passage") {
+      # Edits show the starts at the transfer, even if the source has since changed.
+      if (editing) {
+        starts <- if (isTRUE(target$detail$changes$inherit_treatments))
+          passage_inheritance(db,target$id)[[target$id]]
+        row$carry <- list(main=treatment_display(starts,zone,db))
+      } else {
+        active <- ongoing_entries(db,c(row$id,parent_ids))
+        active$group_id[active$group_id==row$id] <- "main"
+        # Pool membership changes in the browser. Disambiguate only selected starts.
+        active$started <- local_time(active$occurred_at,zone,disambiguate=TRUE)
+        names(active)[names(active)=="treatment"] <- "name"
+        row$carry <- split(records(active[c("id","name","started","origin")]),active$group_id)
+      }
+    }
     pool_options(stats::setNames(parents,parent_ids))
     pool_ids(if (editing) parent_ids else character())
     begin_form(kind,row,vessels=vessels,media=media,continued=!is.null(draft),
@@ -1163,7 +1179,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       f$plan_revision <- item$revision
       form(f)
       clear_record_error()
-      info("Planned quantities copied. Review and adjust before saving.")
+      info("Planned entries copied. Review and adjust before saving.")
     },cultr_error=record_error)
   })
   observeEvent(input$remove_split, {

@@ -302,6 +302,8 @@ The [M29 review](../verification.md#m29-publication-review), [M30 checks](../ver
 | AI connections | 6.3.1 | Server operators can [restrict each connection to specific model IDs](openai-compatible-api.md#1-choose-a-connection), including fallback models. |
 | Current cultures | 6.3.2 | Saving preserves the operator's filters. **Last feed** marks dates supplied by Passage with **(passage)**. **New plan** opens the schedule editor for the selected group from the grid, list or group page. |
 | Phone entry | 6.3.2 | Observe and Feed keep their scrollable group tabs with a more compact date row and footer. Enter advances through counter readings in Passage, Freeze and Thaw. The browser handles scrolling. |
+| Treatments | 6.4.0-dev | Hover over or tap **+N** for additional names and ages. [Passage](../../tests/test_passage_treatment.R) keeps original starts across pools and lets each destination end selected entries independently. Treat and Passage plans can include names and **Keep active**. |
+| M35 · Plan printing | 6.4.0-dev | [Checklist and Worksheet](../../tests/plan_print.mjs) share selection, filters and paper sizes. The default checklist aligns each branch with its destination. Worksheets leave room to write undecided values for Passage and Freeze. |
 
 ## Pending work
 
@@ -312,14 +314,8 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | Order | Focus | First useful result |
 | --- | --- | --- |
 | M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
-| M35 | [Printable plan worksheets](#m35--printable-plan-worksheets) | Compare paper layouts for Passage and other operations, with space to fill in undecided values by hand. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
-
-### Next minor release · Treatment details
-
-- **Current cultures.** In both grid and list views, hovering over the `+1` or `+N` badge should show each additional ongoing treatment and how long it has been active. Keep the compact display when the pointer moves away.
-- **Passage.** List treatments carried over from **Keep active** near **Initial treatment**. Let the operator choose **End treatment** for individual entries during Passage. Continue the others by default. Show the result in Preview and apply it only when the Passage is saved. Clarify the scope for partial passages, multiple destinations and pooled sources before implementation.
 
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
@@ -336,14 +332,6 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 **Optional images.** When the chosen model accepts images, let the operator select a screenshot or photo for advice, a new entry or a correction. Show the image and destination before sending it. Keep advice separate from changes. For a draft, flag uncertain readings and ask for clarification rather than guessing. If the model lacks image support, keep text entry available. Before implementation, decide how to handle image retention, logging and fallback to another model.
 
 **Always show a confirmation screen before saving.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
-
-### M35 · Printable plan worksheets
-
-Offer a worksheet alongside the existing Plans checklist. Make it easy to see what each operation involves and write down details that were undecided when the plan was printed.
-
-1. **Compare layouts before implementation.** For Passage, start with **From** on the left half and **To** on the right. Try a single destination, several destinations and pooled sources. Compare how easily readers can match group labels, vessels and planned quantities. Explore simpler layouts for operations with no destination.
-2. **Leave room for handwriting.** Print known values with their units. Leave undecided values blank with the field label and enough space to write. Preserve explicit zeros and omit fields that do not apply.
-3. **Check printed examples.** Review mixed schedules on A4 and Letter paper, including long labels and page breaks. Keep sources and destinations together where possible. Reuse the existing print selection and status rules. Previewing or printing must leave plans and culture records unchanged.
 
 ### Deferred ideas
 

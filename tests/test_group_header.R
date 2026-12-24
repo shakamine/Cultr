@@ -28,7 +28,8 @@ test_group_header <- function() {
                      'id="action_note"',"More actions","Regroup","Collect supernatant"))
   for (grid in c(TRUE,FALSE)) {
     markup <- as.character(culture_inventory(list(group),NULL,zone,grid))
-    stopifnot(contains(markup,"First","+1","Active · 2 days","Yesterday (passage)"),!grepl("Second",markup))
+    stopifnot(contains(markup,"First","+1","Active · 2 days","Yesterday (passage)",
+                       'data-treatments="Second — Active · 3 days"'))
   }
   group$last_feed_at <- as.character(day)
   stopifnot(last_feed_text(group,zone)=="Today (passage)")

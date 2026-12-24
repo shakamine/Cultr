@@ -13,7 +13,7 @@
     retained_label: 'Edit this label to rename the original group. Its quantity updates as you add groups.',
     show_time: 'Show time fields throughout this draft. Clear an entered time to remove it.',
     history_plan_start: 'Place the earliest selected date here and keep gaps between the other days.',
-    history_plan_amounts: 'Include recorded quantities where the schedule supports them.',
+    history_plan_amounts: 'Include recorded quantities and treatment names, including Keep active.',
     history_plan_time: 'Use the local performed time where it was recorded.',
     history_plan_notes: 'Copy attached notes. Standalone notes always become tasks.',
     cell_format: 'Change how counts appear in this browser. Stored numbers stay the same.',
@@ -90,7 +90,7 @@
     edit_stock_label: 'Name used for this lot in Frozen stock.',
     edit_passage: 'Review the change to this group and its descendants before saving.',
     replacement_pct: confluence,
-    planned_choice: 'Choose the schedule item whose quantities you want to copy into this form.',
+    planned_choice: 'Choose the item whose quantities or treatments you want to copy into this form.',
     plan_link: 'Saving can complete one matching item and link it to this record.',
 
     lineage_mode: 'View events over time or trace connections between groups in the family tree.',
@@ -125,7 +125,8 @@
     shift_days: 'Number of calendar days to move the affected items forward.',
     shift_reason: 'Optional explanation kept in the affected items’ schedule history.',
     'pp-scope': 'Choose which scheduled items to print. Canceled items are always excluded.',
-    'pp-completed': 'Include completed items and mark them as done on the checklist.',
+    'pp-format': 'Choose a compact checklist or a worksheet with room for handwritten values.',
+    'pp-completed': 'Include completed items and mark them as done.',
 
     backup_open: 'Manage automatic backups, save a copy or compare a backup with current data.',
     backup_enabled: 'Check for changes and make eligible backups when Cultr opens.',
@@ -238,7 +239,7 @@
     ['.pe-add-output', 'Add another planned group to receive follow-up items after passage.'],
     ['.pe-dates-toggle', 'Choose several dates to create an independent item for each day.'],
     ['[data-pe-remove]', 'Remove this date from the draft and keep the other dates.'],
-    ['.pe-amounts > summary', 'Optional amounts to use when recording this item. Scheduling leaves inventory unchanged.'],
+    ['.pe-amounts > summary', 'Optional entries to copy with As planned. Scheduling leaves inventory unchanged.'],
     ['#backup_history button:nth-child(2)', 'Check this backup and compare it with the current database before restoring.'],
     ['#backup_history button:last-child', 'Review deletion of this backup. Current records stay unchanged.']
   ];
@@ -287,6 +288,8 @@
 
   // Use one anchor for each composite control, including its icon and caption.
   function find(target) {
+    if (target.dataset.treatments)
+      return {anchor:target,control:target,text:target.dataset.treatments};
     if (target.closest('#help_page, .help-open, [title]:not([title=""]), .cm-chart, .selectize-dropdown')) return;
     const anchor = target.closest('.selectize-input, label') || target.closest(
       'input, textarea, select, button, summary, #ask_recording, th[scope=col], .history-meta strong, .history-time, .history-origin, .history-number, [data-condition], .cm-ref, .cm-key span, .backup-stats dt, .backup-kind');
@@ -374,6 +377,11 @@
   // A disabled Void has no Shiny action. Tapping it reveals the same reason
   // that is available on hover or keyboard focus.
   document.addEventListener('click', e => {
+    if (e.target.dataset.treatments) {
+      active = find(e.target);
+      show();
+      return;
+    }
     const button = e.target.closest('#pick_void[aria-disabled="true"]');
     if (!button) return;
     const reason = document.getElementById('void_blocked');

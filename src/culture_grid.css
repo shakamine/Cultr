@@ -111,6 +111,7 @@ body:has(#shiny-modal, dialog[open], .card-menu:not([hidden])) .shiny-notificati
 .card-condition time { margin-left: auto; color: var(--muted); white-space: nowrap; }
 .card-treatment { white-space: nowrap; text-overflow: ellipsis; min-width: 0; overflow: hidden; }
 .card-condition .card-passage { padding: 0 4px; flex: none; }
+.card-condition .treatment-more { border: 0; cursor: help; }
 .card-condition[data-condition=treat] { flex-wrap: wrap; row-gap: 2px; }
 .card-condition time.treatment-age, .treatment-age { font-size: 12px; color: var(--teal); white-space: normal; }
 .culture-card .card-treatment { max-width: calc(100% - 54px); }

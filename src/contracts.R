@@ -65,8 +65,11 @@ destination <- schema_object(list(label = string_field(), vessel_id = id_field, 
     description="Dose is a split denominator, live cells per vessel, or live cells/mL for a suspension destination."),
   dose = positive_field, medium = string_field(),
   treatment = string_field(), location = string_field(),
+  end_treatment_ids = array_field(c(id_field,list(description=paste(
+    "Original ongoing treatment IDs to end at this destination only. The other starts continue.",
+    "On correction, an empty array restores all inherited starts."))),min=0L),
   ongoing = list(type="boolean",description=paste("Keep this destination's initial treatment active until End treatment. Defaults to false.",
-    "Active source treatments continue automatically. A matching initial treatment retains the original start."))),
+    "A matching continuing treatment retains the original start."))),
   c("label","vessel_id","quantity","mode"))
 inherited_destination_fields <- c("medium","location")
 destination$properties <- c(destination$properties,culture_fields,

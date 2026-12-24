@@ -96,6 +96,8 @@ review_branch <- function(kind,ch,group,zone=display_zone()) {
           review_vessels(ch$remaining,group$quantity_unit,group$vessel)))
     return(tagList(source,if (length(successors)) review_grid(successors)))
   }
+  separate <- has_treatment_ends(ch$allocations)
+  starts <- treatment_display(ch$inherited_treatments,zone)
   tagList(
     review_grid(lapply(seq_along(ch$sources),function(i) {
       s <- ch$sources[[i]]
@@ -107,11 +109,12 @@ review_branch <- function(kind,ch,group,zone=display_zone()) {
       review_count(ch$measurement,source=TRUE)),
     div(class="review-section",tags$strong("Destinations"),
         if (!is.null(ch$destination_passage)) tags$span(paste("Destination passage ·",ch$destination_passage))),
-    continued_treatments_ui(ch$inherited_treatments,zone),
+    if (!separate) continued_treatments_ui(starts),
     review_grid(lapply(ch$allocations,function(a) {
       conditions <- destination_conditions(a)
       review_card(a$label,review_vessels(a$quantity,a$unit,a$vessel),
         if (nzchar(conditions)) tags$small(conditions),
+        if (separate) continued_treatments_ui(starts,a$end_treatment_ids),
         review_metrics(allocation_values(a)))
     })))
 }

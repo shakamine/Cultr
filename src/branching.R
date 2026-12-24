@@ -333,14 +333,20 @@ destination_fields <- function(d) d[intersect(names(destination$properties),name
 
 # Keep a repeated initial condition as entered, but continue the source's
 # original start and elapsed time instead of starting it twice.
-deduplicate_initial_treatments <- function(outputs,inherited,previous=NULL) {
-  active <- vapply(inherited,`[[`,"","treatment")
+resolve_passage_treatments <- function(outputs,inherited,previous=NULL) {
+  ids <- vapply(inherited,`[[`,"","id")
+  active_names <- vapply(inherited,`[[`,"","treatment")
   lapply(seq_along(outputs),function(i) {
     d <- outputs[[i]]
+    ends <- unlist(d$end_treatment_ids,use.names=FALSE)
+    if (anyDuplicated(ends) || !all(ends %in% ids))
+      with_input_row(invalid("end_treatment_ids",
+        "Choose each active source treatment only once. Check the selected source groups."),destination=i)
+    d$end_treatment_ids <- if (length(ends)) as.list(sort(ends))
     old <- if (length(previous)) previous[[i]]
     # A later source rename must not clear an untouched destination's start.
     existing <- isTRUE(old$ongoing) && identical(old$treatment,d$treatment)
-    if (!existing && isTRUE(d$ongoing) && d$treatment %in% active) d$ongoing <- NULL
+    if (!existing && isTRUE(d$ongoing) && d$treatment %in% active_names[!ids %in% ends]) d$ongoing <- NULL
     d
   })
 }
@@ -428,7 +434,7 @@ plan_branch <- function(db,op) {
     check_labels(db,op$outputs,eligible,names(versions))
     resolved <- op
     inherited <- passage_treatments(db,sources)
-    resolved$outputs <- deduplicate_initial_treatments(passage_outputs(op$outputs,g),inherited)
+    resolved$outputs <- resolve_passage_treatments(passage_outputs(op$outputs,g),inherited)
     changes <- c(list(sources=sources,destination_passage=passage_for_destination(g)),
                  passage_amounts(db,resolved,sources))
     changes$inherit_treatments <- TRUE

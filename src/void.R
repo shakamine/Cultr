@@ -258,7 +258,7 @@ apply_void <- function(db,context) {
     if (!identical(before,group$current_medium)) impact(group,"Medium",before,group$current_medium)
   } else if (kind %in% c("treat","end_treatment")) {
     ids <- if (kind=="treat") id else unlist(detail$operation$treatment_ids,use.names=FALSE)
-    impacts <- c(impacts,treatment_impacts(db,gid,before,ids))
+    impacts <- c(impacts,treatment_impacts(db,before,ids))
   }
   affected <- union(context$affected,vapply(impacts,`[[`,"","group_id"))
   changed <- setdiff(affected,context$removed_groups)

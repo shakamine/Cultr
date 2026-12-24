@@ -5,6 +5,9 @@ search_plan_rows <- function(db,group_id) {
     SELECT i.id,i.group_label AS label,i.day,i.time,i.kind,i.status,
       i.plan_id,i.plan_name,i.title,i.notes AS note,i.amounts_json AS amounts,i.planned_id,i.group_id,i.group_label,
       p.cell_line_id,l.name AS cell_line,l.clone,i.needs_review,i.completed_at,i.event_id,i.performed_at,
+      coalesce(json_extract(i.amounts_json,'$.treatment'),
+        (SELECT group_concat(json_extract(value,'$.treatment'),', ' ORDER BY key)
+         FROM json_each(i.amounts_json,'$.outputs'))) AS treatment,
       (SELECT group_concat(coalesce(nullif(json_extract(value,'$.label'),''),
                 'Destination ' || (key+1)),', ' ORDER BY key)
        FROM json_each(i.destination_json)) AS destinations

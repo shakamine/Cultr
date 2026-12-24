@@ -142,6 +142,13 @@ test_passage_treatment <- function() {
   shown <- as.character(review_branch("passage",preview$changes,row(source),"UTC"))
   stopifnot(grepl("Continued Shared · Started 2026-03-02 02:00",shown,fixed=TRUE),
             !grepl("Shared (Keep active)",shown,fixed=TRUE),!grepl("Stopped|Once",shown))
+  labels <- treatment_display(preview$changes$inherited_treatments,"UTC",db)
+  history <- as.character(branch_history("passage",preview$changes,"UTC"))
+  for (t in labels) {
+    short <- substr(t$id,1,8)
+    stopifnot(grepl(short,shown,fixed=TRUE),grepl(short,history,fixed=TRUE),
+              grepl(paste("Original",short,sep=" · "),t$started,fixed=TRUE))
+  }
   moved <- api("commit_operation",draft_id=preview$draft_id,request_id=new_id(db))
   left <- moved$children[[1]]$group_id
   right <- moved$children[[2]]$group_id
@@ -222,6 +229,57 @@ test_passage_treatment <- function() {
   stopifnot(identical(active(pooled),c(z,y,x)),identical(active(original),original),!length(active(thaw)))
   commit_void(db,preview_void(db,z))
   stopifnot(identical(active(pooled),c(y,x)),!nrow(query(db,"PRAGMA foreign_key_check")))
+  # End only one original start at transfer. The other destination and the
+  # remaining source keep it, and restarting the same name has a new date.
+  source <- save("register_group",label="Branch source",vessel_id=vessel,cell_line_id=line,
+                 quantity=2L,passage=1L,started_at=at(1))$entity_id
+  x <- start("First")
+  y <- start("Second")
+  transfer <- function(...) draft("passage",group_id=source,harvested=1L,occurred_at=at(3),
+    outputs=list(destination("Restart",treatment="First",ongoing=TRUE,end_treatment_ids=list(...)),
+                 destination("Keep")),freeze=list(label="Spare",vials=1L))
+  reject(transfer(x,x),"only once")
+  reject(transfer(right),"source")
+  preview <- transfer(x)
+  shown <- as.character(review_branch("passage",preview$changes,row(source),"UTC"))
+  stopifnot(grepl("Ended First",shown),grepl("Continued First",shown))
+  moved <- api("commit_operation",draft_id=preview$draft_id,request_id=new_id(db))
+  left <- moved$children[[1]]$group_id
+  right <- moved$children[[2]]$group_id
+  stopifnot(identical(active(left),c(left,y)),identical(active(right),c(y,x)),
+            identical(active(source),c(y,x)),row(left)$ongoing_treatments[[1]]$occurred_at==at(3),
+            identical(treatments()[[left]],"Second · First"),
+            grepl("end_treatment_ids",json(passage_row(export_snapshot(db,left)))))
+  hidden <- api("get_review_snapshot",group_ids=list(left),fields=list(treatment=FALSE))
+  stopifnot(!grepl("end_treatment_ids|First|Second",json(hidden$records)))
+  reject(preview_void(db,x),"Undo End treatment")
+  right_end <- stop_at(right,x)
+  reject(revise(end_treatment_ids=list(x)),"already ends")
+  fix <- function(ids) save("correct",group_id=source,event_id=moved$event_id,field="destinations",
+    destination_changes=list(list(group_id=left,end_treatment_ids=ids)))
+  fix(list(x,y))
+  stopifnot(identical(active(left),left),identical(active(right),y))
+  fix(list())
+  stopifnot(identical(active(left),c(left,y,x)),!nrow(query(db,"PRAGMA foreign_key_check")))
+  # A shared treatment has a second path into a pool. A correction can stop
+  # that start on one input but must not orphan the pool's recorded end.
+  pool <- save("passage",group_id=left,harvested=1L,occurred_at=at(4),
+    additional_pooled_sources=list(list(group_id=right,harvested=1L)),
+    outputs=list(destination("After pool",end_treatment_ids=list(y))))
+  pooled <- pool$children[[1]]$group_id
+  stopifnot(identical(active(pooled),c(left,x)))
+  fix(list(y))
+  reject(revise(end_treatment_ids=list(y)),"already ends")
+  stopifnot(identical(active(pooled),c(left,x)),identical(active(right),y))
+  # Correcting both siblings must report the shared downstream pool once.
+  commit_void(db,preview_void(db,right_end))
+  both <- draft("correct",group_id=source,event_id=moved$event_id,field="destinations",
+    destination_changes=list(list(group_id=left,end_treatment_ids=list(x,y)),
+                             list(group_id=right,end_treatment_ids=list(x))))
+  affected <- vapply(both$changes$impact,`[[`,"","group_id")
+  stopifnot(length(affected)==3L,setequal(affected,c(left,right,pooled)))
+  api("commit_operation",draft_id=both$draft_id,request_id=new_id(db))
+  stopifnot(identical(active(pooled),left),identical(active(right),y))
   cat("PASS: initial and inherited treatments, pooling, independent ends, edits and Void.\n")
 }
 

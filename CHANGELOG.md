@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.4.0-dev · Treatments and plan printing
+
+- Hover over or tap **+N** in Current cultures to see the other active treatments and their ages.
+- Review source treatments in Passage. **End treatment** applies only to the selected destination. Edit the Passage to revise the choice.
+- Plan a Treat or a destination's initial treatment with **Keep active**. **Reuse in Plans** and **As planned** copy these choices. MCP and Ask Cultr can search plans by treatment name.
+- **Checklist** remains the default print format. Passage destinations now have separate rows. Choose **Worksheet** for larger Passage and Freeze blocks with space for handwritten values.
+
 ## 6.3.2 · Current cultures shortcuts and mobile entry
 
 - Saving a record keeps your search and lineage filter without narrowing the list to a group name.

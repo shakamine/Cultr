@@ -140,7 +140,7 @@ test_export_fields <- function() {
   edit(transfer,"instrument",replacement_text="Counter")
   linked(transfer,destinations=list(list(planned_label="Plan A"),list(planned_label="Plan B")),
     amounts=list(harvested=5L,outputs=list(NULL,
-    list(quantity=6L,vessel_id=vessel,mode="ratio",dose=4))))
+    list(quantity=6L,vessel_id=vessel,mode="ratio",dose=4,treatment="PlannedDrug",ongoing=TRUE))))
   rows <- snapshot(all_on,c(root,branch))
   passage <- find(rows,transfer)
   allocation <- passage$destinations[[1]]
@@ -155,7 +155,8 @@ test_export_fields <- function() {
     passage$measurement$concentration_unit=="cells/mL",passage$harvested==2L,
     passage$linked_plan$destinations[[2]]$label=="Plan B",intended$harvested==5L,
     is.null(intended$outputs[[1]]),intended$outputs[[2]]$quantity==6L,
-    intended$outputs[[2]]$quantity_unit=="dish")
+    intended$outputs[[2]]$quantity_unit=="dish",intended$outputs[[2]]$treatment=="PlannedDrug",
+    isTRUE(intended$outputs[[2]]$ongoing))
   opts <- all_on
   opts$storage <- opts$treatment <- FALSE
   stopifnot(!grepl("Shelf|Drug|Hidden|location|treatment",json(snapshot(opts,branch))))

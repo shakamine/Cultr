@@ -26,7 +26,7 @@ test_plan_amounts <- function() {
   version <- change_version(db)
   quantities <- list(harvested=2L,outputs=list(NULL,
     list(quantity=3L,vessel_id=vessel,mode="ratio",dose=2.5),
-    list(mode="live_cells",dose=123456L)))
+    list(mode="live_cells",dose=123456L,treatment="Test",ongoing=TRUE)))
   dest <- lapply(1:3,function(i) list(planned_label=paste("Future",i)))
   first <- create("passage",quantities,destinations=dest,group_id=groups[[1]])
   snapshot <- decode(json(plan_snapshot(db,"America/New_York")))
@@ -117,6 +117,19 @@ test_plan_amounts <- function() {
     identical(tabs(1:50,paste0("X",1:50),"X50"),50L))
   reject(tabs(1:50,paste0("X",1:50),"A"),"50 destinations","Destination")
   stopifnot(change_version(db)==version,nrow(query(db,"PRAGMA foreign_key_check"))==0L)
+  proposed <- list(treatment="Paired marker",ongoing=TRUE)
+  treatment <- create("treat",proposed,group_id=groups[[1]])
+  stopifnot(identical(item(treatment)$amounts,proposed))
+  passage <- create("passage",list(outputs=list(NULL,proposed)),group_id=groups[[1]],
+                    destinations=list(list(planned_label="Next A"),list(planned_label="Next B")))
+  search <- function(term) dispatch_read_tool(db,"search_records",object(
+    domain="plans",search=term,fields=list("id","treatment")))$records
+  matches <- search("RED mark")
+  stopifnot(setequal(vapply(matches,`[[`,"","id"),c(treatment,passage)),
+            all(vapply(matches,`[[`,"","treatment")==proposed$treatment),
+            !length(search("ongoing")))
+  reject(create("treat",list(ongoing=TRUE),group_id=groups[[1]]),"Keep active")
+  reject(create("passage",list(outputs=list(list(ongoing=TRUE))),group_id=groups[[1]]),"Keep active")
   cat("PASS: optional plan quantities, validation, routing, revision checks and audit.\n")
 }
 

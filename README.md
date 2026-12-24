@@ -12,7 +12,7 @@ Cultr is a cell culture logbook and planner for small labs. Record observations,
 - **Lightweight and easy to use** — Record observations and feeds for several groups in one save. Cultr runs in R Shiny and stores the logbook in a single SQLite database.
 - **Desktop and mobile** — Open the same logbook in a PC or phone browser. Record work from the grid or list, check History and update plans on either device.
 - **Lineage and growth comparison** — Trace ancestors on a timeline or family tree. Compare confluence or cell density across runs. For **suspension cultures (beta)**, compare live cells per mL or total live cells.
-- **Culture planning** — Reuse selected records from History or Compare. Set Day 0, preview the dates on your calendar, print a checklist and link results to planned work.
+- **Culture planning** — Reuse records from History or Compare, set Day 0 and preview the calendar. Print a checklist or a worksheet with space for measurements, then link results to the plan.
 - **[AI integration](#ai-integration)** — **Ask Cultr (beta)** answers questions about records and app features with links to History or Help. The built-in MCP server also works with Codex.
 - **[Flexible deployment](#setup)** — Run Cultr directly in R, on Shiny Server or with **Docker (beta)**.
 

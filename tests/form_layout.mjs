@@ -322,6 +322,11 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('#destination_tabs a[data-value="2"]');
   assert.equal(await inputValue('dest_2_label'), 'Draft dish');
   await fill('dest_2_label','Second dish');
+  for (const index of [2,1]) {
+    await tap('#destination_tabs a[data-value="'+index+'"]');
+    await fill('dest_'+index+'_treatment','Paired marker');
+    await click('dest_'+index+'_ongoing');
+  }
   await openPreview();
   await until(contains('#record-review','Second dish'), 'updated destination in fresh preview');
   await tap('#commit');
@@ -372,6 +377,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await page.locator('#pool_counts .quantity-max').innerText(),'Max 4');
   assert.equal(await page.locator('#pool_counts input').getAttribute('max'),'4');
   const pooled = await page.locator('#pool_counts input').getAttribute('id');
+  const carry = page.locator('#dest_1_end_treatment_ids');
+  assert.doesNotMatch(await carry.textContent(),/First plates/);
   await tap('#pool_counts .quantity-max');
   await tap('#harvested-limit');
   assert.equal(await inputValue(pooled),'4');
@@ -380,9 +387,17 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
     await fill(pooled,value);
     await selectSource('Second dish');
     await until('document.querySelectorAll("#pool_counts input").length === 2','add a second source');
+    const labels = await carry.locator('button').evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label')));
+    assert.equal(labels.length,2);
+    for (const source of ['First plates','Second dish']) {
+      const label = labels.find(s=>s.includes(source));
+      assert.match(label,/Paired marker.*[0-9a-f]{8}$/);
+      assert.ok((await carry.textContent()).includes(label.slice(-8)));
+    }
     assert.equal(await inputValue(pooled),value);
     await selectSource('Second dish','removeItem');
     await until('document.querySelectorAll("#pool_counts input").length === 1','remove the second source');
+    assert.doesNotMatch(await carry.textContent(),/First plates|Second dish/);
     assert.equal(await inputValue(pooled),value);
   }
   await tap('.modal-footer [data-dismiss="modal"]');
@@ -455,7 +470,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   // Preview immediately without waiting for the asynchronous label check.
   await tap('[data-reuse-label]');
   await openPreview();
-  const destination = page.locator('#record-review .review-section + .review-grid .review-card');
+  const destination = page.locator('#record-review .review-section ~ .review-grid .review-card');
+  await until(contains('#record-review','Paired marker'),'inherited treatment before destination cards');
   assert.equal(await destination.locator('.review-card-head strong').innerText(),'Second dish');
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
   await until(contains('#record-review','9.09E3'), 'rounded density');
@@ -585,7 +601,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await openPreview();
   const renamedSource = page.locator('#record-review .review-card').filter({hasText:'G01 → G02'});
   assert.equal(await renamedSource.locator('dt:text-is("Still in culture") + dd').innerText(),'3');
-  const seeded = page.locator('#record-review .review-section + .review-grid .review-card');
+  const seeded = page.locator('#record-review .review-section ~ .review-grid .review-card');
   assert.equal(await seeded.locator('.review-card-head strong').innerText(),'G01');
   assert.match(await seeded.locator('.review-card-head').innerText(),/2 × Example 10 cm dish/);
   await tap('#commit');

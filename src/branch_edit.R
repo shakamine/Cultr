@@ -88,9 +88,10 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       length(ids)!=length(op$outputs) || anyNA(ids) || anyDuplicated(ids))
     invalid("outputs","The destination list changed. Reopen the record.")
   index <- match(ids,old_ids)
-  if (isTRUE(detail$changes$inherit_treatments)) {
-    inherited <- passage_treatments(db,detail$changes$sources,target$pos)
-    op$outputs <- deduplicate_initial_treatments(op$outputs,inherited,before[index])
+  if (passage) {
+    inherited <- if (isTRUE(detail$changes$inherit_treatments))
+      passage_treatments(db,detail$changes$sources,target$pos) else list()
+    op$outputs <- resolve_passage_treatments(op$outputs,inherited,before[index])
   }
   previous <- branch_row_values(old_ids,before)
   replacement <- branch_row_values(ids,op$outputs)
@@ -121,7 +122,8 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
       invalid("outputs","Keep the destination that inherited the original label. Use Regroup for a new name.")
   }
   changed <- is.na(index)
-  active_before <- list()
+  treatment_groups <- affected_starts <- character()
+  added_end <- FALSE
   for (i in which(!is.na(index))) {
     old <- before[[index[i]]]
     out <- op$outputs[[i]]
@@ -131,12 +133,21 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     if (changed[i] || !identical(old$vessel_id,out$vessel_id))
       check_destination_removal(db,ids[i],event,retained=TRUE)
     renamed <- isTRUE(old$ongoing) && isTRUE(out$ongoing) && !identical(old$treatment,out$treatment)
-    if (renamed || isTRUE(old$ongoing)!=isTRUE(out$ongoing)) {
-      if (!isTRUE(out$ongoing)) with_input_row(check_treatment_removal(db,ids[i],"treatment"),destination=i)
-      active_before[[ids[i]]] <- branch_treatments(db,ids[i])
+    if (renamed || isTRUE(old$ongoing)!=isTRUE(out$ongoing) ||
+        !identical(old$end_treatment_ids,out$end_treatment_ids)) {
+      if (isTRUE(old$ongoing) && !isTRUE(out$ongoing))
+        with_input_row(check_treatment_removal(db,ids[i],"treatment"),destination=i)
+      treatment_groups <- c(treatment_groups,ids[i])
+      ends <- unlist(out$end_treatment_ids)
+      previous_ends <- unlist(old$end_treatment_ids)
+      added_end <- added_end || any(!ends %in% previous_ends)
+      affected_starts <- c(affected_starts,ids[i],previous_ends,ends)
       if (renamed) impacts <- c(impacts,end_treatment_impacts(db,ids[i],old$treatment,out$treatment))
     }
   }
+  # Edited siblings may be pooled later. Capture their combined descendants
+  # before writing so each group has one complete before/after comparison.
+  if (length(treatment_groups)) active_before <- branch_treatments(db,treatment_groups)
   # A Split template needs the first original child, which may be removed.
   if (length(additions)) template <- branch_edit_template(db,detail)
   for (row in removals) remove_destination(db,row$group_id,event)
@@ -231,8 +242,10 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
     list(group_id=ids[i],label=out$label,quantity=out$quantity)
   })
   write_detail(db,event,detail)
-  for (id in names(active_before))
-    impacts <- c(impacts,treatment_impacts(db,id,active_before[[id]],id))
+  if (length(treatment_groups)) {
+    if (added_end) check_branch_ends(db,active_before)
+    impacts <- c(impacts,treatment_impacts(db,active_before,unique(affected_starts)))
+  }
   if (length(impacts)) fields[[1]]$impact <- impacts
   list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
        measurement=ch$measurement,allocations=ch$allocations,

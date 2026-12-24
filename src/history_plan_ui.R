@@ -22,7 +22,7 @@ history_plan_checkbox <- function(e,zone) {
 history_plan_options <- function(prefix,options=NULL) {
   div(class="history-plan-options",role="group",`aria-label`="Copy options",
     tags$strong("Copy"),
-    checkboxInput(paste0(prefix,"amounts"),"Quantities",options$amounts %||% TRUE),
+    checkboxInput(paste0(prefix,"amounts"),"Quantities and treatments",options$amounts %||% TRUE),
     checkboxInput(paste0(prefix,"time"),"Time",isTRUE(options$time)),
     checkboxInput(paste0(prefix,"notes"),"Notes",isTRUE(options$notes)))
 }

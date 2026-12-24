@@ -76,6 +76,13 @@ treatment_link_sql <- "(r.relation='split' OR (r.relation='passage' AND EXISTS (
     SELECT 1 FROM event_details d WHERE d.event_id=r.event_id
       AND json_extract(d.detail_json,'$.changes.inherit_treatments')=1)))"
 
+# Destination edits can reorder children. Resolve their current positions by ID.
+passage_stops_sql <- "SELECT a.child_id AS gid,ids.value AS id,e.rowid AS pos,e.id AS event_id
+    FROM allocations a JOIN ordered_events e ON e.id=a.event_id
+    JOIN event_details d ON d.event_id=e.id
+    JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id
+    JOIN json_each(d.detail_json,'$.operation.outputs[' || child.key || '].end_treatment_ids') ids"
+
 # Trace the requested groups back to their sources, then carry each original
 # start forward only over transfers that preceded its end on that branch.
 # UNION merges a shared start when split branches are pooled again.
@@ -99,8 +106,10 @@ treatment_arrivals_sql <- function(roots) paste0("WITH RECURSIVE paths(gid,child
     JOIN json_each(d.detail_json,'$.children') child ON json_extract(child.value,'$.group_id')=a.child_id
     WHERE a.child_id IN (SELECT gid FROM paths)
       AND json_extract(d.detail_json,'$.operation.outputs[' || child.key || '].ongoing')=1
-  ), stops(gid,id,pos) AS (
-    SELECT t.gid,ids.value,t.pos FROM treatments t JOIN json_each(t.detail_json,'$.operation.treatment_ids') ids
+  ), stops(gid,id,pos,event_id) AS (
+    SELECT t.gid,ids.value,t.pos,t.id FROM treatments t JOIN json_each(t.detail_json,'$.operation.treatment_ids') ids
+    UNION ALL
+    SELECT gid,id,pos,event_id FROM (",passage_stops_sql,") WHERE gid IN (SELECT gid FROM paths)
   ), arrivals(gid,id,pos) AS (
     SELECT gid,id,pos FROM starts
     UNION
@@ -111,26 +120,44 @@ treatment_arrivals_sql <- function(roots) paste0("WITH RECURSIVE paths(gid,child
 
 ongoing_entries <- function(db,ids,before=NULL) {
   sql <- paste(treatment_arrivals_sql("SELECT value,NULL,? FROM json_each(?)"),"
-  SELECT a.gid AS group_id,s.id,s.treatment,s.occurred_at
+  SELECT a.gid AS group_id,s.id,s.treatment,s.occurred_at,g.label AS origin
   FROM arrivals a JOIN starts s ON s.id=a.id JOIN paths p ON p.gid=a.gid
+  JOIN culture_groups g ON g.id=s.gid
   WHERE p.child IS NULL AND (p.cutoff IS NULL OR a.pos<p.cutoff) AND NOT EXISTS (
     SELECT 1 FROM stops z WHERE z.gid=a.gid AND z.id=a.id AND (p.cutoff IS NULL OR z.pos<p.cutoff))
   ORDER BY s.sort_at DESC,s.pos DESC,s.id")
   query(db,sql,before,json(as.list(ids)))
 }
 
-# All destinations of a Passage receive the same starts. Read the arrivals
-# before any destination-local starts or stops, once per original start ID.
-passage_inheritance <- function(db,event_ids) {
+# History lists all arriving starts, including those ended at the transfer.
+# Compare needs only the starts that actually continued in the seed group.
+passage_inheritance <- function(db,event_ids,by_child=FALSE) {
   if (!length(event_ids)) return(list())
   roots <- "SELECT child_id,NULL,NULL FROM allocations WHERE event_id IN (SELECT value FROM json_each(?))"
   rows <- query(db,paste(treatment_arrivals_sql(roots),"
-    SELECT DISTINCT d.event_id,s.id,s.treatment,s.occurred_at
+    SELECT DISTINCT ",if (by_child) "d.child_id" else "d.event_id"," AS owner,s.id,s.treatment,s.occurred_at
     FROM arrivals a JOIN starts s ON s.id=a.id JOIN paths p ON p.gid=a.gid
     JOIN allocations d ON d.child_id=a.gid
-    WHERE p.child IS NULL AND s.gid!=a.gid
+    WHERE p.child IS NULL AND s.gid!=a.gid",
+    if (by_child) "AND NOT EXISTS (SELECT 1 FROM stops z
+      WHERE z.gid=a.gid AND z.id=a.id AND z.event_id=d.event_id)","
     ORDER BY s.sort_at DESC,s.pos DESC,s.id"),json(as.list(unique(event_ids))))
-  split(records(rows[c("id","treatment","occurred_at")]),rows$event_id)
+  split(records(rows[c("id","treatment","occurred_at")]),rows$owner)
+}
+
+# An edit can cut off a later End treatment. Check the resulting paths, as
+# another pooled source may still supply the very same original start.
+check_branch_ends <- function(db,groups) {
+  conflict <- query(db,paste(treatment_arrivals_sql("SELECT value,NULL,NULL FROM json_each(?)"),"
+    SELECT g.label,e.occurred_at FROM stops z JOIN culture_groups g ON g.id=z.gid
+    JOIN ordered_events e ON e.id=z.event_id
+    WHERE z.gid IN (SELECT gid FROM paths WHERE child IS NULL)
+    AND (NOT EXISTS (SELECT 1 FROM arrivals a WHERE a.gid=z.gid AND a.id=z.id)
+         OR EXISTS (SELECT 1 FROM stops prev WHERE prev.gid=z.gid AND prev.id=z.id AND prev.pos<z.pos))
+    LIMIT 1"),json(lapply(groups,`[[`,"id")))
+  if (nrow(conflict)) invalid("end_treatment_ids",
+    sprintf('This treatment already ends in "%s" on %s. Correct that record first.',
+      conflict$label,local_time(conflict$occurred_at,display_zone())))
 }
 
 passage_treatments <- function(db,sources,before=NULL) {
@@ -461,15 +488,21 @@ treatment_starts <- function(db,ids) {
 }
 
 treatment_ends <- function(db,id) {
-  query(db,"SELECT e.id,e.group_id,'end_treatment' AS kind,e.occurred_at,e.sort_at,g.label
-    FROM ordered_events e JOIN culture_groups g ON g.id=e.group_id
-    JOIN event_details d ON d.event_id=e.id
-    JOIN json_each(d.detail_json,'$.operation.treatment_ids') ids
-    WHERE e.kind='treat' AND ids.value=? ORDER BY e.sort_at,e.rowid",id)
+  query(db,paste("WITH ends AS (
+    SELECT e.group_id AS gid,ids.value AS id,e.rowid AS pos,e.id AS event_id
+    FROM ordered_events e JOIN event_details d ON d.event_id=e.id
+    JOIN json_each(d.detail_json,'$.operation.treatment_ids') ids WHERE e.kind='treat'
+    UNION ALL",passage_stops_sql,")
+    SELECT e.id,g.id AS group_id,CASE e.kind WHEN 'passage' THEN 'passage' ELSE 'end_treatment' END AS kind,
+      e.occurred_at,e.sort_at,g.label FROM ends z JOIN ordered_events e ON e.id=z.event_id
+      JOIN culture_groups g ON g.id=z.gid WHERE z.id=? ORDER BY e.sort_at,e.rowid"),id)
 }
 
 check_treatment_removal <- function(db,id,field) {
   ends <- treatment_ends(db,id)
+  if (nrow(ends) && ends$kind[1]=="passage")
+    invalid(field,sprintf('Undo End treatment in the Passage to "%s" (%s) first.',
+      ends$label[1],local_time(ends$occurred_at[1],display_zone())))
   if (nrow(ends))
     invalid(field,sprintf('Void End treatment for "%s" (%s) before removing this ongoing treatment.',
       ends$label[1],local_time(ends$occurred_at[1],display_zone())))

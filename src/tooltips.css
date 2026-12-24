@@ -1,4 +1,5 @@
 #cultr_tooltip {
+  white-space: pre-line;
   position: fixed;
   z-index: 1100;
   pointer-events: none;

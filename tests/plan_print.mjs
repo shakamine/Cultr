@@ -31,8 +31,9 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
         sheet.querySelector('.pp-number').textContent===(i+1)+' / '+sheets.length;
     })),paper+' page contents');
     const directory = process.env.CULTR_SCREENSHOTS;
+    const format = await value('#pp-format');
     const bytes = await page.pdf({preferCSSPageSize:true,printBackground:true,
-      path:directory ? join(directory,'plan-print-'+paper+'.pdf') : undefined});
+      path:directory ? join(directory,'plan-print-'+format+'-'+paper+'.pdf') : undefined});
     // Chromium emits plain-text page dictionaries even when the content streams are compressed.
     const raw = bytes.toString('latin1');
     assert.equal(raw.match(/\/Type\s*\/Page\b/g)?.length,count,paper+' page count');
@@ -73,6 +74,8 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   await set(row(5,'kind'),'passage');
   await set(row(5,'time'),'16:30');
   await set(row(5,'destination_label'),'Future G02');
+  await tap('.pe-row:nth-child(5) .pe-add-output');
+  await tap('.pe-row:nth-child(5) .pe-add-output');
   await task(6,'Later review',later);
   await task(7,'Undated','');
   await set(row(7,'group'),'');
@@ -113,12 +116,23 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   await tap('[data-plan-print=today]');
   await ids([morning,other,passage,any]);
   assert.equal(await value('#pp-scope'),'today');
+  assert.equal(await value('#pp-format'),'checklist');
   assert.equal(await value('#pp-paper'),'Letter');
   assert.deepEqual(await page.evaluate(()=>['pp-names','pp-notes','pp-completed'].map(id=>document.getElementById(id).checked)),
     [false,true,false]);
   const text = await contents();
   for (const term of [title,notes,'09:15','G01','Future G02','Passage']) assert.ok(text.includes(term),term);
   assert.ok(!text.includes(name));
+  const unnamed = rows.locator('.pp-unknown:has(.pp-blank) strong');
+  assert.deepEqual(await unnamed.allTextContents(),['Destination 2','Destination 3']);
+  await set('#pp-format','worksheet');
+  await ids([morning,other,passage,any]);
+  assert.deepEqual(await unnamed.allTextContents(),['Destination 2','Destination 3']);
+  assert.equal(await page.locator('#pp-notes').isVisible(),false);
+  assert.ok(!(await contents()).includes(notes));
+  assert.ok((await contents()).includes('Concentration'));
+  await set('#pp-format','checklist');
+  assert.ok((await contents()).includes(notes));
   assert.equal(await page.locator('#pp-print').isDisabled(),false);
   await layout(320,720);
   await layout(1366,900);
@@ -149,6 +163,9 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   assert.equal(new Set(await rowIds()).size,17);
   await pdf('Letter',612,792);
   await pdf('A4',595,842);
+  await set('#pp-format','worksheet');
+  await pdf('A4',595,842);
+  await pdf('Letter',612,792);
   await click('pp-close');
 
   // Invoking Print on a plan with a duplicate name still targets one plan only.

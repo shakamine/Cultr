@@ -20,6 +20,7 @@ export_linked_plans <- function(db, ids, fields) {
   vessels <- stats::setNames(records(refs),refs$id)
   amounts <- function(a,keys) {
     if (is.null(a)) return(NULL)
+    if (!fields$treatment) keys <- setdiff(keys,c("treatment","ongoing"))
     out <- export_scalars(a,keys)
     if (!is.null(out$vessel_id)) out <- c(out,export_scalars(vessels[[out$vessel_id]],
       c("vessel","quantity_unit")))
@@ -72,7 +73,11 @@ export_correction <- function(ch, events, group_ids, fields, destination_rows=NU
   if (field=="destinations") {
     keep <- c("group_id","label","vessel_id","quantity","mode","dose","medium",names(culture_fields),
               if (fields$storage) "location",if (fields$treatment) c("treatment","ongoing"))
-    visible <- function(rows) lapply(Filter(function(x) x$group_id %in% group_ids,rows),export_scalars,keys=keep)
+    visible <- function(rows) lapply(Filter(function(x) x$group_id %in% group_ids,rows),function(x) {
+      result <- export_scalars(x,keep)
+      if (fields$treatment) result$end_treatment_ids <- x$end_treatment_ids
+      result
+    })
     out$previous <- visible(ch$previous)
     out$replacement <- visible(ch$replacement)
     if (identical(out$previous,out$replacement)) return(NULL)
@@ -155,6 +160,7 @@ export_transfer <- function(e, groups, group_ids, fields) {
     }
     a <- ch$allocations[[i]]
     if (fields$treatment && isTRUE(a$ongoing)) dest$ongoing <- TRUE
+    if (fields$treatment) dest$end_treatment_ids <- a$end_treatment_ids
     amounts <- export_scalars(a,c("mode","dose","fraction_per_unit","ml_per_unit","live_per_unit","live_per_cm2"))
     if (identical(a$culture_mode,"suspension")) amounts$live_per_ml <- allocation_density(a)
     if (!is.null(a$dose)) amounts$live_basis <- if (a$mode=="ratio") "from_count" else "target"
@@ -265,7 +271,7 @@ export_field_definitions <- function() list(
   medium="Initial medium at registration, thaw or seeding, or medium recorded at a feed. An unknown feed medium does not replace the last known one.",
   washed="Whether a wash was recorded with this feed.",
   treatment="Initial condition or dated treatment. For ongoing entries, treatment_ids on end_treatment references the Passage destination group ID or the Treat event ID. Repeated entries are distinct.",
-  inherited_treatments="Ongoing treatments carried into each Passage destination. Each id and occurred_at refer to the original start, which may precede the selected history.",
+  inherited_treatments="Source treatments continue except for each destination's end_treatment_ids. Each id and occurred_at refer to the original start, which may precede the selected history.",
   confluence_pct="Confluence as a percentage from 0 to 100. A freeze can record confluence with well equivalents.",
   culture_mode="Adherent or suspension at group setup. The stock_culture_mode field records the mode at Freeze.",
   live_cells_ml="Live cells per mL. An observation is independent of a transfer counter reading.",

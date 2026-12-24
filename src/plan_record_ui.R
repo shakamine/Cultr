@@ -30,10 +30,10 @@ plan_record_bar <- function(db,f,scheduled) {
           tags$strong(labels[[1]]),
           # Keep the same Shiny value and revision check as the multi-item picker.
           tags$input(id="planned_choice",type="text",hidden=NA,readonly=NA,value=keys[[1]])
-        ) else selectInput("planned_choice","Planned quantities",choices=stats::setNames(keys,labels),
+        ) else selectInput("planned_choice","Planned entries",choices=stats::setNames(keys,labels),
                            selected=keys[1],selectize=FALSE,width="100%"),
         tags$span(class="plan-transfer-summary")),
-    actionButton("use_planned","As planned",title="Copy the planned quantities into this record"))
+    actionButton("use_planned","As planned",title="Copy planned entries into this record"))
 }
 
 record_amount_item <- function(db,key,f) {
@@ -42,8 +42,8 @@ record_amount_item <- function(db,key,f) {
   if (length(parts)!=2L) invalid("Schedule","Reopen the schedule item.")
   i <- plan_item(db,parts[1])
   plan_validate_revision(i,as.integer(parts[2]))
-  if (i$status!="pending") invalid("Schedule","Only pending items can supply planned quantities. Reopen the record to choose another item.")
-  if (is.null(i$amounts)) invalid("Schedule","This item has no planned quantities. Enter the quantities in the record.")
+  if (i$status!="pending") invalid("Schedule","Only pending items can supply planned entries. Reopen the record to choose another item.")
+  if (is.null(i$amounts)) invalid("Schedule","This item has no planned entries to copy.")
   if (!is.null(i$planned_id) || (i$kind!=f$kind && !(isTRUE(f$freeze_plan) && i$kind=="freeze")) ||
       !identical(i$group_id,f$group$id))
     invalid("Schedule","The scheduled operation or group differs from this record. Reopen the record to choose a matching item.")
@@ -89,6 +89,12 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
   choice <- function(key,value) {
     if (!is.null(value)) updateSelectInput(session,key,selected=value)
   }
+  treatment <- function(values,prefix="") {
+    if (is.null(values$treatment)) return()
+    updateTextInput(session,paste0(prefix,"treatment"),value=values$treatment)
+    updateCheckboxInput(session,paste0(prefix,"ongoing"),value=isTRUE(values$ongoing))
+  }
+  treatment(a)
   if (item$kind=="split_group") {
     if (!length(ids)) add_destination(NULL,a)
     else number(paste0("dest_",ids[1],"_quantity"),a$quantity)
@@ -110,6 +116,7 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
       next
     }
     prefix <- paste0("dest_",ids[j],"_")
+    treatment(out,prefix)
     if (!is.null(label) && blank(input[[paste0(prefix,"label")]]))
       updateTextInput(session,paste0(prefix,"label"),value=label)
     number(paste0(prefix,"quantity"),out$quantity)

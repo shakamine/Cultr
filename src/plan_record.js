@@ -1,8 +1,9 @@
 // Format the stored entries for the schedule, printout and record form. Never
 // fill in an omitted value from a record form's initial values.
-window.cultrAmountText = (item,data)=>{
+window.cultrPlannedTreatment = a=>a?.treatment ? a.treatment+(a.ongoing?' (Keep active)':'') : '';
+window.cultrAmountParts = (item,data)=>{
   const a=item.amounts;
-  if (!a) return '';
+  if (!a) return [];
   const vessel=id=>data.vessels.find(v=>v.id===id);
   const source=data.groups.find(g=>g.id===item.group_id);
   const count=window.cultrCounts.format;
@@ -13,10 +14,11 @@ window.cultrAmountText = (item,data)=>{
     return q.quantity?units(q.quantity,unit):'';
   };
   const parts=[];
-  if (a.harvested) parts.push(units(a.harvested,source?.unit)+' harvested');
+  if (a.treatment) parts.push(window.cultrPlannedTreatment(a));
+  if (a.harvested) parts.push('Harvest '+units(a.harvested,source?.unit));
   if (a.quantity || a.vessel_id) {
-    const prefix=item.kind==='split_group'?'First group · ':'';
-    parts.push(prefix+target(a,source?.unit)+(item.kind==='freeze'?' harvested':''));
+    const prefix=item.kind==='split_group'?'First group ':item.kind==='freeze'?'Harvest ':'';
+    parts.push(prefix+target(a,source?.unit));
   }
   if (a.vials) parts.push(units(a.vials,'vial'));
   if (a.cells_per_vial) parts.push(count(a.cells_per_vial)+' cells/vial');
@@ -30,6 +32,7 @@ window.cultrAmountText = (item,data)=>{
     const name=dest?.label || dest?.planned_label || dest?.display_label || data.planned.find(g=>g.id===dest?.planned_id)?.label;
     const unit=vessel(q.vessel_id)?.unit || 'vessel';
     const values=[target(q)];
+    if (q.treatment) values.push(window.cultrPlannedTreatment(q));
     if (q.mode==='ratio') values.push(q.dose==null?'Split ratio':'1:'+q.dose);
     if (q.mode==='live_cells' || q.mode==='live_cells_ml') {
       const per=q.mode==='live_cells_ml'?'mL':unit;
@@ -37,5 +40,6 @@ window.cultrAmountText = (item,data)=>{
     }
     parts.push([name || 'Destination '+(j+1),...values].filter(Boolean).join(' · '));
   }
-  return parts.join(' · ');
+  return parts;
 };
+window.cultrAmountText = (item,data)=>window.cultrAmountParts(item,data).join(' · ');
