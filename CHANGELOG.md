@@ -11,6 +11,9 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 - Choose **New plan** from a group's **…** menu or its detail page to open **New schedule** with that group selected.
 - Press **Enter** or **Next** in Passage, Freeze and Thaw to move from concentration to viability and total volume. Finishing the last field leaves the form open.
 - On phones, **Observe / Feed** keeps the group tabs and uses less space for the date and save controls.
+- Editing a model ID on a restricted AI connection keeps its profile assignments and the shared default.
+- Registering a group from Cultures opens its details even when **As planned** copies quantities and the current filter hides the new group.
+- Culture lists and Passage load fewer records. **Observe / Feed** clears expired drafts once per batch.
 
 ## 6.3.1 · Allowed AI models
 

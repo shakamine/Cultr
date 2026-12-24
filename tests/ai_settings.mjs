@@ -120,6 +120,7 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
     return row.getAttribute('data-id');
   }
   const slow = await model('Delayed','local','slow');
+  assert.ok(await profiles.first().locator(`.ai-primary option[value="${slow}"]`).isEnabled());
   const busy = await model('Busy','local','busy','low');
   const good = await model('Remote','cloud','good','high');
   const fast = await model('Local','local','fast');
@@ -290,6 +291,20 @@ await runBrowser(base,'ai-settings',async ({page,screenshot}) => {
   await page.click('#ai_search');
   await status('Try None or Default');
   assert.doesNotMatch(await page.innerText('#ai_message'),/Synthetic provider error/);
+
+  // An incomplete model ID must not detach the shared profile while typing.
+  const primaryId = page.locator(`#ai_models [data-id="${busy}"] .ai-model-id`);
+  await primaryId.fill('');
+  await primaryId.pressSequentially('sl');
+  assert.ok(await profiles.first().locator('.ai-primary option:checked').isDisabled());
+  await primaryId.pressSequentially('ow');
+  await save(page);
+  await page.reload();
+  await settings(page);
+  assert.equal(await primaryId.inputValue(),'slow');
+  assert.equal(await profiles.first().locator('.ai-primary').inputValue(),busy);
+  assert.equal(await profiles.first().locator('.ai-fallback').inputValue(),good);
+  assert.equal(await page.inputValue('#ai_default'),quick);
 
   // A user can remove the last shared model and start over.
   const remove = page.locator('#ai_models .ai-remove');

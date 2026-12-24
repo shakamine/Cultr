@@ -429,7 +429,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   groups <- reactive({
     if (inventory() == "frozen") return(list())
     version()
-    a <- list(limit = 21L, offset = page(), status = inventory(),sort=inventory_sort())
+    a <- list(limit = 20L, offset = page(), status = inventory(),sort=inventory_sort())
     # A pasted spreadsheet row is a filter. Keep stored fields strictly validated.
     search <- normalize_text(gsub(single_line_separators, " ", input$search %||% ""))
     if (!is.na(search) && nzchar(search)) a$search <- substr(search, 1, 120)
@@ -444,7 +444,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     result <- list_cultures(db,a,show_archived=isTRUE(input$show_archived),prior_ids=isolate(order()),
       group_by_lineage=grouped(),origin_id=origin_filter())
     if (a$status=="ended")
-      result$outcomes <- ended_outcomes(db,vapply(head(result$cultures,20L),`[[`,"","id"))
+      result$outcomes <- ended_outcomes(db,vapply(result$cultures,`[[`,"","id"))
     else result$cultures <- inventory_seeding(db,result$cultures)
     order(result$flat_order %||% result$order)
     result
@@ -454,7 +454,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(ended_months(),{
     updateSelectInput(session,"ended_month",choices=ended_months(),selected=groups()$month)
   })
-  visible <- reactive(if (ended_chart()) groups()$cultures else head(groups()$cultures,20L))
+  visible <- reactive(groups()$cultures)
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
   show_saved_group <- function(id,status="active") {
     saved_group(list(id=id,status=status))
@@ -587,8 +587,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       footer=modalButton("Close")))
   })
   output$culture_pages <- renderUI({
-    if (!ended_chart())
-      page_controls("groups",page(),length(if (inventory()=="frozen") stocks() else groups()$cultures)>20L)
+    if (ended_chart()) return(NULL)
+    more <- if (inventory()=="frozen") length(stocks())>20L else length(groups()$order)>page()+20L
+    page_controls("groups",page(),more)
   })
   output$voided_groups <- renderUI({
     if (inventory()!="ended") return(NULL)
@@ -1023,16 +1024,16 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (!identical(current,destinations[[i]]$label)) destinations[[i]]$current_label <- current
       }
     }
-    vessels <- NULL
+    vessels <- media <- NULL
     if (kind=="passage") {
       vessels <- reference_vessels(db)
       if (!length(vessels)) {
         info("Register a destination vessel under Reference data first.")
         return()
       }
+      media <- media_by_line(db,row$cell_line_id)
     }
-    pool_ids(character())
-    pool_options(list())
+    parents <- list()
     if (kind=="passage" && editing) {
       original <- branch_edit_template(db,target$detail)
       row$medium <- original$current_medium
@@ -1045,14 +1046,13 @@ mount_workspace <- function(input, output, session, db, zone) {
              max_quantity=s$harvested+parent$quantity,treatment=parent$treatment,
              quantity_unit=row$quantity_unit,harvested=s$harvested)
       })
-      pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
-      pool_ids(names(pool_options()))
     } else if (kind=="passage") {
-      parents <- list_cultures(db,list(limit=-1L))$cultures
-      parents <- Filter(function(x) x$id!=row$id,parents)
-      pool_options(stats::setNames(parents,vapply(parents,`[[`,"","id")))
+      parents <- passage_pool_candidates(db,row$id)
     }
-    begin_form(kind,row,vessels=vessels,continued=!is.null(draft),
+    parent_ids <- vapply(parents,`[[`,"","id")
+    pool_options(stats::setNames(parents,parent_ids))
+    pool_ids(if (editing) parent_ids else character())
+    begin_form(kind,row,vessels=vessels,media=media,continued=!is.null(draft),
                target=target,event_id=target$id,version=if (editing) change_version(db),
                destination_ids=destination_ids,renamed_ids=renamed_ids)
     initial <- if (kind=="passage") max(1L,length(destinations)) else length(destinations)
@@ -1096,7 +1096,7 @@ mount_workspace <- function(input, output, session, db, zone) {
         tags$button(type="button",`data-passage-step`="seeding",`aria-controls`="seeding_section",
                     `aria-pressed`="false","Seeding")),
       div(class="passage-columns",collect,destination_editor(vessels,row,destinations,editing,
-          media_by_line(db,row$cell_line_id),op$freeze,recent_freezing_media(db,row$cell_line_id),pool_options(),
+          media,op$freeze,recent_freezing_media(db,row$cell_line_id),pool_options(),
           selected=match(target$destination_id %||% target$view_id %||% "",destination_ids,nomatch=1L)))),
       wide=TRUE,steps=TRUE)
   }
@@ -1140,7 +1140,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,amounts,added=editing))
     else appendTab("destination_tabs",destination_tab(i,f$vessels,f$group,label,amounts,
-                   use_conditions=copied,added=editing,media=media_by_line(db,f$group$cell_line_id)),select=select)
+                   use_conditions=copied,added=editing,media=f$media),select=select)
     if (copied || f$kind=="split_group") session$onFlushed(function()
       session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
   }
@@ -1209,7 +1209,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (kind=="register_group") register_form(item)
     else if (kind=="thaw") thaw_form(scheduled=item)
     else group_form(kind,row,item)
-    if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision)))
+    # As planned also sets plan_item, but only Record now starts in Plans.
+    if (!is.null(form())) form(c(form(),list(from_plans=TRUE,plan_item=item$id,plan_revision=item$revision)))
   })
 
   prepare_record <- function(preview) {
@@ -1297,7 +1298,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
       if (saved$kind == "register_group") {
         show_saved_group(saved$entity_id)
-        if (is.null(form()$plan_item)) group_context$open(saved$entity_id)
+        if (!isTRUE(form()$from_plans)) group_context$open(saved$entity_id)
       }
       if (!is.null(saved$retained_label) && (saved$kind=="split_group" ||
           (saved$kind=="passage" && identical(shown$id,saved$entity_id)))) {
@@ -1305,7 +1306,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       } else if (saved$kind=="split_group" && length(saved$children)) {
         id <- saved$children[[1]]$group_id
         show_saved_group(id)
-        if (is.null(form()$plan_item)) group_context$open(id)
+        if (!isTRUE(form()$from_plans)) group_context$open(id)
       }
       pending(NULL)
       form(NULL)

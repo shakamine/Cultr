@@ -316,6 +316,11 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
 
+### Next minor release · Treatment details
+
+- **Current cultures.** In both grid and list views, hovering over the `+1` or `+N` badge should show each additional ongoing treatment and how long it has been active. Keep the compact display when the pointer moves away.
+- **Passage.** List treatments carried over from **Keep active** near **Initial treatment**. Let the operator choose **End treatment** for individual entries during Passage. Continue the others by default. Show the result in Preview and apply it only when the Passage is saved. Clarify the scope for partial passages, multiple destinations and pooled sources before implementation.
+
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
 **On hold until more real usage data is available.** Resume when recurring mistakes can be identified. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.

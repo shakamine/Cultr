@@ -46,6 +46,12 @@ test_passage_treatment <- function() {
   err <- tryCatch(end(b),cultr_error=identity)
   stopifnot(inherits(err,"cultr_error"),err$field=="treatment_ids")
   dated <- save("treat",group_id=child,occurred_at=at(4),treatment="Example",ongoing=TRUE)$event_id
+  # Pool suggestions show the original condition, not the latest Treat.
+  save("observe",group_id=b,occurred_at=at(4),confluence_pct=31)
+  pool <- passage_pool_candidates(db,parent)
+  others <- Filter(function(g) g$id!=parent,api("list_cultures")$cultures)
+  stopifnot(identical(pool,lapply(others,function(g)
+    g[c("id","label","quantity","quantity_unit","initial_treatment")])))
   ended <- end(a,dated)
   stopifnot(!length(active(child)),identical(active(a),a),identical(active(b),b))
 

@@ -28,13 +28,23 @@ suspension_passage_density <- function(db,ids) {
 }
 
 # The inventory and Void preview must agree on the reading inherited at each Split.
-last_observation_joins <- paste0("
+last_observation_event_join <- paste0("
     LEFT JOIN ordered_events last ON last.id=(",membership_path("g.id"),"
       SELECT ev.id FROM path p JOIN ordered_events ev ON ev.group_id=p.gid
       WHERE ev.kind='observe' AND (p.cutoff IS NULL OR ev.rowid<p.cutoff)
-      ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)
+      ORDER BY ev.sort_at DESC, ev.rowid DESC LIMIT 1)")
+last_observation_joins <- paste0(last_observation_event_join,"
     LEFT JOIN culture_groups observed ON observed.id=last.group_id
     LEFT JOIN effective_observations o ON o.event_id=last.id")
+
+# Pool choices follow the default inventory order and suggest the original
+# treatment, even when a later Treat is shown on the culture card.
+passage_pool_candidates <- function(db,source_id) {
+  records(query(db,paste("SELECT g.id,g.label,g.quantity,v.unit AS quantity_unit,g.treatment AS initial_treatment
+    FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id",last_observation_event_join,"
+    WHERE g.status='active' AND g.id!=?
+    ORDER BY last.sort_at DESC NULLS LAST,g.label,g.id"),source_id))
+}
 
 # A backdated suspension reading can be older than the last percentage.
 # Reset the prefill at a mode change, following parents only up to each split.
@@ -275,6 +285,7 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
   sort <- a$sort %||% "last_observation_desc"
   elapsed <- startsWith(sort,"time_since_start")
   by_end <- ended && startsWith(sort,"end_date_")
+  by_observation <- !elapsed && !by_end && sort!="label_asc"
   metric <- if (elapsed) "CASE WHEN e.started_at IS NOT NULL THEN julianday('now') - julianday(e.started_at)
     ELSE julianday(?) - julianday(e.started_on) END" else if (by_end) "z.sort_at" else "last.sort_at"
   direction <- if (endsWith(sort,"_asc")) "ASC" else "DESC"
@@ -307,20 +318,20 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id"
   joins <- paste0(base_joins,last_observation_joins,last_feed_join)
   # Match the final transfer shown by ended_outcomes, including pooled parents.
-  sorted <- paste(joins,if (by_end) group_exit_sql,filters$sql,
-                  "ORDER BY",metric,direction,"NULLS LAST, g.label, g.id")
+  ordering <- paste(if (by_end) group_exit_sql,filters$sql,
+                    if (sort!="label_asc") paste("ORDER BY",metric,direction,"NULLS LAST, g.label, g.id"))
   args <- c(filters$params,if (elapsed) list(format(Sys.time(),"%Y-%m-%d",tz=display_zone())))
   limit <- a$limit %||% 50L
   offset <- a$offset %||% 0L
   if (!group_by_lineage && is.null(prior_ids) && sort!="label_asc" && is.null(a$search)) {
-    sql <- paste(fields,sorted,"LIMIT ? OFFSET ?")
+    sql <- paste(fields,joins,ordering,"LIMIT ? OFFSET ?")
     rows <- do.call(query,c(list(db,sql),args,list(limit,offset)))
     return(list(cultures=inventory_conditions(db,records(rows))))
   }
   # The inventory keeps only the order of matching IDs between saves. Append
   # newcomers after the survivors, then fetch fresh details for this page.
-  from <- if (sort=="label_asc") paste(base_joins,filters$sql) else sorted
-  sql <- paste("SELECT g.id,g.label",inventory_search_column(a$search),from)
+  sql <- paste("SELECT g.id,g.label",inventory_search_column(a$search),base_joins,
+               if (by_observation) last_observation_event_join,ordering)
   rows <- do.call(query,c(list(db,sql),args))
   if (group_by_lineage) {
     origins <- inventory_origins(db,rows$id)
@@ -754,8 +765,16 @@ missing_detail_warnings <- function(plan) {
   if (length(missing)) list(paste0("Saving without ",paste(missing,collapse=", "),"."))
 }
 
+clear_expired_drafts <- function(db) {
+  execute(db, "DELETE FROM operation_drafts WHERE expires_at <= ? AND NOT EXISTS
+    (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now())
+}
+
 preview_operation <- function(db, op) {
-  write_transaction(db, draft_operation(db, op))
+  write_transaction(db,{
+    clear_expired_drafts(db)
+    draft_operation(db,op)
+  })
 }
 
 draft_hash <- function(plan) {
@@ -772,8 +791,6 @@ draft_operation <- function(db, op) {
   plan <- plan_operation(db, op, id)
   now <- Sys.time()
   expires <- utc_now(now + 15 * 60)
-  execute(db, "DELETE FROM operation_drafts WHERE expires_at <= ? AND NOT EXISTS
-    (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now(now))
   execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
           plan$expected_revision, draft_hash(plan), utc_now(now), expires)
   for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])

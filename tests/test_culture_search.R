@@ -66,6 +66,27 @@ test_culture_search <- function() {
                 is.null(updates$search),grepl("Group A",output$current_table$html,fixed=TRUE))
     }
   })
+  # Copying planned quantities from Cultures must not change the launch context.
+  for (from_plans in c(FALSE,TRUE)) testServer(server,{
+    updates <- list()
+    session$sendInputMessage <- function(name,message) updates[[name]] <<- message$value
+    item <- plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind="register_group",amounts=list(quantity=2L)))))$ids[[1]]
+    session$setInputs(inventory="active",search="Group A")
+    if (from_plans) session$setInputs(plan_request=list(op="record",id=item,revision=1L))
+    else session$setInputs(new_group=1)
+    session$setInputs(planned_choice=paste0(item,":1"),use_planned=1)
+    stopifnot(identical(as.integer(updates$quantity),2L))
+    name <- if (from_plans) "From Plans" else "From Cultures"
+    session$setInputs(label=name,cell_line_id=line,vessel_id=vessel,quantity=2L,start_unknown=TRUE)
+    session$setInputs(save_record=1)
+    session$setInputs(plan_link=item,commit=1)
+    stopifnot(is.null(updates$search),plan_item(db,item)$status=="completed",
+              grepl("Group A",output$current_table$html,fixed=TRUE),
+              !grepl(name,output$current_table$html,fixed=TRUE))
+    if (from_plans) stopifnot(is.null(output$group_header))
+    else stopifnot(grepl(name,output$group_header$html,fixed=TRUE))
+  })
   # Twenty earlier matches fill the first page. Follow the saved ID when
   # the browser acknowledges the inventory switch.
   for (label in sprintf("A%02d-target",1:20))
@@ -79,9 +100,11 @@ test_culture_search <- function() {
     stopifnot(length(id)==1L)
     session$setInputs(inventory="active")
     stopifnot(grepl(paste0('data-group-id="',id,'"'),output$group_header$html,fixed=TRUE),
-              grepl(id,output$current_table$html,fixed=TRUE))
+              grepl(id,output$current_table$html,fixed=TRUE),
+              !grepl("groups_next",output$culture_pages$html,fixed=TRUE))
     session$setInputs(groups_prev=1)
-    stopifnot(grepl("A01-target",output$current_table$html,fixed=TRUE))
+    stopifnot(grepl("A01-target",output$current_table$html,fixed=TRUE),
+              grepl("groups_next",output$culture_pages$html,fixed=TRUE))
   })
   # A reading recorded while the inventory is open would sort onto page 1.
   # Show the change on page 2, keeping selection through edits and voids.
