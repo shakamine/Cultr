@@ -238,7 +238,11 @@ card_treatment <- function(r,zone) {
   entry <- r$ongoing_treatments[[1L]]
   div(class="card-condition",`data-condition`="treat",
     culture_icon("treat"),tags$span(class="card-treatment",title=entry$treatment,entry$treatment),
-    if (n>1L) tags$span(class="card-passage",title="More ongoing treatments",paste0("+",n-1L)),
+    if (n>1L) tags$button(type="button",class="card-passage treatment-more",
+      `aria-label`=paste("More ongoing treatments for",r$label),
+      `data-treatments`=paste(vapply(r$ongoing_treatments[-1L],function(t)
+        paste(t$treatment,treatment_age(t$occurred_at,zone),sep=" — "),""),collapse="\n"),
+      paste0("+",n-1L)),
     tags$time(class="treatment-age",datetime=entry$occurred_at,title=local_time(entry$occurred_at,zone),
               treatment_age(entry$occurred_at,zone)))
 }

@@ -39,7 +39,7 @@ const result = {
   plans: 'Plans workspace, scheduling, editing, duplication and view preferences',
   'plan-links': 'scheduled records, manual links and group transitions',
   'plan-shift': 'preview and postpone remaining items in a plan',
-  'plan-print': 'schedule print scopes, filters and multipage Letter and A4 checklists',
+  'plan-print': 'schedule print scopes, filters and multipage Letter and A4 checklists and worksheets',
   'plan-amounts': 'selected quantity, optional schedule amounts, record drafts and independent actuals',
   backup: 'automatic and manual backups, download, upload, two-tab restore, double-confirmed resets and rollback',
   help: 'contextual Help, glossary, tooltips and intact Passage and schedule drafts',

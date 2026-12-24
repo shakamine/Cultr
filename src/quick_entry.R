@@ -151,12 +151,29 @@ ongoing_treatments_ui <- function(r,zone) {
     culture_action("end_treatment","End treatment",class="group-link"))
 }
 
-end_treatment_inputs <- function(r,zone) {
-  entries <- r$ongoing_treatments
+# Compare the displayed minute, since two distinct starts can look identical.
+treatment_display <- function(entries,zone,db=NULL) {
+  if (!length(entries)) return(list())
   ids <- vapply(entries,`[[`,"","id")
-  labels <- vapply(entries,function(t) paste(t$treatment,local_time(t$occurred_at,zone),sep=" · "),"")
-  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
-  labels[repeated] <- paste(labels[repeated],substr(ids[repeated],1,8),sep=" · ")
+  treatments <- vapply(entries,`[[`,"","treatment")
+  started <- local_time(vapply(entries,`[[`,"","occurred_at"),zone,disambiguate=TRUE)
+  keys <- paste(treatments,started,sep=" · ")
+  repeated <- duplicated(keys) | duplicated(keys,fromLast=TRUE)
+  if (any(repeated)) {
+    suffix <- substr(ids[repeated],1,8)
+    if (!is.null(db)) {
+      origins <- treatment_starts(db,as.list(ids[repeated]))
+      suffix <- paste(origins$label,suffix,sep=" · ")
+    }
+    started[repeated] <- paste(started[repeated],suffix,sep=" · ")
+  }
+  lapply(seq_along(ids),function(i) list(id=ids[i],name=treatments[i],started=started[i]))
+}
+
+end_treatment_inputs <- function(r,zone) {
+  entries <- treatment_display(r$ongoing_treatments,zone)
+  ids <- vapply(entries,`[[`,"","id")
+  labels <- vapply(entries,function(t) paste(t$name,t$started,sep=" · "),"")
   tagList(wide_field(checkboxGroupInput("treatment_ids","Ongoing treatments",
           stats::setNames(ids,labels),selected=if (length(ids)==1L) ids)),
           performed_input(zone),record_notes())

@@ -257,6 +257,10 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     assert.equal(await treatment.locator('time').getAttribute('datetime'),conditions[2].at);
     assert.equal(await treatment.locator('.treatment-age').innerText(),ages[0]);
   }
+  const badge=page.locator('#current_table .treatment-more').first();
+  await badge.hover();
+  await page.locator('#cultr_tooltip').filter({hasText:'Fixture alpha'}).waitFor();
+  assert.ok((await page.locator('#cultr_tooltip').innerText()).includes(ages[1]));
   assert.equal(await openGroup('G03'),g03);
   await back();
   await until(selected(g03),'select a different card');
@@ -267,6 +271,8 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await view('list');
   await until(ordered(oldest) + ' && ' + selected(g03),'list keeps sort and selection');
   assert.equal(await page.locator('#current_table .chosen .treatment-age').innerText(),ages[0]);
+  await page.locator('#current_table .chosen .treatment-more').click();
+  await page.locator('#cultr_tooltip').filter({hasText:'Fixture alpha'}).waitFor();
   assert.equal(await page.locator('#current_table [data-quick-action=observe]').count(),4);
   assert.equal(await page.locator('#current_table td[data-column="Last feed"]').count(),4);
   await checkCardMenu('G03',['Collect supernatant']);

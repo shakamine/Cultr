@@ -217,15 +217,15 @@ plan_correction <- function(db,op,group,draft_id=NULL) {
 }
 
 # Preview only descendants that could inherit a changed start or stop.
-branch_treatments <- function(db,gid) {
+branch_treatments <- function(db,ids) {
   groups <- records(query(db,paste0("WITH RECURSIVE branch(id) AS (
-    SELECT ? UNION SELECT r.child_id FROM branch b JOIN group_relations r ON r.parent_id=b.id
+    SELECT value FROM json_each(?) UNION SELECT r.child_id FROM branch b JOIN group_relations r ON r.parent_id=b.id
     WHERE ",treatment_link_sql,"
-  ) SELECT id,label FROM culture_groups WHERE id IN branch ORDER BY rowid"),gid))
+  ) SELECT id,label FROM culture_groups WHERE id IN branch ORDER BY rowid"),json(as.list(ids))))
   group_treatments(db,groups)
 }
 
-treatment_impacts <- function(db,gid,before,ids,include_owner=TRUE) {
+treatment_impacts <- function(db,before,ids,exclude=NULL) {
   after <- group_treatments(db,before)
   selected <- function(g) Filter(function(t) t$id %in% ids,g$ongoing_treatments)
   describe <- function(rows) {
@@ -236,7 +236,7 @@ treatment_impacts <- function(db,gid,before,ids,include_owner=TRUE) {
   effects <- list()
   for (i in seq_along(before)) {
     g <- before[[i]]
-    if (!include_owner && g$id==gid) next
+    if (g$id %in% exclude) next
     old <- selected(g)
     new <- selected(after[[i]])
     if (!identical(old,new)) effects[[length(effects)+1L]] <- list(group_id=g$id,label=g$label,
@@ -313,7 +313,7 @@ apply_correction <- function(db, changes, group_id, defer_medium=FALSE) {
   }
   write_detail(db,id,detail)
   if (treatment) {
-    impact <- c(impact,treatment_impacts(db,group_id,before,id,include_owner=FALSE))
+    impact <- c(impact,treatment_impacts(db,before,id,exclude=group_id))
     display <- function(x) if (field=="occurred_at") local_time(x,display_zone(),disambiguate=TRUE) else x
     impact <- c(impact,end_treatment_impacts(db,id,display(changes$previous),display(value)))
   }

@@ -127,13 +127,13 @@ test_history_plan <- function() {
   stopifnot(separated[[1]]$kind=="split_group",separated[[1]]$amounts$quantity==1L)
   thaw <- save("thaw",cell_line_id=line,label="Thawed",vials=1L,vessel_id=other,quantity=2L,occurred_at=day)
   created <- thaw$children[[1]]$group_id
-  treat <- save("treat",group_id=created,occurred_at=day,treatment="Example",confluence_pct=55)
+  treat <- save("treat",group_id=created,occurred_at=day,treatment="Example",ongoing=TRUE,confluence_pct=55)
   harvest <- save("harvest_cells",group_id=created,occurred_at=day,quantity=1L)
   extra <- history_plan_rows(pick(created,thaw$event_id,treat$event_id,harvest$event_id),start)
   stopifnot(identical(vapply(extra,`[[`,"","kind"),c("thaw","treat","harvest_cells")),
             extra[[1]]$amounts$quantity==2L,extra[[1]]$amounts$vials==1L,
             extra[[1]]$amounts$vessel_id==other,
-            is.null(extra[[2]]$amounts),!grepl("Example|confluence",json(extra)),
+            identical(extra[[2]]$amounts,list(treatment="Example",ongoing=TRUE)),!grepl("confluence",json(extra)),
             identical(extra[[3]]$amounts,list(quantity=1L)),
             setequal(history_plan_kinds,c("register_group","note","feed","observe","treat","split_group",
               "passage","freeze","thaw","harvest_cells","harvest_supernatant","end")))

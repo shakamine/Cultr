@@ -190,6 +190,7 @@ edit_detail_rows <- function(title,old,new,zone,f,kind) {
     consumed_ml="Volume taken for counting",
     concentration="Concentration",viability_pct="Viability",confluence_pct="Confluence",
     seeding="Seeding",wells_per_vial="Well equivalents",treatment="Initial treatment",
+    end_treatment_ids="End treatment",
     validation_label(key))
   display <- function(row,key) {
     if (key=="seeding" && !is.null(row$mode)) {
@@ -198,6 +199,11 @@ edit_detail_rows <- function(title,old,new,zone,f,kind) {
     }
     value <- row[[key]]
     if (is.null(value) || identical(value,"")) return("(empty)")
+    if (key=="end_treatment_ids") {
+      starts <- Filter(function(t) t$id %in% unlist(value),f$group$carry$main)
+      if (!length(starts)) return(paste("Ended",length(value)))
+      return(tagList(lapply(starts,function(t) div(t$name," · ",t$started))))
+    }
     if (key=="vessel_id" && !is.null(vessel(row))) return(paste0(vessel(row)$name," (",unit(row),")"))
     switch(key,
       count_mode=,culture_mode=tools::toTitleCase(value),

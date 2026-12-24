@@ -1,7 +1,7 @@
-// The checklist is a projection of the Plans snapshot. Its controls have no
+// Both paper formats use the same Plans snapshot. Their controls have no
 // Shiny inputs and printing never marks a task or operation complete.
 window.cultrPlanPrint = function (root,data,options,api) {
-  const {text,button,primary,dateLabel,group}=api;
+  const {text,button,primary,dateLabel}=api;
   const selected=new Set(options.ids);
   // Honor the plan and group choices that were active when preview opened.
   // Date and completion choices belong to the print controls.
@@ -41,6 +41,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
   const plan=select('plan',[]);
   const planField=field('Plan',plan);
   const paper=select('paper',[['Letter','Letter'],['A4','A4']]);
+  const format=select('format',[['checklist','Checklist'],['worksheet','Worksheet']]);
   const names=checkbox('names','Plan name');
   const notes=checkbox('notes','Notes',true);
   const completed=checkbox('completed','Completed');
@@ -48,7 +49,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
   const fields=node('pp-fields',field('Print scope',scope),today,dates,planField);
   if (options.matches) fields.append(text('span','Using filters from Plans.','pp-today'));
   const appearance=node('pp-include',text('strong','Include'),names.control,notes.control,completed.control);
-  const settings=node('pp-settings',fields,field('Paper size',paper),appearance);
+  const settings=node('pp-settings',field('Format',format),field('Paper size',paper),fields,appearance);
   const pages=node('pp-pages');
   const empty=text('div','','pp-empty');
   const viewport=node('pp-viewport',empty,pages);
@@ -101,31 +102,19 @@ window.cultrPlanPrint = function (root,data,options,api) {
     (a.day || '').localeCompare(b.day || '') || Number(!a.time)-Number(!b.time) ||
     (a.time || '').localeCompare(b.time || '');
 
-  function row(i) {
-    const done=i.status==='completed';
-    const check=text('span','',done?'pp-box pp-done':'pp-box');
-    check.setAttribute('role','img');
-    check.setAttribute('aria-label',done?'Completed':'Pending');
-    const assigned=text('span',group(i),'pp-group');
-    if (i.group_status==='ended') assigned.append(text('strong',' · Ended'));
-    if (i.needs_review && i.status==='pending') assigned.append(text('strong',' · Needs review'));
-    const title=node('pp-title',text('strong',i.title));
-    if (names.box.checked && i.plan_name) title.append(text('span',i.plan_name,'pp-name'));
-    const line=node('pp-row',check,text('span',i.time || '','pp-time'),assigned,title);
-    line.dataset.id=i.id;
-    if (i.amounts) line.append(text('span',window.cultrAmountText(i,data),'pp-note'));
-    if (notes.box.checked && i.notes) line.append(text('span',i.notes,'pp-note'));
-    return line;
-  }
   const clock=new Intl.DateTimeFormat('en-US',{timeZone:data.zone,year:'numeric',month:'short',day:'numeric',
     hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const stamp=()=>clock.format(new Date());
   function page() {
     const list=node('pp-list');
-    const head=node('pp-heading',text('strong','Cultr'),text('span','Schedule checklist'));
-    const footer=node('pp-footer',text('span','','pp-stamp'),text('span','','pp-number'));
+    const logo=document.querySelector('.brand img').cloneNode();
+    const head=node('pp-heading',logo,text('strong','Cultr'),
+      text('span',format.value==='worksheet'?'Plan worksheet':'Schedule checklist'));
+    // Reserve the footer's line height when measuring the first page.
+    const footer=node('pp-footer',text('span','','pp-stamp'),text('span','1 / 1','pp-number'));
     const sheet=node('pp-page',head,list,footer);
     sheet.dataset.paper=paper.value;
+    sheet.dataset.format=format.value;
     pages.append(node('pp-frame',sheet));
     return list;
   }
@@ -133,32 +122,47 @@ window.cultrPlanPrint = function (root,data,options,api) {
   // room for a date with its first item and repeat it after a page break.
   function paginate(items) {
     pages.style.removeProperty('--pp-scale');
+    const worksheet=format.value==='worksheet';
+    const {row,connect}=window.cultrPlanPaper(data,api,node,{
+      worksheet,names:names.box.checked,notes:!worksheet && notes.box.checked
+    });
     let list=page();
-    const height=el=>el.getBoundingClientRect().height;
-    const heading=day=>text('div',dateLabel(day),'pp-day');
+    const height=el=>el.getBoundingClientRect().height+parseFloat(getComputedStyle(el).marginTop);
+    const totals=new Map();
+    for (const i of items) totals.set(i.day,(totals.get(i.day) || 0)+1);
+    const heading=day=>node('pp-day',dateLabel(day),text('small',totals.get(day)+(totals.get(day)===1?' item':' items')));
     const sample=heading(items[0].day);
-    const rows=items.map(row);
-    list.append(sample,...rows);
+    const rows=items.map(item=>({item,line:row(item),offset:0}));
+    list.append(sample,...rows.map(r=>r.line));
     const limit=height(list)-2, headerHeight=height(sample);
-    const heights=rows.map(height);
     const rowLimit=limit-headerHeight;
-    rows.forEach((line,index)=>{
-      if (heights[index]<=rowLimit) return;
-      // A single item can include many long destination names. Let them
-      // use the full row before reducing the type size of just this item.
-      line.classList.add('pp-long');
+    for (let j=0;j<rows.length;j++) {
+      const {item,line,offset}=rows[j];
+      rows[j].height=height(line);
+      if (rows[j].height<=rowLimit) continue;
+      // Repeat the source for an oversized branch. Keep each destination intact.
+      const n=line.querySelectorAll('.pp-dest').length;
+      if (n>1) {
+        const half=Math.ceil(n/2);
+        const parts=[{offset,line:row(item,offset,half),item},
+          {offset:offset+half,line:row(item,offset+half,n-half),item}];
+        line.replaceWith(...parts.map(part=>part.line));
+        rows.splice(j,1,...parts);
+        j--;
+        continue;
+      }
       let size=100;
       while (height(line)>rowLimit && size>30) {
         size-=5;
         line.style.fontSize=size+'%';
       }
-      heights[index]=height(line);
-    });
+      rows[j].height=height(line);
+    }
     list.replaceChildren();
     let used=0, previous;
-    rows.forEach((line,index)=>{
-      const day=items[index].day;
-      if (used && used+heights[index]+(day!==previous?headerHeight:0)>limit) {
+    for (const {item,line,height} of rows) {
+      const day=item.day;
+      if (used && used+height+(day!==previous?headerHeight:0)>limit) {
         list=page();
         used=0;
       }
@@ -167,9 +171,10 @@ window.cultrPlanPrint = function (root,data,options,api) {
         used+=headerHeight;
       }
       list.append(line);
-      used+=heights[index];
+      used+=height;
       previous=day;
-    });
+    }
+    pages.querySelectorAll('.pp-targets').forEach(connect);
     const total=pages.childElementCount, time=stamp();
     Array.from(pages.children).forEach((frame,index)=>{
       frame.querySelector('.pp-stamp').textContent=time;
@@ -187,6 +192,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
     pages.style.setProperty('--pp-height',height*scale+'px');
   }
   function render() {
+    notes.control.hidden=format.value==='worksheet';
     dates.hidden=scope.value!=='range';
     planField.hidden=scope.value!=='plan';
     today.hidden=scope.value!=='today';

@@ -8,9 +8,16 @@ $(function () {
     const mode = form.querySelector('.thaw-edit #performed_mode');
     const thawDate = mode && (mode.matches('.edit-changed') || form.querySelector('#performed_day.edit-changed') ||
       (mode.open && mode.querySelector('.edit-changed #performed_clock')));
-    const culture = form.querySelector('.culture-settings .edit-changed');
+    const culture = form.querySelector('.culture-settings .edit-changed, .carry-treatments.edit-changed');
     form.classList.toggle('edit-preview', saved.length < Number(form.dataset.savedRows) || !!structural || !!thawDate || !!culture);
   }
+  $(document).on('shiny:bound', '.record-form[data-saved-rows] .carry-treatments', function () {
+    const initial = this.dataset.ends;
+    $(this).on('change', () => {
+      this.classList.toggle('edit-changed', this.dataset.ends !== initial);
+      updateActions(this.closest('.record-form'));
+    });
+  });
   $(document).on('shiny:bound', '.thaw-edit details.optional-time', function () {
     const initial = this.open;
     this.addEventListener('toggle', () => {

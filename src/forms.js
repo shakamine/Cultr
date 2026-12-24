@@ -641,9 +641,11 @@ function suggestInitialTreatments(input) {
 const initialTreatment = '.destination input[id$="_treatment"]';
 $(document).on('change', '#extra_parents', function () {
   document.querySelectorAll(initialTreatment).forEach(suggestInitialTreatments);
+  $('.carry-treatments').trigger('poolchange');
 });
 $(document).on('input change shiny:bound', initialTreatment, function (event) {
   if (event.type === 'shiny:bound') suggestInitialTreatments(this);
+  if (this.value.trim() && event.type !== 'input') this.closest('details').open = true;
   const keep = this.closest('.destination').querySelector('.keep-active input');
   keep.disabled = !this.value.trim();
   if (keep.disabled && keep.checked) $(keep).prop('checked',false).trigger('change');
@@ -669,6 +671,67 @@ $(document).on('input change', '.split-editor input', function () {
 });
 
 $(function () {
+  // One switch per original start. A pooled group can share a start with another source.
+  const carry = new Shiny.InputBinding();
+  carry.find = scope => $(scope).find('.carry-treatments');
+  carry.getValue = el => JSON.parse(el.dataset.ends);
+  carry.subscribe = function(el,callback) {
+    const sources = JSON.parse(el.closest('#seeding_section').dataset.carry);
+    const ends = new Set(this.getValue(el));
+    function refresh() {
+      const active = new Map();
+      for (const id of ['main', ...($('#extra_parents').val() || [])]) {
+        for (const start of sources[id] || []) active.set(start.id,start);
+      }
+      for (const id of ends) if (!active.has(id)) ends.delete(id);
+      el.replaceChildren();
+      el.hidden = !active.size;
+      if (active.size) {
+        const title = document.createElement('strong');
+        title.textContent = 'From source';
+        el.append(title);
+      }
+      const starts = [...active.values()];
+      for (const t of starts) {
+        const repeated = starts.some(other => other !== t && other.name === t.name && other.started === t.started);
+        const detail = repeated ? [t.started,t.origin,t.id.slice(0,8)].join(' · ') : t.started;
+        const row = document.createElement('div'), label = document.createElement('span');
+        const started = document.createElement('small'), toggle = document.createElement('button');
+        label.textContent = t.name;
+        started.textContent = 'Started ' + detail;
+        label.append(started);
+        toggle.type = 'button';
+        toggle.className = 'group-link';
+        function update() {
+          row.classList.toggle('ending',ends.has(t.id));
+          toggle.textContent = ends.has(t.id) ? 'Undo' : 'End treatment';
+          toggle.setAttribute('aria-label',toggle.textContent + ' · ' + t.name + ' · ' + detail);
+        }
+        toggle.onclick = () => {
+          if (!ends.delete(t.id)) ends.add(t.id);
+          update();
+          sync();
+        };
+        update();
+        row.append(label,toggle);
+        el.append(row);
+      }
+      sync();
+    }
+    function sync() {
+      const value = JSON.stringify([...ends].sort());
+      if (value !== el.dataset.ends) {
+        el.dataset.ends = value;
+        $(el).trigger('change');
+        callback(false);
+      }
+    }
+    $(el).on('poolchange.cultr',refresh);
+    refresh();
+  };
+  carry.unsubscribe = el => $(el).off('.cultr');
+  Shiny.inputBindings.register(carry,'cultr.carry');
+
   // Closed optional fields keep their draft without contributing to the record.
   const disclosure = new Shiny.InputBinding();
   disclosure.find = scope => $(scope).find('details.optional-time, #rename_remaining');

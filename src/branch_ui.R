@@ -71,7 +71,8 @@ copy_destination <- function(input,i) {
   # Copy the active method only. The new label still uses the usual suggestions.
   c(list(vessel_id=value("vessel_id"),quantity=value("quantity"),mode=mode,
        dose=value(seeding_input(mode)),
-       medium=value("medium"),location=value("location"),treatment=value("treatment"),ongoing=value("ongoing")),
+       medium=value("medium"),location=value("location"),treatment=value("treatment"),ongoing=value("ongoing"),
+       end_treatment_ids=as.list(value("end_treatment_ids"))),
     culture_values(input,paste0("dest_",i,"_")))
 }
 
@@ -105,6 +106,8 @@ destination_tab <- function(i,vessels,source,label=NULL,amounts=NULL,use_conditi
         conditionalPanel(sprintf("input.%s === 'live_cells_ml'",id("mode")),class="wide-field",
           count_input(id("density"),"Target live cells/mL",
             if (identical(amounts$mode,"live_cells_ml")) amounts$dose)),
+        div(class="wide-field carry-treatments",id=id("end_treatment_ids"),
+          `data-ends`=json(amounts$end_treatment_ids %||% list()),hidden=NA),
         extra_fields("Conditions",
           culture_inputs(paste0("dest_",i,"_"),settings,source),
           medium_input(media,id("medium"),value=if (use_conditions) amounts$medium else source$medium),
@@ -123,11 +126,11 @@ destination_editor <- function(vessels,source,destinations=NULL,editing=FALSE,me
   treatments <- lapply(c(list(main=source),parents),function(g) if (editing) g$treatment else g$initial_treatment)
   tags$section(class="destination-editor",id="seeding_section",
     `data-source-treatments`=json(Filter(Negate(is.null),treatments)),
+    `data-carry`=json(source$carry %||% list()),
     div(class="section-head",tags$h3("Seeding destinations"),
       div(class="actions",actionButton("add_output","+ Add destination"),
           if (!editing) actionButton("duplicate_output","Duplicate",
             title="Copy this destination with a blank group label"))),
-    if (!editing && length(source$ongoing_treatments)) tags$small("Active treatments continue in each destination."),
     do.call(tabsetPanel,c(tabs,list(id="destination_tabs",type="pills",selected=as.character(selected)))),
     actionButton("remove_output","Remove this destination",class="remove-row"),
     div(class="freeze-destination",
@@ -213,13 +216,20 @@ destination_conditions <- function(a) {
   paste(c(culture_description(a),a$medium,treatment,a$location),collapse=" · ")
 }
 
-continued_treatments_ui <- function(entries,zone) {
+has_treatment_ends <- function(allocations) {
+  any(vapply(allocations,function(a) length(a$end_treatment_ids)>0L,TRUE))
+}
+
+continued_treatments_ui <- function(entries,ends=NULL) {
   lapply(entries,function(t)
-    p(paste("Continued",t$treatment,"· Started",local_time(t$occurred_at,zone,disambiguate=TRUE))))
+    p(paste(if (t$id %in% unlist(ends)) "Ended" else "Continued",
+            t$name,"· Started",t$started)))
 }
 
 branch_history <- function(kind,changes,zone=display_zone()) {
   allocations <- changes$allocations
+  separate <- has_treatment_ends(allocations)
+  starts <- treatment_display(changes$inherited_treatments,zone)
   measurement <- changes$measurement
   tagList(
     if (length(changes$sources)) data_table(c("Parent group","Harvested","Still in culture"),
@@ -229,7 +239,7 @@ branch_history <- function(kind,changes,zone=display_zone()) {
           paste(s$remaining,"·",changes$rename$replacement) else s$remaining
         tags$tr(tags$td(s$label),tags$td(s$harvested),tags$td(remaining))
       })),
-    continued_treatments_ui(changes$inherited_treatments,zone),
+    if (!separate) continued_treatments_ui(starts),
     if (length(changes$successors)) data_table(c("Successor","Quantity"),lapply(changes$successors,function(s)
       tags$tr(tags$td(s$label),tags$td(s$quantity)))),
     if (kind=="split_group") p(paste(if (is.null(changes$rename)) changes$source else
@@ -246,7 +256,8 @@ branch_history <- function(kind,changes,zone=display_zone()) {
       if (length(unique(vapply(allocations,function(a) a$culture_mode %||% "adherent","")))>1L)
         headers[length(headers)] <- "Live cell density"
       data_table(c("Destination","Quantity",headers),Map(function(a,values) {
-        cells <- c(list(tagList(a$label,tags$small(destination_conditions(a))),
+        cells <- c(list(tagList(a$label,tags$small(destination_conditions(a)),
+                        if (separate) continued_treatments_ui(starts,a$end_treatment_ids)),
                         paste(a$quantity,"×",a$vessel)),unname(values))
         do.call(tags$tr,lapply(cells,tags$td))
       },allocations,fields))

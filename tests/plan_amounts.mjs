@@ -165,6 +165,9 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await change(output(2,'dose'),'7K');
   assert.match(await problem(output(2,'dose')),/split ratio.*1:3, enter 3/);
   await change(output(2,'dose'),'7');
+  await tap('.pe-amount-output:nth-child(2) .pe-initial summary');
+  await change(output(2,'treatment'),'Planned marker');
+  await tap(output(2,'ongoing'));
   await change(output(3,'mode'),'live_cells_ml');
   await change(output(3,'dose'),'9.1K');
   assert.equal(await problem(output(3,'dose')),'');
@@ -183,14 +186,24 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await fill('cell_format','compact');
   await waitText('.pp-page','9.1K');
   await waitText('.pp-page','1:7');
+  await waitText('.pp-page','Planned marker');
+  await change('#pp-format','worksheet');
+  await waitText('.pp-page','Total suspension');
+  await waitText('.pp-page','Planned marker');
+  assert.equal(await page.locator('.pp-targets > svg path').count(),1);
+  assert.equal(await page.locator('.pp-targets .pp-dest').count(),2);
   await fill('cell_format','grouped');
   await waitText('.pp-page','9,100');
   await click('pp-close');
   await tap('.pv-open[title*="Passage"]');
   await recordNow();
   await fill('dest_2_quantity','6');
+  assert.equal(await value('#dest_1_treatment'),'');
   await tap('#use_planned');
   await waitValue('#dest_2_cells','9,100');
+  await waitValue('#dest_1_treatment','Planned marker');
+  assert.ok(await page.locator('#dest_1_ongoing').isChecked());
+  assert.equal(await value('#dest_2_treatment'),'');
   for (const [selector,v] of Object.entries({
     '#harvested':'2','#dest_1_label':'Fixture A','#dest_1_quantity':'3',
     '#dest_1_mode input:checked':'ratio','#dest_1_ratio':'7',
@@ -221,6 +234,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   assert.equal(await value('#dest_1_quantity'),'6');
   assert.equal(await value('#dest_2_quantity'),'3');
   assert.equal(await value('#dest_2_ratio'),'7');
+  assert.equal(await value('#dest_2_treatment'),'Planned marker');
   // Removing the added destination keeps the original entry and exact plan revision.
   await tap('#destination_tabs a[data-value="2"]');
   await click('remove_output');
@@ -340,4 +354,54 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   assert.ok(await page.locator('#dest_1_culture_mode').isChecked());
   assert.equal(await value('#dest_1_mode input:checked'),'live_cells_ml');
   await dismiss();
+
+  // A plan may carry just a treatment. Copy explicitly, then end it only
+  // on the first destination of a partial transfer and undo that end in Edit.
+  await start('treat');
+  await change(field('treatment'),'Active marker');
+  await tap(field('ongoing'));
+  await savePlan();
+  await click('action_treat');
+  await page.locator('#use_planned').waitFor();
+  assert.equal(await value('#treatment'),'');
+  await tap('#use_planned');
+  await waitValue('#treatment','Active marker');
+  assert.ok(await page.locator('#ongoing').isChecked());
+  await click('save_record');
+  await click('commit');
+  await modalClosed();
+  await waitText('.ongoing-strip','Active marker');
+  await click('action_passage');
+  await fill('harvested','1');
+  await fill('dest_1_label','End here');
+  await fill('dest_1_ratio','4');
+  const button=page.locator('#dest_1_end_treatment_ids button');
+  await button.click();
+  assert.equal(await button.innerText(),'Undo');
+  await click('add_output');
+  await fill('dest_2_label','Continue here');
+  await fill('dest_2_ratio','4');
+  assert.equal(await page.locator('#dest_2_end_treatment_ids button').innerText(),'End treatment');
+  await click('preview');
+  await waitText('#record-review','Ended Active marker');
+  await waitText('#record-review','Continued Active marker');
+  await click('commit');
+  await modalClosed();
+  await openGroup('End here');
+  assert.equal(await page.locator('.ongoing-strip').count(),0);
+  await openGroup('Continue here');
+  await waitText('.ongoing-strip','Active marker');
+  await openGroup('G01');
+  await waitText('.ongoing-strip','Active marker');
+  await tap('#details [data-event-kind=passage] [data-correct-id]');
+  await button.waitFor();
+  assert.equal(await button.innerText(),'Undo');
+  await button.click();
+  await page.locator('#preview').waitFor();
+  await click('preview');
+  await waitText('#record-review','Active marker');
+  await click('commit');
+  await modalClosed();
+  await openGroup('End here');
+  await waitText('.ongoing-strip','Active marker');
 }

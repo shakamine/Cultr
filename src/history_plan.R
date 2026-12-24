@@ -81,7 +81,7 @@ history_plan_amounts <- function(e,included) {
       }
       a
     },
-    freeze=,thaw=,end=op[intersect(names(op),names(plan_amount_fields[[e$kind]]))])
+    treat=,freeze=,thaw=,end=op[intersect(names(op),names(plan_amount_fields[[e$kind]]))])
   amounts <- Filter(Negate(is.null),amounts)
   if (length(amounts)) amounts
 }

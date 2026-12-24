@@ -492,7 +492,7 @@ $(function () {
     observations:items=>request({op:'observations',items:items.map(ref)},close),
     print:options=>{
       prepare(true);
-      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,group,helpButton});
+      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,groupName,helpButton});
     },
     newItem:options=>openEditor({mode:'new',...options}),
     edit:ids=>openEditor({mode:'edit',ids}),

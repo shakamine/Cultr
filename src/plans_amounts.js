@@ -1,9 +1,10 @@
 // Each operation owns its editable controls. Switching kinds detaches the other
 // controls, keeping unfinished entries out of both form validation and payloads.
 window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey}) => {
-  const root=el('details','pe-amounts',el('summary','','Planned quantities',optional()));
+  const title=el('span','');
+  const root=el('details','pe-amounts',el('summary','',title,optional()));
   root.open=!!source.amounts;
-  root.addEventListener('invalid',()=>{ root.open=true; },true);
+  root.addEventListener('invalid',event=>{ root.open=event.target.closest('details').open=true; },true);
   const sections=new Map();
   let active;
   const plural=window.cultrUnitPlural;
@@ -70,6 +71,27 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
       return input;
     }
     const caption=(input,title)=>{ input.parentNode.firstChild.textContent=title; };
+    function treatment(initialOnly=false) {
+      const name=field('amount_treatment',{value:initial.treatment || ''});
+      const keep=field('amount_ongoing',{type:'checkbox',className:'',checked:!!initial.ongoing});
+      const controls=div('pe-treatment',labeled(initialOnly?'Initial treatment':'Treatment',name),
+        el('label','',keep,'Keep active'));
+      if (initialOnly) {
+        const panel=el('details','pe-initial',el('summary','','Initial treatment'),controls);
+        panel.open=!!initial.treatment;
+        grid.append(panel);
+      } else grid.append(controls);
+      function sync() {
+        keep.disabled=!name.value.trim();
+        if (keep.disabled) keep.checked=false;
+      }
+      name.addEventListener('input',sync);
+      sync();
+      readers.push(obj=>{
+        if (name.value.trim()) obj.treatment=name.value.trim();
+        if (keep.checked) obj.ongoing=true;
+      });
+    }
     function vesselFields(kind) {
       vessel=picker('vessel_id','Vessel',[['','Unspecified']]);
       const quantity=number('quantity','Number of vessels');
@@ -97,6 +119,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
           showDose();
         });
         showDose();
+        treatment(true);
       }
       vessel.addEventListener('change',updateUnit);
       return choices=>{
@@ -146,7 +169,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
       if (obj.volume==null && (!draft || obj.volume_unit==='mL')) delete obj.volume_unit;
       return nonempty(obj);
     }
-    return {grid,number,picker,vesselFields,vialFields,value,caption};
+    return {grid,number,picker,vesselFields,vialFields,treatment,value,caption};
   }
 
   function section(kind,initial) {
@@ -156,7 +179,8 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     const outputs=[],list=div('pe-amount-outputs');
     const remaining=[...(initial.outputs || [])];
     const harvest=kind==='harvest_cells' || kind==='harvest_supernatant';
-    if (kind==='register_group' || kind==='thaw') {
+    if (kind==='treat') top.treatment();
+    else if (kind==='register_group' || kind==='thaw') {
       if (kind==='thaw') top.number('vials','Vials thawed');
       refresh=top.vesselFields(kind);
     } else if (kind==='passage') {
@@ -210,6 +234,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     root,
     sync(row,data) {
       const kind=row.kind.value;
+      title.textContent=kind==='treat'?'Planned treatment':'Planned quantities';
       if (!sections.has(kind)) sections.set(kind,section(kind,(kind===source.kind && source.amounts) || {}));
       const next=sections.get(kind);
       if (active!==next) {
@@ -218,7 +243,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
         root.hidden=!active;
         if (active) {
           root.open=!!(kind===source.kind && source.amounts) ||
-            ['passage','freeze','thaw','split_group','harvest_cells'].includes(kind);
+            ['passage','freeze','thaw','split_group','harvest_cells','treat'].includes(kind);
           root.append(active.content);
           if (kind==='passage') active.content.append(row.destinations);
         }

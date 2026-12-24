@@ -362,3 +362,8 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   .collection-section .control-label { display: block; margin-bottom: 2px; }
   .collection-section .extra-fields:has(#destination_passage):not([open]) { grid-column: auto; align-self: center; }
 }
+.carry-treatments > div { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.carry-treatments span { flex: 1; overflow-wrap: anywhere; }
+.carry-treatments small { display: block; color: var(--muted); }
+.carry-treatments .ending span { color: var(--danger); }
+.carry-treatments .ending span::before { content: 'Ends here · '; font-weight: 600; }
