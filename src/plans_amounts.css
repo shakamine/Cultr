@@ -28,7 +28,14 @@
 .pe-vial-mode { grid-column: 1 / -1; }
 .pe-vial-mode legend { border: 0; color: inherit; }
 .pe-amount-output { border-top: 1px solid var(--line); padding: 8px 0; }
-.pe-amount-output > strong { display: block; font-size: 13px; color: var(--teal); margin-bottom: 5px; }
+.pe-dest-toggle {display:block;width:100%;background:none;border:0;text-align:left;font-weight:600;color:var(--teal);font-size:13px;overflow-wrap:anywhere;padding:5px 0}
+.pe-amount-output:only-child>.pe-dest-toggle {display:none}
+.pe-amount-output.pe-invalid>.pe-dest-toggle {color:var(--danger)}
+.pe-to {font-size:14px}
+@media(max-width:620px) {
+  .pe-amount-output.pe-folded>:not(.pe-dest-toggle) {display:none}
+  .pe-amount-output.pe-folded>.pe-dest-toggle::before {content:'▸ '}
+}
 .pe-amount-output:last-child { padding-bottom: 0; }
 @container (max-width: 520px) {
   .pe-amount-fields:has(> :only-child) { max-width: none; }

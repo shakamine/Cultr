@@ -213,8 +213,8 @@ export_records <- function(db, events, group_ids, fields) {
     out$target_quantity <- e$target_quantity
     out$quantity_unit <- group$quantity_unit
     if (kind %in% c("register_group","thaw")) out <- c(out,export_conditions(group,fields))
-    if (kind=="register_group" && !is.null(d$seed_live_per_unit)) {
-      out$seed_live_per_unit <- d$seed_live_per_unit
+    if (kind=="register_group" && length(seed <- registration_seed(d,group$culture_mode))) {
+      out <- c(out,seed)
       out$live_basis <- "recorded"
     }
     if (kind=="observe") out <- c(out,export_scalars(e,
@@ -278,6 +278,8 @@ export_field_definitions <- function() list(
   viability_pct="Optional viability percentage for a suspension observation. The recorded concentration already counts live cells.",
   volume_per_vessel_ml="Medium volume per vessel in mL. Group defaults and observation values are separate.",
   total_live_cells="Observation concentration times volume per vessel times target_quantity. Missing volume leaves the total unknown.",
+  seed_live_per_cm2="Initial live cells per cm² entered at registration.",
+  seed_live_per_ml="Initial live cells per mL entered at registration.",
   seed_live_per_unit="Live cells per vessel entered at registration, including an explicit zero.",
   sources="Source groups in scope. harvested counts vessels used. The passage total and correction totals previous_harvested and replacement_harvested cover the entire pool.",
   destinations="Groups created by the event within scope. A split continues the episode. Destinations of one passage share a suspension_id.",
@@ -285,7 +287,7 @@ export_field_definitions <- function() list(
   rename_only="Only a source label change applies to the selected branch. The recorded kind and ID identify the original transfer. Its other destinations and notes are omitted.",
   measurement="Recorded counter inputs. concentration is live or total cells/mL per count_mode. viability_pct is percent. uncorrected_dilution is a multiplier. consumed_ml is the volume used for counting.",
   counts="Derived live, total and dead counts. Names ending in _cells_ml use cells/mL and _cells cover the full suspension. At Passage, 'Total source' is the measured live count for the whole harvest before allocation (measurement.counts.live_cells).",
-  dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, target live cells per vessel. In live_cells_ml mode, target live cells per mL.",
+  dose="In ratio mode, the denominator r in a 1 to r split. In live_cells mode, target live cells per vessel. In live_cells_cm2 mode, target live cells per cm². In live_cells_ml mode, target live cells per mL.",
   live_basis="recorded means entered at registration, target means intended dose, from_count means derived from a count when available.",
   live_per_unit="Live cells per destination vessel. live_per_cm2 is the adherent seeding density. live_per_ml is the suspension seeding density. fraction_per_unit and ml_per_unit are the derived pool fraction and mL per vessel.",
   volume_ml="Recorded suspension or collected volume in mL. Display units such as uL (microliters) do not rescale stored mL or correction values.",

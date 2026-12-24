@@ -124,7 +124,9 @@ Omit `retained_label` to leave the remaining group unchanged. Additional pooled 
 
 Use `culture_mode` (`adherent` or `suspension`) on registration, Thaw or each Passage destination. A managed Thaw inherits the stock's mode and resets the volume. A suspension Passage inherits the primary group's default `volume_per_vessel_ml` for the same vessel ID. To suppress this default, send `clear_volume_per_vessel_ml: true` without a volume. Regroup and Rename preserve settings.
 
-For a suspension destination, use `mode: "live_cells_ml"` with `dose` in live cells/mL. The destination's `volume_per_vessel_ml` determines the equivalent per-vessel target. The source `volume_ml` is the separately recorded total collected volume.
+For registration, supply at most one initial value using `seed_live_per_unit`, `seed_live_per_cm2` (adherent) or `seed_live_per_ml` (suspension). All accept zero. Use the selected field and `replacement_value` when correcting it. A new unit replaces the old one.
+
+For an adherent destination, use `mode: "live_cells_cm2"` with the target per cm². An unknown reference area leaves the count per vessel undetermined. For a suspension destination, use `mode: "live_cells_ml"` with `dose` in live cells/mL. The destination's `volume_per_vessel_ml` determines the equivalent per-vessel target. The source `volume_ml` is the separately recorded total collected volume.
 
 For `observe`, supply exactly one reading. Use `confluence_pct` for adherent groups or `live_cells_ml` for suspension groups. For the latter, optionally supply a positive `volume_per_vessel_ml` and `viability_pct` from 0 to 100. A `feed` or `treat` with a reading also saves a separate observation. Use `note` for optional context. A standalone `note` operation leaves observation and feed plans pending.
 

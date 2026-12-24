@@ -1,0 +1,61 @@
+.pe-warning {margin:5px 14px}
+.pe-quick .pe-row > :is(.pe-row-header,.pe-kind,.pe-group,.pe-date:not(.pq-native)),
+.pe-quick :is(.pe-preview,#pe-preview,#pe-add,.pe-time-toggle), .pe-quick .pe-form > :is(.btn,.pe-add),
+.pe-quick:not(.pq-details) :is(.pe-clock,.pe-notes,.pq-name,.pe-form>[class~="pe-field"]) { display:none; }
+.pe-quick .pe-workspace:has(.pe-live) {display:block; max-height:none}
+.pe-quick .pe-row {display:flex;align-items:stretch;flex-direction:column;gap:10px;border:none;padding:0}
+.pe-quick .pe-header h2 {font-size:18px}
+.pe-quick .pe-form {padding:12px 14px;gap:9px}
+.pe-quick .pe-form,.pe-quick .pe-rows,.pe-quick .pe-row {min-width:0}
+.pe-quick .pq-native .pe-date-tools {display:none}
+.pe-quick .pe-time {display:grid}
+.pe-quick .pe-clock:has(input:disabled) {display:none}
+.pq-top {display:grid;gap:9px;font-size:14px}
+.pq-actions,.pq-week,.pq-choices {display:grid;gap:5px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.pq-actions {grid-template-columns:repeat(4,minmax(0,1fr))}
+.pq-extras:not([hidden]) {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.pq-extras .pq-choice {font-size:12px}
+.pe-quick .pe-amounts>summary,.pe-quick .pe-destination>.pe-field:first-child {display:none}
+.pe-quick .pe-destination {grid-template-columns:minmax(0,1fr) auto}
+.pe-quick .pe-destination .pe-new {grid-column:1}
+.pe-quick .pe-destination .pe-remove {grid-column:2}
+.pe-quick .pe-amount-fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pe-quick .pe-row .pe-field {margin:0}
+.pe-quick .pe-row .form-control {height:36px}
+.pe-quick .pe-row .pe-caption {font-size:12px}
+.pe-quick .pe-amount-output {padding-block:4px}
+.pe-quick .pe-label-status:not(:has(*)):empty {display:none}
+.pe-quick .pe-clock {order:3}
+.pe-quick .pe-notes,.pe-quick .pq-message {order:4}
+.pe-quick .pq-details-button {order:2}
+.pe-quick #pe-advanced {flex-shrink:0;font-size:12px;color:var(--muted)}
+.pq-week {grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.pq-choices {grid-template-columns:repeat(2,minmax(0,1fr));max-height:230px;overflow:auto}
+.pq-choice,.pq-link {background:var(--surface);color:var(--teal);font-weight:600;border-radius:8px;min-width:0;
+  display:flex;align-items:center;justify-content:center;border:1px solid var(--line);min-height:42px;gap:4px;font-size:13px;padding:5px}
+.pq-actions .pq-choice,.pq-week .pq-choice {flex-direction:column;min-height:61px;padding:4px 1px}
+.pq-choice svg {width:21px;height:21px}
+.pq-choice:hover,.pq-link:hover {background:var(--subtle)}
+.pq-choice[aria-pressed=true],.pq-link[aria-pressed=true] {border-color:var(--teal);background:var(--tint);box-shadow:inset 0 0 0 1px var(--teal)}
+.pq-date {display:flex;justify-content:space-between;align-items:center;gap:4px}
+.pq-week .pq-choice {font-size:12px;gap:2px;font-weight:500}
+.pq-week strong {font-size:17px}
+.pq-week [aria-pressed=true] {background:var(--teal);color:var(--surface)}
+.pq-marks {display:flex;min-height:18px;align-items:center;gap:1px}
+.pq-marks svg {width:13px;height:13px}
+.pq-draft {border-radius:4px;background:var(--surface);color:var(--teal);display:flex;align-items:center;padding:1px;outline:1px solid currentColor}
+.pq-link {min-height:36px;padding:3px;border:0;justify-self:start}
+.pq-details-button {border-top:1px solid var(--line);border-radius:0;justify-content:start}
+.pq-details-button:before {content:'+'}
+.pq-details-button[aria-expanded=true]:before {content:'−'}
+.pq-message {font-size:13px;color:var(--muted)}
+.pq-message:empty {display:none}
+.pq-warning {color:var(--danger);background:var(--danger-bg);padding:8px;border-radius:7px}
+.pe-quick .pe-actions {position:sticky;bottom:0;background:var(--surface);z-index:2}
+.pe-quick .pe-actions .btn {min-height:41px}
+@media(max-width:530px){
+ #plan_dialog:has(.pe-quick) {width:100%;max-width:none;max-height:100dvh;margin:auto auto 0;border-radius:12px 12px 0 0}
+ .pe-quick .pe-form .form-control {font-size:16px}
+ .pe-quick .pe-actions {padding-bottom:max(10px,env(safe-area-inset-bottom))}
+ .pq-marks svg {width:11px}
+}

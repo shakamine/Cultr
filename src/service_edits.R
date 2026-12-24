@@ -1,7 +1,7 @@
 # These edits need the same episode or branch replay as the History editor.
 # Only the original record's owner and a field-specific replacement are public.
 record_edit_fields <- list(
-  register_group=c("culture_start","group_label","cell_line_id","vessel_id","initial_treatment","seed_live_per_unit",names(culture_fields)),
+  register_group=c("culture_start","group_label","cell_line_id","vessel_id","initial_treatment",seed_keys,names(culture_fields)),
   thaw=c("occurred_at","group_label","vessel_id","initial_treatment","cells_per_vial","measurement","cell_line_id",names(culture_fields)),
   freeze="measurement",passage=c("measurement","destinations","freeze"),split_group="destinations")
 
@@ -12,7 +12,7 @@ record_edit_input <- function(db,f,op,draft_id) {
     invalid("field","A Thaw from registered stock keeps the stock's cell line.")
   replacement_fields(op)
   clear <- isTRUE(op$clear_value)
-  if (clear && !field %in% c("culture_start","initial_treatment","seed_live_per_unit","cells_per_vial","measurement","freeze","volume_per_vessel_ml"))
+  if (clear && !field %in% c("culture_start","initial_treatment",seed_keys,"cells_per_vial","measurement","freeze","volume_per_vessel_ml"))
     input_error("field","This field cannot be cleared.",edit_labels[[field]])
   value <- op[[replacement_key(field)]]
   if (field=="destinations")

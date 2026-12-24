@@ -10,6 +10,8 @@ The database schema version (also called the format version) is stored in SQLite
 
 Cultr 6 uses SQLite application ID `0x43554C54` and schema 3. Cultr 5 uses the same ID and schema 2. [Convert a standalone Cultr 5 backup](reference/upgrade.md) to a new schema 3 file. Keep the original file for rollback. Earlier formats require their own release's upgrade path first.
 
+**Version 6.5.0-dev** keeps schema 3. An earlier build can open the file but may omit new information. In a test with 6.4.0-dev, a planned registration lost its visible destination and Compare showed no initial count for a registration entered in cells/cm². Both values were visible again in 6.5.0-dev. Back up before upgrading. Use the new build for edits and restore the earlier backup if you roll back.
+
 When a major version introduces a new format, ship a standalone converter with that version. It must work from a backup without the previous application or Git history. Startup and restore accept only the current format and direct users with older files to the converter. Before release, test conversion of a populated backup, restore and rollback.
 
 ## Groups and reference data
@@ -49,7 +51,11 @@ Suspension observations may store `operation.viability_pct` (0–100) in `event_
 
 On Passage, **Total source** describes the full harvest before allocation. The live count is `measurement.counts.live_cells`. Each destination has its own `live_per_unit`.
 
-Suspension destinations use `live_per_ml` and adherent destinations use `live_per_cm2`. In `event_details`, the destination's `mode` and `dose` preserve the entered units. For `live_cells_ml`, the `allocations` table stores the equivalent `live_cells` target per vessel, or a null dose if the destination volume was unknown. The recorded target density stays available in either case.
+Suspension destinations use `live_per_ml` and adherent destinations use `live_per_cm2`. In `event_details`, the destination's `mode` and `dose` preserve the entered units. For `live_cells_ml` and `live_cells_cm2`, the `allocations` table stores the equivalent `live_cells` target per vessel, or a null dose if the destination volume or area was unknown. The recorded target density stays available in either case.
+
+A registration plan with Density selected and the value undecided keeps `seed_method: "density"` in `amounts_json`. The culture mode determines the unit. Once a number is entered, the field name identifies the method.
+
+Registration event details store at most one of `seed_live_per_unit`, `seed_live_per_cm2` or `seed_live_per_ml`. Zero is explicit. Day 0 uses initial culture volume or vessel area. A later observation does not change it. Planned Thaw and registration can each have one `plan_destinations` row with no source. The actual group ID becomes available on recording.
 
 A Passage destination with `operation.outputs[i].ongoing` set to true starts an active initial treatment at the Passage time. An absent flag leaves the initial condition outside the active list. End treatment stores the original destination group ID for this start and the event ID for a regular Treat. This keeps starts distinct across destinations, even if names repeat or destination positions change. The Passage remains a single record.
 
@@ -88,7 +94,7 @@ Passage and Split edits retain destination IDs. Later records, descendants and a
 | --- | --- |
 | `plans` | Schedule ID, optional name and creation time. |
 | `plan_items` | Pending, completed or canceled operation or task. Day and optional time use the lab zone. An item can target an actual group, a planned group or neither. A completed operation links to one unique event. |
-| `planned_groups`, `plan_destinations` | Stable proposed group IDs and their order within a Passage. A blank label is valid. Follow-ups reference IDs. Planned quantities in `amounts_json.outputs` follow destination order. |
+| `planned_groups`, `plan_destinations` | Stable proposed group IDs for Passage, Thaw and Register group. A blank label is valid. Follow-ups reference IDs. Passage quantities in `amounts_json.outputs` follow destination order. |
 | `plan_history` | Item revision, action, timestamp, before and after snapshots, optional reason and copy source. |
 
 ## Write tracking

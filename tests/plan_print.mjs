@@ -50,6 +50,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   async function task(n,title,day=today,time='') {
     if (n===1) {
       await tap('#details [data-schedule]');
+      await page.click('#pe-advanced');
       await fill('pe-name',name);
       await tap('.pe-more summary');
       await tap('[name=show_time]');

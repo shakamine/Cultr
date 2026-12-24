@@ -13,12 +13,12 @@ plan_record_bar <- function(db,f,scheduled) {
   if (!f$kind %in% names(plan_amount_fields)) return(NULL)
   if (f$kind=="split_group" && f$group$quantity==1L) return(NULL)
   if (!is.null(scheduled)) {
-    if (is.null(scheduled$amounts)) return(NULL)
+    if (is.null(scheduled$amounts) && !length(scheduled$destinations)) return(NULL)
     items <- list(scheduled)
   } else {
     items <- plan_records(query(db,paste(plan_select,
       "WHERE i.status='pending' AND i.kind=? AND i.group_id IS ? AND i.planned_id IS NULL
-       AND i.amounts_json IS NOT NULL ORDER BY i.day IS NULL,i.day,i.time,i.rowid"),
+       AND (i.amounts_json IS NOT NULL OR EXISTS (SELECT 1 FROM plan_destinations d WHERE d.item_id=i.id)) ORDER BY i.day IS NULL,i.day,i.time,i.rowid"),
       f$kind,f$group$id))
   }
   if (!length(items)) return(NULL)
@@ -43,7 +43,7 @@ record_amount_item <- function(db,key,f) {
   i <- plan_item(db,parts[1])
   plan_validate_revision(i,as.integer(parts[2]))
   if (i$status!="pending") invalid("Schedule","Only pending items can supply planned entries. Reopen the record to choose another item.")
-  if (is.null(i$amounts)) invalid("Schedule","This item has no planned entries to copy.")
+  if (is.null(i$amounts) && !length(i$destinations)) invalid("Schedule","This item has no planned entries to copy.")
   if (!is.null(i$planned_id) || (i$kind!=f$kind && !(isTRUE(f$freeze_plan) && i$kind=="freeze")) ||
       !identical(i$group_id,f$group$id))
     invalid("Schedule","The scheduled operation or group differs from this record. Reopen the record to choose a matching item.")
@@ -73,6 +73,11 @@ plan_destination_tabs <- function(ids,actual,labels) {
 # values, timestamps, labels or comments are replaced.
 apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_plan=FALSE) {
   a <- item$amounts
+  if (item$kind %in% plan_starts && length(item$destinations)) {
+    label <- item$destinations[[1]]$label
+    if (blank(input$label) && !blank(label)) updateTextInput(session,"label",value=label)
+    item$destinations <- NULL
+  }
   if (length(item$destinations)) {
     actual <- vapply(ids,function(id) input[[paste0("dest_",id,"_label")]] %||% "","")
     labels <- vapply(item$destinations,`[[`,"","label")
@@ -100,7 +105,20 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
     else number(paste0("dest_",ids[1],"_quantity"),a$quantity)
     return(invisible(NULL))
   }
-  for (key in c("quantity","vials","harvested","seed_live_per_unit",
+  conditions <- function(value,prefix="") {
+    mode <- if (identical(value$seed_method,"density")) value$culture_mode %||% "adherent" else
+      if (!is.null(value$seed_live_per_cm2)) "adherent" else if (!is.null(value$seed_live_per_ml)) "suspension" else
+      switch(value$mode %||% "",live_cells_ml="suspension",live_cells_cm2="adherent",value$culture_mode)
+    if (!is.null(mode)) updateCheckboxInput(session,paste0(prefix,"culture_mode"),value=mode=="suspension")
+    number(paste0(prefix,"volume_per_vessel_ml"),value$volume_per_vessel_ml)
+  }
+  if (item$kind=="register_group") {
+    conditions(a)
+    seed <- intersect(seed_keys,names(a))
+    if (length(seed) || !is.null(a$seed_method))
+      updateRadioButtons(session,"seed_mode",selected=if (identical(seed,"seed_live_per_unit")) "unit" else "density")
+  }
+  for (key in c("quantity","vials","harvested",seed_keys,
                 "cells_per_vial","wells_per_vial","confluence_pct")) number(key,a[[key]])
   if (!is.null(a$cells_per_vial)) updateRadioButtons(session,"vial_mode",selected="cells")
   if (!is.null(a$wells_per_vial)) updateRadioButtons(session,"vial_mode",selected="wells")
@@ -121,8 +139,8 @@ apply_record_amounts <- function(session,input,item,ids,add_destination,freeze_p
       updateTextInput(session,paste0(prefix,"label"),value=label)
     number(paste0(prefix,"quantity"),out$quantity)
     choice(paste0(prefix,"vessel_id"),out$vessel_id)
+    conditions(out,prefix)
     if (!is.null(out$mode)) {
-      if (out$mode=="live_cells_ml") updateCheckboxInput(session,paste0(prefix,"culture_mode"),value=TRUE)
       updateRadioButtons(session,paste0(prefix,"mode"),selected=out$mode)
       number(paste0(prefix,seeding_input(out$mode)),out$dose)
     }

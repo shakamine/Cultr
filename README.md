@@ -98,10 +98,19 @@ Filter H11 History by operation and select all three observations. Changing Day 
   <img src="docs/demo/reuse-phone.png" width="22%" align="top" alt="The same selected records and Open new schedule on a phone">
 </p>
 
-**Calendar preview**
+**Day 0 preview**
 <p>
-  <img src="docs/demo/editor.png" width="76%" align="top" alt="A three-item draft from H11 History beside existing calendar entries">
-  <img src="docs/demo/editor-phone.png" width="22%" align="top" alt="Schedule preview on a phone showing draft and saved items">
+  <img src="docs/demo/editor.png" width="76%" align="top" alt="Three observations from H11 History scheduled for Day 0, Day 2 and Day 4">
+  <img src="docs/demo/editor-phone.png" width="22%" align="top" alt="Reviewing copied items and changing the starting day on a phone">
+</p>
+
+**Schedule in grid**
+
+Choose an action and tap the days for each group. Saved items stay visible while you plan follow-ups for new groups.
+
+<p>
+  <img src="docs/demo/matrix.png" width="76%" align="top" alt="One week of plans by group with saved and draft actions">
+  <img src="docs/demo/matrix-phone.png" width="22%" align="top" alt="The same planning grid with a pinned group column on a phone">
 </p>
 
 **Plans**

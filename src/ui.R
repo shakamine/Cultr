@@ -41,9 +41,9 @@ app_brand <- function() {
 
 app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
   styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
-              "plans_editor","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
+              "plans_editor","plans_quick","plans_grid","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
   scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
-               "plans_editor","plans_paper","plans_print","plan_record","plans","forms","lineage","backup",
+               "plans_quick","plans_grid","plans_reuse","plans_editor","plans_paper","plans_print","plan_record","plans","forms","lineage","backup",
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
   if (ai_enabled) {
     styles <- c(styles,"ai_settings","ai_chat")
@@ -183,7 +183,7 @@ info <- function(message, error = FALSE) {
 blank <- function(x) !length(x) || (length(x) == 1L && (is.na(x) || (is.character(x) && !nzchar(normalize_text(x)))))
 field_pairs <- function(x,label=function(key) gsub("_"," ",key,fixed=TRUE)) tags$dl(class = "pairs", lapply(names(x), function(name) {
   value <- x[[name]]
-  count <- name %in% c("seed_live_per_unit","cells_per_vial","concentration","Live cells","Estimated cells",
+  count <- name %in% c(seed_keys,"cells_per_vial","concentration","Live cells","Estimated cells",
                        "Live cells/mL","Total live cells") ||
     grepl("^(total|live|dead)_cells(_ml)?$",name)
   tagList(tags$dt(label(name)), tags$dd(if (blank(value)) "Unknown" else
@@ -245,6 +245,7 @@ form_operation <- function(f,input,zone,dest_ids=integer(),pool_ids=character())
     }
   }
   if (kind=="note" && !blank(input$operator_name)) op$performed_by <- input$operator_name
+  if (kind=="register_group") keys <- setdiff(keys,setdiff(seed_keys,registration_key(input)))
   if (kind=="register_group" && !isTRUE(input$start_unknown)) {
     start <- performed_value(input,zone)
     if (day_only(start)) op$started_on <- start else op$started_at <- start
@@ -737,7 +738,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       performed_input(zone,registration=TRUE),
       record_notes(
         culture_inputs(),
-        count_input("seed_live_per_unit",tagList("Initial live cells per ",unit_text(unit))),
+        registration_inputs(unit),
         medium_input(media_by_line(db)),textInput("treatment","Initial treatment"),textInput("location","Location")))))
   }
   observeEvent(input$new_group,register_form())
@@ -955,7 +956,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     f <- req(form())
     if (f$kind=="register_group") return(character())
     sources <- if (f$kind=="passage") c(f$group$id,pool_ids())
-    reserved_plan_labels(db,sources,planned_labels())
+    reserved_plan_labels(db,sources,planned_labels(),thaw_id=if (f$kind=="thaw") f$plan_item)
   })
   observe({
     f <- req(form())
@@ -1255,7 +1256,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (isTRUE(f$freeze_plan) && is.null(op$freeze)) f$plan_item <- f$plan_revision <- NULL
       if (!is.null(f$plan_revision))
         plan_validate_revision(plan_item(db,f$plan_item),f$plan_revision)
-      draft <- call("preview_operation", list(operation = op))
+      draft <- dispatch_tool(db,"preview_operation",list(operation=op),c(ctx,list(plan_item=f$plan_item)))
       links <- plan_link_preview(db,draft,f$plan_item)
       omission <- important_omission(draft$operation)
       pending(list(id=draft$draft_id,key=new_id(db),links=links,

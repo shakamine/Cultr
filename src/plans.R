@@ -4,20 +4,24 @@ plan_kinds <- list(task="Task", observe="Observation", feed="Medium change",
   treat="Treat", freeze="Freeze", thaw="Thaw", harvest_cells="Harvest cells",
   harvest_supernatant="Collect supernatant", end="End", register_group="Register group")
 
+plan_starts <- c("register_group","thaw")
 plan_fields <- c("kind","title","notes","day","time","group_id","planned_id","destinations","amounts")
 planned_display <- function(d) d$display_label %||% d$label
 
-# The display hint is derived from the original passage. It never becomes
+# The display hint is derived from the original plan item. It never becomes
 # a reserved label, a join key or an actual destination's starting name.
 planned_display_sql <- function(alias) {
   sql <- "CASE WHEN future.label!='' THEN future.label WHEN future.id IS NOT NULL THEN
-    coalesce((SELECT 'Destination ' || dest.position || ' · ' ||
-      coalesce(actual.label,nullif(proposed.label,''),'Unassigned') || ' · ' ||
-      coalesce(src.day,'Unscheduled')
+    coalesce((SELECT CASE src.kind
+      WHEN 'thaw' THEN 'Thaw' WHEN 'register_group' THEN 'Register group'
+      ELSE 'Destination ' || dest.position || ' · ' ||
+        coalesce(actual.label,nullif(proposed.label,''),'Unassigned') END ||
+      ' · ' || coalesce(src.day,'Unscheduled')
       FROM plan_destinations dest JOIN plan_items src ON src.id=dest.item_id
       LEFT JOIN culture_groups actual ON actual.id=src.group_id
       LEFT JOIN planned_groups proposed ON proposed.id=src.planned_id
-      WHERE dest.planned_id=future.id ORDER BY src.rowid LIMIT 1),
+      WHERE dest.planned_id=future.id
+      ORDER BY src.status='canceled',src.day IS NULL,src.day,src.time,src.rowid LIMIT 1),
       'Unnamed destination · ' || substr(future.id,1,6)) END"
   gsub("future.",paste0(alias,"."),sql,fixed=TRUE)
 }
@@ -28,7 +32,7 @@ plan_select <- paste0("SELECT i.id,i.plan_id,i.kind,i.title,i.notes,i.day,i.time
   CASE WHEN i.kind!='observe' THEN i.amounts_json END AS amounts_json,
   p.name AS plan_name, coalesce(g.label,",planned_display_sql("f"),") AS group_label,
   g.status AS group_status,e.occurred_at AS performed_at,
-  CASE WHEN i.kind='passage' THEN (
+  CASE WHEN i.kind IN ('passage','register_group','thaw') THEN (
     SELECT json_group_array(json_object('planned_id',planned_id,'label',label))
     FROM (SELECT d.planned_id,pg.label FROM plan_destinations d
       JOIN planned_groups pg ON pg.id=d.planned_id WHERE d.item_id=i.id ORDER BY d.position)
@@ -42,7 +46,8 @@ plan_records <- function(df) lapply(records(df),function(i) {
     i$destinations <- decode(i$destination_json)
     for (j in seq_along(i$destinations)) {
       label <- i$destinations[[j]]$label
-      i$destinations[[j]]$display_label <- if (nzchar(label)) label else paste("Destination",j)
+      i$destinations[[j]]$display_label <- if (nzchar(label)) label else if (i$kind %in% plan_starts)
+        paste(plan_kinds[[i$kind]],i$day %||% "Unscheduled",sep=" · ") else paste("Destination",j)
     }
   }
   i$destination_json <- NULL
@@ -142,12 +147,26 @@ plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_it
   plan_audit(db,id,action,before,reason)
 }
 
+# Copy an explicitly assigned follow-up with its original output only while
+# the assignment is still in effect. A later manual move ends that association.
+plan_assignment_origins <- function(db) {
+  rows <- query(db,"SELECT h.item_id, json_extract(h.before_json,'$.planned_id') AS planned_id
+    FROM plan_history h JOIN plan_items i ON i.id=h.item_id
+    WHERE h.action='Assigned group' AND json_extract(h.after_json,'$.group_id')=i.group_id
+      AND NOT EXISTS (SELECT 1 FROM plan_history later
+        WHERE later.item_id=h.item_id AND later.revision>h.revision
+          AND json_extract(later.after_json,'$.group_id') IS NOT i.group_id)")
+  stats::setNames(as.list(rows$planned_id),rows$item_id)
+}
+
 plan_snapshot <- function(db,zone,at=Sys.time()) {
   today <- format(at,"%Y-%m-%d",tz=zone)
   clock <- format(at,"%H:%M",tz=zone)
   stored <- stored_group_labels(db)
+  assigned <- plan_assignment_origins(db)
   list(today=today,now=clock,zone=zone,kinds=plan_kinds,
     items=lapply(plan_records(query(db,paste(plan_select,"ORDER BY i.day IS NULL,i.day,i.time,i.rowid"))),function(i) {
+      i$assigned_from <- assigned[[i$id]]
       i$title <- i$title %||% plan_kinds[[i$kind]]
       i$needs_review <- i$needs_review==1L
       i$overdue <- i$status=="pending" && !is.null(i$day) &&
@@ -155,7 +174,7 @@ plan_snapshot <- function(db,zone,at=Sys.time()) {
       i
     }),
     vessels=lapply(reference_vessels(db),`[`,c("id","name","unit")),
-    groups=records(query(db,"SELECT g.id,g.label,g.status,g.quantity,g.vessel_id,v.unit
+    groups=records(query(db,"SELECT g.id,g.label,g.status,g.quantity,g.vessel_id,g.culture_mode,v.unit
       FROM culture_groups g JOIN vessels v ON v.id=g.vessel_id ORDER BY g.status,g.label COLLATE NOCASE")),
     previous_label_keys=as.list(unique(stored$label[stored$previous])),
     planned=records(query(db,paste(plan_placeholders,"ORDER BY p.label COLLATE NOCASE"))))
@@ -198,7 +217,7 @@ plan_reservations <- function(db) {
 }
 
 # Copies, new follow-ups, Restore and Reopen can all bring a proposal back
-# into use. Its linked passage may have created the actual group by that name.
+# into use. A linked start or passage can own the name until Void removes it.
 reserve_saved_group <- function(db,groups,id) {
   position <- match(plan_id_value(id),groups$saved$id)
   if (is.na(position)) invalid("Group","This planned group is no longer available. Select another group or create a new planned group.")
@@ -208,10 +227,11 @@ reserve_saved_group <- function(db,groups,id) {
   if (key %in% groups$reserved)
     invalid("Group",sprintf("Another planned group now reserves “%s”. Choose a different group or free that label in Plans.",label))
   if (key %in% groups$actual) {
-    children <- query(db,"SELECT g.label FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id
-      JOIN group_relations r ON r.event_id=i.event_id JOIN culture_groups g ON g.id=r.child_id
+    outputs <- query(db,"SELECT g.label FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id
+      JOIN events e ON e.id=i.event_id LEFT JOIN group_relations r ON r.event_id=e.id
+      JOIN culture_groups g ON g.id=CASE WHEN e.kind IN ('register_group','thaw') THEN e.group_id ELSE r.child_id END
       WHERE d.planned_id=?",id)
-    if (!key %in% label_keys(children$label))
+    if (!key %in% label_keys(outputs$label))
       invalid("Group",sprintf("A culture now uses “%s”. Choose a different group or free that label in Cultures.",label))
   }
   groups$reserved <- c(groups$reserved,key)
@@ -227,7 +247,7 @@ plan_draft_groups <- function(db,rows,previous,copying) {
     destinations <- rows[[i]]$destinations %||% list()
     if (!is.list(destinations)) invalid("Destination","Choose planned destinations.")
     original <- previous[[i]]$destinations
-    anonymous <- vapply(Filter(function(d) !nzchar(d$label),original),`[[`,"","planned_id")
+    copied <- vapply(original,`[[`,"","planned_id")
     for (d in destinations) {
       if (!is_object(d)) invalid("Destination","Choose a planned destination.")
       key <- plan_text(d$planned_key,"Planned group")
@@ -237,10 +257,10 @@ plan_draft_groups <- function(db,rows,previous,copying) {
           invalid("Destination","This destination has two labels. Use the same label wherever you select it.")
         created$definitions[[key]] <- name
       }
-      # Duplicating an anonymous passage gets independent destination IDs.
+      # Every copied output gets a fresh ID, even when the original was named.
       # All copied references to the same original ID share its replacement.
       id <- d$planned_id
-      if (copying && scalar_text(id) && id %in% anonymous && is.null(created$copies[[id]]))
+      if (copying && scalar_text(id) && id %in% copied && is.null(created$copies[[id]]))
         created$copies[[id]] <- new_planned_group(db,"")
     }
   }
@@ -259,13 +279,12 @@ plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
   label <- plan_text(row$planned_label,"Planned group")
   planned <- plan_text(row$planned_id,"Planned group")
   if (!is.null(planned)) {
-    position <- reserve_saved_group(db,created,planned)
     id <- created$copies[[planned]] %||% planned
+    if (id==planned) position <- reserve_saved_group(db,created,planned)
     if (!is.null(label)) {
       original <- vapply(previous$destinations,`[[`,"","planned_id")
-      if (!destination || nzchar(created$saved$label[position]) ||
-          (id==planned && !planned %in% original))
-        invalid("Group","Only an unnamed destination on this passage can be named here.")
+      if (!destination || (id==planned && (nzchar(created$saved$label[position]) || !planned %in% original)))
+        invalid("Group","Only an unnamed destination on this item can be named here.")
       if (is.null(created$renamed[[id]])) reserve_planned_name(created,label)
       else if (created$renamed[[id]]!=label) invalid("Group","This destination has two labels. Use the same label wherever you select it.")
       created$renamed[[id]] <- label
@@ -302,7 +321,11 @@ plan_row <- function(db,row,zone,created,previous=NULL) {
   dest <- row$destinations %||% list()
   if (!is.list(dest) || !is.null(names(dest))) invalid("Destination","Select destinations from the list of planned groups.")
   if (length(dest)>50L) invalid("Destination","A passage can have at most 50 destinations. Remove the extra destinations.")
-  if (length(dest) && row$kind!="passage") invalid("Destination","Only passages have destinations. Remove them or choose Passage.")
+  if (row$kind %in% plan_starts) {
+    if (length(dest)>1L) invalid("Destination","Choose one new group.")
+    if ((!is.null(group) || !is.null(planned)) && (length(dest) || is.null(previous)))
+      invalid("Group","Thaw and Register group start a new group. Leave the source unassigned.")
+  } else if (length(dest) && row$kind!="passage") invalid("Destination","Choose Passage, Thaw or Register group for a destination.")
   destinations <- lapply(dest,function(d) {
     if (!is_object(d) || !is.null(d$group_id)) invalid("Destination","Select a planned group.")
     id <- plan_placeholder(db,d,created,destination=TRUE,previous=previous)
@@ -331,6 +354,27 @@ new_plan <- function(db,name) {
   id
 }
 
+# New Grid rows have no original item. Follow their planned output back to
+# the copied start, even when the request lists the follow-up first.
+copy_plan_source <- function(k,rows,previous,validated,sources) {
+  seen <- integer()
+  while (is.null(previous[[k]]) && !k %in% seen) {
+    seen <- c(seen,k)
+    ref <- validated[[k]]$planned_id
+    if (is.null(ref)) break
+    parents <- which(vapply(validated,function(i)
+      ref %in% vapply(i$destinations,`[[`,"","planned_id"),TRUE))
+    if (length(parents)!=1L) break
+    k <- parents[[1]]
+  }
+  source <- previous[[k]]$plan_id %||% rows[[k]]$plan_id
+  # A single remaining copy is a default only for unassigned additions.
+  if (is.null(source) && length(sources)==1L) return(sources[[1]])
+  if (!scalar_text(source) || !source %in% sources)
+    invalid("Plan","Choose a plan for the added item in Review or combine the copies.")
+  source
+}
+
 plan_save <- function(db,a,zone,reason) {
   if (length(setdiff(names(a),c("op","mode","rows","combine","name","reason"))))
     invalid("Schedule","Unexpected schedule field.")
@@ -343,7 +387,7 @@ plan_save <- function(db,a,zone,reason) {
   copying <- a$mode=="duplicate"
   action <- if (copying) "Duplicated" else "Created"
   previous <- lapply(rows,function(row) {
-    if (!copying && (!edit || is.null(row$id))) return(NULL)
+    if ((!copying && !edit) || is.null(row$id)) return(NULL)
     old <- plan_item(db,row$id)
     plan_validate_revision(old,row$revision)
     if (edit && old$status!="pending")
@@ -353,6 +397,7 @@ plan_save <- function(db,a,zone,reason) {
   old_ids <- unlist(lapply(previous,function(i)i$id))
   if (anyDuplicated(old_ids)) invalid("Schedule","The same item appears twice. Remove one copy from the selection.")
   sources <- unique(unlist(lapply(previous,function(i)i$plan_id)))
+  if (copying && !length(sources)) invalid("Schedule","Choose at least one original item to duplicate.")
   if (edit && !length(sources)) invalid("Schedule","Reopen the item to edit it.")
   rename <- edit && length(sources)==1L && "name" %in% names(a) &&
     !identical(name,Filter(Negate(is.null),previous)[[1]]$plan_name)
@@ -386,9 +431,9 @@ plan_save <- function(db,a,zone,reason) {
     } else {
       target <- NULL
       if (copying && !isTRUE(a$combine)) {
-        source <- old$plan_id
+        source <- copy_plan_source(k,rows,previous,validated,sources)
         if (is.null(copies[[source]]))
-          copies[[source]] <- new_plan(db,if (length(sources)==1L && "name" %in% names(a)) name else old$plan_name)
+          copies[[source]] <- new_plan(db,if (length(sources)==1L && "name" %in% names(a)) name else Filter(function(i) identical(i$plan_id,source),previous)[[1]]$plan_name)
         target <- copies[[source]]
       } else if (!copying && (!is.null(row$plan_id) || edit)) {
         target <- row$plan_id %||% if (length(sources)==1L) sources[[1]]
@@ -450,6 +495,7 @@ plan_mutate <- function(db,a,zone) {
   if (a$op=="cancel") return(change(list(status="canceled"),"Canceled"))
   if (a$op=="keep" && i$needs_review==1L)
     return(change(list(needs_review=0L),"Kept original group"))
+  if (a$op=="unschedule") return(change(list(day=NULL,time=NULL),"Moved"))
   if (a$op=="move") {
     when <- plan_schedule(a$day,i$time,zone)
     if (is.null(when$day)) invalid("schedule","Choose a destination date.")
@@ -474,8 +520,43 @@ plan_mutate <- function(db,a,zone) {
   invalid("schedule","This change is unavailable for the selected item.")
 }
 
+# Compare dependencies inside the write transaction. Unrelated earlier schedules
+# and standalone planned groups without a defining operation remain usable.
+plan_dependencies <- function(db) {
+  query(db,"SELECT i.id,i.kind,i.day,i.time,i.planned_id,p.label,
+      s.id AS producer,s.day AS start_day,s.time AS start_time
+    FROM plan_items i JOIN planned_groups p ON p.id=i.planned_id
+    LEFT JOIN (SELECT d.planned_id,b.id,b.day,b.time FROM plan_destinations d
+      JOIN plan_items b ON b.id=d.item_id WHERE b.status!='canceled') s ON s.planned_id=i.planned_id
+    WHERE i.status='pending' AND i.planned_id IS NOT NULL
+    ORDER BY s.day IS NULL,s.day,s.time,s.id")
+}
+
+check_plan_dependencies <- function(before,after) {
+  if (!nrow(after)) return()
+  # Keep every producer for cancellation checks. Only the first dated start
+  # constrains each follow-up. SQLite sorts a date-only start before timed ones.
+  early <- function(x) which(!duplicated(x$id) &
+    (x$day<x$start_day | (x$day==x$start_day & x$time<x$start_time)))
+  signatures <- function(x) paste(x$id,x$producer,x$day,x$time,x$start_day,x$start_time)
+  newly_early <- setdiff(signatures(after)[early(after)],signatures(before)[early(before)])
+  lost <- setdiff(before$planned_id[!is.na(before$producer)],after$planned_id[!is.na(after$producer)])
+  problem <- which(after$planned_id %in% lost | signatures(after) %in% newly_early)
+  if (!length(problem)) return()
+  x <- after[problem[1],]
+  name <- if (nzchar(x$label)) x$label else "this destination"
+  item <- paste(plan_kinds[[x$kind]],"for",name,"on",if (is.na(x$day)) "an unscheduled date" else x$day)
+  if (x$planned_id %in% lost) invalid("Destination",paste("Remove or reassign",item,"first."))
+  invalid("Date",paste(item,"cannot precede its planned start on",paste0(x$start_day,if (!is.na(x$start_time)) paste0(" ",x$start_time),".")))
+}
+
 plan_write <- function(db,a,zone=Sys.getenv("CULTR_TZ","America/New_York"))
-  write_transaction(db,plan_mutate(db,a,zone))
+  write_transaction(db,{
+    before <- plan_dependencies(db)
+    result <- plan_mutate(db,a,zone)
+    check_plan_dependencies(before,plan_dependencies(db))
+    result
+  })
 
 plan_log <- function(db,id) {
   entries <- records(query(db,"SELECT action,recorded_at,reason,before_json,after_json,source_id

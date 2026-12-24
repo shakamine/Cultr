@@ -90,7 +90,7 @@
 .pp-vessel strong { font-weight: 400; }
 .pp-wide .pp-target { display: block; grid-column: 1 / -1; }
 .pp-wide > .pp-vessel { padding-left: .5em; }
-.pp-dest .pp-treatment { grid-column: 1 / -1; padding-left: .5em; }
+.pp-dest :is(.pp-treatment,.pp-conditions) { grid-column: 1 / -1; padding-left: .5em; }
 
 /* Larger recording areas share the checklist's time, action and status columns. */
 [data-format=worksheet] .pp-row { padding: .68em 1em; grid-template-columns: 21px 55px 150px 110px minmax(0,1fr); }

@@ -101,7 +101,7 @@ edit_birth <- function(db,f,after) {
   g <- f$group
   target <- f$target
   before <- list(group_label=g$label,vessel_id=g$vessel_id,cell_line_id=g$cell_line_id,
-                 initial_treatment=g$treatment,seed_live_per_unit=target$detail$seed_live_per_unit,
+                 initial_treatment=g$treatment,
                  culture_mode=g$culture_mode,volume_per_vessel_ml=g$volume_per_vessel_ml,
                  culture_start=utc_minute(g$started_at %||% g$started_on))
   # Changing back to adherent also removes the default. Review and audit
@@ -113,6 +113,18 @@ edit_birth <- function(db,f,after) {
     updated <- culture_settings(after,g$culture_mode)
     if (!"volume_per_vessel_ml" %in% names(after)) updated$volume_per_vessel_ml <- g$volume_per_vessel_ml
     if ("culture_mode" %in% names(after)) after$culture_mode <- updated$culture_mode
+  }
+  if (target$kind=="register_group") {
+    seed <- registration_seed(target$detail,g$culture_mode)
+    before <- c(before,seed)
+    replacement <- intersect(names(after),seed_keys)
+    if (length(replacement)) {
+      if (any(!vapply(after[replacement],is.null,TRUE))) {
+        for (key in setdiff(names(seed),replacement)) after[key] <- list(NULL)
+      }
+      for (key in intersect(names(after),seed_keys)) seed[[key]] <- after[[key]]
+    }
+    registration_seed(seed,after$culture_mode %||% g$culture_mode)
   }
   if (is.null(g$started_at %||% g$started_on)) before$culture_start <- NULL
   if (target$kind=="thaw") {
@@ -171,10 +183,10 @@ edit_birth <- function(db,f,after) {
     } else if (field=="cells_per_vial") {
       if (!is.null(value)) validate_fields(list(cells_per_vial=value),schema_object(list(cells_per_vial=nonnegative_field)))
       detail$operation$cells_per_vial <- detail$changes$cells_per_vial <- value
-    } else if (field=="seed_live_per_unit") {
-      if (!is.null(value)) validate_fields(list(seed_live_per_unit=value),schema_object(list(seed_live_per_unit=nonnegative_field)))
+    } else if (field %in% seed_keys) {
+      if (!is.null(value)) validate_fields(stats::setNames(list(value),field),schema_object(seed_properties))
       detail <- detail %||% object()
-      detail$seed_live_per_unit <- value
+      detail[[field]] <- value
     } else if (field=="initial_treatment") {
       fields[[i]]$impact <- update_episode_condition(db,g$id,"treatment",value)
       if (target$kind=="thaw") detail$operation$treatment <- value

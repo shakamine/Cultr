@@ -27,8 +27,8 @@ history_headline <- function(e,group,zone) {
       unit <- allocation$unit %||% group$quantity_unit
       return(tagList(paste("From",from,"·",n,unit_name(unit,n!=1L)),
         renamed,
-        if (identical(allocation$mode,"live_cells_ml") && !blank(allocation$dose))
-          tagList(" · ",cell_count(allocation$dose)," live cells/mL (target)")
+        if (allocation$mode %in% c("live_cells_ml","live_cells_cm2") && !blank(allocation$dose))
+          tagList(" · ",cell_count(allocation$dose),if (allocation$mode=="live_cells_ml") " live cells/mL (target)" else " live cells/cm² (target)")
         else if (!blank(allocation$live_per_unit)) tagList(" · ",cell_count(allocation$live_per_unit),
           paste0(" live cells/",unit,if (allocation$mode=="live_cells") " (target)")),
         if (!blank(count)) tagList(" · ",source_live_total(count))))
@@ -51,6 +51,8 @@ history_headline <- function(e,group,zone) {
   switch(e$kind,
     register_group=tagList(paste(e$target_quantity,"×",group$vessel),
       if (identical(e$culture_mode,"suspension")) paste("·",culture_description(e)),
+      if (!is.null(d$seed_live_per_cm2)) tagList(" · ",cell_count(d$seed_live_per_cm2)," live cells/cm²"),
+      if (!is.null(d$seed_live_per_ml)) tagList(" · ",cell_count(d$seed_live_per_ml)," live cells/mL"),
       if (!is.null(d$seed_live_per_unit)) tagList(" · ",cell_count(d$seed_live_per_unit),paste(" live cells /",group$quantity_unit))),
     observe=if (is.null(e$live_cells_ml)) paste0(e$confluence_pct,"% confluence")
       else tagList(observation_reading(NULL,e$live_cells_ml),
@@ -112,7 +114,7 @@ change_value <- function(value,field,zone,unit=NULL) {
     return(tagList(lapply(seq_along(value),function(i) {
       name <- names(value)[i]
       key <- if (identical(name,"dose")) switch(value$mode %||% "ratio",
-        live_cells="live_per_unit",live_cells_ml="live_cells_ml",name) else name
+        live_cells="live_per_unit",live_cells_ml="live_cells_ml",live_cells_cm2="live_cells_cm2",name) else name
       tagList(if (i>1L) if (is.null(name)) tags$br() else " · ",
         if (!is.null(name)) switch(name,volume_per_vial_ml="volume per vial ",
           volume_per_vessel_ml="volume per vessel ",paste0(gsub("_"," ",name)," ")),
@@ -124,7 +126,7 @@ change_value <- function(value,field,zone,unit=NULL) {
   if (field %in% c("confluence_pct","viability_pct")) return(paste0(value,"%"))
   if (field %in% c("volume_ml","volume_per_vial_ml","volume_per_vessel_ml"))
     return(collection_volume(list(volume_ml=value,display_volume_unit=unit)))
-  if (field %in% c("seed_live_per_unit","live_per_unit","concentration","cells_per_vial","live_cells_ml"))
+  if (field %in% c(seed_keys,"live_per_unit","concentration","cells_per_vial","live_cells_ml","live_cells_cm2"))
     return(cell_count(value))
   if (field %in% c("vessel_id","cell_line_id","group_id")) return(tags$span(title=value,substr(value,1,8)))
   as.character(value)

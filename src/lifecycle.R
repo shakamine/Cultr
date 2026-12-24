@@ -45,7 +45,7 @@ insert_stock <- function(db,event,stock,culture_mode) {
   id
 }
 
-plan_thaw <- function(db, op) {
+plan_thaw <- function(db, op, scheduled=NULL) {
   if (is.null(op$stock_id)) {
     if (is.null(op$cell_line_id) || !nrow(query(db, "SELECT 1 FROM cell_lines WHERE id=?", op$cell_line_id)))
       invalid("cell_line_id", "Choose a registered cell line for the external vials.")
@@ -68,7 +68,7 @@ plan_thaw <- function(db, op) {
                    vials_before=stock$remaining_vials, vials_after=stock$remaining_vials - op$vials)
     revision <- stock$revision
   }
-  check_labels(db, list(op))
+  check_label_availability(db,op$label,thaw_id=scheduled)
   vessel <- destination_vessel(db,op$vessel_id)
   # Frozen stocks retain the mode at Freeze. The vial and counting volumes
   # never describe the new culture's medium volume.
@@ -82,7 +82,6 @@ plan_thaw <- function(db, op) {
 }
 
 plan_lifecycle <- function(db, op, draft_id=NULL) {
-  if (op$kind == "thaw") return(plan_thaw(db, op))
   group <- group_snapshot(db, op$group_id)
   if (op$kind == "correct") return(plan_correction(db, op, group, draft_id))
   if (group$status != "active")

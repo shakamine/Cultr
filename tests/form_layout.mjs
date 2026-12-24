@@ -217,7 +217,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await page.locator('input[name=count_mode]').count(),3);
   // The suspension-only choice stays mounted when hidden.
   assert.deepEqual(await page.locator('input[name=dest_1_mode]:visible').evaluateAll(
-    inputs=>inputs.map(input=>input.value)),['ratio','live_cells']);
+    inputs=>inputs.map(input=>input.value)),['ratio','live_cells','live_cells_cm2']);
   assert.equal(await evaluate(visible('#destination_tabs')), false);
   await checkFit('desktop-counting','#preview',false);
 

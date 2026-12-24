@@ -1,6 +1,6 @@
 // Each operation owns its editable controls. Switching kinds detaches the other
 // controls, keeping unfinished entries out of both form validation and payloads.
-window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey}) => {
+window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,amountCulture,rowKey}) => {
   const title=el('span','');
   const root=el('details','pe-amounts',el('summary','',title,optional()));
   root.open=!!source.amounts;
@@ -17,8 +17,9 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     function add(key,caption,control,read) {
       const label=labeled(caption,control);
       grid.append(label);
-      readers.push(obj=>{
-        if (!control.disabled && control.value.trim()) obj[key]=read();
+      // Cancel and Undo also restore values hidden by a temporary change of mode.
+      readers.push((obj,draft)=>{
+        if ((draft || !control.disabled) && control.value.trim()) obj[key]=read();
       });
       return control;
     }
@@ -50,7 +51,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
       const read=()=>window.cultrCounts.parse(input,isCount());
       function validate() {
         const n=read();
-        const nonnegative=key==='seed_live_per_unit';
+        const nonnegative=key.startsWith('seed_live_per_');
         const ok=n==null || (typeof n==='number' && (nonnegative?n>=0:n>0));
         const label=input.parentElement.firstChild.textContent;
         input.setCustomValidity(ok ? '' : !isCount() ? 'Enter a positive number for the split ratio. For 1:3, enter 3.' :
@@ -101,14 +102,58 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
         if (seed) caption(seed,'Initial live cells per '+(unit || 'vessel'));
         if (dose && mode.value==='live_cells') caption(dose,'Live cells per '+(unit || 'vessel'));
       };
-      let mode,dose,seed;
-      if (kind==='register_group') seed=count('seed_live_per_unit','Initial live cells per vessel');
+      let mode,dose,seed,updateCulture;
+      if (kind!=='thaw') {
+        const culture=picker('culture_mode','Culture',[['',kind==='passage'?'Same as source':'Default (adherent)'],
+          ['adherent','Adherent'],['suspension','Suspension']]);
+        const volume=number('volume_per_vessel_ml','Volume/vessel (mL)',false);
+        culture.value=amountCulture(initial) || '';
+        let inherited='adherent';
+        updateCulture=sourceMode=>{
+          inherited=sourceMode || inherited;
+          const suspension=(culture.value || inherited)==='suspension';
+          toggle(volume,suspension);
+          if (mode) {
+            // An upstream edit can affect a folded destination. Keep the original
+            // unit and value until the operator resolves the mismatch.
+            const incompatible=suspension?'live_cells_cm2':'live_cells_ml';
+            for (const option of mode.options)
+              option.hidden=option.disabled=option.value===incompatible && !option.selected;
+            mode.setCustomValidity(mode.value!==incompatible ? '' :
+              (suspension?'Live cells/cm² requires Adherent.':'Live cells/mL requires Suspension.')+
+              ' Change Culture or the seeding method.');
+          }
+        };
+        culture.addEventListener('change',()=>updateCulture());
+        if (kind==='register_group') {
+          const method=picker('seed_method','Initial seeding',[['unit','Per vessel'],['density','Density']]);
+          if (!initial.seed_method && (initial.seed_live_per_cm2!=null || initial.seed_live_per_ml!=null)) method.value='density';
+          seed=count('seed_live_per_unit','Initial live cells per vessel');
+          const cm=count('seed_live_per_cm2','Initial live cells/cm²'), ml=count('seed_live_per_ml','Initial live cells/mL');
+          const refresh=updateCulture;
+          updateCulture=()=>{
+            refresh();
+            const density=method.value==='density';
+            toggle(seed,!density);
+            toggle(cm,density && culture.value!=='suspension');
+            toggle(ml,density && culture.value==='suspension');
+          };
+          method.addEventListener('change',updateCulture);
+          // Only an undecided density needs a separate method in the plan.
+          readers.push((obj,draft)=>{
+            if (draft) return;
+            if (obj.seed_method==='unit' || obj.seed_live_per_cm2!=null || obj.seed_live_per_ml!=null)
+              delete obj.seed_method;
+          });
+        }
+      }
       if (kind==='passage') {
-        mode=picker('mode','Seeding method',[['','Unspecified'],['ratio','1:r split ratio'],['live_cells','Live cells'],['live_cells_ml','Live cells/mL']]);
+        mode=picker('mode','Seeding method',[['','Unspecified'],['ratio','1:r split ratio'],['live_cells','Live cells'],['live_cells_cm2','Live cells/cm²'],['live_cells_ml','Live cells/mL']]);
         dose=count('dose','Split ratio (1:r)',()=>mode.value!=='ratio');
         const showDose=()=>{
           toggle(dose,!!mode.value);
           if (mode.value==='ratio') caption(dose,'Split ratio (1:r)');
+          if (mode.value==='live_cells_cm2') caption(dose,'Target live cells/cm²');
           if (mode.value==='live_cells_ml') caption(dose,'Target live cells/mL');
           updateUnit();
         };
@@ -116,13 +161,15 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
           // Never reinterpret a count as a ratio or vice versa.
           dose.value='';
           dose.setCustomValidity('');
+          updateCulture();
           showDose();
         });
         showDose();
         treatment(true);
       }
       vessel.addEventListener('change',updateUnit);
-      return choices=>{
+      return (choices,sourceMode)=>{
+        updateCulture?.(sourceMode);
         if (vessels===choices) return;
         const selected=vessels?vessel.value:initial.vessel_id || '';
         vessels=choices;
@@ -135,16 +182,25 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     function toggle(input,visible) {
       input.disabled=input.parentNode.hidden=!visible;
     }
+    function optionalNumber(input,caption,style) {
+      const summary=el('summary','',caption);
+      const panel=el('details',style,summary,input.parentNode);
+      const update=()=>{summary.textContent=caption+(input.value?' · '+input.value:'');};
+      panel.open=!!input.value;
+      input.addEventListener('input',update);
+      grid.append(panel);
+      update();
+    }
     function vialFields() {
-      number('vials','Vials frozen');
+      optionalNumber(number('vials','Vials to freeze'),'Vials to freeze','pe-vials');
       // Each row in the schedule form needs its own radio group.
-      const byWells=initial.vial_mode==='wells' || initial.wells_per_vial!=null;
+      const byWells=initial.vial_mode ? initial.vial_mode==='wells' : initial.wells_per_vial!=null;
       const radio=(value,checked)=>field('amount_vial_mode_'+rowKey,{type:'radio',className:'',value,checked});
       const cellMode=radio('cells',!byWells), wellMode=radio('wells',byWells);
       const mode=el('fieldset','pe-vial-mode',el('legend','pe-caption','Contents per vial'),
         el('label','radio-inline',cellMode,'Cell count'),el('label','radio-inline',wellMode,'Well equivalents'));
       grid.append(mode);
-      readers.push(obj=>{ if (wellMode.checked) obj.vial_mode='wells'; });
+      readers.push((obj,draft)=>{ if (draft) obj.vial_mode=wellMode.checked?'wells':'cells'; });
       const cells=count('cells_per_vial','Cells per vial');
       const wells=number('wells_per_vial','Well equivalents per vial',false);
       const pct=number('confluence_pct','Confluence (%)',false);
@@ -163,13 +219,18 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     }
     function value(draft=false) {
       const obj={};
-      for (const read of readers) read(obj);
-      // Preserve an unfinished choice in a draft duplicate only.
-      if (!draft) delete obj.vial_mode;
+      for (const read of readers) read(obj,draft);
+      // Grid Undo and Cancel must restore “Same as source” as an inherited choice.
+      if (draft) {
+        if (['live_cells_ml','live_cells_cm2'].includes(obj.mode)) obj.culture_mode ??= '';
+      } else {
+        if (obj.mode==='live_cells_cm2') obj.culture_mode='adherent';
+        else if (obj.mode==='live_cells_ml' || obj.volume_per_vessel_ml!=null) obj.culture_mode='suspension';
+      }
       if (obj.volume==null && (!draft || obj.volume_unit==='mL')) delete obj.volume_unit;
       return nonempty(obj);
     }
-    return {grid,number,picker,vesselFields,vialFields,treatment,value,caption};
+    return {grid,number,optionalNumber,picker,vesselFields,vialFields,treatment,value,caption};
   }
 
   function section(kind,initial) {
@@ -185,13 +246,14 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
       refresh=top.vesselFields(kind);
     } else if (kind==='passage') {
       units=top.number('harvested','Harvested vessels');
-      content.append(list);
+      content.append(el('strong','pe-to','Passage to'),list);
     } else if (kind==='freeze' || harvest || kind==='end' || kind==='split_group') {
       units=top.number('quantity','Number of vessels');
       if (kind==='freeze') top.vialFields();
       if (harvest) {
         top.number('volume','Collected volume',false);
         top.picker('volume_unit','Unit',[['mL','mL'],['uL','μL']]);
+        if (kind==='harvest_supernatant') top.optionalNumber(units,'Vessel count','pe-collect-count');
       }
     } else return null;
 
@@ -206,24 +268,41 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
       const length=row.outputs.length;
       while (outputs.length<length) {
         const dest=fields(remaining.shift() || {});
-        const title=el('strong','');
+        const title=el('button','pe-dest-toggle');
+        title.type='button';
         const refresh=dest.vesselFields(kind);
         const block=div('pe-amount-output',title,dest.grid);
+        const focusOutput=()=>outputs.forEach(o=>o.block.classList.toggle('pe-folded',o.block!==block));
+        title.addEventListener('click',focusOutput);
+        block.addEventListener('invalid',focusOutput,true);
         list.append(block);
-        outputs.push({block,title,refresh,value:dest.value});
+        const output={block,title,refresh,value:dest.value};
+        // A seeding method change clears the previous dose after the select's input event.
+        const refreshTitle=()=>updateTitle(output,outputs.indexOf(output));
+        block.addEventListener('input',e=>{if (!e.target.matches('select')) refreshTitle();});
+        block.addEventListener('change',refreshTitle);
+        outputs.push(output);
+        focusOutput();
       }
       outputs.forEach((output,index)=>{
+        output.refresh(data.vessels,row.sourceMode);
+        if (outputs.length<=1) output.block.classList.remove('pe-folded');
+        updateTitle(output,index);
+      });
+      function updateTitle(output,index) {
         const ref=row.outputs[index]?.value();
         const name=ref?.planned_label || data.planned.find(g=>g.id===ref?.planned_id)?.label;
         const line=row.outputs[index].line;
         if (line.parentNode!==output.block) output.title.after(line);
-        output.title.textContent='Destination '+(index+1)+(name?' · '+name:'');
-        output.refresh(data.vessels);
-      });
+        const amount=output.value() || {};
+        const parts=window.cultrAmountParts({amounts:{outputs:[amount]},destinations:[{label:name || 'Destination '+(index+1)}]},data);
+        output.title.textContent=parts[0];
+        output.block.classList.toggle('pe-invalid',!!output.block.querySelector(':invalid'));
+      }
     }
     function value(draft) {
       const obj=top.value(draft) || {};
-      const values=outputs.map(o=>o.value());
+      const values=outputs.map(o=>o.value(draft));
       if (values.some(Boolean)) obj.outputs=values;
       return nonempty(obj);
     }
@@ -242,8 +321,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
         active=next;
         root.hidden=!active;
         if (active) {
-          root.open=!!(kind===source.kind && source.amounts) ||
-            ['passage','freeze','thaw','split_group','harvest_cells','treat'].includes(kind);
+          root.open=true;
           root.append(active.content);
           if (kind==='passage') active.content.append(row.destinations);
         }
@@ -253,6 +331,8 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,rowKey})
     removeOutput(index) {
       const [output]=active.outputs.splice(index,1);
       output.block.remove();
+      if (!active.outputs.some(o=>!o.block.classList.contains('pe-folded')))
+        active.outputs.at(-1)?.block.classList.remove('pe-folded');
     },
     value:(draft=false)=>active?.value(draft) || null
   };

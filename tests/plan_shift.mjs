@@ -1,4 +1,4 @@
-// All test items are free-text tasks. The displayed week begins on Sunday.
+// The displayed week begins on Sunday.
 import assert from 'node:assert/strict';
 
 export async function exercisePlanShift({page,click,fill,until,tap,press,set,screenshot,openGroup}) {
@@ -12,6 +12,7 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
     {weekday:'short',timeZone:'UTC'});
   async function schedule(entries,total) {
     await tap('#details [data-schedule]');
+    await page.click('#pe-advanced');
     await fill('pe-name','Weekly review');
     await tap('.pe-more summary');
     await tap('[name=show_time]');
@@ -104,4 +105,25 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   await page.locator('#inventory_page').waitFor();
   await openGroup('G01');
   assert.equal(await page.locator('#details .history-list').innerText(),history);
+
+  // A different plan can end the group between the old and proposed dates.
+  for (const [kind,index] of [['feed',10],['end',11]]) {
+    await tap('#details [data-schedule]');
+    await page.click('#pe-advanced');
+    if (kind==='end') await tap('.pe-kind-toggle');
+    await set(row(1,'kind'),kind);
+    await set(row(1,'day'),dates[index]);
+    if (kind==='end') await set(row(1,'amount_quantity'),'5');
+    await click('pe-save');
+    await dialog.waitFor({state:'hidden'});
+    await page.locator(day(index)+' [data-plan-item]').waitFor({state:'attached'});
+  }
+  await click('tab_plans');
+  await preview('Medium change',2);
+  assert.equal(await previewRows.count(),1);
+  const warning=await dialog.locator('.record-warning').innerText();
+  assert.ok(warning.includes('uses all vessels') && warning.includes(dates[11]) && warning.includes(dates[12]));
+  await action('Confirm shift');
+  await dialog.waitFor({state:'hidden'});
+  await page.locator(day(12)+' '+card('Medium change')).waitFor();
 }

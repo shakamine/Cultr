@@ -342,6 +342,7 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   .btn { min-height: 38px; }
   .field-grid { gap: 9px 10px; }
   .collection-section, .destination-editor { padding: 10px; }
+  .destination > .field-grid { row-gap: 5px; }
   .passage-steps { display: flex; gap: 2px; background: var(--tint); padding: 3px; border-radius: 6px; margin-bottom: 9px; }
   .passage-steps button { flex: 1; background: transparent; border: 0; border-radius: 4px; color: var(--teal); padding: 8px 2px; font-weight: 600; }
   .passage-steps button[aria-pressed=true] { color: white; background: var(--accent); }

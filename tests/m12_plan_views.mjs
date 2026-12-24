@@ -74,10 +74,12 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await tap('[data-plan-print=today]');
   await tap('#pp-notes');
   const labels=['Same · Ended · Needs review','Same','Same · Ended','Same · Needs review'];
-  assert.deepEqual(await find('.pp-pages .pp-group').allInnerTexts(),labels);
+  const groupLabels=selector=>find(selector).evaluateAll(groups=>groups.map(g=>
+    [...g.children].map(n=>n.textContent).join(' · ')));
+  assert.deepEqual(await groupLabels('.pp-pages .pp-group'),labels);
   assert.equal(await find('.pp-pages .pp-note').count(),0);
   await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
-  assert.deepEqual(await find('.pp-output .pp-group').allTextContents(),labels);
+  assert.deepEqual(await groupLabels('.pp-output .pp-group'),labels);
   await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
   await click('pp-close');
   await render(rows);
@@ -204,7 +206,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     assert.ok(actions.includes('Schedule history') && !actions.includes(primary));
     if (id==='finished') assert.deepEqual(actions,['Schedule history']);
     else assert.equal(actions.at(-1),'Cancel item');
-    if (id==='timed') assert.deepEqual(actions,['Link existing record','Change group','Postpone from here','Schedule history','Cancel item']);
+    if (id==='timed') assert.deepEqual(actions,['Link existing record','Change group','Change date','Postpone from here','Schedule history','Cancel item']);
     if (id==='planned') {
       await fits(320);
       await screenshot('plan-menu-phone');

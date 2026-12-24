@@ -4,6 +4,25 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.5.0-dev · Planning
+
+- Add one item from a culture or calendar day. Saved icons stay visible beside the draft.
+- Schedule several groups in a seven-day grid. Review the draft, undo a change or save the additions together.
+- Link planned follow-ups to Thaw, Register group and Passage outputs. Check dates and dependencies before saving. Confirm actual assignments when recording.
+- Review copies from Plans, History and Compare together with Day 0 offsets. Copies get fresh outputs with blank labels. Change one date or preview a postponement.
+- Enter initial live cells per vessel, per cm² for adherent groups or per mL for suspension groups. Keep the entered unit through plans, registration, Passage, corrections, Compare and exports. The database remains at schema 3.
+- Keep the density unit when a planned value is undecided. Clear an earlier group assignment in Edit or void a linked start to reopen its plan.
+- Refresh nested destination labels when Day 0 changes. Replacing all copied items in Grid creates a separate plan.
+- Preserve downstream seeding values when an earlier culture changes. Return to Grid after undoing the last item. Check postponed dates against other plans.
+- Use the corrected culture start for Day 0 in History and Compare, including registrations recorded alongside later work.
+- Keep copied follow-ups with their source and ask again if the selected plan is removed. Grid Cancel and Undo preserve inherited settings and temporarily hidden volumes.
+- Show new group rows for converted and copied starts, even without a label. Flag matching unassigned tasks in quick entry.
+- Keep plan merging in Grid Review and identify unnamed follow-up targets by source and date. Infer the culture mode of older planned destinations from their density unit.
+- Clear the destination summary when a change of seeding method clears the amount. Exclude a copied item's original outputs from its destination choices.
+- Show saved branches in Grid and distinguish matching names with plan details. Use the plan icon for tasks, including in quick entry.
+- Allow a Thaw or Register group to be added after its follow-ups in the editor. Keep scheduled and draft items identifiable when inline icons are off.
+- Use the earliest non-canceled start for a shared planned group in Grid, date changes and saved schedules.
+
 ## 6.4.0-dev · Treatments and plan printing
 
 - Hover over or tap **+N** in Current cultures to see the other active treatments and their ages.

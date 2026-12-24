@@ -212,7 +212,7 @@ function recordErrorField(form, {field, destination, source}) {
     if (!row) return;
     if (field === 'dose') {
       const mode = row.querySelector('input[type=radio]:checked')?.value;
-      field = {live_cells:'cells',live_cells_ml:'density'}[mode] || 'ratio';
+      field = {live_cells:'cells',live_cells_ml:'density',live_cells_cm2:'area'}[mode] || 'ratio';
     }
     return row.querySelector(`[id$="_${CSS.escape(field)}"]`);
   }
@@ -470,7 +470,11 @@ $(document).on('click', '.use-source-volume', function () {
   $(settings.querySelector('input[type=number]')).val(settings.dataset.sourceVolume).trigger('change');
 });
 $(document).on('change', '.culture-settings input[type=checkbox]', function () {
-  if (this.checked) return;
+  if (this.checked) {
+    const row = this.closest('.destination');
+    if (row?.querySelector('input[value=live_cells_cm2]:checked')) row.querySelector('input[value=ratio]').click();
+    return;
+  }
   $(this.closest('.culture-settings').querySelector('input[type=number]')).val('').trigger('change');
   const row = this.closest('.destination');
   if (row?.querySelector('input[value=live_cells_ml]:checked')) row.querySelector('input[value=ratio]').click();

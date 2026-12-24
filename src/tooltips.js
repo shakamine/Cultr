@@ -52,6 +52,8 @@
     vessel_id: 'Choose a vessel from Reference data. It sets the unit used for quantities.',
     quantity: 'Enter the whole number of vessels covered by this record.',
     passage,
+    seed_live_per_ml: 'Initial live cells per mL of culture medium.',
+    seed_live_per_cm2: 'Initial live cells per square centimetre.',
     seed_live_per_unit: 'Initial live cell count for one vessel. Counts can use K for thousands or M for millions.',
     medium: 'Enter the medium associated with this record.',
     treatment: 'Enter the treatment description to show in the group’s history.',
@@ -273,7 +275,7 @@
       return 'Optional percentage of live cells, from 0 to 100. The live cells/mL reading stays unchanged.';
     if (key === 'dose') {
       const mode = control.closest('.pe-amount-fields').querySelector('[name=amount_mode]').value;
-      return mode === 'ratio' ? hints.ratio : mode === 'live_cells_ml' ? hints.density : hints.cells;
+      return mode === 'ratio' ? hints.ratio : mode === 'live_cells_cm2' ? hints.seed_live_per_cm2 : mode === 'live_cells_ml' ? hints.density : hints.cells;
     }
     if (key.startsWith('harvest_')) return hints.harvested;
     if (key.startsWith('plan_assign_')) return 'Choose the new group for pending follow-ups or keep the planned assignment.';

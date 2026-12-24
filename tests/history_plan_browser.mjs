@@ -92,6 +92,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await tap('.history-plan-branch input');
     assert.match(await targets.last().locator('option:checked').textContent(),/^Destination 2 /);
     await click('history_plan_open');
+    await click('pe-details');
     await rows.first().waitFor();
     assert.deepEqual(await values('kind'),['passage','feed','observe','task']);
     assert.deepEqual(await values('day'),['2026-11-01','2026-11-03','2026-11-03','2026-11-04']);
@@ -181,6 +182,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await screenshot('history-direct-phone');
     await tap('#details .history-create-schedule');
+    await click('pe-details');
     await rows.first().waitFor();
     assert.equal(await settings.count(),0);
     assert.deepEqual(await values('kind'),['feed','observe','observe']);
@@ -226,6 +228,7 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.equal(await settings.locator('optgroup[label="Planned groups"]').count(),0);
     await targets.last().selectOption('');
     await click('history_plan_open');
+    await click('pe-details');
     await rows.first().waitFor();
     assert.deepEqual(await values('amount_quantity'),['3']);
     assert.deepEqual(await values('group'),['','']);
@@ -266,11 +269,39 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     assert.ok((await suggestion.locator('.history-plan-target strong').innerText()).includes(reference.slice(0,8)));
     await suggestion.locator('[id$="-copy-amounts"]').uncheck();
     await tap('#source_records .history-create-schedule');
+    await click('pe-details');
     await rows.first().waitFor();
     assert.deepEqual(await values('kind'),['freeze']);
     assert.deepEqual(await values('group'),[reference]);
     assert.deepEqual(await values('amount_quantity'),['']);
     assert.ok(await move.isHidden());
+    await click('pe-cancel');
+    await page.locator('#compare_page').waitFor();
+
+    // Reusing registration follows the corrected start, not the day of data entry.
+    await tap('.cm-table tr:has-text("New") .cm-reuse');
+    const records=page.locator('#source_records');
+    const registration=records.locator('.history-select[data-reuse-day="2026-03-08"]');
+    const sameDay=records.locator('.history-day[data-day="2026-03-12"]');
+    const note=sameDay.locator('[data-event-kind=note] .history-select');
+    await registration.check();
+    await records.locator('[data-event-kind=freeze] .history-select').check();
+    await note.check();
+    assert.match(await sameDay.locator('.history-date time').innerText(),/2026-03-12/);
+    assert.deepEqual(await sameDay.locator('.history-reuse-offset').allTextContents().then(a=>a.sort()),['Day 0 · ','Day 4 · ']);
+    assert.equal(await records.locator('.history-day[data-day="2026-03-10"] .history-date time').innerText(),'Day 2');
+    await note.uncheck();
+    await registration.uncheck();
+    assert.equal(await records.locator('.history-reuse-offset').count(),0);
+    await registration.check();
+    assert.equal(await sameDay.locator('.history-reuse-offset').textContent(),'Day 0 · ');
+    await records.locator('.history-create-schedule').click();
+    await settings.waitFor();
+    assert.deepEqual(await settings.locator('.history-offsets strong').allTextContents(),['Day 0','Day 2']);
+    await click('history_plan_open');
+    await click('pe-details');
+    await rows.first().waitFor();
+    assert.deepEqual(await values('kind'),['register_group','freeze']);
     await click('pe-cancel');
     await page.locator('#compare_page').waitFor();
 

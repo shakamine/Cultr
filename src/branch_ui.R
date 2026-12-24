@@ -63,7 +63,7 @@ passage_rename_input <- function(row,target) {
       group_label_input("retained_label","New label (optional)",base=row$label)))
 }
 
-seeding_input <- function(mode) switch(mode %||% "ratio",live_cells="cells",live_cells_ml="density","ratio")
+seeding_input <- function(mode) switch(mode %||% "ratio",live_cells="cells",live_cells_ml="density",live_cells_cm2="area","ratio")
 
 copy_destination <- function(input,i) {
   value <- function(key) input[[paste0("dest_",i,"_",key)]]
@@ -81,8 +81,11 @@ destination_tab <- function(i,vessels,source,label=NULL,amounts=NULL,use_conditi
   unit <- if (is.null(source$vessel_id)) vessels[[1]]$unit else source$quantity_unit
   vessel <- amounts$vessel_id %||% source$vessel_id
   settings <- if (use_conditions) amounts else source
+  if (!is.null(amounts$culture_mode)) settings$culture_mode <- amounts$culture_mode
+  if (!is.null(amounts$volume_per_vessel_ml)) settings$volume_per_vessel_ml <- amounts$volume_per_vessel_ml
+  if (identical(amounts$mode,"live_cells_cm2")) settings$culture_mode <- "adherent"
   if (identical(amounts$mode,"live_cells_ml")) settings$culture_mode <- "suspension"
-  if (!use_conditions && !identical(vessel,source$vessel_id)) settings$volume_per_vessel_ml <- NULL
+  if (!use_conditions && is.null(amounts$volume_per_vessel_ml) && !identical(vessel,source$vessel_id)) settings$volume_per_vessel_ml <- NULL
   tabPanel(title=paste("Destination",i),value=as.character(i),
     div(class=paste("vessel-scope destination",if (added) "added-destination"),
       `data-current-label`=amounts$current_label,
@@ -92,8 +95,8 @@ destination_tab <- function(i,vessels,source,label=NULL,amounts=NULL,use_conditi
         vessel_picker(id("vessel_id"),vessels,"Seed into",selected=vessel),
         vessel_quantity(id("quantity"),unit,amounts$quantity %||% 1L),
         wide_field(radioButtons(id("mode"),"Seeding method",inline=TRUE,selected=amounts$mode %||% "ratio",
-          choiceNames=list("1:r split ratio",tagList("Live cells per ",unit_text(unit)),"Live cells/mL"),
-          choiceValues=c("ratio","live_cells","live_cells_ml"))),
+          choiceNames=list("1:r split ratio",tagList("Live cells per ",unit_text(unit)),"Live cells/cm²","Live cells/mL"),
+          choiceValues=c("ratio","live_cells","live_cells_cm2","live_cells_ml"))),
         conditionalPanel(sprintf("input.%s === 'ratio'",id("mode")),class="wide-field",
           div(class="form-group shiny-input-container",
             tags$label(class="control-label",`for`=id("ratio"),"Split ratio",tags$span(class="sr-only"," denominator")),
@@ -103,6 +106,9 @@ destination_tab <- function(i,vessels,source,label=NULL,amounts=NULL,use_conditi
         conditionalPanel(sprintf("input.%s === 'live_cells'",id("mode")),class="wide-field",
           count_input(id("cells"),tagList("Live cells per ",unit_text(unit)),
             if (identical(amounts$mode,"live_cells")) amounts$dose)),
+        conditionalPanel(sprintf("input.%s === 'live_cells_cm2'",id("mode")),class="wide-field",
+          count_input(id("area"),"Target live cells/cm²",
+            if (identical(amounts$mode,"live_cells_cm2")) amounts$dose)),
         conditionalPanel(sprintf("input.%s === 'live_cells_ml'",id("mode")),class="wide-field",
           count_input(id("density"),"Target live cells/mL",
             if (identical(amounts$mode,"live_cells_ml")) amounts$dose)),
@@ -190,7 +196,7 @@ seed_volume <- function(ml,unit=NULL) {
 
 allocation_values <- function(a) {
   target <- a$mode!="ratio"
-  unit <- if (a$mode=="live_cells_ml") "mL" else a$unit
+  unit <- switch(a$mode,live_cells_ml="mL",live_cells_cm2="cm²",a$unit)
   suspension <- identical(a$culture_mode,"suspension")
   density <- allocation_density(a)
   values <- list("Requested dose"=if (is.null(a$dose)) tagList("Unknown",

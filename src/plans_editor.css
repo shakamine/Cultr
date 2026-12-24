@@ -1,4 +1,6 @@
 .pe-editor { container: pe-editor / inline-size; color: var(--ink); overflow-wrap: anywhere; }
+/* These marks identify actions without a text label, even when inline icons are off. */
+:is(.pg-marks,.pg-add,.pq-marks) svg.operation-icon { display:inline-block; margin-inline-end:0; }
 .pe-more summary { color:var(--teal); cursor:pointer; font-size:14px; font-weight:600; }
 .pe-more label { margin-top:8px; }
 .pe-row.pe-collapsed > :not(.pe-row-header) { display:none; }
@@ -56,6 +58,7 @@
 [aria-invalid=true] + .pe-label-status { color: var(--danger); }
 .pe-outputs { grid-column: 1 / -1; padding: 8px 12px; border-radius: 7px; background: var(--tint); }
 .pe-destination { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px 12px; margin: 8px 0 4px; }
+.pe-birth {grid-column:1/-1}
 .pe-destination .pe-new { grid-column: auto; }
 .pe-destination .pe-remove { grid-column: 3; align-self: start; margin-top: 28px; }
 .pe-date { position: relative; }
@@ -83,6 +86,20 @@
   gap: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px;
 }
 .pe-summary { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.pe-reuse :is(.pe-rows,.pe-live,.pe-more,#pe-another) {display:none}
+.pe-reuse .pe-workspace:has(.pe-live) {display:block;max-height:none}
+.pe-reuse .pe-form {max-width:910px;margin:auto}
+.pr-line {display:grid;gap:10px;grid-template-columns:22px minmax(0,1fr) 90px minmax(0,2fr);padding:11px 0;border-bottom:1px solid var(--line);align-items:center;cursor:pointer;font-weight:400}
+.pr-original,.pr-skip {color:var(--muted)}
+.pr-original small {display:block}
+.pr-line>strong {color:var(--teal)}
+.pr-line input {width:18px;height:18px;accent-color:var(--teal)}
+@media(max-width:650px) {
+ .pr-line {grid-template-columns:22px 1fr auto;gap:5px}
+ .pr-after {grid-column:2/-1}
+ .pe-reuse .pe-actions {gap:4px;padding:8px 5px;flex-wrap:wrap}
+ .pe-reuse .pe-actions .btn {font-size:13px;padding-inline:6px}
+}
 .pe-before { color: var(--muted); }
 .pe-arrow { color: var(--teal); font-size: 18px; }
 .pe-preview { font-variant-numeric: tabular-nums; }
@@ -95,7 +112,7 @@
 /* Keep the controls in view while either side scrolls. Compact screens
    retain the full-width editor and the read-only Preview action. */
 @media (min-width: 1120px) {
-  #plan_dialog.plan-wide:has(.pe-editor) { width: min(1560px,calc(100% - 40px)); }
+  #plan_dialog.plan-wide:has(.pe-editor:not(.pe-reuse)) { width: min(1560px,calc(100% - 40px)); }
 }
 @container pe-editor (min-width: 1080px) {
   .pe-workspace:has(.pe-live) {

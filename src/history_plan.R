@@ -1,5 +1,10 @@
-# Read a selection in performed order, regardless of click order, current
-# filters or display direction. New schedule drafts never reference audit rows.
+# Reuse the corrected culture start. An unknown start falls back to the
+# registration day, without treating the data-entry time as a planned time.
+history_plan_local <- function(e,zone) {
+  if (e$kind!="register_group") return(local_time(e$occurred_at,zone))
+  if (!is.null(e$registered_start)) return(local_time(e$registered_start,zone))
+  substr(local_time(e$occurred_at,zone),1,10)
+}
 history_plan_kinds <- c(setdiff(names(plan_kinds),"task"),"note")
 
 history_plan_eligible <- function(e) {
@@ -42,8 +47,13 @@ history_plan_context <- function(db,group_id,ids,zone) {
   destination_names <- character()
   for (i in seq_along(rows)) {
     e <- rows[[i]]
-    e$local <- local_time(e$occurred_at,zone)
+    e$local <- history_plan_local(e,zone)
     if (e$kind=="register_group") e$vessel_id <- groups$vessel_id[match(e$group_id,groups$id)]
+    if (e$kind %in% plan_starts) {
+      e$keys <- paste0("draft:history:",e$group_id)
+      defaults[[e$group_id]] <- e$keys
+      destination_names[[e$keys]] <- paste(plan_kinds[[e$kind]],labels[[e$group_id]],sep=" · ")
+    }
     if (e$kind=="passage") {
       children <- vapply(e$details$children,`[[`,"","group_id")
       focused <- match(e$history_group_id,children)
@@ -62,6 +72,10 @@ history_plan_context <- function(db,group_id,ids,zone) {
     }
     rows[[i]] <- e
   }
+  # Keep History order within each day, but place the registration before its follow-ups.
+  days <- vapply(rows,function(e) substr(e$local,1,10),"")
+  registration <- vapply(rows,function(e) e$kind=="register_group",TRUE)
+  rows <- rows[order(days,!registration)]
   list(events=rows,labels=labels[owners],active=active,planned=planned,defaults=defaults,
        branches=branches,destination_names=destination_names)
 }
@@ -69,7 +83,8 @@ history_plan_context <- function(db,group_id,ids,zone) {
 history_plan_amounts <- function(e,included) {
   op <- e$details$operation
   amounts <- switch(e$kind,
-    register_group=list(quantity=e$target_quantity,vessel_id=e$vessel_id,seed_live_per_unit=e$details$seed_live_per_unit),
+    register_group=c(list(quantity=e$target_quantity,vessel_id=e$vessel_id,culture_mode=e$culture_mode,
+                          volume_per_vessel_ml=e$volume_per_vessel_ml),e$details[intersect(seed_keys,names(e$details))]),
     passage=list(harvested=op$harvested,outputs=lapply(op$outputs[included],function(d)
       d[intersect(names(d),names(plan_output_fields))])),
     split_group=list(quantity=op$outputs[[1]]$quantity),
@@ -109,10 +124,12 @@ history_plan_rows <- function(context,start,assignments=context$defaults,include
   lapply(seq_along(context$events),function(i) {
     e <- context$events[[i]]
     row <- list(kind=e$kind,day=as.character(dates[i]))
-    if (include_time && !day_only(e$occurred_at)) row$time <- substr(e$local,12,16)
+    if (include_time && !day_only(e$local)) row$time <- substr(e$local,12,16)
     target <- assignments[[e$group_id]]
     if (!scalar_text(target)) invalid("group",sprintf("Choose a group or Unassigned for “%s”.",context$labels[[e$group_id]]))
-    if (target %in% names(context$destination_names)) {
+    if (e$kind %in% plan_starts) {
+      row$destinations <- list(list(label="",planned_key=e$keys))
+    } else if (target %in% names(context$destination_names)) {
       row$planned_key <- target
     } else if (startsWith(target,"planned:") && substring(target,9L) %in% context$planned$id) {
       row$planned_id <- substring(target,9L)

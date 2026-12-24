@@ -22,7 +22,7 @@ editable_fields <- function(kind, operation) {
 replacement_key <- function(field) {
   switch(field, note="replacement_note", confluence_pct=,viability_pct="replacement_pct",
     occurred_at=,culture_start="replacement_at", volume_ml=,volume_per_vessel_ml=,volume_per_vial_ml="replacement_volume_ml",
-    vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,live_cells_ml=,cells_per_vial="replacement_value",
+    vessel_id=,cell_line_id="replacement_id",seed_live_per_unit=,seed_live_per_cm2=,seed_live_per_ml=,live_cells_ml=,cells_per_vial="replacement_value",
     measurement="replacement_measurement",destinations="destination_changes",freeze="replacement_freeze",
     ongoing="replacement_ongoing", washed="replacement_washed",
     quantity=,vials="replacement_quantity", passage="replacement_passage",

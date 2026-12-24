@@ -8,6 +8,8 @@ compare_groups <- function(db,group_id) {
       ep.started_at,ep.started_on,v.name AS vessel,v.unit,origin.medium,g.treatment,
       origin.id AS seed_origin,entry.id AS seed_event,entry.kind AS seed_kind,entry.group_id AS seed_owner,
       coalesce(a.quantity,entry.target_quantity) AS seed_quantity,v.area_cm2 AS seed_area,
+      coalesce(a.live_per_cm2,json_extract(d.detail_json,'$.seed_live_per_cm2')) AS seed_density,
+      json_extract(d.detail_json,'$.seed_live_per_ml') AS entered_ml,
       origin.culture_mode AS seed_mode,origin.volume_per_vessel_ml AS seed_volume_ml,
       CASE WHEN entry.kind='passage' THEN entry.sort_at ELSE ep.started_at END AS seed_sort_at,
       CASE entry.kind WHEN 'register_group' THEN 'Registration'
@@ -43,7 +45,15 @@ compare_groups <- function(db,group_id) {
   groups$basis[estimated] <- "vial_label"
   # Use the starting culture volume, never a later observation volume or
   # the total collected for counting. A vial label is not a live count.
+  area <- is.finite(groups$seed_density)
+  volume <- is.finite(groups$entered_ml)
+  registered <- groups$seed_kind=="register_group" & (area | volume)
+  groups$basis[registered] <- "recorded"
+  groups$basis[area & is.na(groups$initial) & !registered] <- "target"
+  groups$initial[area & registered] <- (groups$seed_density*groups$seed_area)[area & registered]
+  groups$initial[volume] <- (groups$entered_ml*groups$seed_volume_ml)[volume]
   groups$seed_live_cells_ml <- groups$initial / groups$seed_volume_ml
+  groups$seed_live_cells_ml[volume] <- groups$entered_ml[volume]
   groups$seed_live_cells_ml[estimated] <- NA_real_
   passage <- which(groups$seed_mode=="suspension" & groups$seed_kind=="passage" &
                    groups$id==groups$seed_origin)
@@ -72,8 +82,10 @@ compare_seeds <- function(groups,zone) {
     unit=seeds$unit,area_cm2=ifelse(suspension,NA_real_,seeds$seed_area),
     volume_per_vessel_ml=seeds$seed_volume_ml,live_cells_ml=seeds$seed_live_cells_ml,
     density=ifelse(suspension,NA_real_,seeds$initial/seeds$seed_area))
+  direct <- !suspension & is.finite(seeds$seed_density)
+  points$density[direct] <- seeds$seed_density[direct]
   valid <- ifelse(suspension,is.finite(points$live_cells_ml),
-    (is.finite(points$live_cells) | is.finite(points$estimated_cells)) & is.finite(points$density))
+    is.finite(points$density))
   # Only plotted date-only entries need a local midnight for layout.
   dated <- valid & is.na(points$sort_at)
   if (any(dated)) {

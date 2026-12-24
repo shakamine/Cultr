@@ -27,6 +27,7 @@ ai_system_prompt <- paste(
   "For a group's timeline, page get_culture_history with limit=5. It includes pre-split records. Only follow parents if asked about earlier groups.",
   "Use search_records for past work or plans, and culture start dates only for starts. Observation events use kind='observe' and occurred_at.",
   "Compare like units using confluence_pct or live_cells_ml, total_live_cells and optional viability_pct.",
+  "Seeding targets use live_cells_cm2 for adherent and live_cells_ml for suspension. Registration uses seed_live_per_unit, seed_live_per_cm2 or seed_live_per_ml. These are not observations.",
   "Observation totals use live_cells_ml, volume_per_vessel_ml and target_quantity at the observation. Do not apply viability again.",
   "For Passage and Freeze & Passage, 'Total source' is the measured live count for the whole harvest before allocation (measurement.counts.live_cells).",
   "In get_review_snapshot, live_per_unit and live_basis describe each destination's per-vessel count or target.",

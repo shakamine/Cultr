@@ -30,6 +30,26 @@ culture_values <- function(input,prefix="",inherit=FALSE,editing=FALSE) {
   settings
 }
 
+registration_inputs <- function(unit,detail=NULL,prefix="") {
+  mode <- paste0(prefix,"seed_mode")
+  density <- !is.null(detail$seed_live_per_ml) || !is.null(detail$seed_live_per_cm2)
+  wide_field(
+    radioButtons(mode,"Initial seeding",c("Per vessel"="unit","Density"="density"),
+                 selected=if (density) "density" else "unit",inline=TRUE),
+    conditionalPanel(sprintf("input.%s === 'unit'",mode),
+      count_input(if (prefix=="") "seed_live_per_unit" else "edit_initial",
+                  tagList("Initial live cells per ",unit_text(unit)),detail$seed_live_per_unit)),
+    conditionalPanel(sprintf("input.%s === 'density' && !input.%sculture_mode",mode,prefix),
+      count_input(paste0(prefix,"seed_live_per_cm2"),"Initial live cells/cm²",detail$seed_live_per_cm2)),
+    conditionalPanel(sprintf("input.%s === 'density' && input.%sculture_mode",mode,prefix),
+      count_input(paste0(prefix,"seed_live_per_ml"),"Initial live cells/mL",detail$seed_live_per_ml)))
+}
+
+registration_key <- function(input,prefix="") {
+  if (!identical(input[[paste0(prefix,"seed_mode")]],"density")) return("seed_live_per_unit")
+  if (isTRUE(input[[paste0(prefix,"culture_mode")]])) "seed_live_per_ml" else "seed_live_per_cm2"
+}
+
 culture_description <- function(group) {
   if (!identical(group$culture_mode,"suspension")) return("Adherent")
   volume <- group$volume_per_vessel_ml

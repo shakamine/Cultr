@@ -6,12 +6,13 @@ plan_amount_fields <- list(
   split_group=list(quantity=int_field()),
   freeze=c(list(quantity=int_field(),vials=int_field()),vial_fields),
   thaw=list(quantity=int_field(),vials=int_field(),vessel_id=id_field),
-  register_group=list(quantity=int_field(),vessel_id=id_field,seed_live_per_unit=nonnegative_field),
+  register_group=c(list(quantity=int_field(),vessel_id=id_field,seed_method=string_field(values="density")),
+                   culture_fields,seed_properties),
   harvest_cells=list(quantity=int_field(),volume=positive_field,volume_unit=volume_display),
   harvest_supernatant=list(quantity=int_field(),volume=positive_field,volume_unit=volume_display),
   end=list(quantity=int_field())
 )
-plan_output_fields <- destination$properties[c("quantity","vessel_id","mode","dose","treatment","ongoing")]
+plan_output_fields <- destination$properties[c("quantity","vessel_id","mode","dose","treatment","ongoing","culture_mode","volume_per_vessel_ml")]
 
 plan_amounts <- function(db,kind,value,n_destinations) {
   if (is.null(value)) return(NULL)
@@ -37,6 +38,12 @@ plan_amounts <- function(db,kind,value,n_destinations) {
     value[["outputs"]] <- NULL
   }
   result <- check(value,fields)
+  if (kind=="register_group") {
+    registration_seed(result,culture_settings(result)$culture_mode)
+    if (!is.null(result$seed_method) && !is.null(result$seed_live_per_unit))
+      invalid("amounts","Choose Density or a per-vessel count.")
+    if (!is.null(result$seed_live_per_cm2) || !is.null(result$seed_live_per_ml)) result$seed_method <- NULL
+  }
   pair <- function(a,b,missing_a,missing_b) {
     if (xor(is.null(a),is.null(b))) invalid("amounts",if (is.null(a)) missing_a else missing_b)
   }
@@ -56,6 +63,12 @@ plan_amounts <- function(db,kind,value,n_destinations) {
       out <- check(x,plan_output_fields,paste("Destination",index))
       if (!is.null(out$dose) && is.null(out$mode))
         invalid("amounts",sprintf("Choose a seeding method for destination %d.",index))
+      if (length(out)) {
+        target <- out
+        default <- if (identical(out$mode,"live_cells_ml")) "suspension" else "adherent"
+        target$culture_mode <- culture_settings(out,default)$culture_mode
+        vessel_dose(target)
+      }
       out
     })
     if (any(lengths(outputs)>0L)) result$outputs <- outputs

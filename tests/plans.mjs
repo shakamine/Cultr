@@ -54,6 +54,7 @@ export async function exercisePlans(controls) {
   const today=await page.locator('[data-plan-day][aria-current=date]').getAttribute('data-plan-day');
   const history=await page.locator('#details .history-list').innerText();
   await tap('#details [data-schedule]');
+  await page.click('#pe-advanced');
   assert.equal(await value(row(1,'group')),g01);
   assert.equal(await value(row(1,'day')),today);
   const choices=()=>page.locator(row(1,'kind')+' option').evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean));
@@ -91,6 +92,7 @@ export async function exercisePlans(controls) {
   await backdrop();
   await dialog.waitFor({state:'hidden'});
   await tap(day(dates[8])+' .pv-day-head');
+  await page.click('#pe-advanced');
   assert.equal(await value(row(1,'day')),dates[8]);
   await set(row(1,'kind'),'task');
   await click('pe-save');
@@ -195,6 +197,7 @@ export async function exercisePlans(controls) {
   assert.ok(!await page.locator('#pe-combine').isChecked());
   await click('pe-combine');
   await fill('pe-start',dates[1]);
+  await click('pe-details');
   await tap('#pe-preview');
   assert.equal(await page.locator('.pe-compare').count(),3);
   await commit(7);
@@ -270,6 +273,7 @@ export async function exercisePlans(controls) {
   // reference. Each saved task is independent, even within the same plan.
   const a=dates[1], b=dates[10];
   await tap(day(a)+' .pv-day-head');
+  await page.click('#pe-advanced');
   await set(row(1,'kind'),'task');
   await set(row(1,'title'),'Check calendar');
   await set(row(1,'notes'),'First notes');
@@ -318,6 +322,7 @@ export async function exercisePlans(controls) {
   await page.locator(item(first)+'.pv-completed').waitFor();
   assert.ok(await page.locator(item(other)+'.pv-pending').isVisible());
   await tap(day(today)+' .pv-day-head');
+  await page.click('#pe-advanced');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'Shared draft');
   assert.match(await page.locator('.pe-label-status').textContent(),/already in use.*Planned groups/);
@@ -332,6 +337,7 @@ export async function exercisePlans(controls) {
     await page.locator(item(id)+'.pv-completed').waitFor();
   }
   await tap(day(today)+' .pv-day-head');
+  await page.click('#pe-advanced');
   await set(row(1,'group'),'new');
   await set(row(1,'planned_label'),'SHARED DRAFT');
   assert.match(await page.locator('.pe-label-status').textContent(),/Label available/);
@@ -343,6 +349,7 @@ export async function exercisePlans(controls) {
 
   // The short list never replaces a less common kind in an existing schedule.
   await tap(day(today)+' .pv-day-head');
+  await page.click('#pe-advanced');
   await tap('.pe-kind-toggle');
   await set(row(1,'kind'),'treat');
   await commit(11);
@@ -405,6 +412,7 @@ export async function exercisePlans(controls) {
     await page.locator('#inventory_page').waitFor();
     await openGroup('G01');
     await tap('#details [data-schedule]');
+    await page.click('#pe-advanced');
     await set(row(1,'kind'),'task');
     await set(row(1,'title'),title);
     if (date) await set(row(1,'day'),date);
@@ -440,6 +448,7 @@ export async function exercisePlans(controls) {
   await click('save_record');
   await page.locator('#details').getByRole('heading',{name:'G02',exact:true}).waitFor();
   await tap('#details [data-schedule]');
+  await page.click('#pe-advanced');
   await page.locator(row(1,'group')+' option:checked').filter({hasText:/^G02$/}).waitFor({state:'attached'});
   await set(row(1,'kind'),'passage');
   await set(row(1,'group'),'new');
