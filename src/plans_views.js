@@ -244,10 +244,12 @@ window.cultrPlanViews = function (root, api) {
     select.disabled = !items.length && !selecting;
     const create = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day:data.today}),'btn btn-primary','Schedule');
     create.dataset.planNew = '';
+    const grid=button('Grid',()=>api.newItem({grid:true}),'btn btn-default','Schedule in grid');
+    grid.dataset.planGrid='';
     const tools = div('pv-tools',printButton('today'));
     return div('toolbar pv-heading', node('h1','','Plans'),
       switcher('Plans view',views,view,'planView',value=>{view=value;}),
-      statusFilters(),tools,div('actions',select,create));
+      statusFilters(),tools,div('actions',select,grid,create));
   }
 
   // A date range selects across plans and across the calendar's visible weeks.
@@ -429,7 +431,7 @@ window.cultrPlanViews = function (root, api) {
       if (day===data.today) box.setAttribute('aria-current','date');
       const header = button([
         span('pv-num',Number(day.slice(8))),span('pv-weekday',weekday(day)),span('pv-plus','+')
-      ],()=>api.newItem({day}),'pv-day-head','Schedule on '+dayText(day));
+      ],()=>api.newItem({day,quick:true}),'pv-day-head','Schedule on '+dayText(day));
       box.append(header,div('pv-slots',entries.map(i=>item(i,true))));
       calendar.append(dropZone(box,day));
     }
@@ -469,7 +471,7 @@ window.cultrPlanViews = function (root, api) {
   function dateSections(rows) {
     return Array.from(Map.groupBy(rows,dayKey),([day,entries])=>{
       const title = (day===data.today?'Today · ':'')+dayText(day);
-      const plus = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day}),'pv-link','Schedule on '+dayText(day));
+      const plus = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day,quick:true}),'pv-link','Schedule on '+dayText(day));
       const batch = !selecting && day && day<data.today && observationStart(entries);
       return itemList(title,entries,[plus,batch]);
     });
@@ -501,16 +503,19 @@ window.cultrPlanViews = function (root, api) {
   }
 
   function byCulture() {
-    const cultures = Map.groupBy(items,i=>i.group_id ? 'group:'+i.group_id : i.planned_id ? 'planned:'+i.planned_id : '');
+    const cultures = Map.groupBy(items,i=>{
+      const planned=i.planned_id || api.startLabel(i)?.planned_id;
+      return i.group_id ? 'group:'+i.group_id : planned ? 'planned:'+planned : '';
+    });
     const sections = Array.from(cultures,([key,entries])=>({
-      key,entries,name:entries[0].group_label || 'Unassigned'
+      key,entries,name:entries[0].group_label || api.startLabel(entries[0])?.display_label || 'Unassigned'
     }));
     const labels = Map.groupBy(sections,s=>s.name.trim().toLowerCase());
     sections.sort((a,b)=>Number(!a.key)-Number(!b.key) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
     return div('pv-section pv-rows',sections.map(({key,name,entries})=>{
       const repeated = labels.get(name.trim().toLowerCase()).length>1;
       const title = [name,repeated && key && span('pv-progress',key.split(':')[1].slice(0,8)),
-        entries[0].planned_id && span('pv-planned','Planned')];
+        key.startsWith('planned:') && span('pv-planned','Planned')];
       const section = itemList(title,entries);
       section.dataset.planCulture = key || 'unassigned';
       return section;

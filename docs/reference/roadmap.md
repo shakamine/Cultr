@@ -103,7 +103,7 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 | M13-16 | Reopen the latest batch in this session, refresh corrected records and omit voids. Summarize the saved record before Void and explain blocked actions on touch screens. | [Last batch](../../tests/saved_notice.mjs), [Void](../../tests/history_browser.mjs) |
 | M13-17 | Shift reused schedules as a group, inspect completed operations in Plans and batch observations on overdue dates. | [Reuse](../../tests/history_plan_browser.mjs), [linked records and batches](../../tests/plan_today.mjs) |
 
-**Session recovery trial.** When an established Shiny session disconnects, wait for a visible tab, no ongoing Shiny reconnect and a successful same-origin request. Offer one automatic reload with a one-minute loop guard. Protect open dialogs, record selections and backup settings. Never resubmit a save. The [local browser test](../../tests/recovery.mjs) closes an established WebSocket. Sleep and wake on macOS and hosted server behavior still require device testing.
+**Session recovery trial.** When an established Shiny session disconnects, wait for a visible tab, no ongoing Shiny reconnect and a successful same-origin request. Offer one automatic reload with a one-minute loop guard. Protect open dialogs, record selections and backup settings. Never resubmit a save. The [local browser test](../../tests/recovery.mjs) closes an established WebSocket.
 
 **Last feed.** Count every Feed, including one without a medium name. Start at the Passage date for a new destination. Inherit prior records through Split. Show a dash when neither date exists. Passage does not create an extra Feed event.
 
@@ -130,7 +130,7 @@ The [verification record](../verification.md) summarizes local checks. Validate 
 | Step | Behavior | Checks |
 | --- | --- | --- |
 | M15-1 | Start each Thaw link at the corresponding Freeze marker in Timeline and Tree. Keep the blue stock path separate from purple Pool links. | [Lineage data](../../tests/test_lineage.R) and [browser views](../../tests/lineage.mjs) |
-| M15-2 | When Shiny stops retrying, check whether a visible tab can reload once. Protect drafts, settings, selections and pending questions. Never replay a save. | [Dropped WebSocket and retry notice](../../tests/recovery.mjs). Check actual sleep and wake separately on macOS. |
+| M15-2 | When Shiny stops retrying, check whether a visible tab can reload once. Protect drafts, settings, selections and pending questions. Never replay a save. | [Dropped WebSocket and retry notice](../../tests/recovery.mjs). |
 | M15-3 | From the fifth character, rank past media by longest case-insensitive prefix, then cell line and recency. Below five characters restore the usual three suggestions. Keep freezing media separate. | [Medium history](../../tests/test_medium_order.R) and [input and draft changes](../../tests/quick_entry.mjs) |
 | M15-4 | Use **Keep active** for new and edited treatments. Leave it unchecked for a one-time entry. | [Desktop and phone alignment](../../tests/quick_entry.mjs) |
 | M15-5 | Show vessel and vial icons beside exact quantities in Preview. Group large counts with a multiplier and show the remainder. Respect the inline icon preference. | [One, two, ten and twelve vials](../../tests/freeze_passage.mjs) |
@@ -307,15 +307,29 @@ The [M29 review](../verification.md#m29-publication-review), [M30 checks](../ver
 
 ## Pending work
 
+### Product design principles
+
+- **Everyday work.** Show only what helps the operator decide or act now. Reuse context, give immediate feedback and keep occasional details within reach. Start with useful defaults so frequent actions stay quick without personal setup.
+- **Validation and assistance.** Let the application handle routine checks and unambiguous corrections. Preserve entered values and flag the specific choice that needs attention. Ask before changing the meaning of a record, its target or the scope of a batch.
+- **Occasional setup.** Favor practical flexibility in settings such as AI connections. Provide a working starting point, explain what the operator must supply and make failures actionable. Keep examples and diagnostics clear enough for a first-time user to complete setup with a general-purpose AI assistant if desired.
+
+### AI assistance goals
+
+Use these goals to guide improvements to the Ask Cultr system prompt and MCP tools.
+
+- **Minimum.** A model in the GPT-6 Luna class should answer routine questions reliably, recover from tool errors and say when it cannot verify a result. A failed search must never become a claim that no records exist.
+- **Ideal.** Use the current screen, selected group, available draft fields and relevant records to find the requested information or guide the operator through an entry or action. Ask only for missing details that affect the outcome, group related questions together and leave final approval to the operator.
+
 ### Proposed order
 
 The milestones below are proposals. Prioritize reproducible problems with saving, reopening or restoring records over new features.
 
 | Order | Focus | First useful result |
 | --- | --- | --- |
+| M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and single-item moves. Check phone keyboard and safe-area behavior on a device before release. |
 | M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
 
-Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view. The [session recovery test](../../tests/recovery.mjs) simulates a dropped connection. Recovery after a Mac wakes from sleep still needs a device check with a hosted app.
+Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
@@ -335,7 +349,7 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 
 ### Deferred ideas
 
-- **Plans usability and design.** Revisit how people create, review and adjust plans. Explore a broader redesign if it simplifies routine work. Keep this separate from the printable worksheet project.
+- **Optional group label templates (long term, undecided).** Consider user-defined suggestions such as `{PREFIX} P{PASSAGE_NUMBER} {PASSAGE_CELL_NUMBER_SCIENTIFIC} {PASSAGE_DATE}`. Keep the [current numeric suggestion](../../src/branching.R) as the default. Before adopting templates, clarify the count and date for each destination, missing values, conflicts with reserved labels and how to preserve manual edits. Keep setup separate from routine entry.
 - **Motion and navigation.** Compare subtle transitions with the current views to see whether they make changes of screen or context easier to follow. Keep frequent actions immediate and respect reduced motion preferences.
 - **Images for Ask Cultr.** Revisit the [image proposal](#m34--future-ai-assisted-recording) after text drafts and approval work reliably.
 - **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.

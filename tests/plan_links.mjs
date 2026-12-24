@@ -17,6 +17,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
     await empty();
     const schedule = page.locator('#details').getByRole('button',{name:'New plan',exact:true});
     await schedule.click();
+    await page.click('#pe-advanced');
     assert.equal(await page.locator('.pe-row [name=group]').inputValue(),await schedule.getAttribute('data-schedule'));
     await change('.pe-row [name=kind]',kind);
     await click('pe-save');
@@ -152,6 +153,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   // Assign follow-ups to the second output after changing its proposed label.
   await tap('#details [data-schedule]');
+  await page.click('#pe-advanced');
   await change('.pe-row:first-child [name=kind]','passage');
   await change('[name=destination_label]','Planned child');
   await click('pe-another');

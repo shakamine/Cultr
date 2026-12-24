@@ -597,6 +597,8 @@ history_events <- function(db, a, inline=FALSE, with_edits=FALSE, ids=NULL) {
       ELSE o.effective_volume_ml END AS volume_per_vessel_ml,
     owner.label AS owner_label, v.rename_only,
     p.gid AS history_group_id, g.label AS history_group_label, ordered.sort_at",
+    if (inline) ", CASE WHEN e.kind='register_group' THEN
+      (SELECT coalesce(started_at,started_on) FROM episodes WHERE id=owner.episode_id) END AS registered_start",
     # Passage number and label edits on a shared transfer belong to one child.
     # Use the very same branch membership as the paged correction records.
     if (with_edits) ", (SELECT json_group_array(c.correction_event_id) FROM event_corrections c
@@ -714,6 +716,16 @@ group_history <- function(db,id) {
 }
 
 # A combined entry shares the group and time checks with its primary record.
+registration_seed <- function(values,mode=values$culture_mode) {
+  seed <- Filter(Negate(is.null),values[intersect(seed_keys,names(values))])
+  if (length(seed)>1L) invalid("seed_live_per_unit","Choose one initial seeding unit.")
+  if (!is.null(seed$seed_live_per_cm2) && identical(mode,"suspension"))
+    invalid("seed_live_per_cm2","Use live cells/mL for suspension cultures.")
+  if (!is.null(seed$seed_live_per_ml) && !identical(mode,"suspension"))
+    invalid("seed_live_per_ml","Use live cells/cm² for adherent cultures.")
+  seed
+}
+
 has_reading <- function(op) !is.null(op$confluence_pct) || !is.null(op$live_cells_ml)
 
 validate_observation <- function(op,group) {
@@ -731,12 +743,13 @@ validate_observation <- function(op,group) {
   op
 }
 
-plan_operation <- function(db, op, draft_id=NULL) {
+plan_operation <- function(db, op, draft_id=NULL, scheduled=NULL) {
   kind <- op$kind
   if (!is.null(op$occurred_at)) op$occurred_at <- performed_date(op$occurred_at, "occurred_at")
   if (!is.null(op$started_at)) op$started_at <- utc_instant(op$started_at, "started_at")
   if (!is.null(op$started_on)) op$started_on <- calendar_date(op$started_on, "started_on")
   if (kind=="void") return(plan_void(db,op))
+  if (kind=="thaw") return(plan_thaw(db,op,scheduled))
   if (kind %in% lifecycle_kinds) return(plan_lifecycle(db, op, draft_id))
   if (kind %in% reference_edits) return(plan_reference(db,op))
   if (kind %in% branch_kinds) return(plan_branch(db,op))
@@ -759,6 +772,7 @@ plan_operation <- function(db, op, draft_id=NULL) {
     destination_vessel(db, op$vessel_id)
     if (!is.null(op$started_at) && !is.null(op$started_on)) invalid("started_at", "Supply either a start date or a start date and time.")
     settings <- culture_settings(op)
+    registration_seed(op,settings$culture_mode)
     op[names(settings)] <- settings
     changes <- list(label = op$label, quantity_before = 0L, quantity_after = op$quantity)
   } else {
@@ -803,10 +817,10 @@ clear_expired_drafts <- function(db) {
     (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now())
 }
 
-preview_operation <- function(db, op) {
+preview_operation <- function(db, op, scheduled=NULL) {
   write_transaction(db,{
     clear_expired_drafts(db)
-    draft_operation(db,op)
+    draft_operation(db,op,scheduled)
   })
 }
 
@@ -819,9 +833,9 @@ draft_hash <- function(plan) {
 }
 
 # Single records and quick-entry batches share this path inside a write transaction.
-draft_operation <- function(db, op) {
+draft_operation <- function(db, op, scheduled=NULL) {
   id <- new_id(db)
-  plan <- plan_operation(db, op, id)
+  plan <- plan_operation(db, op, id, scheduled)
   now <- Sys.time()
   expires <- utc_now(now + 15 * 60)
   execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
@@ -855,8 +869,8 @@ apply_operation <- function(db, op, revision, ctx, now) {
     quantity <- query(db, "UPDATE culture_groups SET revision=revision+1 WHERE id=? RETURNING quantity", id)$quantity
   }
   event <- insert_event(db,id,op,quantity,revision,ctx,now,medium=op$medium)
-  if (kind=="register_group" && !is.null(op$seed_live_per_unit))
-    execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(seed_live_per_unit=op$seed_live_per_unit)))
+  if (kind=="register_group" && length(seed <- registration_seed(op)))
+    execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(seed))
   if (kind=="feed" && isTRUE(op$washed))
     execute(db,"INSERT INTO event_details VALUES (?,?)",event,json(list(operation=list(kind="feed",washed=TRUE))))
   if (kind %in% c("treat","end_treatment")) {
@@ -918,7 +932,8 @@ commit_draft <- function(db, draft_id, key, ctx) {
     }
     if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
       cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
-    plan <- plan_operation(db, op, draft_id)
+    # Recheck the reservation against the operator's final choice, including unlinking.
+    plan <- plan_operation(db, op, draft_id, ctx$plan_links$link$id)
     if (!identical(op,plan$operation))
       cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
     history_edit <- op$kind=="void" || !is.null(plan$edit)
@@ -968,7 +983,7 @@ dispatch_tool <- function(db, name, args, context) {
   if (name %in% names(read_catalog)) return(dispatch_read_tool(db,name,args))
   a <- validate_fields(args, catalog[[name]]$inputSchema)
   result <- switch(name,
-    preview_operation = preview_operation(db, a$operation),
+    preview_operation = preview_operation(db, a$operation, context$plan_item),
     commit_operation = commit_operation(db, a$draft_id, a$request_id, context),
     get_operation_result = {
       r <- query(db, "SELECT result_json FROM operation_results WHERE request_id=?", a$request_id)

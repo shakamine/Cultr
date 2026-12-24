@@ -28,6 +28,16 @@ test_plan_links <- function() {
   activity <- function() query(db,"SELECT count(*) n FROM plan_history")$n
   link <- function(id,event) plan_write(db,list(op="link",id=id,revision=item(id)$revision,event_id=event))
 
+  ref <- list(planned_key="draft:start",planned_label="Next")
+  new_ids <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="register_group",destinations=list(ref)),c(list(kind="observe"),ref))))$ids
+  birth <- draft("register_group",label="Actual",quantity=1L,cell_line_id=line,vessel_id=vessel)
+  links <- plan_link_preview(db,birth,new_ids[[1]])
+  selected <- item(new_ids[[1]])
+  input <- list(plan_link=selected$id)
+  input[[plan_assignment_key(selected,selected$destinations[[1]])]] <- "1"
+  made <- commit(birth,plan_link_inputs(links,input))
+  stopifnot(item(new_ids[[1]])$status=="completed",item(new_ids[[2]])$group_id==made$entity_id)
   # A34-A36. Display a suggestion, explicitly decline, then confirm a link
   # from Preview or attach an existing event after the fact.
   one <- add("feed")
@@ -152,8 +162,9 @@ test_plan_links <- function() {
 
   # A new group has no actual ID until commit. Only a confirmed, unassigned
   # item can acquire that ID. A planned group with the same name stays separate.
-  future <- plan_write(db,list(op="save",mode="new",rows=list(
-    list(kind="register_group",planned_label="G05"),list(kind="register_group"))))$ids
+  # Reproduce a legacy source-only registration without using the new writer.
+  future <- list(plan_insert(db,list(plan_id=plan,kind="register_group",planned_id=new_planned_group(db,"G05"))),
+                 add("register_group",NULL))
   d <- draft("register_group",label="G05",quantity=2L,vessel_id=vessel,cell_line_id=line)
   available <- plan_link_preview(db,d,future[[2]])
   stopifnot(length(available$candidates)==1L,available$preferred==future[[2]])
@@ -424,6 +435,62 @@ test_plan_links <- function() {
             reopened$status=="pending",reopened$needs_review==1L,
             identical(reopened$group_id,secondary),is.null(reopened$event_id),
             is.null(read_detail(db,combined$event_id)$stock_id))
+  # End and history edits route pending items through the same dependency guard.
+  root <- group("End route")
+  branch <- list(planned_key="draft:branch",planned_label="Future branch")
+  chain <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="passage",group_id=root,destinations=list(branch)),c(list(kind="feed"),branch))))$ids
+  d <- draft("end",group_id=root,occurred_at=at,quantity=5L)
+  schedule <- plan_link_preview(db,d)
+  stopifnot(chain[[1]] %in% schedule$protected,
+            grepl("remove or reassign",as.character(plan_link_controls(schedule))))
+  cancel <- list(routes=list(list(id=chain[[1]],revision=1L,action="cancel")))
+  reject(commit(d,cancel),"Remove or reassign")
+  stopifnot(item(chain[[1]])$status=="pending",require_group(db,root)$quantity==5L)
+  plan_write(db,list(op="cancel",id=chain[[2]],revision=1L))
+  commit(d,cancel)
+  stopifnot(item(chain[[1]])$status=="canceled")
+
+  # Reopening a linked start restores its own reservation before removing the culture.
+  for (kind in c("register_group","thaw")) {
+    name <- paste("Void",kind)
+    id <- plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind=kind,destinations=list(list(planned_label=name))))))$ids[[1]]
+    op <- list(kind=kind,label=name,cell_line_id=line,vessel_id=vessel,quantity=1L)
+    if (kind=="thaw") op <- c(op,list(vials=1L,occurred_at=at))
+    d <- dispatch_tool(db,"preview_operation",list(operation=op),c(ctx,list(plan_item=id)))
+    record <- commit(d,plan_link_inputs(plan_link_preview(db,d,id),list(plan_link=id)))
+    review <- preview_void(db,record$event_id)
+    stopifnot(item(id)$status=="completed",require_group(db,record$entity_id)$label==name)
+    commit_void(db,review)
+    stopifnot(item(id)$status=="pending",is.null(item(id)$event_id),
+      label_keys(name) %in% planned_label_keys(db),!record$entity_id %in% stored_group_labels(db)$id)
+  }
+
+  # A named Thaw can use its own reservation only if the link is confirmed.
+  thaw_ref <- list(planned_key="draft:thaw",planned_label="Thaw target")
+  thaw_ids <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="thaw",destinations=list(thaw_ref)),c(list(kind="feed"),thaw_ref))))$ids
+  thaw_item <- item(thaw_ids[[1]])
+  request <- list(operation=list(kind="thaw",label="Thaw target",cell_line_id=line,
+    vessel_id=vessel,vials=1L,quantity=1L,occurred_at=at))
+  reject(dispatch_tool(db,"preview_operation",request,ctx),"reserved")
+  reject(dispatch_tool(db,"preview_operation",request,c(ctx,list(plan_item=thaw_ids[[2]]))),"reserved")
+  d <- dispatch_tool(db,"preview_operation",request,c(ctx,list(plan_item=thaw_item$id)))
+  reject(commit(d),"reserved")
+  preview <- plan_link_preview(db,d,thaw_item$id)
+  inputs <- list(plan_link=thaw_item$id)
+  inputs[[plan_assignment_key(thaw_item,thaw_item$destinations[[1]])]] <- "1"
+  thawed <- commit(d,plan_link_inputs(preview,inputs))
+  follow <- thaw_ids[[2]]
+  stopifnot(item(thaw_item$id)$status=="completed",item(follow)$group_id==thawed$entity_id,
+    plan_assignment_origins(db)[[follow]]==thaw_item$destinations[[1]]$planned_id)
+  plan_change(db,follow,item(follow)$revision,list(notes="Updated"),"Edited")
+  stopifnot(!is.null(plan_assignment_origins(db)[[follow]]))
+  # Manually leaving and then returning to the same group is a new choice.
+  plan_change(db,follow,item(follow)$revision,list(group_id=other),"Edited")
+  plan_change(db,follow,item(follow)$revision,list(group_id=thawed$entity_id),"Edited")
+  stopifnot(is.null(plan_assignment_origins(db)[[follow]]))
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

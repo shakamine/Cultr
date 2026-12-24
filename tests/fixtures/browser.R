@@ -25,6 +25,41 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="forms") save("register_vessel",list(name="Example flask",unit="flask"))
   data$observation$group_id <- save("register_group",group)$entity_id
   save("observe",data$observation)
+  if (scenario=="plan-grid") {
+    # 6.4 stored the seeding unit without an explicit culture mode.
+    plan <- new_plan(db,"Earlier outputs")
+    today <- as.Date(Sys.time(),tz=display_zone())
+    old_branch <- function(source,label,mode) {
+      output <- new_planned_group(db,label)
+      plan_insert(db,list(plan_id=plan,kind="passage",day=as.character(today),group_id=source,
+        destinations=list(list(planned_id=output)),amounts=list(outputs=list(list(mode=mode,dose=100)))))
+      plan_insert(db,list(plan_id=plan,kind="feed",day=as.character(today+1L),planned_id=output))
+    }
+    old_branch(data$observation$group_id,"Old volume","live_cells_ml")
+    group$label <- "G02"
+    group$culture_mode <- "suspension"
+    old_branch(save("register_group",group)$entity_id,"Old area","live_cells_cm2")
+    # A shared output and its follow-up as saved before independent copies.
+    repeated <- new_plan(db,"Repeated starts")
+    shared <- new_planned_group(db,"Shared dates")
+    for (offset in c(5L,1L))
+      plan_insert(db,list(plan_id=repeated,kind="passage",day=as.character(today+offset),time="09:00",
+        destinations=list(list(planned_id=shared))))
+    plan_insert(db,list(plan_id=repeated,kind="feed",day=as.character(today+2L),time="08:00",planned_id=shared))
+  }
+  if (scenario=="plan-entry") {
+    plan_insert(db,list(plan_id=new_plan(db,"Change starts"),kind="observe",group_id=data$observation$group_id))
+    old <- new_plan(db,"Earlier starts")
+    plan_insert(db,list(plan_id=old,kind="register_group",planned_id=new_planned_group(db,"Old assignment")))
+    plan_insert(db,list(plan_id=old,kind="thaw",group_id=data$observation$group_id))
+    start <- list(planned_label="Named thaw",planned_key="draft:thaw")
+    plan_write(db,list(op="save",mode="new",name="Start and feed",rows=list(
+      list(kind="thaw",destinations=list(start)),c(list(kind="feed"),start))))
+    shared <- list(planned_label="Shared future",planned_key="draft:shared")
+    plan_write(db,list(op="save",mode="new",name="Ambiguous starts",rows=list(
+      list(kind="thaw",destinations=list(shared)),list(kind="thaw",destinations=list(shared)),
+      c(list(kind="feed"),shared))))
+  }
   if (scenario=="recovery") {
     group$label <- "G02"
     save("register_group",group)

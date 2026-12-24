@@ -63,11 +63,24 @@
     // A filter can hide the first selection, but never moves Day 0.
     function updateHeadings() {
       const dates = boxes.filter(box=>box.checked)
-        .map(box=>dayNumber(box.closest('.history-day').dataset.day));
+        .map(box=>dayNumber(box.dataset.reuseDay || box.closest('.history-day').dataset.day));
       const first = dates.length ? Math.min(...dates) : null;
+      for (const badge of panel.querySelectorAll('.history-reuse-offset')) badge.remove();
       for (const time of panel.querySelectorAll('.history-date time')) {
-        const day = dayNumber(time.dateTime);
-        if (first!==null && day>=first) {
+        const section=time.closest('.history-day');
+        const start=section.querySelector('.history-select[data-reuse-day]:checked');
+        const backdated=start && start.dataset.reuseDay!==time.dateTime;
+        // One recording date can cover several planned days. Keep the calendar
+        // heading in that case and label the selected records individually.
+        const mixed=backdated && section.querySelectorAll('.history-item').length>1;
+        if (mixed) for (const box of section.querySelectorAll('.history-select:checked')) {
+          const badge=document.createElement('span');
+          badge.className='history-reuse-offset';
+          badge.textContent='Day '+(dayNumber(box.dataset.reuseDay || time.dateTime)-first)+' · ';
+          box.closest('.history-item').querySelector('.history-headline').prepend(badge);
+        }
+        const day=dayNumber(backdated?start.dataset.reuseDay:time.dateTime);
+        if (!mixed && first!==null && day>=first) {
           time.title ||= time.textContent;
           time.textContent = 'Day '+(day-first);
         } else if (time.title) {

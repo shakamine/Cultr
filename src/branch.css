@@ -1,3 +1,4 @@
+.destination:has(.culture-settings input[type=checkbox]:checked) label:has(input[value=live_cells_cm2]),
 .destination:not(:has(.culture-settings input[type=checkbox]:checked)) label:has(input[value=live_cells_ml]) {
   display: none;
 }

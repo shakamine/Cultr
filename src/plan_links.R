@@ -59,7 +59,8 @@ plan_link_scope <- function(draft) {
   if (op$kind %in% branch_kinds && !is_rename_only(draft)) {
     affected <- sources
     targets <- vapply(op$outputs,`[[`,"","label")
-  } else if (identical(ch$status_after,"ended")) affected <- sources
+  } else if (op$kind %in% plan_starts) targets <- op$label
+  else if (identical(ch$status_after,"ended")) affected <- sources
   else if (op$kind=="correct") affected <- ended_by_edit(ch$impact)
   list(sources=sources,affected=affected,targets=targets)
 }
@@ -85,10 +86,18 @@ edit_plan_scope <- function(db,event,impact) {
   list(affected=affected,children=children)
 }
 
+# Hide Cancel when this is the only start for a pending follow-up.
+protected_starts <- function(db,items) {
+  if (!any(vapply(items,function(i) length(i$destinations)>0L,TRUE))) return(character())
+  links <- plan_dependencies(db)
+  single <- !duplicated(links$id) & !duplicated(links$id,fromLast=TRUE)
+  unique(links$producer[single & !is.na(links$producer)])
+}
+
 edit_plan_preview <- function(db,scope) {
   if (is.null(scope)) return(NULL)
   items <- pending_for_groups(db,scope$affected)
-  if (length(items)) list(affected=items,targets=vapply(scope$children,`[[`,"","label"))
+  if (length(items)) list(affected=items,protected=protected_starts(db,items),targets=vapply(scope$children,`[[`,"","label"))
 }
 
 plan_link_preview <- function(db,draft,preferred=NULL) {
@@ -121,7 +130,7 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
     followups <- split(items,vapply(items,`[[`,"","planned_id"))
   }
   links <- list(candidates=candidates,observations=observations,preferred=preferred,affected=affected,
-                targets=scope$targets,followups=followups)
+                targets=scope$targets,followups=followups,protected=protected_starts(db,affected))
   if (!is.null(draft$changes$rename))
     links$retained <- list(id=draft$operation$group_id,label=draft$changes$rename$replacement)
   links
@@ -131,7 +140,8 @@ plan_link_label <- function(i) {
   day <- if (is.null(i$day)) "Unscheduled" else date_with_weekday(i$day)
   what <- i$title %||% plan_kinds[[i$kind]] %||% i$kind
   group <- i$group_label %||% "Unassigned"
-  if (length(i$destinations))
+  if (i$kind %in% plan_starts && length(i$destinations)) group <- planned_display(i$destinations[[1]])
+  else if (length(i$destinations))
     group <- paste(group,"→",paste(vapply(i$destinations,planned_display,""),collapse=", "))
   paste(c(group,paste(c(day,i$time),collapse=" "),what,i$plan_name),collapse=" · ")
 }
@@ -192,10 +202,12 @@ plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=displ
       moves <- if (length(targets)) stats::setNames(paste0("move_",seq_along(targets)),paste("Move to",targets))
       keep <- if (!is.null(links$retained) && identical(i$group_id,links$retained$id))
         paste("Keep on",links$retained$label) else "Keep on source"
+      protected <- i$id %in% links$protected
       control <- shiny::tagList(
         shiny::selectInput(key,labels[[i$id]],c("Decide later · Needs review"="later",
           stats::setNames("keep",keep),moves,if (length(targets)>1L) c("Copy to several…"="copy"),
-          "Cancel item"="cancel"),selectize=FALSE,width="100%"),
+          if (!protected) c("Cancel item"="cancel")),selectize=FALSE,width="100%"),
+        if (protected) shiny::tags$p(class="field-hint","To cancel, remove or reassign the follow-ups in Plans first."),
         if (length(targets)>1L) shiny::conditionalPanel(paste0("input.",key," === 'copy'"),
           shiny::checkboxGroupInput(paste0(key,"_targets"),"Choose two or more destinations",
             choices=stats::setNames(as.character(seq_along(targets)),targets)),
@@ -262,13 +274,14 @@ apply_plan_links <- function(db,plan,change,choices) {
     item <- plan_item(db,linked$id)
     plan_link_saved(db,item,linked$revision,change$event_id)
     if (length(linked$assignments)) {
+      children <- if (change$kind %in% plan_starts) list(list(group_id=change$entity_id)) else change$children
       allowed <- vapply(item$destinations,`[[`,"","planned_id")
       for (planned in names(linked$assignments)) {
         choice <- linked$assignments[[planned]]
-        if (change$kind!="passage" || !planned %in% allowed ||
-            !isTRUE(choice$target %in% seq_along(change$children)))
+        if (!change$kind %in% c("passage",plan_starts) || !planned %in% allowed ||
+            !isTRUE(choice$target %in% seq_along(children)))
           invalid("schedule","Planned destinations changed. Preview the record again.")
-        plan_assign_pending(db,planned,change$children[[choice$target]]$group_id,choice$versions)
+        plan_assign_pending(db,planned,children[[choice$target]]$group_id,choice$versions)
       }
     }
   }
@@ -288,6 +301,8 @@ route_pending_items <- function(db,affected,children,routes) {
     i.group_id IN (SELECT value FROM json_each(?))"),json(as.list(affected)))
   routed <- vapply(routes,`[[`,"","id")
   if (!all(routed %in% rows$id)) invalid("schedule","Pending items changed. Preview the record again.")
+  canceling <- any(vapply(routes,function(route) identical(route$action,"cancel"),TRUE))
+  if (canceling) before <- plan_dependencies(db)
   for (item in plan_records(rows)) {
     id <- item$id
     change <- function(fields,action) plan_change(db,id,item$revision,fields,action,before=item)
@@ -317,5 +332,6 @@ route_pending_items <- function(db,affected,children,routes) {
       }
     } else invalid("schedule",sprintf("Choose an action from the list for %s.",plan_item_summary(item)))
   }
+  if (canceling) check_plan_dependencies(before,plan_dependencies(db))
   invisible(NULL)
 }

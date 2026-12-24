@@ -1,7 +1,9 @@
 // Shiny owns the data. Modal actions retain the revision the user opened.
 $(function () {
   const el = id => document.getElementById(id);
-  const icon = window.cultrPlanIcon = i => el('plan-icon-'+i.kind)?.content.cloneNode(true) ?? '';
+  const icon = i => el('plan-icon-'+i.kind)?.content.cloneNode(true) ?? '';
+  // Task rows already have checkboxes. Editors and printed plans need a standalone mark.
+  window.cultrPlanIcon = i => icon(i.kind==='task'?{kind:'plan'}:i);
   const panel = el('plans_view'), cultures = el('culture_workspace');
   const dialog = el('plan_dialog'), body = el('plan_content'), alert = el('plan_error');
   const notice = el('plan_notice');
@@ -15,9 +17,10 @@ $(function () {
   const amountText=i=>i?.amounts?window.cultrAmountText(i,data):'';
   const dateLabel = window.cultrDates.dayText;
   const when = i => [dateLabel(i.day),i.time].filter(Boolean).join(' ');
-  const destinations = i => i.destinations?.length
+  const startLabel = i => ['register_group','thaw'].includes(i.kind) && i.destinations?.[0];
+  const destinations = i => !startLabel(i) && i.destinations?.length
     ? ' → '+i.destinations.map((d,j)=>d.label || d.display_label || 'Destination '+(j+1)).join(', ') : '';
-  const groupName = i => (i.planned_id ? 'Planned · ' : '') + (i.group_label || 'Unassigned');
+  const groupName = i => startLabel(i) ? (i.group_label || startLabel(i).label || 'New group') : (i.planned_id ? 'Planned · ' : '') + (i.group_label || 'Unassigned');
   const group = i => groupName(i) + destinations(i);
   const text = (tag,value,cls='') => {
     const n = document.createElement(tag);
@@ -122,9 +125,9 @@ $(function () {
     return help;
   }
   function openEditor(options) {
-    prepare(true);
+    prepare(!options.quick);
     refreshEditor=window.cultrPlanEditor(body,data,options,{
-      close,
+      close,sourceWarning,firstStarts,
       save:payload=>request({op:'save',...payload},result=>{
         close();
         if (options.history) window.cultrHistoryPlan.saved(options.history);
@@ -211,8 +214,41 @@ $(function () {
       toast(message);
     });
   }
+  const earlier=(a,b)=>a.day && b.day && (a.day<b.day || a.day===b.day && a.time && b.time && a.time<b.time);
+  // Match plan_dependencies: dated starts first, date-only before timed on the same day.
+  function firstStarts(items) {
+    const starts=new Map();
+    function precedes(item,first) {
+      if (!first) return true;
+      if (!item.day) return false;
+      if (item.day!==first.day) return !first.day || item.day<first.day;
+      return (item.time || '')<(first.time || '');
+    }
+    for (const item of items) {
+      if (item.status==='canceled') continue;
+      for (const {planned_id:id} of item.destinations || []) {
+        if (precedes(item,starts.get(id))) starts.set(id,item);
+      }
+    }
+    return starts;
+  }
+  function sourceWarning(edits,editing) {
+    const saved=data.items.filter(i=>i.status==='pending' && !(editing && edits.some(e=>e.id===i.id)));
+    const items=[...edits,...saved];
+    for (const i of items) {
+      if (!['passage','end'].includes(i.kind)) continue;
+      const group=data.groups.find(g=>g.id===i.group_id);
+      const n=i.kind==='passage'?i.amounts?.harvested:i.amounts?.quantity;
+      if (!group || !n || n<group.quantity) continue;
+      const later=items.find(j=>i.group_id===j.group_id && earlier(i,j) && (edits.includes(i) || edits.includes(j)));
+      if (later) return group.label+' · '+data.kinds[i.kind]+' on '+when(i)+' uses all vessels. '+later.title+' is planned for '+when(later)+'.';
+    }
+    return '';
+  }
   function move(id,day) {
-    request({op:'move',...ref(get(id)),day},result=>{
+    const i=get(id);
+    if (sourceWarning([{...i,day}],true)) return changeDate(i,day);
+    request({op:'move',...ref(i),day},result=>{
       toast('Moved to '+dateLabel(day),button('Undo',()=>{
         request({op:'undo',...result},()=>toast('Move undone.'));
       }));
@@ -272,6 +308,52 @@ $(function () {
     return {field,input};
   }
   const revisions=items=>Object.fromEntries(items.map(x=>[x.id,x.revision]));
+  function changeDate(i,selected=i.day) {
+    const {content,footer}=section('Change date',{back:backTo(i)});
+    const {dayText,weekday,add,dayNumber}=window.cultrDates;
+    const picker=Object.assign(text('input','','form-control'),{type:'date',value:selected || '',max:'9999-12-31'});
+    const line=text('div','','pq-week');
+    const preview=text('div','','');
+    const apply=primary('Move item',()=>saveAction(i,picker.value?'move':'unschedule',
+      picker.value?{day:picker.value}:{},'Date changed.'));
+    const hint=text('div','','record-warning');
+    const set=day=>{picker.value=day;refresh();};
+    const clear=button('Unscheduled',()=>set(''),'pq-link');
+    for (let j=0;j<7;j++) {
+      const date=add(data.today,j);
+      const b=button(j?weekday(date):'Today',()=>set(date),'pq-choice');
+      b.append(text('strong',date.slice(8)));
+      b.dataset.moveDay=date;
+      line.append(b);
+    }
+    function refresh() {
+      const next=picker.value;
+      for (const b of line.children) b.setAttribute('aria-pressed',String(b.dataset.moveDay===next));
+      clear.setAttribute('aria-pressed',String(!next));
+      preview.replaceChildren(changeCard(i,groupName(i),when(i),next?when({...i,day:next}):dayText(null)));
+      const moved={...i,day:next};
+      const before=firstStarts(data.items);
+      const after=firstStarts(data.items.map(x=>x.id===i.id?moved:x));
+      const start=after.get(i.planned_id);
+      const beforeStart=start && earlier(moved,start);
+      const child=data.items.find(x=>{
+        if (x.status!=='pending' || x.id===i.id || !x.planned_id) return false;
+        const nextStart=after.get(x.planned_id);
+        return nextStart && nextStart!==before.get(x.planned_id) && earlier(x,nextStart);
+      });
+      hint.textContent=beforeStart?'Earliest start · '+when(start):
+        child?child.title+' · '+when(child)+' would precede its start. Check Postpone from here.':sourceWarning([moved],true);
+      hint.hidden=!hint.textContent;
+      apply.disabled=!picker.validity.valid || (i.day || '')===next || !!beforeStart || !!child;
+    }
+    picker.addEventListener('input',refresh);
+    content.append(preview,line,picker,clear,hint);
+    footer.append(text('span','This item only','plan-muted'));
+    if (i.day) footer.append(button('Postpone from here',()=>postpone(i,picker.value?Math.max(1,dayNumber(picker.value)-dayNumber(i.day)):1)));
+    footer.append(apply);
+    refresh();
+    show();
+  }
   function postpone(i,days=1,reasonText='') {
     const {content,footer}=section('Postpone from here',{back:backTo(i),topic:'postpone'});
     const field=text('label','Days to postpone','plan-field');
@@ -298,6 +380,8 @@ $(function () {
         heading.append(text('h3',p.plan_name || 'Unnamed plan'),
           text('div',n+(n===1?' item':' items')+' · +'+p.days+(p.days===1?' day':' days'),'plan-status'));
         review.content.append(heading);
+        const warning=sourceWarning(p.entries.map(entry=>({...entry,day:entry.new_day})),true);
+        if (warning) review.content.append(text('div',warning,'record-warning'));
         if (payload.reason) review.content.append(text('div',payload.reason,'plan-muted'));
         for (const entry of p.entries) {
           const row=changeCard(entry,groupName(entry),when(entry),when({...entry,day:entry.new_day}));
@@ -458,8 +542,8 @@ $(function () {
       const {creation,unassigned,single,canRecord}=recordOptions(i);
       if (i.kind!=='task' && !canRecord) {
         const hint = single ? 'This group has only one vessel. Choose a group with at least two vessels to split.' :
+          creation ? 'Choose Unassigned in Edit to record a new group.' :
           i.planned_id ? 'Link this planned group to an active group when it is available.' :
-          creation ? 'Link a saved record, or clear the group in Edit to register a new group.' :
           'Assign an active group to record this operation.';
         content.append(text('div',hint,'plan-muted'));
       }
@@ -472,6 +556,7 @@ $(function () {
       if (i.kind!=='task' && !i.planned_id && (canRecord || !creation))
         actions.push(button('Link existing record',()=>link(i)));
       if (canRecord && !creation || i.kind==='task') actions.push(button(assignment,()=>assign(i)));
+      actions.push(button('Change date',()=>changeDate(i)));
       if (i.day) actions.push(button('Postpone from here',()=>postpone(i)));
     } else if (i.status==='canceled') {
       main=primary('Restore',()=>saveAction(i,'restore'));
@@ -485,7 +570,7 @@ $(function () {
     show();
   }
   const views=window.cultrPlanViews(panel,{
-    amountText,icon,group,
+    amountText,icon,group,startLabel,
     allPlans:()=>switchPage(true),
     canRecord:i=>!i.needs_review && recordOptions(i).canRecord,
     record,
@@ -513,7 +598,7 @@ $(function () {
   }
   el('culture_workspace').addEventListener('click',e=>{
     const b=e.target.closest('[data-schedule]');
-    if (b?.dataset.schedule && data) openEditor({mode:'new',group_id:b.dataset.schedule});
+    if (b?.dataset.schedule && data) openEditor({mode:'new',group_id:b.dataset.schedule,quick:true});
   });
   new MutationObserver(refreshNext).observe(el('group_header'),{childList:true});
   // Plans and the current inventory page can refresh independently.

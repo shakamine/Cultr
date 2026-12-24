@@ -439,6 +439,7 @@ async function exerciseFormChat(page,screenshot,local,remote,selectGroup) {
   await modal.waitFor({state:'detached'});
   assert.ok(await link.isEnabled());
   await page.click('#details [data-schedule]');
+  await page.click('#pe-advanced');
   const plan = page.locator('#plan_dialog');
   await plan.locator('#pe-name').fill(draft);
   await plan.locator('[name=kind]').selectOption('task');
@@ -526,6 +527,7 @@ async function exerciseFormChat(page,screenshot,local,remote,selectGroup) {
   await page.click('#details .history-plan-toggle');
   await page.check('#details [data-event-kind=note] .history-select');
   await page.click('#details .history-create-schedule');
+  await plan.locator('#pe-details').click();
   await plan.locator('.pe-duplicate').click();
   await plan.locator('#pe-another').click();
   await plan.locator('[name=kind]').last().selectOption('task');
@@ -586,6 +588,7 @@ async function checkScheduleGroup(page,ask) {
   await openReview(page);
   assert.equal(await page.locator('#ask_values dt:has-text("Item 1 · Group") + dd').innerText(),'H11');
   assert.match(await ask(latest),/H11 was last observed .*65%/);
+  await plan.locator('#pe-details').click();
   await plan.locator('.pe-duplicate').click();
   assert.match(await ask(latest),/H11 was last observed .*65%/);
   const group = plan.locator('[name=group]').last();
@@ -718,6 +721,8 @@ async function checkDestinations(page,ask) {
   await modal.waitFor({state:'detached'});
 
   await page.click('#details [data-schedule]');
+
+  await page.click('#pe-advanced');
   const plan = page.locator('#plan_dialog');
   await plan.locator('[name=kind]').selectOption('passage');
   await plan.locator('.pe-add-output').click();

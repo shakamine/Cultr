@@ -115,13 +115,38 @@ test_history_plan <- function() {
   enter <- history_plan_rows(pick(g,fresh$event_id,freeze$event_id,collect$event_id),start)
   rows <- stats::setNames(enter,vapply(enter,`[[`,"","kind"))
   stopifnot(rows$register_group$amounts$quantity==4L,rows$register_group$amounts$seed_live_per_unit==0,
+    rows$register_group$destinations[[1]]$planned_key==rows$freeze$planned_key,is.null(rows$register_group$group_id),
     rows$freeze$amounts$quantity==1L,rows$freeze$amounts$vials==2L,rows$freeze$amounts$cells_per_vial==100,
     rows$harvest_supernatant$amounts$volume==25,rows$harvest_supernatant$amounts$volume_unit=="uL")
   path <- Sys.getenv("CULTR_BROWSER_FIXTURE")
   if (nzchar(path)) {
+    save("correct",group_id=g,event_id=fresh$event_id,field="culture_start",replacement_at="2026-03-08")
+    # A batch registration shares its recording day with an unrelated note.
+    execute(db,"UPDATE events SET occurred_at='2026-03-12' WHERE id=?",fresh$event_id)
+    save("note",group_id=g,occurred_at="2026-03-12",note="Same recording day")
     execute(db,"VACUUM INTO ?",path)
     return(invisible(NULL))
   }
+
+  # A batch-entered registration can have an earlier effective day than its
+  # audit timestamp. Date precision and start corrections carry into the copy.
+  late <- save("register_group",label="Backdated",quantity=1L,cell_line_id=line,vessel_id=vessel,
+               started_on="2026-03-07")
+  fed <- save("feed",group_id=late$entity_id,occurred_at="2026-03-09T14:30:00Z")
+  selected <- function() pick(late$entity_id,fed$event_id,late$event_id)
+  dates <- history_plan_rows(selected(),start,include_time=TRUE)
+  stopifnot(dates[[1]]$kind=="register_group",dates[[1]]$day==start,is.null(dates[[1]]$time),
+    dates[[2]]$day=="2026-11-03",dates[[2]]$time=="10:30",
+    length(plan_write(db,list(op="save",mode="new",rows=dates))$ids)==2L)
+  save("correct",group_id=late$entity_id,event_id=late$event_id,field="culture_start",
+       replacement_at="2026-03-07T03:30:00Z")
+  corrected <- history_plan_rows(selected(),start,include_time=TRUE)
+  stopifnot(corrected[[1]]$day==start,corrected[[1]]$time=="22:30",corrected[[2]]$day=="2026-11-04")
+  unknown <- pick(g,fresh$event_id)
+  fallback <- unknown$events[[1]]
+  stopifnot(fallback$local==substr(local_time(fallback$occurred_at,zone),1,10),
+    is.null(history_plan_rows(unknown,start,include_time=TRUE)[[1]]$time),
+    grepl("Culture start unknown",as.character(history_plan_settings(unknown,start))))
 
   separated <- history_plan_rows(pick(child,split$event_id),start)
   stopifnot(separated[[1]]$kind=="split_group",separated[[1]]$amounts$quantity==1L)
@@ -131,6 +156,7 @@ test_history_plan <- function() {
   harvest <- save("harvest_cells",group_id=created,occurred_at=day,quantity=1L)
   extra <- history_plan_rows(pick(created,thaw$event_id,treat$event_id,harvest$event_id),start)
   stopifnot(identical(vapply(extra,`[[`,"","kind"),c("thaw","treat","harvest_cells")),
+            extra[[1]]$destinations[[1]]$planned_key==extra[[2]]$planned_key,
             extra[[1]]$amounts$quantity==2L,extra[[1]]$amounts$vials==1L,
             extra[[1]]$amounts$vessel_id==other,
             identical(extra[[2]]$amounts,list(treatment="Example",ongoing=TRUE)),!grepl("confluence",json(extra)),

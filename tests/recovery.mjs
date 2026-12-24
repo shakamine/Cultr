@@ -66,6 +66,7 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap,openGroup}) => {
       field=page.locator('#note');
     } else {
       await tap('#details .plan-schedule');
+      await page.click('#pe-advanced');
       field=page.locator('#pe-name');
     }
     await field.fill('Keep this draft');

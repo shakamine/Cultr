@@ -61,8 +61,8 @@ for (type in c("cell_line","vessel")) {
 operation_schemas$observe$oneOf <- list(list(required=list("confluence_pct")),list(required=list("live_cells_ml")))
 array_field <- function(items, min = 1L, max = 50L) list(type = "array", minItems = min, maxItems = max, items = items)
 destination <- schema_object(list(label = string_field(), vessel_id = id_field, quantity = int_field(),
-  mode = string_field(values = c("ratio", "live_cells", "live_cells_ml"),
-    description="Dose is a split denominator, live cells per vessel, or live cells/mL for a suspension destination."),
+  mode = string_field(values = c("ratio", "live_cells", "live_cells_ml", "live_cells_cm2"),
+    description="Dose is a split denominator, live cells per vessel, live cells/cm² for adherent destinations or live cells/mL for suspension destinations."),
   dose = positive_field, medium = string_field(),
   treatment = string_field(), location = string_field(),
   end_treatment_ids = array_field(c(id_field,list(description=paste(
@@ -81,7 +81,9 @@ for (field in inherited_destination_fields) {
 }
 split_destination <- schema_object(list(label = string_field(), quantity = int_field()), c("label","quantity"))
 source_fields <- list(group_id = id_field, occurred_at = performed_field)
-operation_schemas$register_group$properties$seed_live_per_unit <- nonnegative_field
+seed_keys <- c("seed_live_per_unit","seed_live_per_cm2","seed_live_per_ml")
+seed_properties <- stats::setNames(lapply(seed_keys,function(key) nonnegative_field),seed_keys)
+operation_schemas$register_group$properties <- c(operation_schemas$register_group$properties,seed_properties)
 counter_fields <- list(count_mode = string_field(values=c("live","total")), concentration = nonnegative_field,
   volume_ml = positive_field, viability_pct = list(type="number",minimum=0,maximum=100),
   uncorrected_dilution = list(type="number",minimum=1), instrument = string_field(), consumed_ml = nonnegative_field)
@@ -147,6 +149,7 @@ edit_labels <- c(note="Note",confluence_pct="Confluence (%)",performed_by="Perfo
   source_quantities="Harvested quantities", destination_quantities="Destination quantities",
   group_label="Group label",cell_line_id="Cell line",vessel_id="Vessel type",
   culture_start="Culture start",seed_live_per_unit="Initial live cells per vessel",
+    seed_live_per_cm2="Initial live cells/cm²",seed_live_per_ml="Initial live cells/mL",
   initial_treatment="Initial treatment",cells_per_vial="Cells per vial (label)",
   measurement="Measurement",destinations="Destinations",freeze="Frozen stock")
 quantity_rows <- array_field(schema_object(list(quantity=int_field()),"quantity"))
@@ -154,7 +157,7 @@ operation_schemas$correct <- operation_schema("correct", c(list(group_id = id_fi
   field = string_field(values = names(edit_labels),description=paste(
     "Choose one field of the original event. Use replacement_at for culture_start on registration or occurred_at on Thaw, Observe, Feed, Treat, End treatment or Note.",
     "For registration or Thaw, use replacement_text for group_label, location or initial_treatment and replacement_id for vessel_id or cell_line_id (registration or external Thaw only).",
-    "Use replacement_value for seed_live_per_unit on registration or cells_per_vial on Thaw.",
+    "Use replacement_value for one of seed_live_per_unit, seed_live_per_cm2 or seed_live_per_ml on registration or cells_per_vial on Thaw.",
     "For registration or Thaw use replacement_text for culture_mode. On observations use replacement_value for live_cells_ml, replacement_pct for viability_pct and replacement_volume_ml for volume_per_vessel_ml. Viability and volume accept clear_value.",
     "Use destination_changes for destinations on Passage or Split.",
     "Location corrections also apply to descendants created by Split within the same episode.")),
@@ -297,7 +300,7 @@ validation_label <- function(key,values=NULL) {
          if (kind %in% c("register_vessel","edit_vessel")) "Vessel name" else "Name",
     label=if (kind=="freeze" || (kind=="" && "vials" %in% names(values))) "Frozen stock label" else
           if (kind %in% harvest_kinds) "Sample label" else "Group label",
-    dose=switch(values[["mode"]] %||% "ratio",live_cells="Live cells per vessel",live_cells_ml="Live cells/mL","Split ratio"),
+    dose=switch(values[["mode"]] %||% "ratio",live_cells="Live cells per vessel",live_cells_ml="Live cells/mL",live_cells_cm2="Live cells/cm²","Split ratio"),
     area_cm2="Culture area (cm²)", vessel_id="Vessel type", cell_line_id="Cell line",
     quantity="Number of vessels", harvested="Harvested vessels", outputs="Destinations",
     treatment_ids="Ongoing treatments", retained_label=if (kind=="passage") "Remaining group label" else "Original group label",
@@ -307,7 +310,7 @@ validation_label <- function(key,values=NULL) {
     volume_ml=if (kind %in% harvest_kinds) "Collected volume" else "Cell suspension (mL, total)",
     consumed_ml="Volume taken for counting (mL)", uncorrected_dilution="Dilution multiplier to apply",
     count_mode="Counter reading", concentration="Concentration (cells/mL)",
-    seed_live_per_unit="Initial live cells per vessel", destination_passage="Passage number for new groups",
+    destination_passage="Passage number for new groups",
     reason="Reason for edit", occurred_at="Performed date", volume="Collected volume",
     if (key %in% names(edit_labels)) edit_labels[[key]] else tools::toTitleCase(gsub("_"," ",key)))
 }

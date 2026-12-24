@@ -12,7 +12,7 @@ window.cultrPlanPaper = function(data,{text,groupName},node,{worksheet,names,not
 
   function destination(d,a,index) {
     const vessel=data.vessels.find(v=>v.id===a.vessel_id);
-    const unit=a.mode==='live_cells_ml'?'mL':vessel?.unit || 'vessel';
+    const unit=a.mode==='live_cells_ml'?'mL':a.mode==='live_cells_cm2'?'cm²':vessel?.unit || 'vessel';
     const label=d?.label?bold(d.label):node('pp-unknown',
       bold(d?.display_label || 'Destination '+(index+1)),blank(worksheet?4:2.5));
     const into=node('pp-vessel',a.quantity?bold(a.quantity):blank(worksheet?3:1.6),' × ',vessel?.name || blank(4));
@@ -31,6 +31,8 @@ window.cultrPlanPaper = function(data,{text,groupName},node,{worksheet,names,not
     } else if (worksheet) {
       block.append(field('Split ratio',ratio),field('or Live cells / '+unit,blank(10)));
     }
+    const conditions=window.cultrPlanConditions(a);
+    if (conditions) block.append(node('pp-conditions',conditions));
     if (a.treatment) block.append(planned(a));
     return block;
   }
@@ -61,6 +63,7 @@ window.cultrPlanPaper = function(data,{text,groupName},node,{worksheet,names,not
       details.append(field(i.kind==='observe'?'Reading':'Medium',blank(14)));
     } else if (i.amounts) {
       for (const part of window.cultrAmountParts(i,data)) details.append(text('span',part));
+      if (a.seed_method==='density') details.append(blank(worksheet?10:4));
     }
     return details;
   }
@@ -70,10 +73,11 @@ window.cultrPlanPaper = function(data,{text,groupName},node,{worksheet,names,not
     check.setAttribute('role','img');
     check.setAttribute('aria-label',done?'Completed':'Pending');
     const unit=data.groups.find(g=>g.id===i.group_id)?.unit || 'vessel';
-    const source=node('pp-group',i.group_label?bold(groupName(i)):text('span','Unassigned','pp-muted'));
+    const start=['thaw','register_group'].includes(i.kind) && i.destinations?.length;
+    const source=node('pp-group',i.group_label || start?bold(groupName(i)):text('span','Unassigned','pp-muted'));
     if (i.group_status==='ended') source.append(text('small','Ended'));
     if (i.needs_review && !done) source.append(text('small','Needs review'));
-    const action=node('pp-title',window.cultrPlanIcon(i.kind==='task'?{kind:'plan'}:i),
+    const action=node('pp-title',window.cultrPlanIcon(i),
       data.kinds[i.kind],offset?' (continued)':'');
     const line=node('pp-row',offset?text('span',''):check,text('span',i.time || '','pp-time'),action);
     line.dataset.id=i.id;

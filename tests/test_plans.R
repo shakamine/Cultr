@@ -99,16 +99,18 @@ test_plans <- function() {
   next_label <- function() next_group_label(db,"Batch00")
   stopifnot(next_label()=="Batch02","batch01" %in% reserved_plan_labels(db,group),
             !"batch01" %in% reserved_plan_labels(db,actual))
-  act(batch[1],"cancel")
-  stopifnot(next_label()=="Batch02","batch01" %in% reserved_plan_labels(db,actual))
+  reject(act(batch[1],"cancel"),"Batch01")
   act(batch[2],"task",checked=TRUE)
+  stopifnot(next_label()=="Batch02","batch01" %in% reserved_plan_labels(db,group))
+  act(batch[1],"cancel")
   stopifnot(next_label()=="Batch01",!"batch01" %in% reserved_plan_labels(db))
   old <- lapply(batch,item)
   replacement <- create(task("New",planned_label=" batch01 "))
   stopifnot(item(replacement)$planned_id!=proposal_id,next_label()=="Batch02")
   reject(act(batch[1],"restore"),"Batch01")
   reject(act(batch[2],"task",checked=FALSE),"Batch01")
-  reject(write(op="save",mode="duplicate",rows=list(row(batch[1]))),"Batch01")
+  copied <- write(op="save",mode="duplicate",rows=list(row(batch[1])))$ids[[1]]
+  stopifnot(!nzchar(item(copied)$destinations[[1]]$label))
   reject(create(task("Old proposal",planned_id=proposal_id)),"Batch01")
   stopifnot(identical(old,lapply(batch,item)))
   act(replacement,"cancel")
@@ -136,11 +138,14 @@ test_plans <- function() {
             identical(dest,log(check[1])[[1]]$after$destinations))
   reject(create(task("Taken",planned_label="New b")))
   copy <- write(op="save",mode="duplicate",rows=list(row(check[1])))$ids[[1]]
-  stopifnot(identical(item(copy)$destinations,dest))
-  write(op="save",mode="edit",rows=list(row(copy,destinations=rev(dest))))
-  stopifnot(identical(item(copy)$destinations,rev(dest)),identical(item(check[1])$destinations,dest))
+  fresh <- item(copy)$destinations
+  stopifnot(all(vapply(fresh,function(d) !nzchar(d$label),TRUE)),
+            !any(vapply(fresh,`[[`,"","planned_id") %in% vapply(dest,`[[`,"","planned_id")))
+  write(op="save",mode="edit",rows=list(row(copy,destinations=rev(fresh))))
+  reordered <- item(copy)$destinations
+  stopifnot(identical(vapply(reordered,`[[`,"","planned_id"),rev(vapply(fresh,`[[`,"","planned_id"))),identical(item(check[1])$destinations,dest))
   write(op="save",mode="edit",rows=list(row(copy,kind="feed",destinations=list())))
-  stopifnot(!length(item(copy)$destinations),identical(log(copy)[[1]]$before$destinations,rev(dest)))
+  stopifnot(!length(item(copy)$destinations),identical(log(copy)[[1]]$before$destinations,reordered))
 
   # A37–A40, A46, A48–A49. Local time, date-only and undated rows have distinct
   # deadlines. Undo is a new revision and must never overwrite a later change.

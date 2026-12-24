@@ -58,8 +58,7 @@ record_edit_inputs <- function(target,zone,media=character(),freezing_media=char
       if (kind=="thaw") tagList(thaw_label_input(target$detail$operation$cells_per_vial),
         counter_inputs(target$detail$operation)),
       edit_notes(target,culture_inputs("edit_",birth),lapply(more,control),
-        if (kind=="register_group") count_input("edit_initial",tagList("Initial live cells per ",unit_text(vessel$unit)),
-                                                target$detail$seed_live_per_unit),
+        if (kind=="register_group") registration_inputs(vessel$unit,target$detail,"edit_"),
         textInput("edit_initial_treatment","Initial treatment",birth$treatment %||% "")))))
   }
   tagList(if (!"occurred_at" %in% fields) wide_field(tags$small(local_time(target$occurred_at,zone))),
@@ -77,7 +76,9 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
     if (target$kind=="register_group" || is.null(target$detail$stock_id)) group$cell_line_id <- input$edit_line
     if (target$kind=="register_group") {
       group["culture_start"] <- list(if (!isTRUE(input$start_unknown)) performed_value(input,zone))
-      group["seed_live_per_unit"] <- list(if (!blank(input$edit_initial)) input$edit_initial)
+      key <- registration_key(input,"edit_")
+      value <- input[[if (key=="seed_live_per_unit") "edit_initial" else paste0("edit_",key)]]
+      for (field in seed_keys) group[field] <- list(if (field==key && !blank(value)) value)
     } else if (target$kind=="thaw") {
       group$occurred_at <- performed_value(input,zone)
       group["cells_per_vial"] <- list(if (!blank(input$cells_per_vial)) input$cells_per_vial)
@@ -195,7 +196,7 @@ edit_detail_rows <- function(title,old,new,zone,f,kind) {
   display <- function(row,key) {
     if (key=="seeding" && !is.null(row$mode)) {
       if (row$mode=="ratio") return(if (is.null(row$dose)) "Split ratio (empty)" else paste0("1:",row$dose))
-      return(tagList(cell_count(row$dose),paste0(" live cells/",if (row$mode=="live_cells_ml") "mL" else unit(row))))
+      return(tagList(cell_count(row$dose),paste0(" live cells/",switch(row$mode,live_cells_ml="mL",live_cells_cm2="cm²",unit(row)))))
     }
     value <- row[[key]]
     if (is.null(value) || identical(value,"")) return("(empty)")

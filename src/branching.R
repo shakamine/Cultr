@@ -90,9 +90,16 @@ planned_label_keys <- function(db) {
   keys[nzchar(keys)]
 }
 
-# A passage can use its own proposed names, but New still skips them.
-reserved_plan_labels <- function(db,sources=character(),planned=planned_label_keys(db)) {
-  if (!length(sources) || !length(planned)) return(planned)
+# Only the linked Thaw or an eligible Passage can use the proposed name.
+reserved_plan_labels <- function(db,sources=character(),planned=planned_label_keys(db),thaw_id=NULL) {
+  if (!length(planned)) return(planned)
+  if (!is.null(thaw_id)) {
+    own <- query(db,"SELECT g.label FROM planned_groups g
+      JOIN plan_destinations d ON d.planned_id=g.id JOIN plan_items i ON i.id=d.item_id
+      WHERE i.kind='thaw' AND i.status='pending' AND i.id=?",thaw_id)$label
+    return(setdiff(planned,label_keys(own)))
+  }
+  if (!length(sources)) return(planned)
   proposed <- query(db,"SELECT g.label FROM planned_groups g
     JOIN plan_destinations d ON d.planned_id=g.id JOIN plan_items i ON i.id=d.item_id
     WHERE i.kind='passage' AND i.status='pending' AND i.planned_id IS NULL
@@ -166,8 +173,8 @@ check_labels <- function(db, rows, replaced_parents=character(),sources=characte
 
 # Edits check siblings together, then check availability only for new names.
 check_label_availability <- function(db,labels,replaced_parents=character(),sources=character(),
-                                     stored=stored_group_labels(db),positions=seq_along(labels)) {
-  reserved <- reserved_plan_labels(db,sources)
+                                     stored=stored_group_labels(db),positions=seq_along(labels),thaw_id=NULL) {
+  reserved <- reserved_plan_labels(db,sources,thaw_id=thaw_id)
   conflict <- function(i,message)
     with_input_row(cultr_error("CONFLICT",message,"label"),destination=positions[i])
   for (i in seq_along(labels)) {
@@ -237,6 +244,8 @@ allocation_warnings <- function(changes) {
   warnings <- list()
   if (any(vapply(allocations,function(a) a$mode=="live_cells_ml" && is.null(a$volume_per_vessel_ml),TRUE)))
     warnings <- list("No destination volume. Only the target live cells/mL will be saved.")
+  if (any(vapply(allocations,function(a) a$mode=="live_cells_cm2" && is.null(a$live_per_unit),TRUE)))
+    warnings <- c(warnings,list("No vessel area. Only the target live cells/cm² will be saved."))
   if (!is.null(changes$shortfall)) return(c(list(changes$shortfall),warnings))
   if (any(vapply(allocations, function(a) a$mode!="ratio" && !is.null(a$live_per_unit) && is.null(a$ml_per_unit), TRUE)))
     warnings <- c(warnings,list("The live-cell dose will be saved as a target. A live concentration is needed to calculate mL per destination."))
@@ -275,7 +284,12 @@ allocation_density <- function(a) {
 
 # Keep the entered method and dose in the event. The allocations table
 # indexes per-vessel amounts and keeps its existing two storage modes.
-vessel_dose <- function(d) {
+vessel_dose <- function(d,area=NULL) {
+  if (identical(d$mode,"live_cells_cm2")) {
+    if (identical(d$culture_mode,"suspension"))
+      invalid("mode","Choose an adherent culture to use live cells/cm².")
+    return(list(mode="live_cells",dose=if (!is.null(d$dose) && !is.null(area)) as.double(d$dose)*area))
+  }
   if (!identical(d$mode,"live_cells_ml")) return(list(mode=d$mode,dose=d$dose))
   if (!identical(d$culture_mode,"suspension"))
     invalid("mode","Choose a suspension culture to use live cells/mL.")
@@ -298,10 +312,14 @@ passage_amounts <- function(db,op,sources) {
     d <- op$outputs[[i]]
     vessel <- destination_vessel(db,d$vessel_id)
     area <- if (!identical(d$culture_mode,"suspension")) vessel$area_cm2
-    target <- vessel_dose(d)
+    target <- vessel_dose(d,area)
     amounts <- tryCatch(allocation_per_unit(target$mode,target$dose,parents,volume,live,area,concentration),
                         error=function(e) invalid("dose",conditionMessage(e)))
     a <- c(d,list(vessel=vessel$name,unit=vessel$unit),amounts)
+    if (d$mode=="live_cells_cm2" && !is.null(d$dose)) {
+      a$live_per_cm2 <- d$dose
+      a$live_basis <- "target"
+    }
     if (identical(d$culture_mode,"suspension")) {
       a$live_per_ml <- allocation_density(a)
       if (!is.null(a$live_per_ml) && !is.finite(a$live_per_ml)) invalid("dose","Live cells/mL exceeds the numeric range.")
@@ -372,8 +390,13 @@ passage_outputs <- function(rows,source) {
   },destination=i))
 }
 
+# Keep the original unit in the event. Schema 3 allocations store per-vessel targets.
+allocation_target <- function(a) {
+  if (a$mode=="ratio") list(mode="ratio",dose=a$dose) else list(mode="live_cells",dose=a$live_per_unit)
+}
+
 update_allocation <- function(db,child,a) {
-  target <- vessel_dose(a)
+  target <- allocation_target(a)
   execute(db,"UPDATE allocations SET quantity=?,mode=?,dose=?,fraction_per_unit=?,ml_per_unit=?,
     live_per_unit=?,live_per_cm2=? WHERE child_id=?",a$quantity,target$mode,target$dose,a$fraction_per_unit,
     a$ml_per_unit,a$live_per_unit,a$live_per_cm2,child)
@@ -485,7 +508,7 @@ insert_branch_destination <- function(db,event,detail,template,i,child=new_id(db
                              if(seeding) "passage" else "split")
   if (seeding) {
     a <- detail$changes$allocations[[i]]
-    target <- vessel_dose(a)
+    target <- allocation_target(a)
     execute(db,"INSERT INTO allocations VALUES (?,?,?,?,?,?,?,?,?,?)",detail$suspension_id,child,event,d$quantity,target$mode,target$dose,
             a$fraction_per_unit,a$ml_per_unit,a$live_per_unit,a$live_per_cm2)
   }

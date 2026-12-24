@@ -16,6 +16,7 @@ history_plan_checkbox <- function(e,zone) {
   if (history_plan_eligible(e))
     tags$input(type="checkbox",class="history-select",value=e$id,
       `data-branch`=if (history_plan_branch(e)) "true",
+      `data-reuse-day`=if (e$kind=="register_group") substr(history_plan_local(e,zone),1,10),
       `aria-label`=paste("Select",history_operation(e),local_time(e$occurred_at,zone),substr(e$id,1,8)))
 }
 
@@ -45,6 +46,8 @@ history_plan_settings <- function(context,start,options=NULL) {
   offsets <- history_plan_offsets(context)
   div(class="history-plan-settings",
     calendar_input("history_plan_start","First selected item · Day 0",start),
+    if (any(vapply(context$events,function(e) e$kind=="register_group" && is.null(e$registered_start),TRUE)))
+      div(class="record-warning","Culture start unknown. Using the registration date. Check the order in Edit details."),
     tags$ol(class="history-offsets",`aria-label`="Draft dates",
       lapply(seq_along(context$events),function(i) {
         event <- context$events[[i]]
@@ -73,9 +76,15 @@ history_plan_settings <- function(context,start,options=NULL) {
 
 mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open_history) {
   selection <- reactiveVal(NULL)
-  open_draft <- function(group,source,rows) {
+  open_draft <- function(group,source,rows,context) {
     if (!is.null(source) || !is.null(selection())) removeModal()
     selection(NULL)
+    for (j in seq_along(rows)) {
+      event <- context$events[[j]]
+      rows[[j]]$original_label <- context$labels[[event$group_id]]
+      rows[[j]]$original_day <- substr(event$local,1,10)
+      rows[[j]]$original_group <- event$group_id
+    }
     session$sendCustomMessage("cultr-plan-from-history",
       list(rows=rows,id=group,source=!is.null(source),reference=source$reuse_target))
   }
@@ -99,7 +108,7 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
       if (!is.null(options) && history_plan_direct(context,pick$target)) {
         rows <- history_plan_rows(context,options$start,include_quantities=isTRUE(options$amounts),
           include_time=isTRUE(options$time),include_notes=isTRUE(options$notes))
-        return(open_draft(group,source,rows))
+        return(open_draft(group,source,rows,context))
       }
       selection(list(group=group,source=source,ids=ids,context=context))
       showModal(modalDialog(title=help_title("Reuse in Plans","plan-from-history"),fade=FALSE,
@@ -127,7 +136,7 @@ mount_history_plan <- function(input,session,db,zone,selected,source_cursor,open
       all <- Filter(function(id) isTRUE(input[[paste0("history_all_",id)]]),names(pick$context$branches))
       rows <- history_plan_rows(current,as.character(input$history_plan_start),assignments,
         isTRUE(input$history_plan_amounts),isTRUE(input$history_plan_time),isTRUE(input$history_plan_notes),all)
-      open_draft(pick$group,pick$source,rows)
+      open_draft(pick$group,pick$source,rows,current)
     },cultr_error=function(e) info(e$message,TRUE))
   })
 }

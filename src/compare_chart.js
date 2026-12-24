@@ -172,7 +172,7 @@ window.cultrCompareChart = function(host) {
         e.basis==='target'?'Seeding target':names[e.kind];
       const cells=e.estimated_cells!=null?count(e.estimated_cells)+' estimated cells':count(e.live_cells)+' live cells';
       return [label+' · '+phase+' · '+count(e.density)+' cells/cm²',time.filter(Boolean).join(' · '),
-        cells+' · '+e.quantity+' × '+e.area_cm2+' cm²',origin,shared].filter(Boolean);
+        e.area_cm2==null ? null : cells+' · '+e.quantity+' × '+e.area_cm2+' cm²',origin,shared].filter(Boolean);
     }
     const owner=groups.find(g=>g.id===e.group_id)?.display || e.group_label || groups[0].display;
     const total=settings.metric==='total_live_cells';

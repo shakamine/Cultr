@@ -1,0 +1,66 @@
+.pe-grid .pe-workspace:has(.pe-live) {display:block;max-height:none}
+.pe-grid .pe-live,.pe-grid .pe-duplicate,.pe-grid .pe-row-header,.pe-grid .pe-kind,.pe-grid .pe-group,
+.pe-grid .pe-destination>.pe-field:first-child,.pe-grid #pe-another,.pe-grid .pe-date-tools .pe-dates-toggle,
+.pg-edit .pe-row:not(.pg-current),.pg-edit .pe-name,.pg-edit .pe-form>.pe-combine,
+.pg-edit .pe-form>.pe-combine+.pe-hint,.pg-review .pe-rows,.pg-review .pe-more {display:none}
+.pe-grid .pe-destination {grid-template-columns:minmax(0,1fr) auto}
+.pe-grid .pe-destination .pe-new {grid-column:1}
+.pe-grid .pe-destination .pe-remove {grid-column:2}
+.pe-grid .pe-form {max-width:780px;margin:auto}
+.pg-edit .pe-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;border:none}
+.pg-edit .pg-current[data-grid-group]::before {content:attr(data-grid-group);font-size:15px;font-weight:600;grid-column:1/-1}
+.pe-grid .pe-shift {display:none}
+.pg-edit .pe-clock {grid-column:2}
+.pg-main {padding:12px 16px}
+.pg-tools,.pg-range,.pg-info,.pg-marks {display:flex;align-items:center;gap:6px}
+.pg-action,.pg-output,.pg-record {background:none;color:var(--teal);font-weight:600;border:0;text-align:left}
+.pg-action {display:flex;align-items:center;justify-content:center;border:1px solid var(--line);padding:8px 10px;gap:5px;border-radius:7px}
+.pg-action[aria-pressed=true],.pg-new {background:var(--teal);color:var(--surface)}
+.pg-main svg {width:18px;height:18px;flex:none}
+.pg-more {position:relative}
+.pg-menu {position:absolute;top:100%;right:0;padding:10px;display:grid;gap:4px;width:215px;background:var(--surface);z-index:6;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px var(--shadow)}
+.pg-menu strong {font-size:12px;color:var(--muted);margin-top:4px}
+.pg-menu .pg-action {justify-content:start;border:0}
+.pg-action:hover,.pg-record:hover {box-shadow:inset 0 0 0 1px var(--teal)}
+.pg-range {padding:10px 0;font-size:13px;flex-wrap:wrap}
+.pg-range strong {margin-right:auto}
+.pg-range .btn {padding:4px 10px}
+.pg-info {font-size:14px;color:var(--muted)}
+.pg-viewport {max-height:calc(100dvh - 310px);min-height:100px;overflow:auto;overscroll-behavior:contain}
+.pg-table {width:100%;border-spacing:0;border-collapse:separate;table-layout:fixed;min-width:820px;font-size:14px}
+.pg-table :is(td,th) {border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;height:54px;position:relative}
+.pg-table th {text-align:center;background:var(--subtle);font-weight:600;padding:7px}
+.pg-table th:first-child {position:sticky;left:0;z-index:2;width:175px;text-align:left}
+.pg-table thead th {position:sticky;top:0;z-index:3;font-size:12px;color:var(--muted)}
+.pg-table thead th:first-child {z-index:4}
+.pg-table th strong,.pg-table th small {display:block}
+.pg-table th strong {font-size:16px;color:var(--ink)}
+.pg-table th small {color:var(--muted);font-weight:400}
+.pg-output {padding:0}
+.pg-key {display:inline-flex;align-items:center;justify-content:center;padding:4px 6px;border-radius:6px;border:0;min-height:28px}
+.pg-key:not(.pg-new) {background:var(--subtle);color:var(--muted)}
+.pg-marks {position:relative;flex-wrap:wrap;gap:3px;justify-content:center;padding:4px 27px 4px 2px;pointer-events:none}
+.pg-marks button {pointer-events:auto}
+.pg-add {border:0;position:absolute;inset:0;width:100%;background:none;color:var(--teal)}
+.pg-add:disabled {background:var(--subtle)}
+.pg-add:not(:disabled):is(:hover,:focus-visible) {background:var(--tint)}
+.pg-add svg {opacity:0}
+.pg-add:not(:disabled):is(:hover,:focus-visible) svg {opacity:.8}
+.pg-table td:has(.pg-key) .pg-add {display:flex;justify-content:center;align-items:center;padding:0;width:26px;left:auto;right:0}
+.pg-table td:has(.pg-key) .pg-add svg {display:none}
+.pg-table td:has(.pg-key) .pg-add::after {content:'+';font-size:19px}
+.pg-record {display:block;width:100%;padding:12px;border-bottom:1px solid var(--line)}
+@media(max-width:720px) {
+  .pg-main {padding:8px}
+  .pg-tools {gap:3px;justify-content:space-between}
+  .pg-action,.pg-more summary {font-size:11px;padding:4px 3px;flex-direction:column;min-height:45px}
+  .pg-menu .pg-action {font-size:14px;flex-direction:row}
+  .pg-more summary {display:flex;align-items:center;white-space:normal;max-width:62px}
+  .pg-table {min-width:700px;font-size:13px}
+  .pg-table th:first-child {width:118px}
+  .pg-range .pg-key {display:none}
+  .pg-range strong {font-size:11px}
+  .pg-range .btn {padding:4px 7px}
+  .pe-grid .pe-actions {padding:8px;gap:5px}
+  .pe-grid .pe-actions .btn {padding-inline:7px}
+}

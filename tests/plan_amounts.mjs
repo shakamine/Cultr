@@ -20,6 +20,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
 
   async function start(kind) {
     await tap('#details [data-schedule]');
+    await page.click('#pe-advanced');
     const select = page.locator(first+'[name=kind]');
     await select.waitFor();
     if (!await select.locator('option[value='+kind+']').count()) await tap(first+'.pe-kind-toggle');
@@ -52,16 +53,21 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await page.locator('[data-plan-day][aria-current=date]').waitFor({state:'attached'});
   await start('freeze');
   await change(field('quantity'),'2');
+  await tap('.pe-vials summary');
   await change(field('vials'),'1.5');
-  assert.match(await problem(field('vials')),/Vials frozen.*whole number/);
+  assert.match(await problem(field('vials')),/Vials to freeze.*whole number/);
   await change(field('vials'),'4');
   assert.ok(await vialMode('Cell count').isChecked());
   assert.equal(await problem(field('cells_per_vial')),'');
   await change(field('cells_per_vial'),'0');
   assert.match(await problem(field('cells_per_vial')),/Cells per vial.*greater than zero/);
   await change(field('cells_per_vial'),'4,300');
+  await vialMode('Well equivalents').check();
+  await change(field('wells_per_vial'),'2');
+  await vialMode('Cell count').check();
   await tap('.pe-duplicate');
   const second='.pe-row:nth-child(2) ';
+  assert.equal(await value(second+'.pe-vial-mode input:checked'),'cells');
   assert.equal(await value(field('cells_per_vial',second)),'4.3E3');
   await vialMode('Well equivalents',second).check();
   assert.equal(await value(first+'.pe-vial-mode input:checked'),'cells');
@@ -168,11 +174,17 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await tap('.pe-amount-output:nth-child(2) .pe-initial summary');
   await change(output(2,'treatment'),'Planned marker');
   await tap(output(2,'ongoing'));
+  await change(output(3,'culture_mode'),'suspension');
+  await change(output(3,'volume_per_vessel_ml'),'7.5');
   await change(output(3,'mode'),'live_cells_ml');
   await change(output(3,'dose'),'9.1K');
   assert.equal(await problem(output(3,'dose')),'');
   await change(output(3,'mode'),'live_cells');
   assert.equal(await value(output(3,'dose')),'');
+  const toggles=page.locator('.pe-dest-toggle');
+  await toggles.nth(1).click();
+  assert.match(await toggles.nth(2).textContent(),/ · Live cells\/vessel$/);
+  await toggles.nth(2).click();
   await change(output(3,'dose'),'9.1E3');
   await tap('.pe-amount-output:first-child .pe-remove');
   await layout(320,720,'phone-plan-amounts');
@@ -187,9 +199,11 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitText('.pp-page','9.1K');
   await waitText('.pp-page','1:7');
   await waitText('.pp-page','Planned marker');
+  await waitText('.pp-page','Suspension · 7.5 mL/vessel');
   await change('#pp-format','worksheet');
   await waitText('.pp-page','Total suspension');
   await waitText('.pp-page','Planned marker');
+  await waitText('.pp-page','Suspension · 7.5 mL/vessel');
   assert.equal(await page.locator('.pp-targets > svg path').count(),1);
   assert.equal(await page.locator('.pp-targets .pp-dest').count(),2);
   await fill('cell_format','grouped');
@@ -198,6 +212,9 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await tap('.pv-open[title*="Passage"]');
   await recordNow();
   await fill('dest_2_quantity','6');
+  await waitText('.plan-transfer-summary','Suspension · 7.5 mL/vessel');
+  const summary=await page.locator('.plan-transfer-summary').textContent();
+  for (const name of ['Fixture A','Fixture B']) assert.equal(summary.split(name).length,2);
   assert.equal(await value('#dest_1_treatment'),'');
   await tap('#use_planned');
   await waitValue('#dest_2_cells','9,100');
@@ -278,6 +295,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   ]) {
     await start(kind);
     if (kind==='freeze') await vialMode('Well equivalents').check();
+    if (kind==='harvest_supernatant') await tap('.pe-collect-count summary');
     for (const [key,v] of Object.entries(fields)) await change(field(key),v);
     await savePlan();
     await click('action_'+kind);
@@ -288,6 +306,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
 
   // A second pending entry can be selected without applying the first item's values.
   await start('freeze');
+  await tap('.pe-vials summary');
   await change(field('vials'),'8');
   await change(field('cells_per_vial'),'900');
   await vialMode('Well equivalents').check();
@@ -339,6 +358,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
 
   // A target per mL also selects suspension on an existing destination tab.
   await start('passage');
+  await change(output(1,'culture_mode'),'suspension');
   await change(output(1,'mode'),'live_cells_ml');
   await change(output(1,'dose'),'8.2K');
   await savePlan();

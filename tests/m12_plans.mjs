@@ -200,16 +200,17 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     // Omitting the defining passage leaves its follow-up on the original group.
     await open('Duplicate');
     const savedObservation=live.locator('.pe-saved').filter({hasText:'Observation'});
-    assert.equal(await savedObservation.count(),1);
-    await tap('.pe-row:first-child .pe-row-header .pe-remove');
-    assert.equal(await first.inputValue(),'2027-01-10');
+    assert.equal(await find('.pr-line').count(),3);
+    await find('.pr-line input').first().uncheck();
+    assert.equal(await first.inputValue(),today);
+    await click('pe-details');
     await change('#pe-start','2027-01-20');
     assert.deepEqual(await dates(),['2027-01-20','2027-01-21']);
     await click('pe-preview');
     assert.deepEqual(await targets(),[original,original]);
     await click('pe-back');
     await tap('.pe-row:first-child .pe-row-header .pe-remove');
-    await tap('.pe-row-toggle');
+    if (await find('.pe-clear').isHidden()) await tap('.pe-row-toggle');
     await tap('.pe-clear');
     assert.ok(await first.isHidden());
     await click('pe-preview');
@@ -218,6 +219,7 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
 
     // Only the right side describes the copied destination, including a new label.
     await open('Duplicate');
+    await click('pe-details');
     await change('#pe-start','2027-01-21');
     await click('pe-preview');
     assert.deepEqual(await targets(),[original,'Observation · Destination 1 · Unassigned · 2027-01-21 · planned']);

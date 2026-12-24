@@ -50,17 +50,12 @@ refresh_vessel_history <- function(db,op,old) {
   for (event in query(db,"SELECT DISTINCT a.event_id FROM allocations a JOIN culture_groups g ON g.id=a.child_id
       WHERE g.vessel_id=?",id)$event_id) {
     d <- read_detail(db,event)
+    if (area_changed) d <- reconcile_passage_amounts(db,d,function(...) NULL)
     for (i in seq_along(d$changes$allocations)) {
       a <- d$changes$allocations[[i]]
       if (a$vessel_id!=id) next
       if (name_changed) a$vessel <- op$name
       if (unit_changed) a$unit <- op$unit
-      if (area_changed && !identical(a$culture_mode,"suspension")) {
-        density <- if (!is.null(op$area_cm2) && !is.null(a$live_per_unit)) a$live_per_unit/op$area_cm2
-        if (isTRUE(is.infinite(density))) invalid("area_cm2","Density exceeds the numeric range.")
-        a["live_per_cm2"] <- list(density)
-        execute(db,"UPDATE allocations SET live_per_cm2=? WHERE child_id=?",density,d$children[[i]]$group_id)
-      }
       d$changes$allocations[[i]] <- a
     }
     write_detail(db,event,d)

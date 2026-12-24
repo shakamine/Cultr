@@ -82,6 +82,15 @@ test_plan_amounts <- function() {
   write(op="save",mode="edit",rows=list(edited))
   stopifnot(item(old)$notes==edited$notes,is.null(item(old)$amounts))
   stopifnot(snapshot$kinds$split_group=="Split",identical(names(snapshot$kinds),names(plan_kinds)))
+  for (mode in c("adherent","suspension")) {
+    pending <- list(culture_mode=mode,seed_method="density")
+    saved <- item(create("register_group",pending))$amounts
+    stopifnot(saved$seed_method=="density",saved$culture_mode==mode)
+  }
+  reject(create("register_group",list(seed_method="density",seed_live_per_unit=1L)))
+  density <- list(culture_mode="suspension",seed_live_per_ml=0)
+  stopifnot(item(create("register_group",density))$amounts$seed_live_per_ml==0)
+  reject(create("passage",list(outputs=list(list(culture_mode="suspension",mode="live_cells_cm2")))),field="mode")
   wells <- list(wells_per_vial=1.25,confluence_pct=0L)
   stopifnot(identical(item(create("freeze",wells))$amounts,wells),
             is.null(item(create("passage",list(outputs=list(NULL))))$amounts))

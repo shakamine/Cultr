@@ -29,6 +29,29 @@ test_suspension_groups <- function() {
     field=field,...)
   reject(register("Invalid",volume_per_vessel_ml=2),"volume_per_vessel_ml")
   reject(register("Invalid",culture_mode="suspension",volume_per_vessel_ml=0),"volume_per_vessel_ml")
+  reject(register("Invalid",seed_live_per_ml=1),"seed_live_per_ml")
+  reject(register("Invalid",seed_live_per_cm2=1,seed_live_per_unit=10),"seed_live_per_unit")
+  dry <- register("Density",seed_live_per_cm2=0)
+  seed_row <- function(id) {
+    g <- compare_groups(db,id)
+    g[g$id==id,]
+  }
+  stopifnot(seed_row(dry$entity_id)$initial==0)
+  commit(correct(dry,"seed_live_per_cm2",replacement_value=4))
+  stopifnot(seed_row(dry$entity_id)$initial==100)
+  wet <- register("Volume",culture_mode="suspension",seed_live_per_ml=2)
+  stopifnot(seed_row(wet$entity_id)$seed_live_cells_ml==2,is.na(seed_row(wet$entity_id)$initial))
+  commit(correct(wet,"volume_per_vessel_ml",replacement_volume_ml=3))
+  stopifnot(seed_row(wet$entity_id)$initial==6)
+  unknown <- save("register_vessel",name="No area",unit="dish")$entity_id
+  dest <- list(label="Area",quantity=1L,vessel_id=unknown,mode="live_cells_cm2",dose=10)
+  mixed <- commit(passage(dry$entity_id,list(dest,out("Sibling"))))
+  area_id <- child(mixed)
+  stopifnot(seed_row(area_id)$seed_density==10,is.na(seed_row(area_id)$initial))
+  save("edit_vessel",reference_id=unknown,name="No area",unit="dish",area_cm2=3)
+  stopifnot(seed_row(area_id)$initial==30)
+  save("edit_vessel",reference_id=unknown,name="No area",unit="dish")
+  stopifnot(seed_row(area_id)$seed_density==10,is.na(seed_row(area_id)$initial))
   initial <- register("H01")
   root <- initial$entity_id
   transfer <- commit(passage(root,list(out("H02"),out("H03"))))
