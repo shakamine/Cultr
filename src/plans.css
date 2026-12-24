@@ -14,7 +14,8 @@
   padding: 4px 14px; gap: 12px; border-bottom: 1px solid var(--line); }
 .plan-upcoming { display: flex; align-items: baseline; gap: 8px; color: var(--muted); font-size: 13px; }
 .plan-upcoming .group-link { text-align: left; text-decoration: none; font-weight: 500; overflow-wrap: anywhere; }
-.plan-schedule { flex: none; background: transparent; padding: 5px 0; color: var(--teal); font-weight: 600; border: 0; font-size: 14px; }
+.plan-schedule { flex: none; background: var(--surface); padding: 5px 10px; color: var(--teal); font-weight: 600;
+  border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
 .plan-upcoming .group-link:hover, .plan-schedule:hover { text-decoration: underline; }
 #plan_dialog { width: min(540px,calc(100% - 20px)); padding: 0; max-height: calc(100dvh - 32px);
   border: none; border-radius: 11px; color: var(--ink); background: var(--surface);

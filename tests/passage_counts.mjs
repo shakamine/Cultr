@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'passage-counts', async ({page, openGroup, click, fill, set, change, screenshot}) => {
+await runBrowser(process.argv[2], 'passage-counts', async ({page, openGroup, click, fill, set, screenshot}) => {
   const review = page.locator('#record-review');
   const destination = review.locator('.review-section + .review-grid .review-card');
   const metric = name => destination.locator('dt:text-is("' + name + '") + dd').innerText();
@@ -30,7 +30,26 @@ await runBrowser(process.argv[2], 'passage-counts', async ({page, openGroup, cli
   await back();
   await set('#volume_ml','');
   await fill('count_mode','live');
-  await change('#concentration','1.1M');
+  const desktop = page.viewportSize();
+  const concentration = page.locator('#concentration');
+  await page.setViewportSize({width:375,height:620});
+  await concentration.fill('1.1M');
+  await concentration.dispatchEvent('keydown',{key:'Enter',isComposing:true});
+  assert.ok(await concentration.evaluate(el=>el===document.activeElement));
+  // Reduce the available height while typing. Native focus must bring the
+  // next field into view, including when the optional viability is skipped.
+  await page.setViewportSize({width:375,height:335});
+  for (const id of ['viability_pct','volume_ml']) {
+    await page.keyboard.press('Enter');
+    assert.ok(await page.locator('#'+id).evaluate(el=>{
+      const field=el.getBoundingClientRect(), body=el.closest('.modal-body').getBoundingClientRect();
+      return el===document.activeElement && field.top>=body.top && field.bottom<=body.bottom;
+    }),id+' is focused and visible');
+  }
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#volume_ml:focus').count(),0);
+  assert.equal(await page.locator('.passage-sheet').getAttribute('data-stage'),'collection');
+  await page.setViewportSize(desktop);
   await click('preview');
   await check('Unknown','Unknown','Cell suspension (mL, total)');
   await back();

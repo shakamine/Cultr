@@ -48,6 +48,7 @@ card_menu_actions <- c("note","split_group","treat","end_treatment","freeze",
 card_menu <- function() {
   div(id="card_menu",class="culture-actions card-menu",role="group",hidden=NA,
     `aria-labelledby`="card_menu_label",tags$strong(id="card_menu_label"),
+    plan_group_button(),
     lapply(card_menu_actions,function(kind)
       tags$button(type="button",class="btn btn-default",`data-action`=kind,
                   culture_icon(kind),title_for[[kind]])))
@@ -174,10 +175,17 @@ relative_time <- function(at,zone,days_only=FALSE,now=Sys.time()) {
   paste(hours,ngettext(hours,"hour","hours"),"ago")
 }
 
-inventory_time <- function(at,zone,days_only=FALSE) {
+inventory_time <- function(at,zone,text=relative_time(at,zone)) {
   if (is.null(at)) return("—")
-  tags$time(datetime=at,title=local_time(at,zone),relative_time(at,zone,days_only))
+  tags$time(datetime=at,title=local_time(at,zone),text)
 }
+
+last_feed_text <- function(r,zone) {
+  age <- relative_time(r$last_feed_at,zone,days_only=TRUE)
+  if (identical(r$last_feed_kind,"passage")) paste(age,"(passage)") else age
+}
+
+last_feed_time <- function(r,zone) inventory_time(r$last_feed_at,zone,last_feed_text(r,zone))
 
 quick_button <- function(r,kind,...,class=NULL) {
   tags$button(type="button",class=class,`data-quick-action`=kind,`data-group-id`=r$id,
@@ -221,7 +229,7 @@ card_observation <- function(r,zone,detail=FALSE) {
 
 card_feed <- function(r,zone) {
   div(class="card-condition",`data-condition`="feed",culture_icon("feed"),tags$span("Last feed"),
-      inventory_time(r$last_feed_at,zone,TRUE))
+      last_feed_time(r,zone))
 }
 
 card_treatment <- function(r,zone) {
@@ -333,6 +341,6 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=
   data_table(c("Group / cell line","Vessels","Last observation","Last feed","Record"),
     lapply(rows,function(r) tags$tr(class=if (identical(r$id,selected_id)) "chosen" else "",
       group_cell(r),tags$td(paste(r$quantity,"×",r$vessel),card_treatment(r,zone)),
-      tags$td(card_observation(r,zone)),tags$td(inventory_time(r$last_feed_at,zone,TRUE)),
+      tags$td(card_observation(r,zone)),tags$td(last_feed_time(r,zone)),
       tags$td(card_actions(r)))),sections=sections)
 }

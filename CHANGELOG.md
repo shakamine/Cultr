@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.3.2-dev · Current cultures shortcuts and mobile entry
+
+- Saving a record keeps your search and lineage filter without narrowing the list to a group name.
+- **Last feed** shows **(passage)** when the date comes from Passage. A separate Feed on the same day replaces that label.
+- Choose **New plan** from a group's **…** menu or its detail page to open **New schedule** with that group selected.
+- Press **Enter** or **Next** in Passage, Freeze and Thaw to move from concentration to viability and total volume. Finishing the last field leaves the form open.
+- On phones, **Observe / Feed** keeps the group tabs and uses less space for the date and save controls.
+
 ## 6.3.1 · Allowed AI models
 
 - Server operators can restrict each AI connection to specific model IDs. Ask Cultr filters model discovery and enforces the same list when saving settings or sending requests.

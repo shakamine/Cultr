@@ -85,9 +85,10 @@ help_content <- function() {
           label("Passage")," opens the full form for that group. Use ",label("…")," beside it for other actions. A calendar marks an action scheduled for today. You choose whether to link it."),
         p("Before the first observation, adherent cultures show ",label("No observation"),". Suspension cultures show ",
           label("Seeding density")," when the density from Passage is known. Select either to record an observation."),
-        p("The list and grid keep their order as you record. Reopen Cultures or change the filter or sort to refresh the order."),
-        p(label("Last feed")," counts calendar days from the latest Feed or the Passage that created the group. ",
-          "Split carries that date forward. A dash means neither date is available.")),
+        p("Saving a record keeps your search and lineage filter. The list and grid keep their order as you record. Reopen Cultures or change the filter or sort to refresh the order."),
+        p(label("Last feed")," counts calendar days since the latest Feed. ",
+          label("(passage)")," marks a date taken from Passage until a Feed is recorded. ",
+          "Split carries the date and its source forward. A dash means neither date is available.")),
       archive = topic("Archive ended cultures",
         p("Open ",label("Ended cultures")," and choose ",label("Archive"),
           ". Filter by part of a group or cell line name. Check individual rows or choose a date and press ",
@@ -289,6 +290,8 @@ help_content <- function() {
 
     plans = chapter("Plans",
       schedule = topic("New schedule",
+        p("To start with a group selected, choose ", label("…"), " then ", label("New plan"),
+          " in Current cultures, or select ", label("New plan"), " on the group page."),
         p("Select a day in ", label("Calendar"), " or choose ", label("Schedule"), ". Under ", label("Item"),
           ", use ", label(paste("Show all",length(plan_kinds))), " for more operations. Feed appears as ", label("Medium change"),
           ". For a ", label("Task"), ", enter a description."),
@@ -605,6 +608,8 @@ help_content <- function() {
       units = topic("Units and cell counts",
         p(label("Culture unit"), " sets whether a group quantity counts dishes, plates or flasks. ",
           "Frozen stock counts vials separately."),
+        p("In Passage, Freeze and Thaw, press Enter or Next to move from concentration to viability, then to total volume. ",
+          "You can skip optional fields. Enter or Done in the volume field finishes typing without saving."),
         p("Cell count fields accept K for thousands and M for millions. For example, 500K and 5.0E5 both mean 500,000. ",
           "Choose ", label("Cell count format"), " under ", label("Options"), " to change the display. Counts and densities show up to two decimal places, such as 1.17E6. Editing and calculations use the stored values."))
     )

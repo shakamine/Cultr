@@ -28,7 +28,7 @@ quick_data <- function(f,zone) {
          suspension=identical(r$culture_mode,"suspension"),volume=r$observation_volume_ml,
          lastPct=r$last_confluence_pct,lastLive=r$last_live_cells_ml,
          context=paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "),
-         lastFeed=paste("Last feed ·",relative_time(r$last_feed_at,zone,days_only=TRUE)),
+         lastFeed=paste("Last feed ·",last_feed_text(r,zone)),
          scheduled=f$scheduled[[r$id]]$id)
   })
   labels <- plan_link_labels(f$items)
@@ -81,8 +81,9 @@ quick_modal <- function(db,f,r,zone,feed) {
       if (navigation) tags$small(class="quick-summary",`aria-live`="polite"),
       div(class="quick-discard",hidden=NA,tags$strong("Discard unsaved entries?"),
           button("quick_keep","Keep editing"),modalButton("Discard")),
-      button("quick_cancel","Cancel",`data-dismiss`="modal"),
-      tags$button(type="button",id="save_record",class="btn btn-primary",disabled=NA,"Save"))))
+      div(class="quick-submit",
+        button("quick_cancel","Cancel",`data-dismiss`="modal"),
+        tags$button(type="button",id="save_record",class="btn btn-primary",disabled=NA,"Save")))))
 }
 
 # Explicitly link the event the user selected, including the observation

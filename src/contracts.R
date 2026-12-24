@@ -218,7 +218,7 @@ read_catalog <- list(
     "For the latest observation select fields id, label, last_observed_at, last_confluence_pct and/or last_live_cells_ml.",
     "Cell line and clone match exactly, ignoring case. Bounds on current passage and lab-local start date are inclusive.",
     "Unknown values sort last and are excluded only by a range on that field.",
-    "Observations, feeds and treatments carry across splits. last_feed_at includes a destination's Passage.",
+    "Observations, feeds and treatments carry across splits. last_feed_kind identifies the source of last_feed_at (feed or passage).",
     "recent_treatments shows the latest two Treat records. ongoing_treatments includes active initial and inherited treatments. Use the returned IDs to end entries on this group.",
     "Use search_records for work within a date range."),
     c(list(group_id = id_field,
@@ -231,7 +231,7 @@ read_catalog <- list(
            fields=array_field(string_field(values=c("id","label","cell_line","clone","passage","status",
              "vessel","vessel_id","quantity","quantity_unit","started_on","started_at","last_observed_at",
              "culture_mode","volume_per_vessel_ml","last_live_cells_ml","last_volume_per_vessel_ml","last_total_live_cells",
-             "last_confluence_pct","last_feed_at","medium","treatment","recent_treatments",
+             "last_confluence_pct","last_feed_at","last_feed_kind","medium","treatment","recent_treatments",
              "ongoing_treatments","location"))),
            sort=string_field(values=unname(culture_sorts))), page_fields)),
   search_records = define_tool("search_records", paste(

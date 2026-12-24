@@ -501,7 +501,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await save();
   await until(contains('#details h2','Renamed dish'),'renamed selection');
   assert.equal(await page.locator('#details .detail').getAttribute('data-group-id'),originalId);
-  assert.equal(await inputValue('search'),'Renamed dish');
+  assert.equal(await inputValue('search'),'Second dish');
   await until(contains('#details .history-list','From concentration → Renamed dish'),'rename in history');
   await tap('#details [data-event-kind=rename] [data-correct-id]');
   await page.locator('#pick_void').waitFor();
@@ -521,6 +521,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('dest_1_label','Separate dish');
   await click('save_record');
   await until(contains('#details h2','Main dish'),'combined save selects renamed source');
+  assert.equal(await inputValue('search'),'G01');
   await until(contains('#details .history-list','Separate dish'),'new group recorded alongside rename');
   await tap('#details [data-event-kind=regroup] [data-correct-id]');
   assert.equal(await inputValue('dest_1_label'),'Separate dish');

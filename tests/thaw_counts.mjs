@@ -12,6 +12,21 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
     await modal.getByRole('button',{name:'Cancel'}).click();
     await modal.waitFor({state:'detached'});
   }
+  async function enterReading(concentration,viability,volume) {
+    const reading = modal.locator('#concentration');
+    await reading.fill(concentration);
+    assert.equal(await reading.getAttribute('enterkeyhint'),'next');
+    for (const [id,value,hint] of [['viability_pct',viability,'next'],['volume_ml',volume,'done']]) {
+      await page.keyboard.press('Enter');
+      const field=modal.locator('#'+id+':focus');
+      assert.equal(await field.getAttribute('enterkeyhint'),hint);
+      assert.equal(await field.getAttribute('inputmode'),'decimal');
+      if (value) await field.fill(value);
+    }
+    await page.keyboard.press('Enter');
+    assert.equal(await modal.locator('#volume_ml:focus').count(),0);
+    assert.ok(await reading.isVisible());
+  }
   await openGroup('G01');
   await fill('cell_format','grouped');
 
@@ -23,8 +38,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await fill('vial_mode','cells');
   await fill('cells_per_vial','17');
   await tap('input[name=count_mode][value=live]');
-  await set('#concentration','29');
-  await set('#volume_ml','2');
+  await enterReading('29','','2');
   assert.equal(await removedControls.count(),0);
   await save();
   await tap('#details [data-event-kind=freeze] [data-correct-id]');
@@ -119,9 +133,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await fill('quantity','2');
   await set('#cells_per_vial','37');
   await tap('input[name=count_mode][value=total]');
-  await set('#concentration','220');
-  await set('#volume_ml','3');
-  await set('#viability_pct','50');
+  await enterReading('220','50','3');
   assert.equal(await removedControls.count(),0);
   await save();
   await page.locator('.saved-notice [data-saved-view]').waitFor();

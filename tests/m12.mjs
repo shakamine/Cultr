@@ -60,7 +60,7 @@ await runBrowser(process.argv[2], 'routine', async ({page, click, change, tap}) 
     await change('#edit_group_label',' Updated01 ');
     await save();
     await page.waitForFunction(()=>document.querySelector('#details h2')?.innerText==='Updated01');
-    assert.equal(await find('#search').inputValue(),'Updated01');
+    assert.equal(await find('#search').inputValue(),'');
     await click('action_note');
     await note('A standalone note');
     await save();

@@ -292,17 +292,20 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
     ",observation_volume_sql,",
     last.group_id AS last_observation_group_id,
     observed.label AS last_observation_group_label,
-    (",membership_path("g.id"),", feeds(id) AS (
+    fed.occurred_at AS last_feed_at, fed.kind AS last_feed_kind")
+  # Use the same event for the date and its source, even on a same-day Feed.
+  last_feed_join <- paste0("
+    LEFT JOIN events fed ON fed.id=(",membership_path("g.id"),", feeds(id) AS (
       SELECT f.id FROM path p JOIN events f ON f.group_id=p.gid
         WHERE f.kind='feed' AND (p.cutoff IS NULL OR f.rowid<p.cutoff)
       UNION ALL
       SELECT r.event_id FROM path p JOIN group_relations r ON r.child_id=p.gid
         WHERE r.relation='passage'
-    ) SELECT ev.occurred_at FROM feeds JOIN ordered_events ev ON ev.id=feeds.id
-      ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1) AS last_feed_at")
+    ) SELECT ev.id FROM feeds JOIN ordered_events ev ON ev.id=feeds.id
+      ORDER BY ev.sort_at DESC,ev.rowid DESC LIMIT 1)")
   base_joins <- "FROM culture_groups g JOIN group_episodes e ON e.group_id=g.id
     JOIN cell_lines l ON l.id=e.cell_line_id JOIN vessels v ON v.id=g.vessel_id"
-  joins <- paste0(base_joins,last_observation_joins)
+  joins <- paste0(base_joins,last_observation_joins,last_feed_join)
   # Match the final transfer shown by ended_outcomes, including pooled parents.
   sorted <- paste(joins,if (by_end) group_exit_sql,filters$sql,
                   "ORDER BY",metric,direction,"NULLS LAST, g.label, g.id")

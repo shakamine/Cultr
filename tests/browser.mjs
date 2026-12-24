@@ -437,7 +437,9 @@ await runBrowser(url, mode, async controls => {
     await review('3 of 5 remain in the source group');
     await until('document.querySelector(".detail h2")?.textContent==="A01" && '+text('Earlier · G01'),'inherited observation');
     await click('back_to_cultures');
-    await fill('search','');
+    assert.equal(await page.inputValue('#search'),'');
+    await until(order+'==="G01,A01"','keep the existing inventory order after Regroup');
+    await click('tab_cultures');
     await until(order+'==="A01,G01" && '+text('3 ×')+' && document.querySelector("#current_table tr:has([data-culture-id])").innerText.includes("From G01")',
       'inherited observation and source have the same timestamp');
     await tap('#current_table tr:has-text("A01") [data-quick-action=observe]');
@@ -461,7 +463,7 @@ await runBrowser(url, mode, async controls => {
     await tap('.saved-notice [data-saved-view]');
     await until('document.querySelector("#details .history-number")?.textContent==="P8"','reported destination number');
     await click('back_to_cultures');
-    await fill('search','');
+    assert.equal(await page.inputValue('#search'),'');
     await fill('culture_sort','time_since_start_asc');
     await until(order+'==="Z01,A01,G01"','shortest duration first with label tie-break');
     await fill('culture_sort','time_since_start_desc');
@@ -497,7 +499,7 @@ await runBrowser(url, mode, async controls => {
     await click('previous_group');
     await until('!document.getElementById("shiny-modal") && document.querySelector(".detail h2").textContent==="Tracked"','back to the original group');
     const search = page.locator('#search');
-    assert.equal(await search.inputValue(),'Tracked');
+    assert.equal(await search.inputValue(),'');
     await click('action_end');
     assert.equal(await page.locator('#quantity').inputValue(),'1');
     await direct();
@@ -509,7 +511,7 @@ await runBrowser(url, mode, async controls => {
     await history('end').filter({hasText:'1 dish ended · 0 remaining'}).waitFor();
     assert.equal(await history('end').locator('.history-note').count(),0);
 
-    // A partial Freeze keeps the new group's filter until the last vessel goes.
+    // Registration and a partial Freeze leave the full inventory available.
     await click('back_to_cultures');
     await fill('inventory','active');
     await click('new_group');
@@ -520,7 +522,7 @@ await runBrowser(url, mode, async controls => {
     await click('action_freeze');
     await save();
     await history('freeze').waitFor();
-    assert.equal(await search.inputValue(),'Fixture group');
+    assert.equal(await search.inputValue(),'');
     await click('action_freeze');
     await save();
     await click('back_to_cultures');

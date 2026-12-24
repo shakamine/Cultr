@@ -164,13 +164,14 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   const search = page.locator('#search');
   const register = async (label,quantity,passage) => {
     await back();
+    const prior = await search.inputValue();
     await click('new_group');
     await fill('label',label);
     await fill('quantity',quantity);
     await fill('passage',passage);
     await submit();
     await selected(label);
-    assert.equal(await search.inputValue(),label);
+    assert.equal(await search.inputValue(),prior);
   };
   const startPassage = async (label,quantity='1') => {
     await click('action_passage');
@@ -188,22 +189,26 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   };
   const inventoryRestored = async () => {
     await back();
-    await page.locator('#current_table').getByRole('button',{name:'G01',exact:true}).waitFor();
     assert.equal(await search.inputValue(),'');
+    if (await page.locator('#groups_prev').isVisible()) await click('groups_prev');
+    await listed('G01');
   };
 
-  // Register filters to the source until its last dish is used.
+  // Register a group outside the current search and keep its History usable.
   await register('Starter','2','3');
   await startPassage('Early');
   await submit();
   await page.locator('#details [data-event-kind=passage]').waitFor();
-  assert.equal(await search.inputValue(),'Starter');
+  assert.equal(await search.inputValue(),'G2');
   await startPassage('Batch A','2');
   await submit();
-  await inventoryRestored();
+  await back();
+  assert.equal(await search.inputValue(),'G2');
   await notice.getByRole('button',{name:'View culture Batch A'}).waitFor();
 
-  // The automatic filter belongs to the pooled source. The primary stays active.
+  // Pooling the newly registered group leaves the primary active.
+  await set('#search','Batch');
+  await listed('Batch A');
   await register('Batch','1','4');
   await openGroup('Batch A');
   await selected('Batch A');
@@ -212,12 +217,12 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await page.locator('#include_freeze').check();
   await fill('cells_per_vial','100');
   await submit();
-  await inventoryRestored();
+  await back();
+  assert.equal(await search.inputValue(),'Batch');
 
-  // The same text entered by the operator survives a full Passage.
-  await set('#search','Batch');
+  // A manual search survives a full Passage.
   // Grouped search also finds Combined through its pooled origin Batch.
-  await page.waitForFunction(()=>document.querySelectorAll('#current_table [data-culture-id]').length===2);
+  await listed('Combined');
   assert.deepEqual((await order()).sort(),['Batch A','Combined']);
   await openGroup('Batch A');
   await startPassage('Batch B');
@@ -227,6 +232,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
 
   // View culture selects the successor by ID even when the label stays the same.
   const endSuccessor = async label => {
+    const prior = await search.inputValue();
     await startPassage(label);
     await submit();
     const view = notice.getByRole('button',{name:`View culture ${label}`});
@@ -234,7 +240,7 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
     await view.click();
     await view.waitFor({state:'detached'});
     await page.locator(`#details [data-group-id="${id}"]`).waitFor();
-    assert.equal(await search.inputValue(),label);
+    assert.equal(await search.inputValue(),prior);
     await click('action_end');
     await submit();
     await notice.getByRole('button',{name:`Edit End for ${label}`}).waitFor();
@@ -247,11 +253,15 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   assert.equal(await search.inputValue(),'Batch B');
   await page.locator('#current_table .empty').waitFor();
 
+  await click('clear-search');
+  await listed('G01');
   await register('Repeat','1','3');
   await endSuccessor('Repeat');
   await inventoryRestored();
 
-  // The automatic filter belongs to the second source. It ends only on edit.
+  // A correction exhausts both sources without replacing a manual search.
+  await set('#search','Pair');
+  await page.locator('#current_table .empty').waitFor();
   await register('Pair A','2','4');
   await register('Pair','2','4');
   await openGroup('Pair A');
@@ -264,7 +274,10 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await set('#harvested','2');
   await set('#collection_section input[id^=harvest_]','2');
   await save();
-  await inventoryRestored();
+  await back();
+  assert.equal(await search.inputValue(),'Pair');
+  await click('clear-search');
+  await listed('G01');
 
   // A new batch replaces the first one, survives notification expiry and
   // belongs only to this tab's Shiny session.

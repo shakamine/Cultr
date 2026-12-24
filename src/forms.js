@@ -137,6 +137,25 @@ $(function () {
   Shiny.inputBindings.register(counts, 'cultr.cellCount', 30);
 });
 
+// Passage, Freeze and Thaw share this reading. Leave concentration on the
+// text keyboard for entries like 1.2E6 or 250K. Let focus scroll natively.
+$(document).on('shiny:bound', '#concentration', function () {
+  const form = this.closest('.record-form');
+  const fields = [this, form.querySelector('#viability_pct'), form.querySelector('#volume_ml')];
+  fields.forEach((field, i) => {
+    const next = fields[i + 1];
+    field.enterKeyHint = next ? 'next' : 'done';
+    if (field.type === 'number') field.inputMode = 'decimal';
+    field.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (next) next.focus();
+      else field.blur();
+    });
+  });
+});
+
 // Let the browser paste plain text. The datepicker's paste handler would
 // replace an invalid date before the user can see or correct the error.
 const calendarField = '.shiny-date-input input';
@@ -347,6 +366,7 @@ $(function () {
     trigger = button;
     button.setAttribute('aria-expanded','true');
     menu.querySelector('strong').textContent = button.dataset.label;
+    menu.querySelector('[data-schedule]').dataset.schedule = button.dataset.groupId;
     menu.querySelector('[data-action=end_treatment]').hidden = !button.dataset.ongoing;
     menu.hidden = false;
     menu.scrollTop = 0;
@@ -371,9 +391,10 @@ $(function () {
     Shiny.setInputValue('quick_action', {id,kind}, {priority:'event'});
   }
   menu.addEventListener('click',event => {
-    const option = event.target.closest('[data-action]');
+    const option = event.target.closest('button');
     if (!trigger || !option) return;
-    quickAction(trigger.dataset.groupId,option.dataset.action);
+    if (option.dataset.action) quickAction(trigger.dataset.groupId,option.dataset.action);
+    else trigger.focus({preventScroll:true});
     closeMenu();
   });
   inventory.addEventListener('click', event => {

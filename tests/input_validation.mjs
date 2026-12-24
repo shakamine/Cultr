@@ -125,7 +125,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   const corrected = observation.filter({has:page.locator('.history-time[datetime="2026-12-08"]')});
   await corrected.locator('.history-headline').filter({hasText:/^0% confluence/}).waitFor();
 
-  // Follow a full-label search through a rename.
+  // The corrected label appears in History without replacing the typed search.
   await click('back_to_cultures');
   const search = page.locator('#search');
   await search.fill('g01');
@@ -137,11 +137,13 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await modal.waitFor({state:'detached'});
   const heading = page.locator('#details h2');
   await heading.filter({hasText:/^Renamed$/}).waitFor();
-  assert.equal(await search.inputValue(), 'Renamed');
+  assert.equal(await search.inputValue(), 'g01');
 
   // Changing inventory must keep the new ID, even when an earlier match
   // for the same substring sorts ahead of it.
   await click('back_to_cultures');
+  await search.fill('');
+  await search.blur();
   await page.locator('#inventory').selectOption('ended');
   await page.locator('#inventory_title').filter({hasText:'Ended'}).waitFor();
   assert.ok(await page.locator('#new_group').isHidden());
@@ -170,14 +172,13 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await modal.getByRole('button',{name:'Cancel'}).click();
   await modal.waitFor({state:'detached'});
 
-  // Correcting a partial End keeps the ended group's history open but
-  // clears the filter, even if another group matches the same text.
+  // Correcting a partial End keeps the ended group's history open.
   await click('action_end');
   await fill('quantity','1');
   await click('save_record');
   await modal.waitFor({state:'detached'});
   await tap('#details [data-event-kind=end] [data-correct-id]');
-  assert.equal(await search.inputValue(),'name');
+  assert.equal(await search.inputValue(),'');
   await fill('edit_quantity','2');
   await save();
   await page.locator('#group_header .card-passage').filter({hasText:'Ended'}).waitFor();
@@ -200,7 +201,7 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await date.waitFor({state:'hidden'});
   await click('save_record');
   await heading.filter({hasText:/^Accidental$/}).waitFor();
-  assert.equal(await search.inputValue(),'Accidental');
+  assert.equal(await search.inputValue(),'');
   await tap('#details [data-event-kind=register_group] [data-correct-id]');
   assert.ok(await modal.locator('#start_unknown').isChecked());
   await click('pick_void');

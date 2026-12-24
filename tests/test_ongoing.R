@@ -30,7 +30,7 @@ test_ongoing <- function() {
 
   g <- add("Root")
   other <- add("Other")
-  stopifnot(is.null(row(g)$last_feed_at))
+  stopifnot(is.null(row(g)$last_feed_at),is.null(row(g)$last_feed_kind))
   save("feed",group_id=g,medium="Demo",occurred_at=at(2))
   empty <- save("feed",group_id=g,occurred_at=at(3))$event_id
   stopifnot(row(g)$medium=="Demo",row(g)$medium_at==at(2),row(g)$last_feed_at==at(3))
@@ -167,10 +167,19 @@ test_ongoing <- function() {
     outputs=list(list(label="Next",quantity=2L,vessel_id=vessel,mode="ratio",dose=2)))
   next_group <- result$children[[1]]$group_id
   subset <- split(next_group,"Subset",13)
+  source_of_feed <- function(id) api("list_cultures",group_id=id,
+    fields=list("last_feed_kind"))$cultures[[1]]$last_feed_kind
   stopifnot(identical(active(next_group),b),identical(active(subset),b),row(next_group)$last_feed_at==at(12),
             row(subset)$last_feed_at==at(12),row(g)$last_feed_at==at(8),
+            identical(source_of_feed(next_group),"passage"),identical(source_of_feed(subset),"passage"),
             !nrow(query(db,"SELECT 1 FROM events WHERE kind='feed' AND group_id=?",next_group)),
             !nrow(query(db,"PRAGMA foreign_key_check")))
+  # An explicit feed on the day of passage replaces the baseline only for
+  # the fed group. Voiding that feed restores the original source.
+  later <- save("feed",group_id=next_group,occurred_at="2026-03-02")
+  stopifnot(identical(source_of_feed(next_group),"feed"),identical(source_of_feed(subset),"passage"))
+  void(later$event_id)
+  stopifnot(identical(source_of_feed(next_group),"passage"))
   cat("PASS: ongoing and one-off treatment records, split boundaries, corrections, voids and last feed.\n")
 }
 test_ongoing()

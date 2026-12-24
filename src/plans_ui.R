@@ -14,10 +14,15 @@ plans_page <- function() {
       div(id="plan_error",role="alert",hidden="hidden"),div(id="plan_content")),
     div(id="plan_notice",role="status",hidden="hidden"))
 }
+plan_group_button <- function(id="",class="btn btn-default") {
+  tags$button(type="button",class=class,
+              `data-schedule`=id,culture_icon("plan",inline=TRUE),"New plan")
+}
+
 plan_next <- function(id) {
   div(class="plan-strip",`data-plan-group`=id,
       div(class="plan-upcoming"),
-      tags$button(type="button",class="plan-schedule",`data-schedule`=id,culture_icon("plan",inline=TRUE),"Schedule"))
+      plan_group_button(id,"plan-schedule"))
 }
 
 # Launch the usual form against the exact ID, independently of inventory filters.

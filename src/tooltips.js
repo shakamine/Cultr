@@ -232,7 +232,7 @@
     ['.cm-settings select', 'Narrow the candidate list without removing groups from the chart.'],
     ['.cm-settings [aria-label="Passage ±"]', 'Largest passage difference that still counts as a match.'],
     ['.cm-settings [aria-label="Initial quantity ± (%)"]', 'Allowed difference as a percentage of the reference’s initial quantity.'],
-    ['.plan-schedule', 'Start a schedule for this group. It stays separate from culture records.'],
+    ['[data-schedule]', 'Start a new schedule with this group selected.'],
     ['[data-plan-status]', 'Show or hide items with this status. Hidden items leave the selection.'],
     ['[data-plan-task]', 'Complete or reopen this task without creating a culture record.'],
     ['.pe-add-output', 'Add another planned group to receive follow-up items after passage.'],

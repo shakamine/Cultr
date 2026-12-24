@@ -42,6 +42,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     await more.click();
     await page.mouse.click(3,3);
     assert.ok(await menu.isHidden());
+    await more.click();
+    await menu.getByRole('button',{name:'New plan',exact:true}).click();
+    const editor = page.locator('#plan_dialog[open]');
+    assert.equal(await editor.locator('.pe-row [name=group]').inputValue(),await more.getAttribute('data-group-id'));
+    assert.ok(await menu.isHidden());
+    await editor.getByRole('button',{name:'Cancel',exact:true}).click();
+    await editor.waitFor({state:'detached'});
+    assert.ok(await more.evaluate(el=>el===document.activeElement));
     for (const name of actions) {
       await more.click();
       await menu.getByRole('button',{name,exact:true}).click();
@@ -205,6 +213,8 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await fill('dest_2_label','G03');
   await save();
   await until(el('#details h2') + '?.textContent==="G02"','first split group');
+  assert.equal(await page.inputValue('#search'),'');
+  await page.waitForFunction(()=>document.querySelectorAll('#group_rail [data-rail-id]').length===3);
   const g02 = await evaluate(detail);
   await click('observe');
   await fill('confluence_pct','75');
@@ -222,16 +232,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.match(await evaluate(heading),/\bP8\b/);
   assert.match(await evaluate(heading),/2 × Example 10 cm dish/);
   await back();
-  await until(highlighted,'highlight the filter applied by registration');
-  await click('clear-search');
-  await until(ids + '.length===4','all cultures after clearing registration search');
-  assert.ok(!await evaluate(highlighted),'clearing the filter removes the highlight');
-  const newest = await evaluate(ids);
-  const g03 = newest[2];
-  assert.equal(new Set(newest).size,4);
-  assert.deepEqual(newest,[g02,g01,g03,g04]);
+  await until(ids + '.length===4','all cultures after registration');
+  assert.ok(!await evaluate(highlighted),'registration leaves the search empty');
+  const current = await evaluate(ids);
+  const g03 = current[2];
+  assert.equal(new Set(current).size,4);
+  assert.deepEqual(current,[g01,g02,g03,g04]);
   await view('grid');
-  await until(selected(g04) + ' && ' + ordered(newest),'selection and order carried into grid');
+  await until(selected(g04) + ' && ' + ordered(current),'selection and order carried into grid');
   assert.equal(await evaluate(visible(cards+'.chosen .card-condition time')),false);
   assert.equal(await page.locator(cards+' .card-observation').count(),4);
   assert.equal(await page.locator(cards+' .card-actions [data-quick-action=feed] + [data-quick-action=passage] + .card-more').count(),4);

@@ -511,9 +511,9 @@ $(function () {
     link.prepend(icon(next));
     slot.append(text('strong',next.overdue?'Overdue':'Next'),link);
   }
-  el('details').addEventListener('click',e=>{
+  el('culture_workspace').addEventListener('click',e=>{
     const b=e.target.closest('[data-schedule]');
-    if (b && data) openEditor({mode:'new',group_id:b.dataset.schedule});
+    if (b?.dataset.schedule && data) openEditor({mode:'new',group_id:b.dataset.schedule});
   });
   new MutationObserver(refreshNext).observe(el('group_header'),{childList:true});
   // Plans and the current inventory page can refresh independently.

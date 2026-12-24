@@ -349,7 +349,6 @@ mount_workspace <- function(input, output, session, db, zone) {
   session$userData$stock_names <- reactive({version(); stock_names(db,zone)})
   selected_id <- reactiveVal(NULL)
   saved_group <- reactiveVal(NULL)
-  auto_filter_id <- reactiveVal(NULL)
   page <- reactiveVal(0L)
   history_order <- reactiveVal("asc")
   form <- reactiveVal(NULL)
@@ -359,7 +358,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     choices <- quarter_hours(input$performed_day, zone)
     updateSelectInput(session,"performed_slot",choices=time_choices(choices))
   })
-  observeEvent(input$search, {page(0L); auto_filter_id(NULL)}, ignoreInit = TRUE, priority=20)
+  observeEvent(input$search, page(0L), ignoreInit = TRUE, priority=20)
   observeEvent(input$culture_sort, page(0L), ignoreInit = TRUE)
   observeEvent(input$ended_sort, page(0L), ignoreInit = TRUE)
   observeEvent(input$groups_next, page(page() + 20L), ignoreInit = TRUE)
@@ -457,15 +456,9 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   visible <- reactive(if (ended_chart()) groups()$cultures else head(groups()$cultures,20L))
   on_page <- function(id) any(vapply(visible(),function(r) r$id==id,TRUE))
-  show_saved_group <- function(id,search,status="active") {
-    if (!is.null(origin_filter()) && !id %in% groups()$order) origin_filter(NULL)
-    change_search <- !identical(input$search,search)
-    # A successor that reuses its source's label can inherit an automatic filter.
-    automatic <- change_search || !is.null(auto_filter_id())
-    saved_group(list(id=id,search=search,status=status,automatic=automatic))
-    if (inventory()!=status || change_search || !on_page(id)) page(0L)
+  show_saved_group <- function(id,status="active") {
+    saved_group(list(id=id,status=status))
     if (inventory()!=status) updateSelectInput(session,"inventory",selected=status)
-    if (change_search) updateTextInput(session,"search",value=search)
   }
   # A quick entry may be for a different card than the open History.
   keep_observation_selection <- function(shown) {
@@ -491,8 +484,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     removeNotification("cultr-error")
     # Resolve reactive stock labels while the save observer is still active.
     notice <- saved_notice_ui(entries,zone)
-    # Send inventory filter changes before View culture can select a successor
-    # that reuses the source label.
     session$onFlushed(function() {
       showNotification(notice,id=id,closeButton=FALSE,session=session,
                        duration=if (length(results)>1L || length(children)>1L) 30 else 12)
@@ -520,16 +511,12 @@ mount_workspace <- function(input, output, session, db, zone) {
     dismiss_receipt()
     tryCatch({
       row <- group_snapshot(db,id)
-      show_saved_group(id,row$label,row$status)
+      show_saved_group(id,row$status)
       group_context$open(id)
     },cultr_error=edit_unavailable)
   })
-  clear_ended_filter <- function(ids) {
-    if (isTRUE(auto_filter_id() %in% ids)) updateTextInput(session,"search",value="")
-  }
   forget_removed_groups <- function(ids) {
     if (isTRUE(selected_id() %in% ids)) selected_id(NULL)
-    clear_ended_filter(ids)
   }
   observe({
     rows <- visible()
@@ -537,27 +524,22 @@ mount_workspace <- function(input, output, session, db, zone) {
       page(page()-20L)
       return()
     }
-    # Wait for both browser inputs before choosing by ID. A label search can
-    # also match unrelated rows, even a full page of them.
+    # Follow the saved ID across pages without changing the operator's filters.
     target <- saved_group()
-    if (!is.null(target) && inventory()==target$status && identical(input$search,target$search)) {
+    if (!is.null(target) && inventory()==target$status) {
       index <- match(target$id,groups()$order)
       if (!is.na(index) && !on_page(target$id)) {
         page((index-1L) %/% 20L * 20L)
         return()
       }
       selected_id(target$id)
-      # The search observer runs first. Only a saved group's own automatic
-      # label filter should disappear when the last active vessel is gone.
-      if (target$status=="active" && target$automatic) auto_filter_id(target$id)
       saved_group(NULL)
     }
   },priority=10)
   selected <- reactive({
     id <- group_context$focus()
     if (is.null(id)) return(NULL)
-    # Resolving the exact ID also keeps an expanded record open while an
-    # automatic inventory filter catches up after a save.
+    # The open group can fall outside the current inventory filters.
     version()
     matches <- list_cultures(db,list(status="all",group_id=id),show_archived=TRUE)$cultures
     if (length(matches)) matches[[1L]]
@@ -952,9 +934,6 @@ mount_workspace <- function(input, output, session, db, zone) {
       forget_removed_groups(result$removed_groups)
       refresh_versions()
       if (result$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
-      rename <- preview$record$details$changes$rename
-      if (!is.null(rename) && identical(shown$id,result$group_id) && identical(input$search,shown$label))
-        show_saved_group(result$group_id,rename$previous,shown$status)
       pending(NULL)
       form(NULL)
       removeModal()
@@ -1233,11 +1212,6 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!is.null(form())) form(c(form(),list(plan_item=item$id,plan_revision=item$revision)))
   })
 
-  ended_source_ids <- function(draft) {
-    if (identical(draft$changes$status_after,"ended")) return(draft$operation$group_id)
-    if (draft$operation$kind!="passage") return(character())
-    exhausted_source_ids(draft$changes$sources)
-  }
   prepare_record <- function(preview) {
     require_current_session(session)
     f <- req(form())
@@ -1267,9 +1241,8 @@ mount_workspace <- function(input, output, session, db, zone) {
       draft <- call("preview_operation", list(operation = op))
       links <- plan_link_preview(db,draft,f$plan_item)
       omission <- important_omission(draft$operation)
-      pending(list(id=draft$draft_id,key=new_id(db),label=draft$operation$label,links=links,
+      pending(list(id=draft$draft_id,key=new_id(db),links=links,
                    day=if (!is.null(op$occurred_at)) as.character(input$performed_day),
-                   ended_ids=ended_source_ids(draft),
                    return_to=if (preview) "preview" else "save_record"))
       required <- !is.null(draft$changes$shortfall) || f$kind %in% reference_edits ||
         (f$kind=="correct" && length(draft$changes$impact)>0L)
@@ -1306,20 +1279,11 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(draft$edit)) {
         f <- req(form())
         result <- commit_edit(db,f,draft$edit,ctx,choices$routes)
-        removed <- vapply(result$removed,`[[`,"","group_id")
-        ended <- ended_by_edit(result$impact)
-        forget_removed_groups(removed)
-        clear_ended_filter(ended)
+        forget_removed_groups(vapply(result$removed,`[[`,"","group_id"))
         refresh_versions()
-        if (f$target$kind %in% c("observe","feed","treat")) {
-          keep_observation_selection(shown)
-        } else if (!is.null(shown) && !shown$id %in% c(removed,ended) &&
-            shown$id %in% c(f$group$id,f$destination_ids) &&
-            identical(label_keys(input$search %||% ""),label_keys(shown$label))) {
-          updated <- group_snapshot(db,shown$id)
-          if (!identical(updated$label,shown$label))
-            show_saved_group(updated$id,updated$label,updated$status)
-        }
+        if (inventory()=="ended" && identical(shown$status,"ended") && identical(selected()$status,"active"))
+          show_saved_group(shown$id)
+        if (f$target$kind %in% c("observe","feed","treat")) keep_observation_selection(shown)
         pending(NULL)
         form(NULL)
         removeModal()
@@ -1329,24 +1293,19 @@ mount_workspace <- function(input, output, session, db, zone) {
       saved <- dispatch_tool(db,"commit_operation",list(draft_id=draft$id,request_id=draft$key),
                              c(ctx,list(plan_links=choices)))
       refresh_versions()
-      clear_ended_filter(draft$ended_ids)
       if (!is.null(draft$day)) session$userData$last_record_day <- draft$day
       if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
       if (saved$kind == "register_group") {
-        show_saved_group(saved$entity_id,draft$label)
+        show_saved_group(saved$entity_id)
         if (is.null(form()$plan_item)) group_context$open(saved$entity_id)
       }
-      if (saved$kind=="passage" && !is.null(saved$retained_label) && identical(shown$id,saved$entity_id)) {
-        # Keep the selected source by ID, even if a new group took its old
-        # label. Keep the operator's filter when it still includes the source.
-        search <- if (saved$entity_id %in% groups()$order) input$search else saved$retained_label
-        show_saved_group(saved$entity_id,search)
-      } else if (saved$kind=="split_group" && !is.null(saved$retained_label)) {
-        show_saved_group(saved$entity_id,saved$retained_label)
+      if (!is.null(saved$retained_label) && (saved$kind=="split_group" ||
+          (saved$kind=="passage" && identical(shown$id,saved$entity_id)))) {
+        show_saved_group(saved$entity_id)
       } else if (saved$kind=="split_group" && length(saved$children)) {
-        first <- saved$children[[1]]
-        show_saved_group(first$group_id,first$label)
-        if (is.null(form()$plan_item)) group_context$open(first$group_id)
+        id <- saved$children[[1]]$group_id
+        show_saved_group(id)
+        if (is.null(form()$plan_item)) group_context$open(id)
       }
       pending(NULL)
       form(NULL)
