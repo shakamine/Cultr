@@ -185,7 +185,7 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   await changeDate(starts.first());
   await el('[data-move-day]').nth(4).click();
   assert.ok(await moveItem.isDisabled());
-  await button('Unscheduled');
+  await button('Date open');
   assert.ok(await moveItem.isDisabled());
   await button('Close');
   // The two copied first destinations have no names. Review must identify each source.
@@ -277,7 +277,7 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   await copied.locator('.pv-open[title^="G01 · Observation"]').click();
   await tap('#plan_more');
   await button('Change date');
-  await button('Unscheduled');
+  await button('Date open');
   await button('Move item');
   await el('#plan_dialog').waitFor({state:'hidden'});
   assert.deepEqual(await original.locator('.pv-open').evaluateAll(entries=>entries.map(b=>b.title)),originalDays);

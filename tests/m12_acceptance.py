@@ -23,6 +23,8 @@ SCENARIOS = {
     "archive": ("archive.mjs", "test_archive.R"),
     "schedule": ("m12_plans.mjs", None),
     "plan-grid": ("plan_grid.mjs", "fixtures/browser.R"),
+    "plan-batch": ("plan_batch.mjs", "fixtures/browser.R"),
+    "plan-restore": ("plan_restore.mjs", "fixtures/browser.R"),
     "plan-entry": ("plan_entry.mjs", "fixtures/browser.R"),
     "plan-views": ("m12_plan_views.mjs", None),
     "plan-today": ("plan_today.mjs", "fixtures/browser.R"),

@@ -6,6 +6,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 ## 6.5.0-dev · Planning
 
+- Cancel pending work in a plan or selection. Review dependent items across plans, undo the cancellation or restore selected items later.
+- Show the original group labels in cancellation previews and warn when Undo would require additional items or a conflicting name.
+- Name new plans automatically when left blank. Add to an existing plan or move pending items without changing group links. Undated items appear under Date open.
+- Filter by Overdue, Needs review or Date open. Change selected dates together and catch cross-plan conflicts before confirming a postponement.
+- Request `planned_outputs` in plan searches to match follow-ups by ID. Standard results stay compact.
 - Add one item from a culture or calendar day. Saved icons stay visible beside the draft.
 - Schedule several groups in a seven-day grid. Review the draft, undo a change or save the additions together.
 - Link planned follow-ups to Thaw, Register group and Passage outputs. Check dates and dependencies before saving. Confirm actual assignments when recording.

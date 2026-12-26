@@ -205,7 +205,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
     if (!items.length && !problem && scope.value==='plan' &&
         data.items.some(i=>i.plan_id===plan.value && !i.day && i.status!=='canceled' &&
           (i.status==='pending' || completed.box.checked)))
-      problem='Use Select items to print unscheduled items.';
+      problem='Use Select items to print items with no date.';
     pages.replaceChildren();
     empty.hidden=!!items.length;
     print.disabled=zoom.hidden=!items.length;

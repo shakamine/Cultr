@@ -16,7 +16,7 @@ planned_display_sql <- function(alias) {
       WHEN 'thaw' THEN 'Thaw' WHEN 'register_group' THEN 'Register group'
       ELSE 'Destination ' || dest.position || ' · ' ||
         coalesce(actual.label,nullif(proposed.label,''),'Unassigned') END ||
-      ' · ' || coalesce(src.day,'Unscheduled')
+      ' · ' || coalesce(src.day,'Date open')
       FROM plan_destinations dest JOIN plan_items src ON src.id=dest.item_id
       LEFT JOIN culture_groups actual ON actual.id=src.group_id
       LEFT JOIN planned_groups proposed ON proposed.id=src.planned_id
@@ -47,7 +47,7 @@ plan_records <- function(df) lapply(records(df),function(i) {
     for (j in seq_along(i$destinations)) {
       label <- i$destinations[[j]]$label
       i$destinations[[j]]$display_label <- if (nzchar(label)) label else if (i$kind %in% plan_starts)
-        paste(plan_kinds[[i$kind]],i$day %||% "Unscheduled",sep=" · ") else paste("Destination",j)
+        paste(plan_kinds[[i$kind]],i$day %||% "Date open",sep=" · ") else paste("Destination",j)
     }
   }
   i$destination_json <- NULL
@@ -121,21 +121,26 @@ plan_insert <- function(db,values,action="Created",reason=NULL,source_id=NULL) {
   if (length(values$destinations)) plan_set_destinations(db,id,values$destinations)
   plan_audit(db,id,action,NULL,reason,source_id)
 }
+plan_group_ids <- function(i) c(i$planned_id,vapply(i$destinations,`[[`,"","planned_id"))
+
 plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_item(db,id)) {
+  plan_update(db,before,revision,changes)
+  plan_audit(db,id,action,before,reason)
+}
+
+# A batch writes its history only after all group display names are final.
+plan_update <- function(db,before,revision,changes,reservations=plan_reservations(db)) {
+  id <- before$id
   plan_validate_revision(before,revision)
   if (identical(changes$status,"pending")) {
-    ids <- c(before$planned_id,vapply(before$destinations,`[[`,"","planned_id"))
-    if (length(ids)) {
-      groups <- plan_reservations(db)
-      for (planned in ids) reserve_saved_group(db,groups,planned)
-    }
+    for (planned in plan_group_ids(before)) reserve_saved_group(db,reservations,planned)
   }
   if ("destinations" %in% names(changes)) {
     plan_set_destinations(db,id,changes$destinations,before$destinations)
     changes$destinations <- NULL
   }
   columns <- names(changes)
-  stopifnot(is_object(changes),all(columns %in% c(plan_fields,"needs_review","event_id","status","completed_at")))
+  stopifnot(is_object(changes),all(columns %in% c(plan_fields,"plan_id","needs_review","event_id","status","completed_at")))
   if ("amounts" %in% columns) {
     columns[columns=="amounts"] <- "amounts_json"
     if (!is.null(changes$amounts)) changes$amounts <- json(changes$amounts)
@@ -144,7 +149,6 @@ plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_it
   sql <- paste0("UPDATE plan_items SET ",paste(assignments,collapse=",")," WHERE id=? AND revision=?")
   n <- do.call(execute,c(list(db,sql),unname(changes),list(id,revision)))
   if (n!=1L) invalid("schedule","The item has changed. Reopen Plans.")
-  plan_audit(db,id,action,before,reason)
 }
 
 # Copy an explicitly assigned follow-up with its original output only while
@@ -348,7 +352,41 @@ plan_row <- function(db,row,zone,created,previous=NULL) {
          amounts=amounts),plan_schedule(row$day,row$time,zone))
 }
 
-new_plan <- function(db,name) {
+# Generate once, before insertion, so even the first history entry has the
+# saved name. Later changes to dates and group assignments do not rename it.
+automatic_plan_name <- function(db,items) {
+  dates <- vapply(items,function(i) i$day %||% NA_character_,"")
+  times <- vapply(items,function(i) i$time %||% "","")
+  sorted <- order(dates,times,na.last=TRUE)
+  day <- dates[sorted[1]]
+  prefix <- if (is.na(day)) "Date open" else format(as.Date(day),"%m/%d")
+  targets <- unique(unlist(lapply(items[sorted],function(i) {
+    if (i$kind %in% plan_starts && length(i$destinations)) i$destinations[[1]]$planned_id
+    else i$group_id %||% i$planned_id
+  })))
+  labels <- query(db,"SELECT id,label FROM culture_groups UNION ALL SELECT id,label FROM planned_groups")
+  label <- labels$label[match(targets,labels$id)]
+  label <- label[!is.na(label) & nzchar(label)]
+  base <- paste(prefix,if (length(label)) label[1] else "Plan")
+  extra <- if (length(targets)>1L) paste0("(+",length(targets)-1L,")") else ""
+  taken <- label_keys(query(db,"SELECT name FROM plans WHERE name IS NOT NULL")$name)
+  n <- 1L
+  repeat {
+    suffix <- if (n==1L) extra else paste0(extra,"-",n)
+    name <- paste0(substr(base,1L,120L-nchar(suffix)),suffix)
+    if (!label_keys(name) %in% taken) return(name)
+    n <- n+1L
+  }
+}
+
+pending_plan <- function(db,id) {
+  if (!nrow(query(db,"SELECT 1 FROM plan_items WHERE plan_id=? AND status='pending' LIMIT 1",plan_id_value(id))))
+    invalid("Plan","This plan has no pending items. Choose another plan or start a new one.")
+  id
+}
+
+new_plan <- function(db,name,items=NULL) {
+  if (is.null(name) && length(items)) name <- automatic_plan_name(db,items)
   id <- new_id(db)
   execute(db,"INSERT INTO plans VALUES (?,?,?)",id,name,utc_now())
   id
@@ -376,7 +414,7 @@ copy_plan_source <- function(k,rows,previous,validated,sources) {
 }
 
 plan_save <- function(db,a,zone,reason) {
-  if (length(setdiff(names(a),c("op","mode","rows","combine","name","reason"))))
+  if (length(setdiff(names(a),c("op","mode","rows","combine","name","reason","append_to"))))
     invalid("Schedule","Unexpected schedule field.")
   rows <- a$rows
   if (!is.list(rows) || !length(rows) || !all(vapply(rows,is_object,TRUE)) ||
@@ -385,6 +423,10 @@ plan_save <- function(db,a,zone,reason) {
   name <- plan_text(a$name,"Plan name")
   edit <- a$mode=="edit"
   copying <- a$mode=="duplicate"
+  if (!is.null(a$append_to)) {
+    if (a$mode!="new" || !is.null(name)) invalid("Plan","Choose a new or existing plan.")
+    pending_plan(db,a$append_to)
+  }
   action <- if (copying) "Duplicated" else "Created"
   previous <- lapply(rows,function(row) {
     if ((!copying && !edit) || is.null(row$id)) return(NULL)
@@ -417,8 +459,21 @@ plan_save <- function(db,a,zone,reason) {
       plan_audit(db,before$id,"Named destination",before,reason)
     }
   }
-  copies <- list()
-  fresh <- NULL
+  targets <- rep(list(NULL),length(rows))
+  if (edit) {
+    targets <- lapply(rows,function(row) row$plan_id %||% if (length(sources)==1L) sources[[1]])
+  } else if (copying && !isTRUE(a$combine)) {
+    origin <- vapply(seq_along(rows),copy_plan_source,"",rows,previous,validated,sources)
+    for (source in unique(origin)) {
+      original <- Filter(function(i) identical(i$plan_id,source),previous)[[1]]
+      title <- if (length(sources)==1L && "name" %in% names(a)) name else original$plan_name
+      targets[origin==source] <- list(new_plan(db,title,validated[origin==source]))
+    }
+  } else {
+    targets <- lapply(rows,function(row) if (!copying) a$append_to %||% row$plan_id)
+    fresh <- vapply(targets,is.null,TRUE)
+    if (any(fresh)) targets[fresh] <- list(new_plan(db,name,validated[fresh]))
+  }
   ids <- character()
   for (k in seq_along(rows)) {
     row <- rows[[k]]
@@ -429,20 +484,11 @@ plan_save <- function(db,a,zone,reason) {
         fields$needs_review <- 0L
       id <- plan_change(db,old$id,old$revision,fields,"Edited",reason,before=old)
     } else {
-      target <- NULL
-      if (copying && !isTRUE(a$combine)) {
-        source <- copy_plan_source(k,rows,previous,validated,sources)
-        if (is.null(copies[[source]]))
-          copies[[source]] <- new_plan(db,if (length(sources)==1L && "name" %in% names(a)) name else Filter(function(i) identical(i$plan_id,source),previous)[[1]]$plan_name)
-        target <- copies[[source]]
-      } else if (!copying && (!is.null(row$plan_id) || edit)) {
-        target <- row$plan_id %||% if (length(sources)==1L) sources[[1]]
-        if (!nrow(query(db,"SELECT id FROM plans WHERE id=?",plan_id_value(target))) ||
-            (edit && !target %in% sources)) invalid("Plan","Choose an existing plan.")
-      } else {
-        if (is.null(fresh)) fresh <- new_plan(db,name)
-        target <- fresh
-      }
+      target <- targets[[k]]
+      if (edit && !isTRUE(target %in% sources)) invalid("Plan","Choose an existing plan.")
+      if (!edit && !copying && !is.null(row$plan_id) && is.null(a$append_to) &&
+          !nrow(query(db,"SELECT id FROM plans WHERE id=?",plan_id_value(target))))
+        invalid("Plan","Choose an existing plan.")
       fields$plan_id <- target
       id <- plan_insert(db,fields,action,reason,old$id)
     }
@@ -484,8 +530,7 @@ plan_mutate <- function(db,a,zone) {
     plan_change(db,i$id,i$revision,fields,action,reason,before=i)
     list(id=i$id,revision=i$revision+1L)
   }
-  if (a$op=="restore" && i$status=="canceled")
-    return(change(list(status="pending"),"Restored"))
+  if (a$op=="restore" && i$status=="canceled") return(change(list(status="pending"),"Restored"))
   if (a$op=="task" && i$kind=="task" && i$status=="completed" && identical(a$checked,FALSE))
     return(change(list(status="pending",completed_at=NULL),"Reopened task"))
   if (i$status!="pending")
@@ -522,40 +567,66 @@ plan_mutate <- function(db,a,zone) {
 
 # Compare dependencies inside the write transaction. Unrelated earlier schedules
 # and standalone planned groups without a defining operation remain usable.
-plan_dependencies <- function(db) {
-  query(db,"SELECT i.id,i.kind,i.day,i.time,i.planned_id,p.label,
+plan_dependencies <- function(db,ids=character(),status=NULL) {
+  # Project a proposed status for both ends of each link. Keep the saved rows
+  # intact while discovering which other items must join the same change.
+  query(db,"WITH schedule AS (
+      SELECT id,kind,day,time,planned_id,
+        CASE WHEN id IN (SELECT value FROM json_each(?)) THEN ? ELSE status END AS status
+      FROM plan_items)
+    SELECT i.id,i.kind,i.day,i.time,i.planned_id,p.label,
+      s.id IS NULL AND EXISTS (SELECT 1 FROM plan_destinations d
+        WHERE d.planned_id=i.planned_id) AS canceled_only,
       s.id AS producer,s.day AS start_day,s.time AS start_time
-    FROM plan_items i JOIN planned_groups p ON p.id=i.planned_id
+    FROM schedule i JOIN planned_groups p ON p.id=i.planned_id
     LEFT JOIN (SELECT d.planned_id,b.id,b.day,b.time FROM plan_destinations d
-      JOIN plan_items b ON b.id=d.item_id WHERE b.status!='canceled') s ON s.planned_id=i.planned_id
+      JOIN schedule b ON b.id=d.item_id WHERE b.status!='canceled') s ON s.planned_id=i.planned_id
     WHERE i.status='pending' AND i.planned_id IS NOT NULL
-    ORDER BY s.day IS NULL,s.day,s.time,s.id")
+    ORDER BY s.day IS NULL,s.day,s.time,s.id",json(as.list(ids)),status)
 }
 
-check_plan_dependencies <- function(before,after) {
-  if (!nrow(after)) return()
+# Unknown days do not impose an order. Compare times only when both are known.
+before_plan_start <- function(day,time,start_day,start_time) {
+  !is.na(day) & !is.na(start_day) & (day<start_day |
+    (day==start_day & !is.na(time) & !is.na(start_time) & time<start_time))
+}
+
+plan_dependency_issues <- function(before,after) {
+  if (!nrow(after)) return(after)
   # Keep every producer for cancellation checks. Only the first dated start
   # constrains each follow-up. SQLite sorts a date-only start before timed ones.
-  early <- function(x) which(!duplicated(x$id) &
-    (x$day<x$start_day | (x$day==x$start_day & x$time<x$start_time)))
+  early <- function(x) which(!duplicated(x$id) & before_plan_start(x$day,x$time,x$start_day,x$start_time))
   signatures <- function(x) paste(x$id,x$producer,x$day,x$time,x$start_day,x$start_time)
   newly_early <- setdiff(signatures(after)[early(after)],signatures(before)[early(before)])
   lost <- setdiff(before$planned_id[!is.na(before$producer)],after$planned_id[!is.na(after$producer)])
-  problem <- which(after$planned_id %in% lost | signatures(after) %in% newly_early)
-  if (!length(problem)) return()
-  x <- after[problem[1],]
+  # A copy may point to a canceled output even if no pending item used it before.
+  links <- function(x) paste(x$id,x$planned_id)
+  after$new_orphan <- after$canceled_only==1L & !links(after) %in% links(before)
+  problem <- which(after$new_orphan | after$planned_id %in% lost | signatures(after) %in% newly_early)
+  after[problem,,drop=FALSE]
+}
+
+check_plan_dependencies <- function(before,after) {
+  issues <- plan_dependency_issues(before,after)
+  if (nrow(issues)) invalid_plan_dependency(issues[1,])
+}
+
+invalid_plan_dependency <- function(x) {
   name <- if (nzchar(x$label)) x$label else "this destination"
-  item <- paste(plan_kinds[[x$kind]],"for",name,"on",if (is.na(x$day)) "an unscheduled date" else x$day)
-  if (x$planned_id %in% lost) invalid("Destination",paste("Remove or reassign",item,"first."))
+  item <- paste(plan_kinds[[x$kind]],"for",name,if (is.na(x$day)) "(Date open)" else paste("on",x$day))
+  if (x$new_orphan) invalid("Destination",paste(item,"has no active start. Restore or copy its start too, or choose another group."))
+  if (is.na(x$producer)) invalid("Destination",paste("Remove or reassign",item,"first."))
   invalid("Date",paste(item,"cannot precede its planned start on",paste0(x$start_day,if (!is.na(x$start_time)) paste0(" ",x$start_time),".")))
 }
 
 plan_write <- function(db,a,zone=Sys.getenv("CULTR_TZ","America/New_York"))
   write_transaction(db,{
-    before <- plan_dependencies(db)
-    result <- plan_mutate(db,a,zone)
-    check_plan_dependencies(before,plan_dependencies(db))
-    result
+    if (identical(a$op,"batch")) plan_batch(db,a) else {
+      before <- plan_dependencies(db)
+      result <- plan_mutate(db,a,zone)
+      check_plan_dependencies(before,plan_dependencies(db))
+      result
+    }
   })
 
 plan_log <- function(db,id) {

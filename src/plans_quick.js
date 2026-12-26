@@ -37,7 +37,7 @@ window.cultrPlanQuick = (r,{editor,heading,form,save,nameField,more,showTime,el,
     kind.focus();
   },'pq-link');
   actions.append(observe,feed,passage,extra);
-  const dateButton=button('Unscheduled',null,()=>change(day,'','input'),'pq-link');
+  const dateButton=button('Date open',null,()=>change(day,'','input'),'pq-link');
   const dateLabel=button('',null,()=>{
     // Keep a visible native field for browsers without a scriptable picker.
     const native=day.closest('.pe-date');
@@ -58,7 +58,12 @@ window.cultrPlanQuick = (r,{editor,heading,form,save,nameField,more,showTime,el,
   time.addEventListener('invalid',()=>{
     if (details.isConnected && !editor.classList.contains('pq-details')) details.click();
   });
-  const nameButton=button('+ Plan name',null,()=>{nameField.hidden=false;nameButton.hidden=true;nameField.querySelector('input').focus();},'pq-link pq-name');
+  const planPicker=nameField.querySelector('select');
+  const nameButton=button(planPicker?'Choose or name plan':'+ Plan name',null,()=>{
+    nameField.hidden=false;
+    nameButton.hidden=true;
+    (planPicker || nameField.querySelector('input')).focus();
+  },'pq-link pq-name');
   nameField.before(nameButton);
   more.hidden=nameField.hidden=true;
   block.querySelector('.pe-clock').before(details);
@@ -72,7 +77,8 @@ window.cultrPlanQuick = (r,{editor,heading,form,save,nameField,more,showTime,el,
   const mark=(button,on)=>button.setAttribute('aria-pressed',String(on));
   return data=>{
     const expanded=editor.classList.contains('pq-details');
-    details.textContent=expanded?'Details':['Details',day.value && time.value,r.notes.value.trim() && 'Notes',nameField.querySelector('input').value.trim() && 'Plan name'].filter(Boolean).join(' · ');
+    const plan=planPicker?.value?planPicker.selectedOptions[0].textContent:nameField.querySelector('input').value.trim() && 'Plan name';
+    details.textContent=expanded?'Details':['Details',day.value && time.value,r.notes.value.trim() && 'Notes',plan].filter(Boolean).join(' · ');
     const g=data.groups.find(x=>x.id===group.value);
     heading.textContent='New plan · '+(fromGroup?g?.label || 'Unassigned':dayText(day.value));
     mark(observe,kind.value==='observe');

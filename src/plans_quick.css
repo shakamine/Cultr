@@ -1,7 +1,7 @@
 .pe-warning {margin:5px 14px}
 .pe-quick .pe-row > :is(.pe-row-header,.pe-kind,.pe-group,.pe-date:not(.pq-native)),
 .pe-quick :is(.pe-preview,#pe-preview,#pe-add,.pe-time-toggle), .pe-quick .pe-form > :is(.btn,.pe-add),
-.pe-quick:not(.pq-details) :is(.pe-clock,.pe-notes,.pq-name,.pe-form>[class~="pe-field"]) { display:none; }
+.pe-quick:not(.pq-details) :is(.pe-clock,.pe-notes,.pq-name,.pe-name) { display:none; }
 .pe-quick .pe-workspace:has(.pe-live) {display:block; max-height:none}
 .pe-quick .pe-row {display:flex;align-items:stretch;flex-direction:column;gap:10px;border:none;padding:0}
 .pe-quick .pe-header h2 {font-size:18px}

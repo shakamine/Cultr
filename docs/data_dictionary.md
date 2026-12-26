@@ -92,7 +92,7 @@ Passage and Split edits retain destination IDs. Later records, descendants and a
 
 | Table | Meaning |
 | --- | --- |
-| `plans` | Schedule ID, optional name and creation time. |
+| `plans` | Schedule ID, name and creation time. New plans with no supplied name get a fixed name on save. Existing unnamed plans remain valid. |
 | `plan_items` | Pending, completed or canceled operation or task. Day and optional time use the lab zone. An item can target an actual group, a planned group or neither. A completed operation links to one unique event. |
 | `planned_groups`, `plan_destinations` | Stable proposed group IDs for Passage, Thaw and Register group. A blank label is valid. Follow-ups reference IDs. Passage quantities in `amounts_json.outputs` follow destination order. |
 | `plan_history` | Item revision, action, timestamp, before and after snapshots, optional reason and copy source. |

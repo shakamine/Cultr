@@ -155,7 +155,7 @@ window.cultrPlanGrid = ({editor,heading,actions,workspace,el,div,button,api,copy
     const counts=new Map();
     for (const group of rows.values()) {
       if (group.branch && group.parent.startsWith('planned:'))
-        group.title=path(group)+' · '+(group.start || 'Unscheduled');
+        group.title=path(group)+' · '+(group.start || 'Date open');
       counts.set(group.title,(counts.get(group.title) || 0)+1);
     }
     for (const group of rows.values()) if (group.planned && counts.get(group.title)>1)
@@ -253,7 +253,7 @@ window.cultrPlanGrid = ({editor,heading,actions,workspace,el,div,button,api,copy
     const table=el('table','pg-table'),body=el('tbody','');
     const head=el('tr','',el('th','','Group'));
     for (const d of dates) head.append(el('th','',d===data.today?'Today':weekday(d),el('strong','',d.slice(8))));
-    head.append(el('th','','Unscheduled'));
+    head.append(el('th','','Date open'));
     table.append(el('thead','',head),body);
     const seen=new Set();
     function line(g,depth=0) {

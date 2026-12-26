@@ -245,6 +245,7 @@ read_catalog <- list(
     "plans for scheduled items, corrections or voids for changes. Date bounds are inclusive lab days.",
     "For observation events use kind='observe' and occurred_at for the performed date or time. For the latest reading use list_cultures.",
     "Filter a schedule by plan_id. Status applies to plans (pending, completed, canceled) or stocks (available, exhausted).",
+    "For schedule dependencies match planned_outputs[].planned_id to planned_id across plans. Exclude canceled starts.",
     "Start with compact matches. summary_only returns the count and available field names.",
     "Use ids and fields for details, including note or excerpt. Shared transfers appear once, under the owner.",
     "In events and voids, split_group and passage records that renamed the source include searchable previous_label and replacement_label."),

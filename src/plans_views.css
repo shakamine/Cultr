@@ -69,6 +69,7 @@
 }
 .pv-filter-button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
 .pv-pickers:not([hidden]) { display: grid; }
+.pv-pickers .pv-attention { grid-column: 1 / -1; margin: 0; flex-wrap: wrap; gap: 4px 16px; }
 .pv-pickers {
   grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 24px;
   padding: 12px 15px; font-size: 14px;
@@ -232,6 +233,13 @@
   font-size: 13px; color: var(--muted);
 }
 .pv-bulk .actions { margin-left: auto; }
+.pv-more { position: relative; margin-inline-start: auto; }
+.pv-more summary { list-style: none; min-width: 36px; font-weight: 700; }
+.pv-more summary::-webkit-details-marker { display: none; }
+.pv-more[open] summary { color: var(--teal); background: var(--tint); }
+.pv-more .plan-item-menu { position: absolute; z-index: 5; top: calc(100% + 4px); right: 0;
+  width: 164px; box-shadow: 0 4px 14px #0002; background: var(--surface); }
+.pv-more .plan-cancel-item:first-child { border: none; margin: 0; padding-top: 6px; }
 .pv-date-range { align-items: flex-end; }
 .pv-date-range label { margin: 0; font-weight: 600; min-width: 0; }
 .pv-date-range input { margin-top: 3px; }

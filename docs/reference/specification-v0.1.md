@@ -137,6 +137,8 @@ In Timeline, drop the dotted blue stock link a short distance below Freeze, run 
 
 ### M6 planning
 
+See [Managing saved plans](m36-planning.md#managing-saved-plans) for the current naming, cancellation, restore, membership and date-change rules.
+
 **Decided, December 12, 2026.** The existing dashboard remains the default **Cultures** tab. A secondary **Plans** tab holds the full schedule. Keep the current list and grid free of schedule details. Show only the next scheduled item for the selected group in its details, separate from History.
 
 **Plans views.** On the first visit to Plans, open **Calendar** with two weeks visible. Remember the last Plans view, Calendar span and List grouping in this browser for this site. Restoring these preferences leaves Cultures as the initial workspace. Both views share the same scheduled items.
@@ -164,7 +166,7 @@ A plan can span multiple groups and dates. Its name is optional. **New plan** in
 
 Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values.
 
-**Print scope (M6-5b).** Open a checklist preview from **Print** in the Plans header, **Print** in **List → Group by Plan** or **Select items → Print selected**. The header defaults to today in the lab time zone. Support an inclusive date range across plans, one plan by ID or an explicit selection across views. Only the selection can include undated items. Put them last under **Unscheduled**. Start with Notes on, Plan name and Completed off. Always exclude canceled items.
+**Print scope (M6-5b).** Open a checklist preview from **Print** in the Plans header, **Print** in **List → Group by Plan** or **Select items → Print selected**. The header defaults to today in the lab time zone. Support an inclusive date range across plans, one plan by ID or an explicit selection across views. Only the selection can include undated items. Put them last under **Date open**. Start with Notes on, Plan name and Completed off. Always exclude canceled items.
 
 **Checklist layout.** Use a compact monochrome list with weekday and date headings. Skip empty days and let consecutive days share a page. Sort each day by time, then list items without a time. Show a checkbox, the scheduled time if supplied, group, proposed passage destinations and operation or task title. Keep each item together on one page. Include the print timestamp and page number in the footer. Preview Letter by default, support A4 and use portrait orientation for both. Use the browser's print dialog for paper or PDF. Previewing and printing create no events or database writes. Custom lab forms and DOCX output remain outside this release.
 
@@ -194,7 +196,7 @@ For each affected item, offer **Keep on source**, **Move** to one successor, **C
 
 Apply the choices only when the record saves successfully. Record changes in schedule history. Dismissing Preview or a failed save leaves schedules unchanged. Prior completed and canceled items retain their original associations.
 
-**Dates and times.** Both operations and tasks default to today in the configured lab time zone. The date can be cleared and time is optional. Preserve a date without a time as a calendar date. Group pending items without a date under **Unscheduled** in Plans. Exclude them from today's count and the next item in Cultures. Recalculate both when a date is assigned, changed or cleared. Keep the previous and new schedule in the item's change history, including postponements and moves to or from Unscheduled.
+**Dates and times.** Both operations and tasks default to today in the configured lab time zone. The date can be cleared and time is optional. Preserve a date without a time as a calendar date. Group pending items without a date under **Date open** in Plans. Exclude them from today's count and the next item in Cultures. Recalculate both when a date is assigned, changed or cleared. Keep the previous and new schedule in the item's change history, including postponements and moves to or from Date open.
 
 **Editing and cancellation.** Save a Calendar drag immediately and offer **Undo** to restore the previous schedule. Disable dragging completed items. Save individual content edits from the edit form. For bulk edits, show the proposed changes in Preview and save only after confirmation. Canceling an item preserves it for restoration. Automatically record changes in the item's schedule history, including undo, cancellation and restoration. A reason is optional. Restoring an item or undoing a move keeps the original change visible in that history.
 
@@ -592,7 +594,7 @@ Accept typed local times and 15-minute presets. A blank time leaves the item dat
 
 ##### M12-3b Collapsible schedule items
 
-**Draft layout.** Start with the first item expanded. When the operator adds an item, collapse the rows already filled in and open the new row for editing. Each collapsed row shows the weekday and date, time if set, group, and operation or task title on one line. Show named destinations for Passage. For multiple dates, show the earliest date and the number of additional dates. Show **Unscheduled** for an undated item. Keep a multi-date item together in the draft and create one scheduled item per date on save.
+**Draft layout.** Start with the first item expanded. When the operator adds an item, collapse the rows already filled in and open the new row for editing. Each collapsed row shows the weekday and date, time if set, group, and operation or task title on one line. Show named destinations for Passage. For multiple dates, show the earliest date and the number of additional dates. Show **Date open** for an undated item. Keep a multi-date item together in the draft and create one scheduled item per date on save.
 
 **Row actions.** Select a summary to expand it in place with all draft values intact. Keep **Duplicate item** and **Remove** accessible on collapsed rows wherever those actions are available. Open a duplicate immediately below its source with the copied values ready to edit. Removing a draft row affects only that row. Preserve the distinction between removing a draft and omitting a saved item from a bulk edit.
 
@@ -606,7 +608,7 @@ Accept typed local times and 15-minute presets. A blank time leaves the item dat
 
 | Group by | List behavior |
 | --- | --- |
-| Date | Group by scheduled day, show the weekday and allow adding an item for that day. Put undated items under **Unscheduled**. |
+| Date | Group by scheduled day, show the weekday and allow adding an item for that day. Put undated items under **Date open**. |
 | Plan | Group by plan ID, including unnamed plans. Preserve progress, adding items, editing, printing and duplication. |
 | Culture | Group by the assigned culture or planned group ID across plans. Mark planned groups as **Planned** and put items without a group under **Unassigned**. Keep distinct groups separate when labels match. |
 
@@ -614,7 +616,7 @@ In **Culture**, list items in date order within each section, with undated items
 
 ##### M12-3d Past items in List
 
-**Default range.** Include today, all future dates, overdue pending items and undated items in List, regardless of the Calendar range. Use the scheduled date in the lab time zone. A timed item due earlier today remains under today and can carry an **Overdue** label. Keep undated items under **Unscheduled**. Apply the existing **Completed** and **Canceled** filters throughout.
+**Default range.** Include today, all future dates, overdue pending items and undated items in List, regardless of the Calendar range. Use the scheduled date in the lab time zone. A timed item due earlier today remains under today and can carry an **Overdue** label. Keep undated items under **Date open**. Apply the existing **Completed** and **Canceled** filters throughout.
 
 **Past items.** Start with completed and canceled items scheduled before today collapsed under **Past items (N)**. Count only entries allowed by the status filters and hide the control when the count is zero. In **Date**, place this control above **Overdue**, followed by today's and future dates. In **Plan** and **Culture**, expanding past items reveals them within their original groupings. Show each item once. Expanding or collapsing past items leaves plan progress unchanged.
 

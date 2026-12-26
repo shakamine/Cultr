@@ -26,6 +26,7 @@
 .pe-form > h3, .pe-preview > h3, .pe-preview p { margin: 0; }
 .pe-hint { color: var(--muted); font-size: 13px; font-weight: 400; }
 .pe-form label { margin: 0; }
+.pe-name:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,190px),1fr)); gap: 10px; }
 .pe-field, .pe-date { display: block; min-width: 0; }
 .pe-caption { gap: 4px 7px; font-size: 13px; font-weight: 600; margin-bottom: 4px; min-height: 20px; }
 .pe-caption .pe-hint { font-size: 12px; }

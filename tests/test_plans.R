@@ -38,7 +38,7 @@ test_plans <- function() {
     list(kind="feed",planned_label="Future",planned_key="draft:shared",day="2026-12-12"),
     task("Check",planned_label="Future",planned_key="draft:shared"),name="Draft")
   planned <- item(shared[1])$planned_id
-  stopifnot(is.null(item(single)$plan_name),is.null(item(single)$group_id),
+  stopifnot(item(single)$plan_name=="Date open Plan",is.null(item(single)$group_id),
     !is.null(planned),all(vapply(shared,function(id) item(id)$planned_id==planned,TRUE)),
     length(unique(plans(shared)))==1L,nrow(query(db,"SELECT * FROM culture_groups"))==0L,
     nrow(query(db,"SELECT * FROM events"))==0L)
@@ -65,6 +65,12 @@ test_plans <- function() {
   line <- record("register_cell_line",name="Test")$entity_id
   vessel <- record("register_vessel",name="Synthetic",unit="dish")$entity_id
   group <- record("register_group",label="Future",cell_line_id=line,vessel_id=vessel,quantity=2L)$entity_id
+  # A pending sibling keeps the reservation. Releasing the last one would
+  # make Undo conflict with the actual, still unlinked culture.
+  cancellation <- function(ids) list(op="batch",action="cancel",versions=versions(ids))
+  warning <- function(ids) with_preview(db,plan_batch(db,cancellation(ids),preview=TRUE))$undo_warning
+  stopifnot(is.null(warning(shared[1])),grepl("Future",warning(shared)))
+  reject(plan_write(db,cancellation(shared)),"Undo availability changed")
   history <- culture_history(db,list(group_id=group))
   inventory <- group_snapshot(db,group)
   version <- change_version(db)
@@ -209,7 +215,7 @@ test_plans <- function() {
     item(copies[5])$status=="pending",is.null(item(copies[5])$completed_at),
     log(copies[5])[[1]]$source_id==alone)
   merged <- unlist(write(op="save",mode="duplicate",rows=rows,combine=TRUE,name=NULL)$ids)
-  stopifnot(length(merged)==5L,length(unique(plans(merged)))==1L,is.null(item(merged[1])$plan_name),
+  stopifnot(length(merged)==5L,length(unique(plans(merged)))==1L,nzchar(item(merged[1])$plan_name),
     identical(original,lapply(selected,item)),identical(version,change_version(db)),
     identical(inventory,group_snapshot(db,group)),identical(history,culture_history(db,list(group_id=group))))
 

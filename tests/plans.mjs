@@ -116,7 +116,7 @@ export async function exercisePlans(controls) {
   assert.ok(await page.locator(row(3,'time')).isDisabled());
   await click('pe-another');
   const summary=page.locator('.pe-row:nth-child(3) .pe-row-toggle');
-  assert.match(await summary.innerText(),/^Unscheduled · /);
+  assert.match(await summary.innerText(),/^Date open · /);
   await tap('.pe-row:nth-child(4) .pe-remove');
   await summary.click();
   await set(row(3,'day'),dates[10]);

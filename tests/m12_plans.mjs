@@ -214,7 +214,7 @@ await runBrowser(process.argv[2], 'schedule', async ({page,tap,click,change,scre
     await tap('.pe-clear');
     assert.ok(await first.isHidden());
     await click('pe-preview');
-    assert.match(await find('.pe-compare > .pe-summary').innerText(),/Unscheduled/);
+    assert.match(await find('.pe-compare > .pe-summary').innerText(),/Date open/);
     await click('pe-cancel');
 
     // Only the right side describes the copied destination, including a new label.

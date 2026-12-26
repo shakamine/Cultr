@@ -82,6 +82,16 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.deepEqual(await groupLabels('.pp-output .pp-group'),labels);
   await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
   await click('pp-close');
+  await render([...rows,item('review',{needs_review:true})]);
+  await tap('[data-plan-filters]');
+  const flag=name=>find('.pv-attention').getByText(name).click();
+  await flag('Needs review');
+  assert.deepEqual(await ids('.pv-list'),['review']);
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.planFilter),'pending:Needs review');
+  await flag('Overdue');
+  assert.deepEqual((await ids('.pv-list')).sort(),['early','review','timed']);
+  await press('#plans_view','Clear filters');
+  await tap('[data-plan-filters]');
   await render(rows);
   // Keep the same scan line for operations and tasks, with and without badges.
   await fits(1920);

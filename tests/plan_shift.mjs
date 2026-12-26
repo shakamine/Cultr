@@ -32,10 +32,13 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
     await action('More actions');
     await press('#plan_more_panel','Postpone from here');
     assert.equal(await page.locator('#shift_days').inputValue(),'1');
+    const plan = await dialog.locator('.plan-body > strong').innerText();
     await fill('shift_days',String(days));
     await fill('shift_reason','Review postponed');
     await action('Preview');
     await previewRows.first().waitFor();
+    assert.equal(await dialog.locator('.plan-change-head h3').innerText(),plan);
+    return plan;
   }
   async function capture(width,height,file) {
     await page.setViewportSize({width,height});
@@ -62,7 +65,7 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   const original=await page.locator(card('Review notes')).getAttribute('data-plan-open');
 
   // Date-only anchors include the full day. Closing the preview changes nothing.
-  await preview('Any time Thursday',1);
+  assert.match(await preview('Any time Thursday',1),/^Weekly review · [a-f0-9]{8}$/);
   assert.equal(await previewRows.count(),5);
   await tap('.plan-head button');
   assert.ok(await page.locator(day(4)+' '+card('Any time Thursday')).isVisible());
