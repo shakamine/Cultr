@@ -103,7 +103,8 @@ mount_plans <- function(input,session,db,zone,version,plan_revision,start_record
       a <- input$plan_request
       if (!is_object(a) || !scalar_text(a$op)) invalid("schedule","Invalid request.")
       result <- switch(a$op,
-        shift_preview=DBI::dbWithTransaction(db,plan_shift_preview(db,a,zone)),
+        batch_preview=with_preview(db,plan_batch(db,a,preview=TRUE)),
+        shift_preview=plan_shift_preview(db,a,zone),
         view_record=DBI::dbWithTransaction(db,plan_performed_record(db,a,zone)),
         log=list(entries=plan_log(db,a$id)),
         candidates=list(events=plan_link_candidates(db,a$id)),

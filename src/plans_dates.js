@@ -8,7 +8,7 @@
   const monthName = format({month:'long',year:'numeric'});
   const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const weekday = day => dayNames[asDate(day).getUTCDay()];
-  const dayText = day => day ? day+' '+weekday(day) : 'Unscheduled';
+  const dayText = day => day ? day+' '+weekday(day) : 'Date open';
   function add(day, days) {
     const value = asDate(day);
     value.setUTCDate(value.getUTCDate()+days);

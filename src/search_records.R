@@ -55,9 +55,11 @@ search_records <- function(db,a) {
   page <- rows[offset+seq_len(end-offset),,drop=FALSE]
   if ("excerpt" %in% fields) page$excerpt <- search_excerpt(page$note,a$search)
   result <- records(page[fields])
-  if ("amounts" %in% fields) result <- lapply(result,function(item) {
-    if (!is.null(item$amounts)) item$amounts <- decode(item$amounts)
-    item
-  })
+  for (field in intersect(fields,c("amounts","planned_outputs"))) {
+    result <- lapply(result,function(item) {
+      if (!is.null(item[[field]])) item[[field]] <- decode(item[[field]])
+      item
+    })
+  }
   list(total_records=total,offset=offset,has_more=end<total,next_offset=if (end<total) end,records=result)
 }

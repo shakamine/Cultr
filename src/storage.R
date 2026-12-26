@@ -40,6 +40,13 @@ write_transaction <- function(db, expr) {
 # Previews may run inside a larger write transaction. Always undo just the
 # proposed changes, including when validation aborts midway through a replay.
 with_preview <- function(db, expr) {
+  # Releasing an outermost savepoint can advance PRAGMA data_version even
+  # after ROLLBACK TO. A full rollback keeps other sessions unchanged.
+  if (!RSQLite::sqliteIsTransacting(db)) {
+    DBI::dbBegin(db)
+    on.exit(DBI::dbRollback(db))
+    return(force(expr))
+  }
   execute(db,"SAVEPOINT cultr_preview")
   on.exit({
     execute(db,"ROLLBACK TO cultr_preview")

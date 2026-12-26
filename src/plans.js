@@ -127,7 +127,7 @@ $(function () {
   function openEditor(options) {
     prepare(!options.quick);
     refreshEditor=window.cultrPlanEditor(body,data,options,{
-      close,sourceWarning,firstStarts,
+      close,sourceWarning,firstStarts,pendingPlans:views.pendingPlans,
       save:payload=>request({op:'save',...payload},result=>{
         close();
         if (options.history) window.cultrHistoryPlan.saved(options.history);
@@ -318,7 +318,7 @@ $(function () {
       picker.value?{day:picker.value}:{},'Date changed.'));
     const hint=text('div','','record-warning');
     const set=day=>{picker.value=day;refresh();};
-    const clear=button('Unscheduled',()=>set(''),'pq-link');
+    const clear=button('Date open',()=>set(''),'pq-link');
     for (let j=0;j<7;j++) {
       const date=add(data.today,j);
       const b=button(j?weekday(date):'Today',()=>set(date),'pq-choice');
@@ -366,7 +366,7 @@ $(function () {
     field.append(input);
     const scope=i.time ? 'Includes items at this time and later, keeping their local times.' :
       'Includes the entire selected day and all later dates.';
-    content.append(summary(i),text('strong',i.plan_name || 'Unnamed plan'),
+    content.append(summary(i),text('strong',views.planLabel(i)),
       text('div','Only pending, dated items in this plan. '+scope,'plan-muted'),field,note.field);
     footer.append(primary('Preview',()=>{
       if (!input.reportValidity()) return;
@@ -377,9 +377,15 @@ $(function () {
         });
         const n=p.entries.length;
         const heading=text('div','','plan-change-head');
-        heading.append(text('h3',p.plan_name || 'Unnamed plan'),
+        heading.append(text('h3',views.planLabel(p)),
           text('div',n+(n===1?' item':' items')+' · +'+p.days+(p.days===1?' day':' days'),'plan-status'));
         review.content.append(heading);
+        for (const item of p.conflicts) {
+          const start=when({day:item.start,time:item.start_time});
+          const label=item.title || data.kinds[item.kind];
+          review.content.append(text('div',views.planLabel(item)+' · '+group(item)+' · '+label+
+            ' on '+when(item)+' would precede its start on '+start+'. Change the dates first.','record-warning'));
+        }
         const warning=sourceWarning(p.entries.map(entry=>({...entry,day:entry.new_day})),true);
         if (warning) review.content.append(text('div',warning,'record-warning'));
         if (payload.reason) review.content.append(text('div',payload.reason,'plan-muted'));
@@ -388,22 +394,100 @@ $(function () {
           row.classList.add('plan-shift-row');
           review.content.append(row);
         }
-        review.footer.append(primary('Confirm shift',()=>{
+        const confirm=primary('Confirm shift',()=>{
           request({op:'shift',...payload,versions:revisions(p.entries)},result=>{
             close();
             toast(result.count+(result.count===1?' item postponed.':' items postponed.'));
           });
-        }));
+        });
+        confirm.disabled=p.conflicts.length>0;
+        review.footer.append(confirm);
         show();
       });
     }));
     input.focus();
   }
-  function cancel(i) {
-    const {content,footer}=section('Cancel item',{back:backTo(i),topic:'complete'});
-    const note=reason();
-    content.append(summary(i),note.field);
-    footer.append(primary('Cancel item',()=>saveAction(i,'cancel',{reason:note.input.value},'Item canceled.')));
+  function batchList(rows,showPlan=true) {
+    const box=text('div','','plan-batch');
+    for (const i of rows) {
+      const row=text('div','','plan-batch-row');
+      row.append(text('strong',i.title || data.kinds[i.kind]),text('span',group(i)+' · '+when(i)));
+      if (showPlan) row.append(text('small',views.planLabel(i),'plan-muted'));
+      box.append(row);
+    }
+    return box;
+  }
+  function transfer(items) {
+    const {content,footer}=section('Move to plan',{topic:'views'});
+    const options=views.pendingPlans().filter(p=>items.some(i=>i.plan_id!==p.id));
+    const target=choose('Destination plan',[{id:'new',label:'New plan'},...options]);
+    const name=text('input','','form-control');
+    name.maxLength=120;
+    name.placeholder='Automatic';
+    const field=text('label','Plan name (optional)','plan-field');
+    field.append(name);
+    const apply=primary('Move',()=>{
+      const payload=target.input.value==='new'?{name:name.value.trim()}:{target:target.input.value};
+      request({op:'batch',action:'transfer',versions:revisions(items),...payload},({count})=>{
+        close();
+        views.clearSelection();
+        toast(count+(count===1?' item moved.':' items moved.'));
+      });
+    });
+    const preview=text('div','');
+    function update() {
+      field.hidden=target.input.value!=='new';
+      const moving=items.filter(i=>i.plan_id!==target.input.value);
+      preview.replaceChildren(batchList(moving));
+      apply.textContent='Move '+moving.length+(moving.length===1?' item':' items');
+      apply.disabled=!target.input.value;
+    }
+    target.input.addEventListener('change',update);
+    update();
+    content.append(target.field,field,preview);
+    footer.append(apply);
+    show();
+  }
+  function batch(action,items,{single,plan,hidden=0,kept=0}={}) {
+    const cancel=action==='cancel';
+    const verb=cancel?'Cancel':'Restore';
+    const payload={action,versions:revisions(items)};
+    if (plan) payload.plan_id=items[0].plan_id;
+    request({op:'batch_preview',...payload},({related,undo_warning})=>{
+      if (single && !dialog.open) return;
+      const n=items.length+related.length;
+      const count=n+(n===1?' item':' items');
+      const note=reason();
+      const commit=()=>request({op:'batch',...payload,related:revisions(related),undo_warning,reason:note.input.value},result=>{
+        close();
+        if (!single) views.clearSelection();
+        toast(count+(cancel?' canceled.':' restored.'),cancel && !undo_warning?button('Undo',()=>{
+          request({op:'batch',action:'restore',versions:result.versions},()=>toast(count+' restored.'));
+        }):null);
+      });
+      if (single && !cancel && !related.length) return commit();
+      const title=plan?'Cancel plan':verb+(single?' item':' selected');
+      const {content,footer}=section(title,{back:single?backTo(single):null,topic:'views'});
+      if (plan) content.append(text('strong',plan));
+      if (kept) content.append(text('div',kept+' completed · unchanged','plan-muted'));
+      if (hidden) content.append(text('div',hidden+' pending outside the current filters included.','record-warning'));
+      content.append(single?summary(single):batchList(items,!plan));
+      const apply=primary(n===1?verb+' item':verb+' '+count,commit);
+      if (related.length) {
+        const include=text('input','');
+        include.type='checkbox';
+        const label=text('label',cancel?' Include dependent items':' Include required starts','plan-include');
+        label.prepend(include);
+        content.append(text('strong',cancel?'These items would lose a valid start.':'These starts are also needed.'),
+          batchList(related),label);
+        apply.disabled=true;
+        include.addEventListener('change',()=>{apply.disabled=!include.checked;});
+      }
+      if (undo_warning) content.append(text('div','Undo unavailable. '+undo_warning,'record-warning'));
+      if (cancel) content.append(note.field);
+      footer.append(apply);
+      show();
+    });
   }
   function assign(i) {
     const {content,footer}=section(i.planned_id?'Link planned group':'Assign group',{back:backTo(i),topic:'assignments'});
@@ -559,18 +643,18 @@ $(function () {
       actions.push(button('Change date',()=>changeDate(i)));
       if (i.day) actions.push(button('Postpone from here',()=>postpone(i)));
     } else if (i.status==='canceled') {
-      main=primary('Restore',()=>saveAction(i,'restore'));
+      main=primary('Restore',()=>batch('restore',[i],{single:i}));
     } else if (i.kind==='task') main=primary('Reopen task',()=>complete(i,false));
     else if (i.event_id) main=primary('View record',()=>viewRecord(i));
     footer.append(button('Duplicate',()=>openEditor({mode:'duplicate',ids:[i.id]})));
     actions.push(button('Schedule history',()=>changes(i)));
-    if (i.status==='pending') actions.push(button('Cancel item',()=>cancel(i),'btn plan-cancel-item'));
+    if (i.status==='pending') actions.push(button('Cancel item',()=>batch('cancel',[i],{single:i}),'btn plan-cancel-item'));
     footer.append(moreActions(content,actions));
     if (main) footer.append(main);
     show();
   }
   const views=window.cultrPlanViews(panel,{
-    amountText,icon,group,startLabel,
+    amountText,icon,group,startLabel,batch,transfer,
     allPlans:()=>switchPage(true),
     canRecord:i=>!i.needs_review && recordOptions(i).canRecord,
     record,
@@ -581,6 +665,11 @@ $(function () {
     },
     newItem:options=>openEditor({mode:'new',...options}),
     edit:ids=>openEditor({mode:'edit',ids}),
+    dates:items=>{
+      if (items.length===1) return changeDate(items[0]);
+      openEditor({mode:'edit',ids:items.map(i=>i.id)});
+      el('pe-start').focus();
+    },
     duplicate:ids=>openEditor({mode:'duplicate',ids}),
     open:id=>open(get(id)),move,complete
   });

@@ -122,7 +122,22 @@
 
     const combine = field('combine',{id:'pe-combine',type:'checkbox',className:''});
     const planName = field('plan_name',{id:'pe-name',value:severalPlans ? '' : plan?.plan_name || ''});
-    const nameField = labeled('Plan name',planName,'pe-name',optional());
+    const nameLabel = labeled('Plan name',planName,'',optional());
+    const nameField = div('pe-name',nameLabel);
+    const append = select('append_to');
+    append.id='pe-append';
+    if (!editing) planName.placeholder='Automatic';
+    if (mode==='new' && !plan_id) {
+      const choices=api.pendingPlans();
+      if (choices.length) {
+        append.add(new Option('New plan',''));
+        for (const p of choices) append.add(new Option(p.label,p.id));
+        nameField.prepend(labeled('Plan',append));
+        append.addEventListener('change',()=>{
+          nameLabel.hidden=planName.disabled=!!append.value;
+        });
+      }
+    }
     const reason = field('reason',{maxLength:2000});
     const preview = div('pe-preview pe-live');
     const workspace = div('pe-workspace',form,preview);
@@ -243,7 +258,7 @@
     }
     const normalized = label=>label.trim().toLowerCase();
     const destinationLabel=(index,source,day)=>
-      'Destination '+(index+1)+' · '+source+' · '+(day || 'Unscheduled');
+      'Destination '+(index+1)+' · '+source+' · '+(day || 'Date open');
     // Draft references are identities, not labels. If a defining row is removed,
     // let a remaining reference own its editable name instead of losing it.
     function syncGroups(submitting=false) {
@@ -275,7 +290,7 @@
         seen.add(key);
         const {r,j}=origins.get(key);
         const first=r.dates?.days()[0] || r.day.value;
-        if (isStart(r.kind.value)) return data.kinds[r.kind.value]+' · '+(first || 'Unscheduled');
+        if (isStart(r.kind.value)) return data.kinds[r.kind.value]+' · '+(first || 'Date open');
         const ref=r.target.reference();
         const source=ref.startsWith('draft:') ? currentLabel(ref,seen) :
           r.target.group.selectedOptions[0]?.textContent || 'Unassigned';
@@ -485,7 +500,7 @@
       const clear = Object.assign(el('button','pe-clear','Clear'),{type:'button'});
       const dateLabel = labeled('Date',day,'pe-day',dayName);
       const updateDay = () => {
-        dayName.textContent = day.value ? weekday(day.value) : 'Unscheduled';
+        dayName.textContent = day.value ? weekday(day.value) : 'Date open';
         time.disabled = timeToggle.disabled = !day.value;
         clear.hidden = !day.value;
       };
@@ -599,7 +614,8 @@
         for (const row of request.rows) row.plan_id=null;
       }
       const name=planName.value.trim() || null;
-      if (!nameField.hidden && (copying || !plan || name !== (plan.plan_name || null))) request.name=name;
+      if (append.value) request.append_to=append.value;
+      else if (!nameField.hidden && (copying || !plan || name !== (plan.plan_name || null))) request.name=name;
       return request;
     }
     function targetName(i) {
@@ -662,7 +678,7 @@
         }
         preview.append(el('section','pe-week',el('h4','',range),calendar));
       }
-      if (days.has(null)) preview.append(el('section','pe-unscheduled',el('h4','','Unscheduled'),
+      if (days.has(null)) preview.append(el('section','pe-unscheduled',el('h4','','Date open'),
         div('pv-slots',...days.get(null).map(calendarItem))));
     }
     // Resolve edited or copied destinations before displaying their follow-ups,
@@ -695,8 +711,9 @@
       }
       const request=payload();
       const count=request.rows.length;
-      const name=nameField.hidden ? (plan_id && plan ? planLabel(plan) : 'Keep original grouping') :
-        planName.value.trim() || 'Unnamed plan';
+      const name=append.value ? append.selectedOptions[0].textContent :
+        nameField.hidden ? (plan_id && plan ? planLabel(plan) : 'Keep original grouping') :
+        planName.value.trim() || (editing?'Unnamed plan':'Automatic plan name');
       preview.replaceChildren(el('h3','',name+' · '+count+(count===1?' item':' items')));
       if (mode==='new') return calendarPreview(request.rows);
       if (request.reason) preview.append(el('p','pe-hint',request.reason));

@@ -25,6 +25,32 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="forms") save("register_vessel",list(name="Example flask",unit="flask"))
   data$observation$group_id <- save("register_group",group)$entity_id
   save("observe",data$observation)
+  if (scenario=="plan-batch") {
+    day <- function(n) as.character(as.Date(Sys.time(),tz=display_zone())+n)
+    create <- function(name,...) plan_write(db,list(op="save",mode="new",name=name,rows=list(...)))$ids
+    first <- create("First week",
+      list(kind="passage",group_id=data$observation$group_id,day=day(0),destinations=list(list(planned_label="Next"))),
+      list(kind="task",title="Undated task"),list(kind="task",title="Done",day=day(0)))
+    plan_write(db,list(op="task",id=first[[3]],revision=1L,checked=TRUE))
+    target <- plan_item(db,first[[1]])$destinations[[1]]$planned_id
+    create("Second week",list(kind="observe",planned_id=target,day=day(1)),
+      list(kind="task",title="Other",day=day(2),planned_label="G02"))
+    group$label <- "G02"
+    save("register_group",group)
+  }
+  if (scenario=="plan-restore") {
+    day <- function(n) as.character(as.Date(Sys.time(),tz=display_zone())+n)
+    plan <- new_plan(db,"Shared starts")
+    output <- new_planned_group(db,"")
+    for (n in c(1L,10L))
+      plan_insert(db,list(plan_id=plan,kind="thaw",day=day(n),destinations=list(list(planned_id=output))))
+    plan_insert(db,list(plan_id=plan,kind="feed",day=day(2),planned_id=output))
+    # A previous version allowed a new follow-up to reference a canceled start.
+    old <- new_planned_group(db,"Legacy")
+    start <- plan_insert(db,list(plan_id=plan,kind="passage",day=day(3),destinations=list(list(planned_id=old))))
+    plan_write(db,list(op="cancel",id=start,revision=1L))
+    plan_insert(db,list(plan_id=plan,kind="observe",day=day(4),planned_id=old))
+  }
   if (scenario=="plan-grid") {
     # 6.4 stored the seeding unit without an explicit culture mode.
     plan <- new_plan(db,"Earlier outputs")

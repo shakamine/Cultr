@@ -89,7 +89,7 @@ The prototype tests the following behavior in a new draft.
 
 Use one set of action fields for quick entry and editing a grid item. Keep the action, date and relevant group visible. In the single-item form, offer Observe, Feed and Passage directly, with the other actions under More. Selecting a different action preserves unfinished entries for the current draft. Validate, summarize and save only the active action's fields.
 
-**Shared controls.** Use the day or group from the entry point, with explicit Unscheduled and Unassigned choices. Details contains time for a dated item and notes. Keep the optional plan name one level deeper. Show a short summary when collapsing filled fields. Open a section containing an invalid value or tell the operator how to reach it. In a batch, the name belongs to the plan once.
+**Shared controls.** Use the day or group from the entry point, with explicit Date open and Unassigned choices. Details contains time for a dated item and notes. Keep the optional plan name one level deeper. Show a short summary when collapsing filled fields. Open a section containing an invalid value or tell the operator how to reach it. In a batch, the name belongs to the plan once.
 
 | Action | Show on selection | Reveal on request or by choice |
 | --- | --- | --- |
@@ -155,7 +155,7 @@ Preserve the [postponement rules](../../src/plan_shift.R). Only pending dated it
 
 **Shared layout.** Keep the same actions, fields, defaults and validation at every width. On a phone, let the operator add or move one item without opening the grid. Keep the group or day visible at the top and Cancel, a short summary and Save at the bottom. Scroll the middle of the form when necessary. Keep a warning or blocking error visible beside Save even when its field has scrolled away.
 
-- **From a group**, show Observe, Feed, Passage and More across the screen. Keep the next seven days visible with their saved and draft icons. Tap a day directly, tap the full date for the calendar or select Unscheduled. Selecting another action under More replaces the fourth button's label and retains access to the menu.
+- **From a group**, show Observe, Feed, Passage and More across the screen. Keep the next seven days visible with their saved and draft icons. Tap a day directly, tap the full date for the calendar or select Date open. Selecting another action under More replaces the fourth button's label and retains access to the menu.
 - **From Calendar**, show the selected day once. Choose the action and group in either order. Include saved action icons beside the relevant group. Keep Unassigned available. Omit source selection for Thaw and Register group.
 - **Passage**, show the source quantity and a single Passage to section. Avoid a second Destination 1 heading until another output exists. Place Add destination and Details on one line. Keep the method and its value together when space permits.
 - **Change date**, use the same seven day choices and calendar for a single move. Keep the before and after dates together. Keep Postpone from here an explicit choice with a preview. No gesture is required.
@@ -173,7 +173,7 @@ Work on `develop`. Use disposable databases throughout. Start from the existing 
 
 Extract the smallest shared draft needed for a single item, then use it for the group and calendar entry points. Keep an item key separate from its date, group and action. Render saved work from the plan snapshot separately from unsaved additions. Use the lab date from [Shiny](../../src/plans_ui.R). Reuse the existing save request, revision checks and refresh behavior.
 
-**First usable result.** From H21 choose Feed, a day and Save. From a calendar day choose Observe, a group and Save. Each adds one pending item, returns to the original context and leaves actual records untouched. Check duplicate detection, another date, Unscheduled, Unassigned, Details, cancellation and retry after a validation error on desktop and phone.
+**First usable result.** From H21 choose Feed, a day and Save. From a calendar day choose Observe, a group and Save. Each adds one pending item, returns to the original context and leaves actual records untouched. Check duplicate detection, another date, Date open, Unassigned, Details, cancellation and retry after a validation error on desktop and phone.
 
 ### 7b · Seeding values in records
 
@@ -210,3 +210,27 @@ Route Duplicate, [History](../../src/history_plan.R) and Compare through the [sh
 Run the [existing planning scenarios](roadmap.md#m6-planning-acceptance) and the new flows against fresh and previously populated databases. Check Calendar, List, filters, Record now, link after recording, Checklist and Worksheet. Verify [Ask Cultr form capture](../../src/ai_form.js) after changing the editor markup, including collapsed fields, inactive actions and the opt-in for notes. Remove redundant controls, styles and tests. Update Help, tooltips, screenshots where affected and the changelog.
 
 Run the R suites with `Rscript --vanilla tests/run.R`. Use [the browser runner](../../tests/m12_acceptance.py) for targeted checks during development and the full local run before release. Repeat the phone checks with the real keyboard when available. Finish with separate bug and simplification reviews. Keep release and publication separate from this work.
+
+## Managing saved plans
+
+### M36-8 · Cancel and restore
+
+Use the Plan menu for all pending items, including undated and filtered-out entries. Show the hidden count. In selection mode cancel only selected pending items. Completed records and earlier cancellations are preserved. Review dependent items separately and require explicit inclusion before making the change. Follow dependencies across plans until no further changes are required.
+
+Show the original group labels in the preview. Schedule history captures each item before the batch and after all changes, even if a different start now supplies an unnamed group's label.
+
+Undo restores only the items canceled by that action. Warn before cancellation and omit Undo if a name conflict or a missing or late start would prevent it. Later, select canceled items to restore them together. Offer a canceled start only when it can cover all affected follow-ups. Check dates even when another start remains. Ask for an explicit choice when multiple starts qualify.
+
+Keep standalone placeholders valid. When all starts for a group are canceled, require a new or restored start or a different group for new follow-ups and copies. Preview and save use the same [batch logic](../../src/plan_batch.R), with exact membership and revision checks. No permanent undo stack or plan status column is needed.
+
+### M36-9 · Names and membership
+
+Create a fixed name from the earliest day and first target group if no name was entered. Count additional distinct groups once each. Use `Date open` for an undated schedule and `Plan` when no group has a label. Append `-2`, `-3` and so on for collisions. Manually named plans can still share a name. IDs always determine membership.
+
+Offer plans with pending work in quick entry, Schedule, Grid Review and Move to plan. A finished or canceled plan remains accessible through its own Add item action. Moving pending items preserves dates, group IDs and assignments. Postponement, printing and duplication use the new membership.
+
+### M36-10a · Finding and changing dates
+
+Match any selected pending condition (Overdue, Needs review or Date open) within the selected plans and groups. Keep Today independent. Change dates opens the existing date control. Postpone from here previews conflicts before confirmation without moving another plan. The operator can adjust the selection across plans or [ask an MCP client to compare options](mcp.md#review-a-schedule-conflict).
+
+Check [batch transactions](../../tests/test_plan_batch.R) and run the [plan-batch](../../tests/plan_batch.mjs) and [plan-restore](../../tests/plan_restore.mjs) browser scenarios. Bulk group reassignment and unlinking a performed record remain deferred.

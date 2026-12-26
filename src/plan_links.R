@@ -137,7 +137,7 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
 }
 
 plan_link_label <- function(i) {
-  day <- if (is.null(i$day)) "Unscheduled" else date_with_weekday(i$day)
+  day <- if (is.null(i$day)) "Date open" else date_with_weekday(i$day)
   what <- i$title %||% plan_kinds[[i$kind]] %||% i$kind
   group <- i$group_label %||% "Unassigned"
   if (i$kind %in% plan_starts && length(i$destinations)) group <- planned_display(i$destinations[[1]])

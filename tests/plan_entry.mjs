@@ -247,7 +247,7 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   await linked.getByRole('button',{name:'Duplicate',exact:true}).click();
   const feed=el('.pr-line').filter({hasText:'Medium change'});
   const start=el('.pr-line').filter({hasNotText:'Medium change'}).locator('input');
-  assert.match(await feed.locator('.pr-after').textContent(),/Thaw · Unscheduled/);
+  assert.match(await feed.locator('.pr-after').textContent(),/Thaw · Date open/);
   await start.uncheck();
   assert.match(await feed.locator('.pr-after').textContent(),/Named thaw/);
   await start.check();
@@ -278,17 +278,17 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   await el('.pv-block').filter({hasText:'Copied starts'}).waitFor();
   await tap('[data-plan-grid]');
   const starts=el('.pg-table tbody tr[data-group^="planned:"]');
-  const registrations=starts.filter({hasText:'Register group · Unscheduled'});
+  const registrations=starts.filter({hasText:'Register group · Date open'});
   assert.equal(await registrations.count(),2);
   for (const name of ['Change starts','Copied starts']) {
     const row=registrations.filter({hasText:name});
     const id=(await row.getAttribute('data-group')).split(':')[1];
     assert.ok((await row.textContent()).includes(id.slice(0,6)));
   }
-  const copiedThaw=starts.filter({hasText:'Thaw · Unscheduled'});
+  const copiedThaw=starts.filter({hasText:'Thaw · Date open'});
   await copiedThaw.locator('.pg-add').first().click();
   await button('Review');
-  assert.match(await el('.pg-record').textContent(),/Thaw · Unscheduled/);
+  assert.match(await el('.pg-record').textContent(),/Thaw · Date open/);
   await button('Cancel');
   assert.deepEqual(errors,[]);
   console.log('PASS: single entry, saved icons, optional details, density units and As planned at registration.');

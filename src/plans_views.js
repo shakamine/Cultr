@@ -37,6 +37,8 @@ window.cultrPlanViews = function (root, api) {
   const plans = {key:'plan', title:'Plans', ids:new Set(), search:''};
   const activeGroups = {key:'group', title:'Active groups', ids:new Set(), search:''};
   const filters = [plans,activeGroups];
+  const attention = new Set();
+  const flagsByName = {'Overdue':i=>i.overdue,'Needs review':i=>i.needs_review,'Date open':i=>!i.day};
   const isPending = i => i.status === 'pending';
   const isEarlier = i => i.day && i.day<data.today;
   const isPast = i => isEarlier(i) && !isPending(i);
@@ -96,11 +98,15 @@ window.cultrPlanViews = function (root, api) {
     }));
     setChoices(activeGroups,data.groups.filter(g=>g.status==='active').map(g=>[g.id,g.label]));
   }
-  const filterCount = ()=>plans.ids.size+activeGroups.ids.size;
-  const itemFilter = (planIds,groupIds)=>i=>
-    (!planIds.size || planIds.has(i.plan_id)) && (!groupIds.size || groupIds.has(i.group_id));
-  const matchesFilters = itemFilter(plans.ids,activeGroups.ids);
+  const filterCount = ()=>plans.ids.size+activeGroups.ids.size+attention.size;
+  const pendingPlans=()=>Array.from(plans.choices,([id,label])=>({id,label}))
+    .filter(p=>planRows.get(p.id).some(isPending));
+  const itemFilter = (planIds,groupIds,flags)=>i=>
+    (!planIds.size || planIds.has(i.plan_id)) && (!groupIds.size || groupIds.has(i.group_id)) &&
+    (!flags.size || (isPending(i) && Array.from(flags).some(name=>flagsByName[name](i))));
+  const matchesFilters = itemFilter(plans.ids,activeGroups.ids,attention);
   function clearFilters() {
+    attention.clear();
     for (const filter of filters) {
       filter.ids.clear();
       filter.search = '';
@@ -126,6 +132,18 @@ window.cultrPlanViews = function (root, api) {
     toggle.setAttribute('aria-controls','pv-filter-panel');
     return toggle;
   }
+  function filterChoice(key,selectedIds,id,name) {
+    const check=node('input');
+    check.type='checkbox';
+    check.checked=selectedIds.has(id);
+    check.dataset.planFilter=key+':'+id;
+    check.addEventListener('change',()=>{
+      if (check.checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+      paint();
+    });
+    return node('label','',check,name);
+  }
   function picker(filter) {
     const search = node('input','form-control');
     search.type = 'search';
@@ -142,16 +160,7 @@ window.cultrPlanViews = function (root, api) {
       list.scrollTop = 0;
       for (const [id,name] of filter.choices) {
         if (!name.toLowerCase().includes(query)) continue;
-        const check = node('input');
-        check.type = 'checkbox';
-        check.checked = filter.ids.has(id);
-        check.dataset.planFilter = filter.key+':'+id;
-        check.addEventListener('change',()=>{
-          if (check.checked) filter.ids.add(id);
-          else filter.ids.delete(id);
-          paint();
-        });
-        list.append(node('label','',check,name));
+        list.append(filterChoice(filter.key,filter.ids,id,name));
       }
       if (!list.childElementCount) list.append(query?'No matches.':'No '+filter.title.toLowerCase()+'.');
     }
@@ -165,10 +174,14 @@ window.cultrPlanViews = function (root, api) {
     panel.hidden = !filtersOpen;
     if (filtersOpen) {
       panel.append(...filters.map(picker));
+      const focus=div('pv-filters pv-attention',span('','Pending'));
+      for (const name of Object.keys(flagsByName)) focus.append(filterChoice('pending',attention,name,name));
+      panel.append(focus);
       panel.addEventListener('keydown',dismissFilters);
     }
     if (!filterCount()) return panel;
     const summary = div('pv-applied');
+    if (attention.size) summary.append(span('',Array.from(attention).join(' or ')));
     for (const filter of filters) {
       if (!filter.ids.size) continue;
       const names = Array.from(filter.ids,id=>filter.choices.get(id)).join(', ');
@@ -213,7 +226,7 @@ window.cultrPlanViews = function (root, api) {
   function printButton(scope,planId) {
     const label = scope==='selected' ? 'Print selected' : 'Print';
     const open = ()=>api.print({scope,ids:[...selected],planId,
-      matches:filterCount() ? itemFilter(new Set(plans.ids),new Set(activeGroups.ids)) : null});
+      matches:filterCount() ? itemFilter(new Set(plans.ids),new Set(activeGroups.ids),new Set(attention)) : null});
     const b = button(label,open,scope==='today'?'pv-link':'btn btn-default',
       scope==='plan'?'Print plan':label);
     b.setAttribute('aria-haspopup','dialog');
@@ -252,6 +265,21 @@ window.cultrPlanViews = function (root, api) {
       statusFilters(),tools,div('actions',select,grid,create));
   }
 
+  function more(label,actions) {
+    const trigger=node('summary','btn btn-default','⋯');
+    trigger.setAttribute('aria-label',label);
+    trigger.title=label;
+    const menu=node('details','pv-more',trigger,div('plan-item-menu',actions));
+    menu.addEventListener('click',e=>{if (e.target.closest('button')) menu.open=false;});
+    menu.addEventListener('keydown',e=>{
+      if (e.key==='Escape') {menu.open=false;trigger.focus();}
+    });
+    return menu;
+  }
+  document.addEventListener('click',e=>{
+    for (const menu of root.querySelectorAll('.pv-more[open]')) if (!menu.contains(e.target)) menu.open=false;
+  });
+
   // A date range selects across plans and across the calendar's visible weeks.
   // Users can refine the selection item by item before opening the editor.
   function selectionBar() {
@@ -288,13 +316,24 @@ window.cultrPlanViews = function (root, api) {
     print.disabled = !opts.some(i=>i.status!=='canceled');
     const clear = button('Clear',()=>{selected.clear();paint();},'pv-link');
     const includesClosed = opts.some(i=>!isPending(i));
+    const pending=opts.filter(isPending);
+    const canceled=opts.filter(i=>i.status==='canceled');
+    const restore=canceled.length && button('Restore selected',()=>api.batch('restore',canceled));
+    const extra=[];
+    if (pending.some(i=>i.day) || pending.length===1)
+      extra.push(button(pending.length===1?'Change date':'Change dates',()=>api.dates(pending)));
+    if (pending.length) extra.push(button('Move to plan',()=>api.transfer(pending)));
+    if (pending.length) extra.push(button('Cancel selected',()=>api.batch('cancel',pending,
+      {kept:opts.length-pending.length-canceled.length}),'btn plan-cancel-item'));
+    if (restore && pending.length) extra.unshift(restore);
     edit.disabled = !opts.length || includesClosed;
     duplicate.disabled = clear.disabled = !opts.length;
     const count = span('pv-count',opts.length+' selected');
     count.setAttribute('role','status');
     return div('pv-bulk panel-box',
       div('pv-date-range',a,b,addRange),
-      div('actions',count,clear,edit,print,duplicate),
+      div('actions',count,clear,restore && !pending.length?restore:edit,print,duplicate,
+        extra.length?more('Selection actions',extra):null),
       error,span('pv-hint',includesClosed?'Only pending items can be edited together.':
         'Select dates across plans or choose individual items in any view.'));
   }
@@ -449,7 +488,7 @@ window.cultrPlanViews = function (root, api) {
       outside.open = !!root.querySelector('.pv-outside[open]');
       result.append(outside);
     }
-    if (days.has(null)) result.append(itemList('Unscheduled',days.get(null)));
+    if (days.has(null)) result.append(itemList('Date open',days.get(null)));
     return result;
   }
 
@@ -490,6 +529,7 @@ window.cultrPlanViews = function (root, api) {
       const full = planRows.get(id);
       const active = full.filter(i=>i.status!=='canceled');
       const pending = entries.filter(isPending);
+      const remaining=full.filter(isPending);
       const done = active.filter(i=>i.status==='completed').length;
       const progress = active.length ? done+' of '+active.length+' completed' : 'Canceled';
       const title = plans.choices.get(id);
@@ -497,7 +537,10 @@ window.cultrPlanViews = function (root, api) {
         button('+ Add item',()=>api.newItem({plan_id:id,day:data.today}),'pv-link'),
         pending.length>0 && button('Edit',()=>api.edit(pending.map(i=>i.id))),
         printButton('plan',id),
-        button(entries.length===full.length?'Duplicate':'Duplicate visible',()=>api.duplicate(entries.map(i=>i.id))));
+        button(entries.length===full.length?'Duplicate':'Duplicate visible',()=>api.duplicate(entries.map(i=>i.id))),
+        remaining.length && !selecting ? more('Plan actions',[
+          button('Cancel plan',()=>api.batch('cancel',remaining,
+            {plan:title,hidden:remaining.length-pending.length,kept:done}),'btn plan-cancel-item')]) : null);
       return itemList([title,span('pv-progress',progress)],entries,tools);
     }));
   }
@@ -594,6 +637,13 @@ window.cultrPlanViews = function (root, api) {
     }
   }
   return {
+    pendingPlans,
+    planLabel:i=>plans.choices.get(i.plan_id) || i.plan_name || 'Unnamed plan',
+    clearSelection() {
+      selecting=false;
+      selected.clear();
+      paint();
+    },
     showToday(value) {
       if (todayOnly===value) return;
       todayOnly=value;

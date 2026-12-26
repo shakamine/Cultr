@@ -70,6 +70,12 @@
 .plan-field { display: block; font-size: 14px; }
 .plan-field .form-control { width: 100%; margin-top: 5px; font-weight: 400; }
 .plan-summary { display: grid; padding: 10px; background: var(--tint); border-radius: 8px; font-size: 14px; }
+.plan-batch { display: grid; font-size: 14px; }
+.plan-batch-row { display: flex; gap: 2px 10px; flex-wrap: wrap; padding: 6px 0; overflow-wrap: anywhere; }
+.plan-batch-row + .plan-batch-row { border-top: 1px solid var(--line); }
+.plan-batch-row small { width: 100%; }
+.plan-include { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.plan-include input { accent-color: var(--teal); margin: 0; }
 .plan-log { display: grid; gap: 4px; font-size: 14px; }
 .plan-log + .plan-log { border-top: 1px solid var(--line); padding-top: 10px; }
 .plan-log small { color: var(--muted); font-size: 13px; }

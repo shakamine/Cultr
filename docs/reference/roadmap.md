@@ -319,6 +319,7 @@ Use these goals to guide improvements to the Ask Cultr system prompt and MCP too
 
 - **Minimum.** A model in the GPT-6 Luna class should answer routine questions reliably, recover from tool errors and say when it cannot verify a result. A failed search must never become a claim that no records exist.
 - **Ideal.** Use the current screen, selected group, available draft fields and relevant records to find the requested information or guide the operator through an entry or action. Ask only for missing details that affect the outcome, group related questions together and leave final approval to the operator.
+- **Occasional complex cases.** Consider a [read-only MCP consultation](mcp.md#review-a-schedule-conflict) before building a specialized workflow for an uncommon situation. The model can compare alternatives and flag missing context. Cultr determines affected items, calculates dates, validates dependencies and shows changes for human review. Require fresh validation at save. A model response never authorizes a change.
 
 ### Proposed order
 
@@ -326,7 +327,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 
 | Order | Focus | First useful result |
 | --- | --- | --- |
-| M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and single-item moves. Check phone keyboard and safe-area behavior on a device before release. |
+| M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and [schedule changes](m36-planning.md#managing-saved-plans). Check phone keyboard and safe-area behavior on a device before release. |
 | M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
@@ -348,6 +349,8 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 **Always show a confirmation screen before saving.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
 
 ### Deferred ideas
+
+- **Plan corrections.** Defer bulk group reassignment (M36-10b) and unlinking a performed record (M36-11) until real cases justify them. Keep actual records intact when correcting a schedule. Voiding a valid record can affect downstream entries and inventory.
 
 - **Optional group label templates (long term, undecided).** Consider user-defined suggestions such as `{PREFIX} P{PASSAGE_NUMBER} {PASSAGE_CELL_NUMBER_SCIENTIFIC} {PASSAGE_DATE}`. Keep the [current numeric suggestion](../../src/branching.R) as the default. Before adopting templates, clarify the count and date for each destination, missing values, conflicts with reserved labels and how to preserve manual edits. Keep setup separate from routine entry.
 - **Motion and navigation.** Compare subtle transitions with the current views to see whether they make changes of screen or context easier to follow. Keep frequent actions immediate and respect reduced motion preferences.
@@ -429,7 +432,7 @@ Use disposable records for local verification.
 | A35 | Start from Cultures with matching scheduled items. Saving without a link leaves all items pending. Confirming a candidate and saving completes only the selected item. |
 | A36 | Manually link an existing record performed on a different date. Keep both dates and the original record ID. Verify that no duplicate History entry appears. |
 | A37 | Create free-text tasks with and without a group. Complete each using its checkbox and reopen Plans to verify the completion times. Neither task appears in History or as a matching candidate in Preview. |
-| A38 | For both an operation and a task, verify the lab-local default date, save a date without a time and reopen it without an invented time. Clear the date and verify that the pending item appears in Unscheduled and contributes neither to today's count nor to the next item in Cultures. |
+| A38 | For both an operation and a task, verify the lab-local default date, save a date without a time and reopen it without an invented time. Clear the date and verify that the pending item appears in Date open and contributes neither to today's count nor to the next item in Cultures. |
 | A39 | Assign a date to an unscheduled item, postpone it and clear the date again. Verify the count and next item after each save. Reopen the item and check the previous and new schedule for every change. |
 | A40 | With the browser and lab in different time zones, select Saturday, December 12, 2026 and Monday, December 14, 2026 in separate rows. Verify weekday headings, immediate updates during edits and consistent weekdays after saving in Plans, Cultures and change history. |
 | A41 | Set up a one-week or two-week schedule manually. Copy existing items and adjust a single date independently. Verify that the source stays unchanged and that moving to a later week creates no additional items. |

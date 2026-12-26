@@ -37,7 +37,7 @@ check_destination_removal <- function(db,group_id,event_id,void=FALSE,retained=F
     local_time(e$occurred_at,zone),paste0("(",substr(e$id,1,8),")")),""),
     vapply(items,function(i) {
       # The full plan label can include dozens of destination names.
-      label <- if (void) paste(i$title %||% plan_kinds[[i$kind]],i$day %||% "Unscheduled") else plan_link_label(i)
+      label <- if (void) paste(i$title %||% plan_kinds[[i$kind]],i$day %||% "Date open") else plan_link_label(i)
       paste(i$status,"plan item",label,substr(i$id,1,8))
     },""))
   if (length(blockers)) {

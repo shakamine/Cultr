@@ -90,6 +90,22 @@ Set `summary_only` to true for the count and available fields. Request `excerpt`
 
 The first page returns up to 20 rows. Use `limit` (1–100) and pass `next_offset` as `offset` while `has_more` is true. Each search sees the latest data. Use a review snapshot for consistent paging across edits. To select just the names of active groups, call `list_cultures` with `{"fields":["label"]}`.
 
+### Review a schedule conflict
+
+For a rare conflict across plans, a read-only MCP client can compare options. Keep the search small by requesting just the fields needed. Use `search_records` across plans so that a follow-up in a different plan is visible.
+
+```json
+{"domain":"plans","fields":["id","plan_id","plan_name","day","time","kind","status","group_label","planned_id","planned_outputs"]}
+```
+
+Each entry in `planned_outputs` has a `planned_id` and a label that may be blank. Match the ID to a follow-up's `planned_id`. A matching name alone does not establish a dependency. Check all pages before claiming the list is complete. Exclude canceled starts and consider the earliest dated start if several remain. Compare times on the same day only when both are known.
+
+The search sees saved items. Include the proposed change in your question.
+
+> I want to postpone First week by two days starting with H21 on December 21. Check for conflicts across plans. If the starting item is ambiguous, ask me to identify it. Suggest two alternatives with the affected items, their plans and their old and new dates side by side. Keep completed and canceled items unchanged. Flag missing information and assumptions. Do not make any changes.
+
+The model can misread a link or calculate a date incorrectly. Enter the preferred changes in Plans, check the actual items and dates in Preview and confirm only if the result matches your intent. Cultr rechecks the affected revisions and dependencies at save. A valid schedule can still differ from your intended timing.
+
 ### Read and write records
 
 Use a calendar date such as `2026-12-10` for `occurred_at` or `replacement_at`. To specify a time, include the UTC offset, for example `2026-12-10T09:37-05:00` or `2026-12-10T14:37Z`. The same time format applies to `started_at`. New inputs with seconds are truncated to minutes. Events in the same minute use entry order.

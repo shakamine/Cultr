@@ -1,5 +1,5 @@
 # Load into the caller's environment, including Shiny Server's per-app environment.
-for (module in c("transport", "calculations", "storage", "destination_edits", "contracts", "event_dates", "branching", "inventory", "corrections", "lifecycle", "references", "service", "lineage", "ended", "compare", "plans", "plan_amounts", "plan_links", "plan_shift", "browser_session",
+for (module in c("transport", "calculations", "storage", "destination_edits", "contracts", "event_dates", "branching", "inventory", "corrections", "lifecycle", "references", "service", "lineage", "ended", "compare", "plans", "plan_amounts", "plan_links", "plan_shift", "plan_batch", "browser_session",
                  "export_scope", "export_fields", "export", "review", "search_events", "search_inventory", "search_records",
                  "backup_store", "backup_restore", "ai_settings", "ai_http", "ai_client",
                  "help_content", "ai_context", "ai_tools", "ai_log", "ai_loop",
