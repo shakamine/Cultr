@@ -76,6 +76,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
     assert.deepEqual((await groupIds()).sort(), before.sort(), 'same groups after switching to ' + mode);
   }
   await viewport(1366,768);
+  await fill('search','G0');
   await openGroup('G01');
   await until(visible('#details .history-head'), 'initial history');
   const root = await evaluate(detailId);
@@ -188,7 +189,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await until(`document.querySelectorAll('${lanes}').length===3 && ` + selected(child),'sibling hidden in Ancestors');
   await checkEvents(true,true);
 
-  // The inventory only contains the active G02. Its identically named parent has ended.
+  // Only the child named G02 is active. Its identically named parent has ended.
   await tap(lane(parent));
   await until(selected(parent),'earlier G02 selected');
   await switchMode('tree', parent, 'ancestors', true, true);
@@ -215,7 +216,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   await switchMode('timeline', child, 'ancestors', true, true);
   await tap('#back_to_cultures');
   await until(visible('#inventory_page') + ' && !' + visible('#lineage_page'),'return to filtered inventory');
-  assert.equal(await page.locator('#search').inputValue(),'G02');
+  assert.equal(await page.locator('#search').inputValue(),'G0');
   await openGroup('G02');
   await tap('#group_lineage' + opener(child));
   await until(selected(child),'active G02 from History');

@@ -7,6 +7,8 @@ ai_help_topics <- function() {
 ai_help_text <- function(tag) {
   if (is.character(tag)) return(tag)
   if (!inherits(tag,"shiny.tag")) return(paste(vapply(tag,ai_help_text,""),collapse=""))
+  if (identical(tag$attribs$class,"cell-count"))
+    return(format(as.numeric(tag$attribs[["data-count"]]),big.mark=",",scientific=FALSE,trim=TRUE))
   if (identical(tag$attribs$class,"help-mcp-url")) return("<Cultr app address>/mcp")
   text <- ai_help_text(tag$children)
   if (tag$name %in% c("p","li","summary","pre")) paste0(text,"\n") else text
@@ -14,11 +16,34 @@ ai_help_text <- function(tag) {
 
 ai_tool_allowed <- function(name) scalar_text(name) && (name=="get_cultr_help" || name %in% names(read_catalog))
 
+# A terminal request to the current Shiny session. Never part of the MCP or read catalog.
+ai_record_kinds <- c(setdiff(names(plan_kinds),"task"),"note","end_treatment")
+ai_draft_fields <- c(list(
+  performed_day=date_field,performed_clock=string_field(5,"Local HH:MM",pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$"),
+  note=note_fields$note,confluence_pct=confluence_field,medium=string_field(),washed=list(type="boolean")),
+  suspension_reading[c("live_cells_ml","volume_per_vessel_ml")],
+  counter_fields[c("count_mode","concentration","volume_ml","viability_pct")],
+  list(harvested=c(int_field(),list(description="Number of source vessels harvested. One harvested dish means 1.")),outputs=array_field(schema_object(c(
+    destination$properties[c("label","quantity","mode","dose")],
+    list(vessel=string_field(description="Exact vessel name"),medium=string_field()))),max=12L)))
+ai_form_tool <- define_tool("request_form",
+  "Request one form. Open for explicit entry, offer for reports. Optional draft for Note, Observe, Feed (including a reading), single-source Passage or edits to Note/Observe/Feed. Never saves. Call alone.",
+  list(operation=string_field(values=c(ai_record_kinds,"edit")),intent=string_field(values=c("open","offer")),
+       group_label=string_field(description="Exact group label named by the user. Omit for the current group."),
+       group_id=id_field,day=date_field,
+       stock_label=string_field(200,"Exact frozen stock label for Thaw."),
+       source=string_field(values=c("choose","stock","current_group","external"),
+         description="Thaw only. Default to choose. Use current_group only for an explicit request for stock from this group."),
+       record_kind=string_field(values=ai_record_kinds,description="Operation to edit."),
+       latest=list(type="boolean",description="Edit only. True only if the user asked for the latest record."),
+       event_id=id_field,draft=schema_object(ai_draft_fields),
+       follow_up=string_field(400,"One short question for missing details in the user's language. Also offers Open form.")),c("operation","intent"))
+
 ai_tools <- function() {
   help <- list(name="get_cultr_help",
     description="Read one Cultr Help topic for instructions and UI labels. No logbook data.",
     inputSchema=schema_object(list(topic=string_field(values=ai_values(ai_help_topics(),"title"))),"topic"))
-  unname(lapply(c(read_catalog,list(help)),function(tool) {
+  unname(lapply(c(read_catalog,list(ai_form_tool,help)),function(tool) {
     list(type="function",`function`=list(name=tool$name,description=tool$description,
                                         parameters=tool$inputSchema))
   }))

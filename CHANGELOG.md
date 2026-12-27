@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.6.0-dev · Ask Cultr recording shortcuts
+
+- Ask Cultr can open a single record form. A report of completed work offers a shortcut. For edits, check the original record summary before opening it.
+- Choose matching scheduled items in chat, including separate Observation and Feed links. Only saving the corresponding work completes an item.
+- Keep the current draft when reopening the same form. Switching forms asks before discarding unsaved entries, including fields left out of chat.
+- Ask Cultr can fill in Observe, Feed, Note and single-source Passage forms. Select a saved Observation, Feed or Note to suggest a correction. Review replacements together, then preview all changes before saving.
+
 ## 6.5.0-dev · Planning
 
 - Cancel pending work in a plan or selection. Review dependent items across plans, undo the cancellation or restore selected items later.

@@ -45,6 +45,12 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await open('G02','feed');
   assert.deepEqual(await recent(),usual);
   assert.equal(await find('#save_record').isDisabled(),false);
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
+  await click('quick_cancel');
+  await modal.waitFor({state:'detached'});
+  await open('G02','feed');
+  await click('quick_reset');
+  assert.equal(await find('#save_record').isDisabled(),true);
   await click('quick_cancel');
   await modal.waitFor({state:'detached'});
   await open('G02','feed');
@@ -54,6 +60,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await modal.waitFor({state:'detached'});
   await open('G02','feed');
   await find('#washed').check();
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),true);
   await click('quick_cancel');
   await click('quick_keep');
   const medium = find('#medium');
@@ -146,6 +153,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await click('quick_reset');
   assert.deepEqual(await find('.quick-tabs time').allTextContents(),['','','']);
   assert.equal(await saveText(),'Save 2 groups');
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),true);
   assert.equal(await day.inputValue(),'2026-12-08');
   await find('.quick-tabs button').nth(2).click();
   assert.equal(await number.inputValue(),'46.7');

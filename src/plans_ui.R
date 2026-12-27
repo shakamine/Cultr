@@ -26,7 +26,7 @@ plan_next <- function(id) {
 }
 
 # Launch the usual form against the exact ID, independently of inventory filters.
-plan_record_group <- function(db,item) {
+plan_record_group <- function(db,item,group=NULL) {
   if (item$status!="pending") invalid("schedule","Record now is only available for pending items. Reopen the item in Plans.")
   if (item$kind=="task") invalid("schedule","Use Complete task in Plans to finish this task.")
   if (!is.null(item$planned_id))
@@ -37,12 +37,15 @@ plan_record_group <- function(db,item) {
     return(NULL)
   }
   if (is.null(item$group_id)) invalid("schedule","This item is unassigned. Choose Assign group in Plans to select an active group.")
-  active <- list_cultures(db,list(group_id=plan_id_value(item$group_id)))$cultures
-  if (!length(active)) invalid("schedule","Check that the scheduled group is still active.")
-  g <- active[[1]]
-  if (item$kind=="split_group" && g$quantity<2L)
-    invalid("schedule",sprintf("“%s” has only one vessel. Choose a group with at least two vessels to split.",g$label))
-  g
+  if (is.null(group)) {
+    active <- list_cultures(db,list(group_id=plan_id_value(item$group_id)))$cultures
+    if (length(active)) group <- active[[1]]
+  }
+  if (!identical(group$id,item$group_id) || !identical(group$status,"active"))
+    invalid("schedule","Check that the scheduled group is still active.")
+  if (item$kind=="split_group" && group$quantity<2L)
+    invalid("schedule",sprintf("“%s” has only one vessel. Choose a group with at least two vessels to split.",group$label))
+  group
 }
 
 # Preserve the visible list order and validate each proposed link.

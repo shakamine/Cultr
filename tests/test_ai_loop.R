@@ -50,10 +50,11 @@ test_ai_loop <- function() {
     ai_assistant(client,function() s,function(r) response <<- r,path,"UTC",...)
   }
   assistant <- setup()
-  ask <- function(question="Which group?",history=list(),id=h11,selection="m",...) {
+  ask <- function(question="Which group?",history=list(),id=h11,selection="m",
+                  page=list(name="history",group_id=id),...) {
     response <<- NULL
     assistant$handle(list(op="ask",selection=selection,revision=s$revision,history=history,
-                          page=list(name="history",group_id=id),question=question,...))
+                          page=page,question=question,...))
   }
   call <- function(name="list_cultures",args=object(),id="a") {
     list(id=id,type="function",`function`=list(name=name,arguments=json(args)))
@@ -67,7 +68,7 @@ test_ai_loop <- function() {
   note <- call("search_records",object(domain="events",group_id=h11,kind="note",
                fields=list("id","label","group_id","note")))
   ask()
-  stopifnot(assistant$busy(),is.null(response),length(last$tools)==length(read_catalog)+1L)
+  stopifnot(assistant$busy(),is.null(response),length(last$tools)==length(read_catalog)+2L)
   respond(call(args=object(search="H11")))
   stopifnot(payload()$cultures[[1]]$id==h11)
   respond(note)
@@ -76,6 +77,61 @@ test_ai_loop <- function() {
   first <- response
   stopifnot(first$type=="answer",!first$partial,!assistant$busy(),first$references[[1]]$group_id==h11,
             !any(c("tools","messages","tool_calls") %in% names(first)))
+
+  # A form is a terminal UI choice. Never pass a batch, unverified ID or
+  # proposed field value to the Shiny handler.
+  opened <- 0L
+  assistant <- setup(prepare_form=function(a) {
+    opened <<- opened+1L
+    list(title="Note",group=a$group_id,intent=a$intent)
+  })
+  form_call <- function(kind="note",...) call("request_form",object(operation=kind,intent="open",...))
+  before <- requests
+  ask("Open Note")
+  respond(form_call())
+  stopifnot(response$type=="answer",response$proposal$group==h11,requests==before+1L)
+  for (bad in list(form_call("void"),form_call(group_id=h13),form_call(note="Invented"),
+                   form_call(day="2026-02-30"))) {
+    ask()
+    respond(bad)
+    stopifnot(response$type=="error")
+  }
+  ask()
+  respond(form_call(),call(id="other"))
+  stopifnot(response$type=="error")
+  ask()
+  respond(form_call(),finish="length")
+  stopifnot(response$type=="error")
+  ask()
+  assistant$cancel()
+  respond(form_call())
+  stopifnot(is.null(response),opened==1L)
+  ask(page=list(name="plans",group_ids=list(h13)))
+  respond(form_call())
+  stopifnot(identical(response$proposal$group,h13))
+  ask(page=list(name="plans",group_ids=list(h11,h13)))
+  respond(form_call())
+  stopifnot(response$type=="error",grepl("group label",response$message),opened==2L)
+  ask(page=list(name="plans",group_id=h11,group_ids=list(h13)))
+  respond(form_call())
+  stopifnot(identical(response$proposal$group,h11))
+  # Only a request for this group's stock binds Thaw to the view. If the
+  # model drops the origin, never auto-open a different group's sole stock.
+  ask("Thaw from this group's stock")
+  respond(form_call("thaw",source="current_group"))
+  stopifnot(identical(response$proposal$group,h11),response$proposal$intent=="open")
+  ask(page=list(name="plans",group_ids=list(h13)))
+  respond(form_call("thaw",source="current_group"))
+  stopifnot(identical(response$proposal$group,h13))
+  ask(page=list(name="plans",group_ids=list(h11,h13)))
+  respond(form_call("thaw",source="current_group"))
+  stopifnot(response$type=="error")
+  ask()
+  respond(form_call("thaw",source="stock"))
+  stopifnot(response$type=="answer",is.null(response$proposal$group),response$proposal$intent=="offer")
+  ask(page=list(name="frozen"))
+  respond(form_call("thaw",source="stock"))
+  stopifnot(response$type=="answer",is.null(response$proposal$group),response$proposal$intent=="open")
 
   entries <- list()
   audit <- list(write=function(entry) entries[[length(entries)+1L]] <<- entry)

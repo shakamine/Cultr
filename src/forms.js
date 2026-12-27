@@ -189,12 +189,16 @@ document.addEventListener('change', event => {
   if (event.target.matches(calendarField)) $(event.target).bsDatepicker('update');
 }, true);
 
-function showInvalidField(field,native=true) {
+function revealPassageTab(field) {
   const section = field.closest('.passage-columns > section');
   if (section && !section.getClientRects().length)
     document.querySelector(`.passage-steps [aria-controls="${section.id}"]`)?.click();
   const tab = field.closest('.tab-pane:not(.active)');
   if (tab) document.querySelector(`#destination_tabs a[href="#${tab.id}"]`)?.click();
+}
+
+function showInvalidField(field,native=true) {
+  revealPassageTab(field);
   for (let details = field.closest('details'); details; details = details.parentElement.closest('details'))
     details.open = true;
   field.focus();
@@ -774,7 +778,7 @@ $(function () {
       }).on('keydown.cultr', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          choose(el.value);
+          $(el).trigger('input');
         }
       });
     $(clear).on('click.cultr', () => {

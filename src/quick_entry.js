@@ -2,7 +2,7 @@
 // Send one snapshot on Save, including exact readings and the displayed day.
 $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const form = this.closest('.quick-entry');
-  const {groups, items, token, today} = JSON.parse(form.dataset.quick);
+  const {groups, items, today} = JSON.parse(form.dataset.quick);
   const modal = form.closest('.modal-content');
   const find = selector => modal.querySelector(selector);
   const save = find('#save_record'), reset = find('#quick_reset');
@@ -17,23 +17,24 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const start = groups.findIndex(g => g.id === form.dataset.start);
   const defaultClock = find('#performed_clock').value;
   const operator = find('#performed_by').value;
-  let pos = start, defaultDay = today, switching = false, saving = false;
+  let pos = start, defaultDay = today, saving = false;
 
-  function empty(g) {
+  function empty(g,selected) {
     const scheduled = byId.get(g.scheduled);
     const fixed = scheduled?.kind === 'observe' ? scheduled : null;
     return {
       id:g.id, quick_feed:false, washed:false, medium:g.medium || '', note:'',
       performed_by:operator, performed_clock:defaultClock, performed_mode:'day',
       keep_note:false, confluence_pct:null, live_cells_ml:null, viability_pct:null, volume_per_vessel_ml:g.volume,
-      feed_link:'', observe_link:fixed?.id || '', more:false
+      feed_link:selected?.feed || '', observe_link:fixed?.id || selected?.observe || '', more:false
     };
   }
-  const drafts = groups.map(empty);
+  const drafts = groups.map(g => empty(g,g.selected));
   drafts[start].quick_feed = feed.checked;
   if (feed.checked && groups[start].scheduled) drafts[start].feed_link = groups[start].scheduled;
   // Feed is ready to save on open, even before the user edits anything.
-  const initialFeed = feed.checked ? {...drafts[start], performed_day:today} : null;
+  const baseline = d => ({...d,performed_day:today});
+  const initial = drafts.map(baseline);
   const reading = d => d.confluence_pct != null || d.live_cells_ml != null;
   const readingText = (pct,live) => live == null ? pct+'%' : counts.format(live)+' live cells/mL';
   const missingLive = d => d.viability_pct != null && d.live_cells_ml == null;
@@ -178,7 +179,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     return d;
   }
   function update() {
-    if (switching || saving) return;
+    if (form.switchingTab || saving) return;
     const d = capture();
     const count = drafts.filter(ready).length;
     const problem = drafts.findIndex(incomplete);
@@ -214,6 +215,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     }
     save.disabled = !count && problem<0;
     save.textContent = problem>=0 ? 'Check '+groups[problem].label :
+      form.draft?.assisted ? 'Preview' :
       count>1 ? 'Save '+count+' groups' :
       d.keep_note ? 'Save note' :
       count && ready(d) ? (d.quick_feed ? (reading(d) ? 'Save observation & feed' : 'Save feed') : 'Save observation') :
@@ -221,7 +223,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   }
 
   function show(i) {
-    switching = true;
+    form.switchingTab = true;
     pos = i;
     const g = groups[i], d = drafts[i];
     form.dataset.groupId = g.id;
@@ -255,7 +257,8 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     configurePlans();
     find('#record-error')?.remove();
     form.querySelector('.record-error-field')?.classList.remove('record-error-field');
-    switching = false;
+    form.switchingTab = false;
+    form.draft?.switchTab();
     update();
     if (prev) tabs[i].scrollIntoView({block:'nearest',inline:'center'});
     modal.querySelector('.modal-body').scrollTop = 0;
@@ -287,20 +290,23 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     });
   }
   reset.onclick = () => {
+    form.draft?.reset();
     drafts[pos] = empty(groups[pos]);
+    initial[pos] = baseline(drafts[pos]);
     show(pos);
   };
   function needsDiscard(d,i) {
-    if (i===pos && viability.validity.badInput) return true;
-    if (!changed(d)) return false;
-    if (!initialFeed || i!==start) return true;
-    // The draft retains the last valid day while a date is being typed.
-    if (i===pos && (date.value!==d.performed_day || number.validity.badInput || volume.validity.badInput)) return true;
-    return Object.keys(initialFeed).some(key => key!=='more' && d[key]!==initialFeed[key]);
+    const before = initial[i];
+    if (i===pos && (invalidReading() || date.value!==(d.performed_day ?? defaultDay))) return true;
+    return Object.keys(before).some(key => key!=='more' && (key==='performed_day'
+      ? (d[key] ?? today)!==before[key] : d[key]!==before[key]));
   }
-  cancel.addEventListener('click',event => {
+  form.hasUnsavedEntries = () => {
     capture();
-    if (drafts.some(needsDiscard)) {
+    return drafts.some(needsDiscard);
+  };
+  cancel.addEventListener('click',event => {
+    if (form.hasUnsavedEntries()) {
       event.stopPropagation();
       discard.hidden = false;
     }
@@ -323,11 +329,17 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     find('.modal-footer').before(error);
     if (field) showRecordError(form,{field});
   }
-  form.addEventListener('quick-error',event => {
+  form.refreshQuick = update;
+  form.hasQuickGroup = id => groups.some(g=>g.id===id);
+  form.selectQuickGroup = id => {
+    const index = groups.findIndex(g=>g.id===id);
+    if (index>=0) move(index);
+  };
+  form.addEventListener('quick-result',event => {
     saving = false;
     modal.inert = false;
     const {id,message,field} = event.detail;
-    problemAt(groups.findIndex(g => g.id===id),message,field);
+    if (message) problemAt(groups.findIndex(g => g.id===id),message,field);
     update();
   });
   save.onclick = () => {
@@ -359,36 +371,38 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     saving = true;
     modal.inert = true;
     save.disabled = true;
-    Shiny.setInputValue('quick_save',{token,entries},{priority:'event'});
+    Shiny.setInputValue('quick_save',{token:form.dataset.formToken,entries},{priority:'event'});
   };
   $(form).on('change input toggle',function (e) {
-    if (switching || saving) return;
+    if (form.switchingTab || saving) return;
     if (e.type==='input') find('#record-error')?.remove();
     // Plan checkboxes and selects already refreshed on the bubbling input event.
     if (e.type==='change' && e.target.closest('.quick-link,.quick-other')) return;
     if (e.target===date && e.type==='change' && checkCalendarDate(date)) {
       const d = drafts[pos];
       const previous = d.performed_day ?? defaultDay;
-      d.performed_day = defaultDay = date.value;
-      if (date.value !== previous) {
-        if (d.observe_link !== groups[pos].scheduled) d.observe_link = '';
-        if (d.feed_link !== groups[pos].scheduled) d.feed_link = '';
-        configurePlans();
+      d.performed_day = date.value;
+      // A suggested date only edits this entry. Keep the operator's links,
+      // including ones that now appear under Other dates.
+      if (!form.draft?.applying) {
+        defaultDay = date.value;
+        if (date.value !== previous) for (const kind of ['observe','feed']) {
+          const key = kind+'_link', group = groups[pos];
+          if (d[key]!==group.scheduled && d[key]!==group.selected?.[kind]) d[key] = '';
+        }
       }
+      if (date.value !== previous) configurePlans();
     }
     update();
   });
   $(form).on('click','.confluence-clear,.confluence-slider',update);
-  $(slider).on('keydown',e => {
-    if (e.key === 'Enter' || e.key === ' ') update();
-  });
   show(start);
 });
 
 $(function () {
-  Shiny.addCustomMessageHandler('quick-error',message => {
+  Shiny.addCustomMessageHandler('quick-result',message => {
     const form = document.querySelector('.quick-entry');
-    if (form && JSON.parse(form.dataset.quick).token === message.token)
-      form.dispatchEvent(new CustomEvent('quick-error',{detail:message}));
+    if (form && form.dataset.formToken === message.token)
+      form.dispatchEvent(new CustomEvent('quick-result',{detail:message}));
   });
 });

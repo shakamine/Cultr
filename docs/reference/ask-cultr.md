@@ -1,6 +1,6 @@
 # Ask Cultr
 
-Ask Cultr is an optional, read-only assistant for finding and comparing records. [Configure a model connection](openai-compatible-api.md) to open it from the header. The [M14 roadmap](roadmap.md#m14--ask-cultr) lists the delivery order and acceptance checks. The shared search is also available to [MCP clients](mcp.md#search-records).
+Ask Cultr can find and compare records, explain features and [open a record form](#open-a-record-form). [Configure a model connection](openai-compatible-api.md) to open it from the header. The shared search is also available to [MCP clients](mcp.md#search-records).
 
 ## M14-1 · Shared record lookup
 
@@ -36,7 +36,7 @@ The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, b
 
 Compare selections and Plans filters include up to eight IDs per list. A longer list carries its total count so the model can report what was omitted. Retries and saved conversations preserve the counts.
 
-The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and one Ask Cultr tool, `get_cultr_help`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. Neither settings test grants permission to send [question data and form attachments](#form-attachments) to an external model.
+The [server](../../src/ai_loop.R) accepts the five shared [read tools](../../src/ai_tools.R) and two tools specific to Ask Cultr, `get_cultr_help` and `request_form`. Each batch of logbook queries uses a short-lived read-only SQLite connection. Queries start with compact fields and can request detail, including free text. Neither settings test grants permission to send [question data and form attachments](#form-attachments) to an external model.
 
 For “How do I rename a group?”, the model can request **Regroup** from the [current Help content](../../src/help_content.R). A Help lookup returns just that topic as plain text. A batch with only Help lookups opens no database. Cultr adds buttons for the verified topics below the answer, including in saved chats.
 
@@ -96,6 +96,22 @@ Chat storage is scoped to the browser profile, site and app path. Operator names
 ## M14-5 · OpenAI-compatible API setup
 
 The [setup guide](openai-compatible-api.md) covers server configuration, model choices, external access, fallback and troubleshooting. Cultr uses the same HTTP interface for a hosted API, a local model server or a separately managed gateway. Provider sign-in and process management stay outside Cultr.
+
+## Open a record form
+
+Try “Open Passage for this group”. Cultr opens the usual form when the target is clear. “I passaged H11” offers a button. “How do I record a Passage?” opens no form. For “Edit yesterday’s observation”, check the original group, date and summary before choosing **Edit**.
+
+Choose matching pending items for the requested day or today and the adjacent lab dates. Find other dates and **Date open** under **Other scheduled items**. Select **Link & open** or **Open without linking**. A link leaves the performed date and **As planned** under your control. In Observe / Feed, choose each link separately. Saving only a Feed leaves the Observation pending.
+
+Try “Enter 62% confluence for H11 and add the note 'Checked twice'”. Ask Cultr can fill **Observe**, **Feed** (with or without an observation), **Note** and **Passage** from one source. For a suspension observation, specify live cells/mL. For Passage, name each destination and include the quantity and seeding method when known. If asked for missing details, answer in chat or finish the draft in the form.
+
+If you name the destinations for a new Passage, **Link & open** keeps those destinations. Choose **As planned** to copy planned entries, including any additional destinations.
+
+For a correction, select a saved Observation, Feed or Note first. Distinguish the date of the original entry from a new date you want to enter. Use manual entry for Passage corrections, pooling, combined Freeze & Passage and renaming a remaining group.
+
+[Shiny](../../src/ai_record.R) rechecks the target and links. Selecting a button needs no further model call. Switching forms checks for changes locally, even if you omitted the form from the question. Saved chats contain no live controls. Retrying a question cannot automatically reopen a form.
+
+Review the highlighted fields. **Keep existing** skips all conflicting replacements. **Apply selected** replaces only checked values. Both keep additions to untouched fields. **Preview** shows every entry in the batch, including other tabs and selected schedule links. Check the groups, dates, units and values before choosing **Save**. **Back to edit** requires a fresh preview. Ask Cultr cannot save, void a record, change Plans or manage backups.
 
 ## Future work
 

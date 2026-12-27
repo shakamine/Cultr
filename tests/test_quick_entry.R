@@ -49,6 +49,9 @@ test_quick_entry <- function() {
   execute(db,"UPDATE operation_drafts SET expires_at='2000-01-01T00:00:00Z'")
   baseline <- count()
   version <- change_version(db)
+  review <- save_quick_entries(db,f,list(first,second),zone,ctx,preview=TRUE)
+  stopifnot(length(review)==2L,identical(count(),baseline),all(statuses()=="pending"),
+            change_version(db)==version)
   # The last panel fails after the first panel saved both its links.
   err <- reject(batch(first,modifyList(second,list(confluence_pct=101))))
   stopifnot(err$group_id==b,err$field=="confluence_pct",identical(count(),baseline),
@@ -126,7 +129,9 @@ test_quick_entry <- function() {
   direct <- function(i) quick_session(db,list(plan_record_group(db,i)),list(i))
   f <- direct(held_feed)
   stopifnot(setequal(names(f$items),c(held_feed$id,kept$id)))
+  save_quick_entries(db,f,list(feed),zone,ctx,preview=TRUE)
   plan_change(db,held_feed$id,held_feed$revision,list(notes="Revised"),"Edited")
+  reject(save_quick_entries(db,f,list(feed),zone,ctx,preview=TRUE))
   reject(batch(feed))
   stopifnot(count()[["events"]]==baseline[["events"]])
   f <- direct(held_obs)

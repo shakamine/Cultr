@@ -30,7 +30,7 @@ def model_reply(request):
         assert set(result) == {"code"} and result["code"].startswith("TEST-")
         return {"content": result["code"]}
     assert set(tools) == {"list_cultures", "search_records", "get_culture_history",
-                          "get_reference_data", "get_review_snapshot", "get_cultr_help"}
+                          "get_reference_data", "get_review_snapshot", "get_cultr_help", "request_form"}
     assert "group_id" in tools["list_cultures"]["parameters"]["properties"]
     messages = request["messages"]
     current = next(m for m in reversed(messages) if m["role"] == "user")
@@ -38,6 +38,11 @@ def model_reply(request):
     # Form attachments belong only to the current question, never replayed pages.
     assert all("unsaved_form" not in m["content"] for m in messages if m is not current and m["role"] == "user")
     draft = context.get("unsaved_form")
+    if context["question"].startswith("Form "):
+        args = json.loads(context["question"][5:])
+        if args.pop("delay", False):
+            time.sleep(1)
+        return tool_call("request_form", args)
     if context["question"] == "What else do I need to enter?":
         assert "Regroup" in draft["title"] and "unsent-form-value" in json.dumps(draft)
         assert "private-" not in json.dumps(draft)

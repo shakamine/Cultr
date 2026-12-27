@@ -46,6 +46,7 @@ function cultrQuestionClient(current) {
     document.dispatchEvent(new CustomEvent('cultr-answer',{detail}));
   });
   return {
+    currentPage,
     ask({question,history=[],selection,revision,chat_id,unsaved_form,page=snapshot(unsaved_form)}) {
       const saved = current();
       send({op:'ask',question,history:history.slice(-5),page,chat_id,unsaved_form,

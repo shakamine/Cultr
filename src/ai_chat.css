@@ -109,6 +109,17 @@ body.ask-full { overflow: hidden; }
 }
 .ask-links button svg { flex: none; width: 15px; height: 15px; }
 .ask-links .help-open { width: auto; height: auto; }
+.ask-record .ask-links[hidden], .ask-record .ask-links:empty { display: none; }
+.ask-record .ask-links button { text-align: left; overflow-wrap: anywhere; }
+.ask-record :is(strong,details,.ask-record-item) { flex-basis: 100%; min-width: 0; }
+.ask-record .ask-record-item {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 6px 8px;
+  border-radius: 7px; background: var(--tint); color: var(--ink); font-weight: 400;
+  overflow-wrap: anywhere; cursor: pointer;
+}
+.ask-record-item input { flex: none; margin: 2px 0; }
+.ask-record-other summary { cursor: pointer; padding: 5px 0; }
+.ask-record-other label + label, .ask-record-other button + button { margin-top: 5px; }
 #ask_actions { margin: 8px 0 0 -8px; }
 #ask_switch { padding: 8px; border-radius: 9px; background: var(--tint); }
 #ask_panel select {
@@ -217,4 +228,9 @@ body:has(#ask_panel.is-docked):has(#shiny-modal #source_records) :is(#shiny-moda
   #ask_panel > header { gap: 0; padding-inline: 10px; }
   #ask_title { gap: 5px; font-size: 16px; }
 }
+.record-form .ai-filled { outline: 2px solid #439baf; outline-offset: 2px; border-radius: 4px; }
+#save_record[hidden] { display: none; }
+.ask-overwrite { border-left: 3px solid #439baf; padding: 8px 12px; margin-bottom: 12px; }
+.ask-overwrite label { display: flex; gap: 8px; margin: 8px 0; font-weight: normal; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ask-overwrite .btn { margin: 4px 6px 0 0; }
 @media print { #ask_panel, #ask_open { display: none; } }

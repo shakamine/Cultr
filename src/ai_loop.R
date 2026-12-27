@@ -8,8 +8,8 @@ ai_read_call <- function(call) {
       grepl("[[:cntrl:]]",id) || !is_object(fn)) malformed()
   name <- fn[["name"]]
   text <- fn[["arguments"]]
-  if (!ai_tool_allowed(name))
-    invalid("ai","Ask Cultr can only read records and Help. The requested action was blocked.")
+  if (!ai_tool_allowed(name) && !identical(name,"request_form"))
+    invalid("ai","The requested action was blocked. Ask Cultr can read records and Help or prepare a form. Only you can save.")
   if (!scalar_text(text) || nchar(text)>4096L) malformed()
   args <- tryCatch(decode(text),error=function(e) malformed())
   if (!is_object(args)) malformed()
@@ -91,7 +91,8 @@ ai_elapsed_ms <- function(started) round((proc.time()[["elapsed"]]-started)*1000
 # One question per session. Only the final answer, its context and verified
 # group and Help references leave this controller for the browser.
 ai_assistant <- function(client,settings,reply,path=database_path(),zone=display_zone(),
-                         current=function() TRUE,rounds=5L,calls=12L,chars=24000L,log=NULL) {
+                         current=function() TRUE,rounds=5L,calls=12L,chars=24000L,log=NULL,
+                         prepare_form=NULL) {
   active <- NULL
   busy <- function() !is.null(active)
   finish <- function(status="canceled",answer=NULL,detail=NULL) {
@@ -178,11 +179,40 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       }
       if (!isTRUE(r$ok)) invalid("ai",r$error)
       batch <- r$message$tool_calls
-      if (!length(batch)) {
+      proposal <- NULL
+      batch <- lapply(batch,ai_read_call)
+      if ("request_form" %in% ai_values(batch,"name")) {
+        if (length(batch)!=1L || final || length(pending) || is.null(prepare_form) ||
+            isTRUE(r$finish_reason %in% c("length","content_filter")))
+          invalid("ai","Ask for one form at a time after checking the target.")
+        args <- validate_fields(batch[[1]]$args,ai_form_tool$inputSchema)
+        if (!is.null(args$day)) calendar_date(args$day,"Date")
+        # Plans can carry a filter (group_ids) as well as the current form's group_id.
+        target <- page[["group_id"]]
+        filtered <- page[["group_ids"]]
+        if (is.null(target) && identical(page$name,"plans") && length(filtered)==1L)
+          target <- filtered[[1]]
+        if (!is.null(args$group_id) && !args$group_id %in% c(target,ai_values(references,"group_id")))
+          invalid("ai","I could not verify the selected group. Specify its label.")
+        if (identical(args$source,"current_group")) {
+          if (is.null(target) || (!is.null(args$group_id) && args$group_id!=target))
+            invalid("ai","Select the source group or specify its label.")
+          args$group_id <- target
+        } else if (!args$operation %in% plan_starts && is.null(args$group_label) && is.null(args$group_id)) {
+          if (is.null(target) && length(filtered)>1L) invalid("ai","Several groups are selected. Specify the group label.")
+          args$group_id <- target
+        }
+        # A model may omit the origin. Show even a sole stock before leaving a group's page.
+        if (identical(args$source,"stock") && !is.null(target) &&
+            is.null(args$group_id) && is.null(args$group_label) && is.null(args$stock_label))
+          args$intent <- "offer"
+        proposal <- prepare_form(args)
+      }
+      if (!length(batch) || !is.null(proposal)) {
         # A failed read never proves that the group has no records.
         if (length(pending) && length(pending)==length(seen))
           invalid("ai","Search failed. Cultr could not verify the answer. Try a narrower question.")
-        answer <- r$message$content
+        answer <- proposal$title %||% r$message$content
         if (!scalar_text(answer) || !nzchar(trimws(answer))) invalid("ai","The model returned no answer.")
         warnings <- c(problem,
           if (length(pending)) "Some requested information could not be checked.",
@@ -196,7 +226,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
         detail <- if (partial) paste(warnings,collapse=" ")
         finish(if (partial) "partial" else "answer",answer,detail)
         return(emit("answer",answer=answer,question=question,page=page,elapsed_ms=job$elapsed_ms,
-          references=ai_answer_references(references,answer),
+          references=if (is.null(proposal)) ai_answer_references(references,answer),proposal=proposal,
           help_topics=as.list(help_topics),
           partial=partial,message=detail,selection=r$selection,used=r$used,
           fallback=r$fallback,remaining=r$remaining))
@@ -206,7 +236,6 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
         return(summarize("Search limit reached. Additional queries were not run."))
       if (remaining<32L*length(batch))
         return(summarize("Result limit reached. Further records were not checked."))
-      batch <- lapply(batch,ai_read_call)
       if (anyDuplicated(ai_values(batch,"id"))) invalid("ai","The model returned duplicate search IDs.")
       keys <- ai_values(batch,"key")
       if (anyDuplicated(c(seen,keys)))

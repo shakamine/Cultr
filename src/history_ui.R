@@ -4,6 +4,15 @@ passage_rename_summary <- function(changes) {
   paste0("Source ",rename_summary(changes$rename)," (",changes$sources[[1]]$remaining," remaining)")
 }
 
+# After a split, the viewed group can inherit a different group's destination.
+# Use the same recorded ID for the summary and the initial edit tab.
+history_destination <- function(e,view_id) {
+  if (!e$kind %in% branch_kinds) return(NULL)
+  id <- e$history_group_id %||% view_id
+  position <- match(id,vapply(e$details$children,function(x) x$group_id,""))
+  if (!is.na(position)) list(id=id,position=position)
+}
+
 # The summary stays short even for a passage with many destinations.
 # Each disclosure uses the full width for its tables and audit metadata.
 history_headline <- function(e,group,zone) {
@@ -13,15 +22,13 @@ history_headline <- function(e,group,zone) {
     if (is_rename_only(d)) return(rename_summary(ch$rename))
     from <- if (length(ch$sources)) paste(vapply(ch$sources,function(x) x$label,""),collapse=" + ") else
       ch$source
-    # Reused labels are common. Match the recorded destination by ID, including
-    # a destination whose history is inherited through a split.
-    dest <- match(e$history_group_id %||% group$id,vapply(d$children,function(x) x$group_id,""))
+    dest <- history_destination(e,group$id)$position
     count <- ch$measurement$counts$live_cells
     renamed <- if (!is.null(ch$rename)) {
       if (e$kind=="passage") paste(" ·",passage_rename_summary(ch))
       else paste(" · Source renamed to",ch$rename$replacement)
     }
-    if (!is.na(dest)) {
+    if (!is.null(dest)) {
       n <- d$children[[dest]]$quantity
       allocation <- if (length(ch$allocations)) ch$allocations[[dest]]
       unit <- allocation$unit %||% group$quantity_unit
@@ -153,6 +160,9 @@ history_operation <- function(e) {
   if (!is.null(e$details$operation$freeze)) "Freeze & Passage" else history_kind(history_type(e))
 }
 
+# A name change inherited from another branch is only a fragment of that record.
+history_editable <- function(e) is.null(e$voided) && !isTRUE(e$rename_only)
+
 history_body <- function(e,group,zone) {
   lot <- e$details$operation$freeze
   entry <- paste(c(if (e$channel=="mcp") "MCP" else "Shiny",e$performed_by %||% "Unknown",
@@ -213,7 +223,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
       if (void && edited) tags$span("Voided"),
       if (edited || void) tags$button(type="button",class="group-link history-edited",
         `aria-controls`=changes_id,`aria-expanded`="false",title="Change history",if (edited) "Edited" else "Voided"),
-      if (!void && !isTRUE(e$rename_only)) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
+      if (history_editable(e)) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
     if (edited || void) history_changes(e,zone,changes_id))
 }
 

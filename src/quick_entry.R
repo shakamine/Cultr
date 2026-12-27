@@ -6,7 +6,7 @@ feed_fields <- function(db,r) {
 }
 
 # Keep the page order and plan revisions from the time the form opened.
-quick_session <- function(db,groups,scheduled=list()) {
+quick_session <- function(db,groups,scheduled=list(),links=list()) {
   ids <- vapply(groups,`[[`,"","id")
   kinds <- c("observe","feed")
   # A held item is eligible only when opened explicitly from Plans.
@@ -15,7 +15,7 @@ quick_session <- function(db,groups,scheduled=list()) {
                   pending_for_groups(db,ids,kinds))
   list(kind="quick",token=new_id(db),groups=stats::setNames(groups,ids),
        items=stats::setNames(items,vapply(items,`[[`,"","id")),
-       scheduled=stats::setNames(scheduled,vapply(scheduled,`[[`,"","group_id")))
+       selected=links,scheduled=stats::setNames(scheduled,vapply(scheduled,`[[`,"","group_id")))
 }
 
 quick_data <- function(f,zone) {
@@ -29,13 +29,14 @@ quick_data <- function(f,zone) {
          lastPct=r$last_confluence_pct,lastLive=r$last_live_cells_ml,
          context=paste(c(r$cell_line,r$clone,short_passage(r),paste(r$quantity,"×",r$vessel)),collapse=" · "),
          lastFeed=paste("Last feed ·",last_feed_text(r,zone)),
+         selected=lapply(Filter(function(i) identical(i$group_id,r$id),f$selected),function(i) i$id),
          scheduled=f$scheduled[[r$id]]$id)
   })
   labels <- plan_link_labels(f$items)
   items <- lapply(f$items,function(i)
     list(id=i$id,kind=i$kind,group=i$group_id,label=labels[[i$id]],day=i$day,
          time=i$time,plan=i$plan_name))
-  json(list(groups=unname(groups),items=unname(items),token=f$token,
+  json(list(groups=unname(groups),items=unname(items),
             today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
 }
 
@@ -55,7 +56,7 @@ quick_modal <- function(db,f,r,zone,feed) {
   showModal(modalDialog(
     title=tagList(help_title("Observe / Feed","observe"),
       tags$button(id="quick_reset",type="button",class="group-link","Reset",disabled=NA)),
-    div(class="record-form quick-entry",`data-quick`=quick_data(f,zone),`data-start`=r$id,
+    div(class="record-form quick-entry",`data-form-token`=f$token,`data-quick`=quick_data(f,zone),`data-start`=r$id,
       if (navigation) div(class="quick-tabs",role="group",`aria-label`="Group drafts"),
       div(class="quick-nav",
         if (navigation) button("quick_prev","‹ Prev"),
@@ -106,12 +107,13 @@ quick_links <- function(f,r,values,op) {
 
 # Never start a second transaction for a companion observation or a plan.
 # A failure on any panel rolls back all drafts, events and plan completions.
-save_quick_entries <- function(db,f,entries,zone,ctx) {
+save_quick_entries <- function(db,f,entries,zone,ctx,preview=FALSE) {
   if (!length(entries)) invalid("record","Enter a reading, select Feed or save a note.")
   ids <- vapply(entries,`[[`,"","id")
   if (anyDuplicated(ids) || !all(ids %in% names(f$groups)))
     invalid("record","Check the groups and reopen the form.")
-  write_transaction(db,{
+  transaction <- if (preview) with_preview else write_transaction
+  transaction(db,{
     clear_expired_drafts(db)
     lapply(entries,function(values) {
       r <- f$groups[[values$id]]
@@ -131,7 +133,17 @@ save_quick_entries <- function(db,f,entries,zone,ctx) {
         draft <- draft_operation(db,checked$operation)
         if (draft$expected_revision!=r$revision)
           invalid("group_id","This group changed. Reset it to save the others, or reopen the form.")
-        commit_draft(db,draft$draft_id,new_id(db),c(ctx,list(plan_links=links)))
+        if (preview) {
+          labels <- lapply(Filter(Negate(is.null),links),function(link) {
+            plan_validate_revision(plan_item(db,link$id),link$revision)
+            plan_link_labels(f$items)[[link$id]]
+          })
+          tagList(tags$h4(paste(r$label,title_for[[kind]],sep=" · "),
+                          if (!is.null(draft$observation)) " + Observation"),
+            lapply(labels,function(text) p(paste("Link ·",text))),
+            lapply(draft$warnings,function(w) p(class="record-warning",role="alert",w)),
+            record_review_ui(list(kind=kind,group=r),draft,zone,NULL))
+        } else commit_draft(db,draft$draft_id,new_id(db),c(ctx,list(plan_links=links)))
       },cultr_error=function(e) {
         e$group_id <- r$id
         e$message <- paste(r$label,"·",e$message)

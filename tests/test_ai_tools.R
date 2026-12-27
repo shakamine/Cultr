@@ -2,7 +2,8 @@ source("src/load.R")
 
 test_ai_tools <- function() {
   tools <- decode(json(ai_tools()))
-  stopifnot(is.null(names(tools)),length(tools)==length(read_catalog)+1L)
+  stopifnot(is.null(names(tools)),length(tools)==length(read_catalog)+2L,
+            !"request_form" %in% names(catalog),!ai_tool_allowed("request_form"))
   for (i in seq_along(read_catalog)) {
     fn <- tools[[i]][["function"]]
     spec <- read_catalog[[i]]

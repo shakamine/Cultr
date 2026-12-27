@@ -35,6 +35,7 @@ function cultrChat(client,models) {
   const choices = () => Array.from(models.source.options).filter(o=>o.value && !o.disabled);
   const notice = text => { el('notice').textContent = text; };
   const bottom = () => { el('scroll').scrollTop = el('scroll').scrollHeight; };
+  const records = recordActions({button,node,notice,close,bottom,compact});
 
   const logBanner = el('log_banner');
   if (logBanner) {
@@ -77,12 +78,17 @@ function cultrChat(client,models) {
   // elements outside it inert, so the schedule dialog must host the panel.
   function setForm(dialog) {
     form = dialog;
+    if (form && form!==plan) watchRecord(form.querySelector('.record-form'));
     // Record now can show the record form before the plan dialog closes.
     const host = form===plan ? plan : home;
     if (panel.parentElement !== host) host.append(panel);
     placeButton();
     if (form && docked()) {
       undock();
+      if (compact.matches) panel.hidden = true;
+    }
+    if (form && form!==plan && !history()) {
+      panel.classList.remove('is-full');
       if (compact.matches) panel.hidden = true;
     }
     panel.classList.toggle('with-form',!!form);
@@ -313,7 +319,11 @@ function cultrChat(client,models) {
     let count = chat.turns.length;
     // Trying a different model should not include the answer being compared.
     if (repeat) while (count && chat.turns[count-1].question===question) count--;
-    pending = {question,selection,save:saving,page:repeat ? last().page : undefined,
+    records.clear();
+    const record = form?.querySelector('.record-form');
+    const origin = repeat ? null : {page:JSON.stringify(client.currentPage()),form,
+      group:record?.dataset.groupId,resets:record?.draft?.resets};
+    pending = {question,selection,save:saving,origin,page:repeat ? last().page : undefined,
       formTitle:unsaved_form?.title};
     failed = null;
     alternate(false);
@@ -367,7 +377,8 @@ function cultrChat(client,models) {
       work(result.message || 'Canceled.',result.type==='error');
       return;
     }
-    chat.turns.push(result);
+    const {proposal,...reply} = result;
+    chat.turns.push(reply);
     chat.updated = Date.now();
     const shouldSave = request.save && saving;
     const saved = shouldSave && store.save(chat);
@@ -375,12 +386,22 @@ function cultrChat(client,models) {
     panel.toggleAttribute('data-unsaved',!saved);
     if (shouldSave && !saved)
       notice('This chat could not be saved in this browser.');
-    el('turns').append(turnView(result));
+    const turn = turnView(result);
+    el('turns').append(turn);
     work('');
+    if (proposal) {
+      const start = request.origin;
+      const record = form?.querySelector('.record-form');
+      const automatic = visible() && el('library').hidden && start && start.form===form &&
+        start.group===record?.dataset.groupId && start.resets===record?.draft?.resets &&
+        start.page===JSON.stringify(client.currentPage());
+      records.show(turn,proposal,automatic);
+    }
     if (visible() && !compact.matches && panel.contains(document.activeElement)) prompt.focus({preventScroll:true});
   });
 
   function reset(next=fresh()) {
+    records.clear();
     chat = next;
     attachment.resetReview();
     panel.removeAttribute('data-unsaved');

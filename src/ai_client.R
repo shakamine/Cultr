@@ -158,7 +158,8 @@ mount_ai <- function(input,session,runtime,backups) {
   current <- function() !session$isClosed() && session$userData$backup_current()
   client <- ai_client(runtime,current)
   assistant <- ai_assistant(client,function() ai_settings(runtime),
-    function(result) session$sendCustomMessage("cultr-answer",result),current=current,log=runtime$log)
+    function(result) session$sendCustomMessage("cultr-answer",result),current=current,log=runtime$log,
+    prepare_form=function(a) session$userData$prepare_form(a))
   session$onSessionEnded(function() {
     assistant$cancel()
     client$cancel()

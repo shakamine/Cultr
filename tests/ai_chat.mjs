@@ -356,8 +356,12 @@ async function exerciseFormChat(page,screenshot,local,remote,selectGroup) {
   };
   await page.click('.more-actions > summary');
   await page.click('#action_split_group');
-  await label.fill(draft);
+  const hasEdits = () => modal.locator('.record-form').evaluate(f=>f.hasUnsavedEntries());
+  await label.waitFor();
+  assert.equal(await hasEdits(),false);
   await page.fill('#note','private-form-note');
+  assert.equal(await hasEdits(),true);
+  await label.fill(draft);
   await page.locator('#performed_by').evaluate(input=>{ input.value='private-operator'; });
   await modal.locator('#ask_form').click();
   await alongside('.modal-dialog');

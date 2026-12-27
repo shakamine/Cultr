@@ -88,6 +88,8 @@ destination_tab <- function(i,vessels,source,label=NULL,amounts=NULL,use_conditi
   if (!use_conditions && is.null(amounts$volume_per_vessel_ml) && !identical(vessel,source$vessel_id)) settings$volume_per_vessel_ml <- NULL
   tabPanel(title=paste("Destination",i),value=as.character(i),
     div(class=paste("vessel-scope destination",if (added) "added-destination"),
+      `data-copied`=if (!is.null(amounts)) "true",
+      `data-destination-id`=amounts$destination_id,
       `data-current-label`=amounts$current_label,
       field_grid(
         wide_field(group_label_input(id("label"),base=source$label,value=label,locked=isTRUE(amounts$label_locked)),

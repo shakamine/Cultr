@@ -328,7 +328,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | Order | Focus | First useful result |
 | --- | --- | --- |
 | M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and [schedule changes](m36-planning.md#managing-saved-plans). Check phone keyboard and safe-area behavior on a device before release. |
-| M34 | Open forms and prepare drafts | Start by opening the right form. Add prefilled fields separately, with review and explicit user approval before saving. |
+| M34 | Open forms and prepare drafts | 6.6.0-dev includes [M34-1](m34-forms.md) for opening one verified form and [M34-2](m34-drafts.md) for suggested values with review and explicit user approval. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 
@@ -338,9 +338,11 @@ Track beta feedback as it arrives. Check Next and Done on a physical iPhone, inc
 
 ### M34 · Future AI-assisted recording
 
-**Open a form or fill it in together.** Ask Cultr should be able to open the usual form for a new record or the Edit screen for an existing entry. The operator can ask to open the form as it is, or have Cultr fill in specific fields first. Leave other fields and any unsaved edits intact. Let the operator finish in the form without returning to chat.
+**M34-1 · [Open one form](m34-forms.md).** Ask Cultr can open one verified record form, including Edit. See the linked specification for selection, schedule links, draft protection and acceptance checks.
 
-When someone says “I passaged this culture,” use the selected group as context. Clarify the group if needed. Ask for missing required fields together and briefly mention optional details the operator may have recorded.
+**Complex work via MCP.** Prefer an MCP client for analysis across groups, reference changes and complex scheduling. Recommend a GPT-6.2 Sol-class model or stronger for complex plans. Current MCP tools can [inspect schedules and compare alternatives](mcp.md#review-a-schedule-conflict). Creating or changing plan items through MCP is future work. Keep dependency checks, a preview of the actual changes and human approval in that workflow.
+
+**M34-2 · [Prepare a draft](m34-drafts.md) (6.6.0-dev).** Fill new Observe, Feed, Note and single-source Passage records. Support corrections to saved Observe, Feed and Note records. Keep Passage corrections manual. Review conflicting fields together and let the operator select which replacements to apply. Require **Preview** before saving an assisted draft.
 
 Use past entries to suggest relevant follow-up questions. For example, if the operator usually records a count, ask whether they have one for this entry. Keep optional details skippable. Never treat a past value as a fact about the new record.
 

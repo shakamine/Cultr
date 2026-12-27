@@ -18,6 +18,19 @@ test_ai_navigation <- function() {
   voided <- register()
   commit_void(db,preview_void(db,voided$event_id))
   current <- register()$entity_id
+  # The old label can match two histories. A new entry can use only the active one.
+  editing <- list(operation="edit",group_label="H11",record_kind="register_group")
+  choices <- ai_record_choices(db,editing,"UTC")
+  stopifnot(setequal(ai_values(choices,"owner"),c(archived,current)),
+            identical(ai_record_choices(db,list(operation="note",group_label="H11"),"UTC")[[1]]$group,current))
+  note <- save("note",group_id=current,occurred_at="2026-01-03",note="Original")
+  request <- list(operation="edit",group_id=current,event_id=note$event_id)
+  before <- ai_record_choices(db,request,"UTC")[[1]]
+  save("correct",group_id=current,event_id=note$event_id,field="note",replacement_note="Revised")
+  after <- ai_record_choices(db,request,"UTC")[[1]]
+  stopifnot(grepl("Original",before$label),grepl("Revised",after$label),after$revision!=before$revision)
+  commit_void(db,preview_void(db,note$event_id))
+  stopifnot(inherits(tryCatch(ai_record_choices(db,request,"UTC"),cultr_error=identity),"cultr_error"))
 
   server <- function(input,output,session) {
     session$userData$ai_enabled <- TRUE

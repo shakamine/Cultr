@@ -13,7 +13,7 @@ Cultr is a cell culture logbook and planner for small labs. Record observations,
 - **Desktop and mobile** — Open the same logbook in a PC or phone browser. Record work from the grid or list, check History and update plans on either device.
 - **Lineage and growth comparison** — Trace ancestors on a timeline or family tree. Compare confluence or cell density across runs. For **suspension cultures (beta)**, compare live cells per mL or total live cells.
 - **Culture planning** — Reuse records from History or Compare, set Day 0 and preview the calendar. Print a checklist or a worksheet with space for measurements, then link results to the plan.
-- **[AI integration](#ai-integration)** — **Ask Cultr (beta)** answers questions about records and app features with links to History or Help. The built-in MCP server also works with Codex.
+- **[AI integration](#ai-integration)** — **Ask Cultr (beta)** answers questions, links to History or Help and opens record forms. The built-in MCP server also works with Codex.
 - **[Flexible deployment](#setup)** — Run Cultr directly in R, on Shiny Server or with **Docker (beta)**.
 
 > **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
@@ -123,7 +123,7 @@ Choose an action and tap the days for each group. Saved items stay visible while
 
 ## AI integration
 
-**Ask Cultr (beta)** is read-only. [Connect a local or hosted model](docs/reference/openai-compatible-api.md) through an OpenAI-compatible API. External models can receive questions, retrieved records and [unsaved form fields](docs/reference/ask-cultr.md#form-attachments). Use **Review fields** or clear **Include form** before sending. A red recording icon indicates [optional server logging](docs/reference/openai-compatible-api.md#optional-server-logging).
+**Ask Cultr (beta)** can [prepare a draft](docs/reference/ask-cultr.md#open-a-record-form) from your message. You review the values in Preview and decide what to save. [Connect a local or hosted model](docs/reference/openai-compatible-api.md) through an OpenAI-compatible API. External models can receive questions, retrieved records and [unsaved form fields](docs/reference/ask-cultr.md#form-attachments). Use **Review fields** or clear **Include form** before sending. A red recording icon indicates [optional server logging](docs/reference/openai-compatible-api.md#optional-server-logging).
 
 The **Model Context Protocol (MCP) server** starts with Shiny and works without Ask Cultr. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves.
 
