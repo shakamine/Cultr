@@ -329,6 +329,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | --- | --- | --- |
 | M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and [schedule changes](m36-planning.md#managing-saved-plans). Check phone keyboard and safe-area behavior on a device before release. |
 | M34 | Open forms and prepare drafts | 6.6.0-dev includes [M34-1](m34-forms.md) for opening one verified form and [M34-2](m34-drafts.md) for suggested values with review and explicit user approval. |
+| README follow-up | Show everyday recording after the release | Try short, vertically stacked desktop and iPhone-sized demos with the default lineage grouping. Illustrate the six Highlights in flat panels, optionally animating one icon at a time. Keep secondary examples concise and open the full gallery in one click. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 

@@ -11,7 +11,7 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
   const review = modal.locator('#record-review');
   const press = name=>modal.getByRole('button',{name,exact:true}).click();
   const ask = async (operation,draft,extra={})=>{
-    if (!await panel.isVisible()) await click('ask_open');
+    if (!await panel.isVisible()) await click(await modal.isVisible() ? 'ask_form' : 'ask_open');
     const next = panel.locator('.ask-turn').nth(await panel.locator('.ask-turn').count());
     await page.fill('#ask_prompt','Form '+JSON.stringify({operation,intent:'open',draft,...extra}));
     await click('ask_send');
@@ -21,20 +21,24 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
   const pick = name=>panel.locator('.ask-record').getByRole('button',{name,exact:true}).click();
   await openGroup('H11');
   await click('ask_open');
+  const today = await page.evaluate(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'}));
+  const previous = new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
   if (run('note')) {
     await ask('note',{note:'First draft'});
     await page.waitForSelector('#note.ai-filled');
     assert.ok(await modal.locator('.record-form').evaluate(form=>form.hasUnsavedEntries()));
     assert.equal(await page.inputValue('#note'),'First draft');
     assert.equal(await page.innerText('#save_record'),'Preview');
-    const waiting = ask('note',{note:'Another',performed_clock:'12:30'},{delay:true});
+    const waiting = ask('note',{note:'Another',performed_day:previous,performed_clock:'12:30'},{delay:true});
     await panel.locator('#ask_stop').waitFor();
     await page.fill('#note','Withheld');
     await waiting;
     await conflicts.waitFor();
     assert.match(await conflicts.innerText(),/Withheld → Another/);
+    assert.equal(await conflicts.locator('input').count(),1,'An untouched date is not a replacement');
     await press('Keep existing');
     assert.equal(await page.inputValue('#note'),'Withheld');
+    assert.equal(await page.inputValue('#performed_day input'),previous);
     assert.equal(await page.inputValue('#performed_clock'),'12:30');
     // Even after confirming a switch, a failed lookup must leave the original
     // record bound to its server form, editable and ready for review.
@@ -65,6 +69,7 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await page.fill('#note','Operator approved');
     await click('save_record');
     await review.getByText('Operator approved').waitFor();
+    assert.ok((await review.innerText()).includes(previous));
     await click('commit');
     await detached();
     console.log('PASS: Note, delayed and cleared edits, partial acceptance, preview, revision and explicit save.');
@@ -77,11 +82,6 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await modal.locator('.quick-details summary').click();
     const feedLink = await modal.locator('#quick_feed_link option').filter({hasText:'Date open'}).getAttribute('value');
     await page.selectOption('#quick_feed_link',feedLink);
-    const previous = await modal.locator('.quick-entry').evaluate(form=>{
-      const day = new Date(JSON.parse(form.dataset.quick).today);
-      day.setUTCDate(day.getUTCDate()-1);
-      return day.toISOString().slice(0,10);
-    });
     await ask('observe',{performed_day:previous},{group_label:'H13'});
     await page.waitForFunction(day=>document.querySelector('#performed_day input').value===day,previous);
     assert.ok(await page.inputValue('#quick_observe_link'));
@@ -194,8 +194,10 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await click('edit_record');
     await press('Cancel');
     await detached();
-    await ask('passage',{concentration:123000,viability_pct:75,outputs:[one]});
+    await ask('passage',{performed_day:previous,concentration:123000,viability_pct:75,outputs:[one]});
     await press('Skip count');
+    assert.equal(await page.inputValue('#performed_day input'),previous);
+    assert.equal(await conflicts.count(),0);
     assert.equal(await page.inputValue('#concentration'),'');
     assert.equal(await page.inputValue('#viability_pct'),'');
     assert.equal(await page.inputValue('#dest_1_label'),'X01');
@@ -217,12 +219,15 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await review.locator('.review-card strong').filter({hasText:'X02'}).first().waitFor();
     await click('edit_record');
     await page.fill('#dest_1_quantity','5');
-    await ask('passage',{outputs:[{label:'X02',quantity:4},one]});
+    await page.fill('#performed_day input',previous);
+    await ask('passage',{performed_day:today,outputs:[{label:'X02',quantity:4},one]});
     await conflicts.waitFor();
+    await conflicts.locator('label').filter({hasText:previous}).locator('input').uncheck();
     assert.match(await conflicts.innerText(),/X01 .*5 → 2/);
     assert.match(await conflicts.innerText(),/X02 .*3 → 4/);
     await conflicts.locator('label').filter({hasText:'X01'}).locator('input').uncheck();
     await press('Apply selected');
+    assert.equal(await page.inputValue('#performed_day input'),previous);
     assert.equal(await page.inputValue('#dest_1_quantity'),'5');
     assert.equal(await page.inputValue('#dest_2_quantity'),'4');
     await click('remove_output');
@@ -272,12 +277,17 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await pick('Link & open');
     await modal.locator('.plan-date-hint').waitFor();
     await page.locator('#dest_1_label.ai-filled').waitFor({state:'attached'});
-    assert.equal(await page.inputValue('#performed_day input'),await page.evaluate(()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/New_York'})));
+    assert.equal(await page.inputValue('#performed_day input'),today);
     await modal.locator('.step-next').click();
     assert.equal(await page.inputValue('#dest_1_label'),'X01');
+    await page.setViewportSize({width:1440,height:960});
+    await press('Use planned date');
+    await ask('passage',{performed_day:today},{group_label:'H13'});
+    await conflicts.getByText(new RegExp(previous+' → '+today)).waitFor();
+    await press('Keep existing');
+    assert.equal(await page.inputValue('#performed_day input'),previous);
     await press('Cancel');
     await detached();
-    await page.setViewportSize({width:1440,height:960});
     console.log('PASS: named and removed destinations, independent replacements and phone plan date.');
     // T22 has a different planned label (Q01). T24 has two unnamed destinations.
     const linkedPassage = async (group_label,outputs)=>{
@@ -307,8 +317,9 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
       await panel.locator('.ask-record').getByRole('button',{name:summary}).first().click();
       await conflicts.waitFor();
     };
-    await edit('H13','observe',{confluence_pct:49},/Edit · H11 .*48%/);
+    await edit('H13','observe',{confluence_pct:49,performed_day:today},/Edit · H11 .*48%/);
     assert.match(await modal.locator('.modal-title').innerText(),/H11/);
+    assert.ok((await conflicts.innerText()).includes(today),'Protect the saved date');
     await press('Keep existing');
     assert.equal(await page.inputValue('.confluence-number'),'48');
     await press('Cancel');

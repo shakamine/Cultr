@@ -48,7 +48,11 @@ function watchDraft(form) {
     tab().filled.delete(id);
     mark(id,false);
   }
-  $(form).on('change input shiny:updateinput',e=>touch(e.target))
+  $(form).on('change input shiny:updateinput',e=>{
+      // The datepicker emits change while Shiny is setting the initial day.
+      if (e.type==='change' && e.target.closest('#performed_day:not(.shiny-bound-input)')) return;
+      touch(e.target);
+    })
     .on('click','.confluence-clear,.confluence-slider,#performed_mode summary',function() {
       touch(this.closest('#performed_mode') ? find('performed_clock') : this);
     });

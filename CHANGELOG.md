@@ -4,6 +4,10 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.6.1-dev · Ask Cultr dates
+
+- Apply a suggested date to an untouched form even when keeping other entries. Ask before replacing a date entered manually, copied from a plan or saved in a record.
+
 ## 6.6.0-dev · Ask Cultr recording shortcuts
 
 - Ask Cultr can open a single record form. A report of completed work offers a shortcut. For edits, check the original record summary before opening it.
