@@ -1,10 +1,9 @@
 // The grid locates items. The editor owns their controls, IDs, validation and save.
 window.cultrPlanGrid = ({editor,heading,actions,workspace,el,div,button,api,copying,combine,data,draft,targets,
-  destinationLabels,canRemove,addRow,syncGroups,rowValue,expand,isStart,warn,submit,changed})=>{
+  destinationLabels,canRemove,addRow,syncGroups,rowValue,key,expand,isStart,warn,submit,changed})=>{
   const {add,dayText,weekday}=window.cultrDates;
   const icon=kind=>window.cultrPlanIcon({kind});
   const label=k=>({observe:'Observe',feed:'Feed'})[k] || data.kinds[k];
-  const key=i=>i.planned_key || (i.planned_id?'planned:'+i.planned_id:i.group_id || '');
   const savedKey=i=>isStart(i.kind) && i.destinations?.length?key(i.destinations[0]):key(i);
   const rowKey=r=>isStart(r.kind.value)?r.birth.reference():r.target.reference();
   const day=r=>r.day.value || null;

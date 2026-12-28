@@ -167,7 +167,8 @@ edit_birth <- function(db,f,after) {
       stored <- stored_group_labels(db)
       stored <- stored[stored$id!=g$id,,drop=FALSE]
       # Registration may intentionally match a planned group for later assignment.
-      if (target$kind=="thaw") check_label_availability(db,name,stored=stored)
+      if (target$kind=="thaw") check_label_availability(db,name,stored=stored,
+        reserved=planned_label_keys(db,thaw_event=target$id))
       else if (group_label_status(db,name,stored=stored)=="taken")
         invalid(field,sprintf('Group label "%s" is already in use. Choose another label.',name))
       execute(db,"UPDATE culture_groups SET label=? WHERE id=?",name,g$id)

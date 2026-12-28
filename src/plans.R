@@ -27,7 +27,7 @@ planned_display_sql <- function(alias) {
 }
 
 # Hide retired observation counts from forms, copies and read tools alike.
-plan_select <- paste0("SELECT i.id,i.plan_id,i.kind,i.title,i.notes,i.day,i.time,i.group_id,i.planned_id,
+plan_select_body <- paste0("i.id,i.plan_id,i.kind,i.title,i.notes,i.day,i.time,i.group_id,i.planned_id,
   i.status,i.needs_review,i.revision,i.event_id,i.completed_at,
   CASE WHEN i.kind!='observe' THEN i.amounts_json END AS amounts_json,
   p.name AS plan_name, coalesce(g.label,",planned_display_sql("f"),") AS group_label,
@@ -40,6 +40,7 @@ plan_select <- paste0("SELECT i.id,i.plan_id,i.kind,i.title,i.notes,i.day,i.time
   FROM plan_items i JOIN plans p ON p.id=i.plan_id
   LEFT JOIN culture_groups g ON g.id=i.group_id LEFT JOIN planned_groups f ON f.id=i.planned_id
   LEFT JOIN events e ON e.id=i.event_id")
+plan_select <- paste("SELECT",plan_select_body)
 
 plan_records <- function(df) lapply(records(df),function(i) {
   if (!is.null(i$destination_json)) {
@@ -168,8 +169,10 @@ plan_snapshot <- function(db,zone,at=Sys.time()) {
   clock <- format(at,"%H:%M",tz=zone)
   stored <- stored_group_labels(db)
   assigned <- plan_assignment_origins(db)
+  # Keep the tie-breaker in the editor snapshot only, out of records and exports.
+  sql <- paste("SELECT i.rowid AS entry_order,",plan_select_body,"ORDER BY i.day IS NULL,i.day,i.time,i.rowid")
   list(today=today,now=clock,zone=zone,kinds=plan_kinds,
-    items=lapply(plan_records(query(db,paste(plan_select,"ORDER BY i.day IS NULL,i.day,i.time,i.rowid"))),function(i) {
+    items=lapply(plan_records(query(db,sql)),function(i) {
       i$assigned_from <- assigned[[i$id]]
       i$title <- i$title %||% plan_kinds[[i$kind]]
       i$needs_review <- i$needs_review==1L
@@ -510,10 +513,9 @@ plan_save <- function(db,a,zone,reason) {
 plan_assign_pending <- function(db,planned_id,group_id,versions,reason=NULL) {
   target <- plan_group(db,group_id)
   rows <- query(db,paste(plan_select,"WHERE i.planned_id=? AND i.status='pending'"),plan_id_value(planned_id))
-  if (!nrow(rows) || !is_object(versions) || !setequal(rows$id,names(versions)))
-    invalid("schedule","The planned group's items changed. Preview again.")
+  if (!nrow(rows)) invalid("schedule","The planned group's items changed. Preview again.")
   items <- plan_records(rows)
-  for (item in items) plan_validate_revision(item,versions[[item$id]])
+  check_plan_versions(items,versions)
   for (item in items) plan_change(db,item$id,item$revision,
     list(group_id=target,planned_id=NULL,needs_review=0L),"Assigned group",reason,before=item)
   length(items)
@@ -571,7 +573,7 @@ plan_dependencies <- function(db,ids=character(),status=NULL) {
   # Project a proposed status for both ends of each link. Keep the saved rows
   # intact while discovering which other items must join the same change.
   query(db,"WITH schedule AS (
-      SELECT id,kind,day,time,planned_id,
+      SELECT rowid AS entry_order,id,kind,day,time,planned_id,
         CASE WHEN id IN (SELECT value FROM json_each(?)) THEN ? ELSE status END AS status
       FROM plan_items)
     SELECT i.id,i.kind,i.day,i.time,i.planned_id,p.label,
@@ -579,10 +581,10 @@ plan_dependencies <- function(db,ids=character(),status=NULL) {
         WHERE d.planned_id=i.planned_id) AS canceled_only,
       s.id AS producer,s.day AS start_day,s.time AS start_time
     FROM schedule i JOIN planned_groups p ON p.id=i.planned_id
-    LEFT JOIN (SELECT d.planned_id,b.id,b.day,b.time FROM plan_destinations d
+    LEFT JOIN (SELECT d.planned_id,b.id,b.day,b.time,b.entry_order FROM plan_destinations d
       JOIN schedule b ON b.id=d.item_id WHERE b.status!='canceled') s ON s.planned_id=i.planned_id
     WHERE i.status='pending' AND i.planned_id IS NOT NULL
-    ORDER BY s.day IS NULL,s.day,s.time,s.id",json(as.list(ids)),status)
+    ORDER BY s.day IS NULL,s.day,s.time,s.entry_order",json(as.list(ids)),status)
 }
 
 # Unknown days do not impose an order. Compare times only when both are known.

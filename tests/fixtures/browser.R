@@ -64,12 +64,14 @@ browser_fixture <- function(path,scenario) {
     old_branch(data$observation$group_id,"Old volume","live_cells_ml")
     group$label <- "G02"
     group$culture_mode <- "suspension"
-    old_branch(save("register_group",group)$entity_id,"Old area","live_cells_cm2")
+    suspension <- save("register_group",group)$entity_id
+    old_branch(suspension,"Old area","live_cells_cm2")
     # A shared output and its follow-up as saved before independent copies.
     repeated <- new_plan(db,"Repeated starts")
     shared <- new_planned_group(db,"Shared dates")
     for (offset in c(5L,1L))
       plan_insert(db,list(plan_id=repeated,kind="passage",day=as.character(today+offset),time="09:00",
+        group_id=if (offset==1L) suspension else data$observation$group_id,
         destinations=list(list(planned_id=shared))))
     plan_insert(db,list(plan_id=repeated,kind="feed",day=as.character(today+2L),time="08:00",planned_id=shared))
   }

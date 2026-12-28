@@ -37,7 +37,7 @@ registration_inputs <- function(unit,detail=NULL,prefix="") {
     radioButtons(mode,"Initial seeding",c("Per vessel"="unit","Density"="density"),
                  selected=if (density) "density" else "unit",inline=TRUE),
     conditionalPanel(sprintf("input.%s === 'unit'",mode),
-      count_input(if (prefix=="") "seed_live_per_unit" else "edit_initial",
+      count_input(paste0(prefix,"seed_live_per_unit"),
                   tagList("Initial live cells per ",unit_text(unit)),detail$seed_live_per_unit)),
     conditionalPanel(sprintf("input.%s === 'density' && !input.%sculture_mode",mode,prefix),
       count_input(paste0(prefix,"seed_live_per_cm2"),"Initial live cells/cm²",detail$seed_live_per_cm2)),

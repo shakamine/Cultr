@@ -17,15 +17,18 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   assert.ok(await cell('Shared dates',0).isDisabled());
   assert.ok(await cell('Shared dates',1).isEnabled());
   assert.ok(await cell('Shared dates',3).isEnabled());
+  async function checkInheritedMode(row,suspension) {
+    assert.equal(await row.locator('[name=amount_culture_mode]').inputValue(),'');
+    assert.equal(await row.locator('[name=amount_volume_per_vessel_ml]').isVisible(),suspension);
+    assert.equal(await row.locator('option[value=live_cells_ml]').isEnabled(),suspension);
+    assert.equal(await row.locator('option[value=live_cells_cm2]').isEnabled(),!suspension);
+  }
+  // The earlier source for Shared dates is suspension, the later one adherent.
   // Old outputs with only a density unit override the original group's mode.
   await action('passage');
-  for (const [name,ml] of [['Old volume',true],['Old area',false]]) {
+  for (const [name,ml] of [['Shared dates',true],['Old volume',true],['Old area',false]]) {
     await cell(name,2).click();
-    const row=el('.pg-current');
-    assert.equal(await row.locator('[name=amount_culture_mode]').inputValue(),'');
-    assert.equal(await row.locator('[name=amount_volume_per_vessel_ml]').isVisible(),ml);
-    assert.equal(await row.locator('option[value=live_cells_ml]').isEnabled(),ml);
-    assert.equal(await row.locator('option[value=live_cells_cm2]').isEnabled(),!ml);
+    await checkInheritedMode(el('.pg-current'),ml);
     await button('Cancel');
   }
   await action('observe');
@@ -160,6 +163,41 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   await tap('[data-plan-grouping=plan]');
   const repeated=el('.pv-block').filter({hasText:'Repeated starts'});
   const followUp=repeated.locator('.pv-open').filter({hasText:'Medium change'});
+  const starts=repeated.locator('.pv-open').filter({hasText:'Passage'});
+  const items=el('.pe-row');
+  // Editing only the later start and the follow-up keeps the saved earlier start.
+  await tap('[data-plan-select]');
+  await followUp.click();
+  await starts.last().click();
+  await el('.pv-bulk').getByRole('button',{name:'Edit selected'}).click();
+  await items.first().locator('[name=kind]').selectOption('passage');
+  await checkInheritedMode(items.first(),true);
+  await click('pe-cancel');
+  await tap('[data-plan-select]');
+  // Edit must use the same start as Grid, including changes to dates and times.
+  await repeated.getByRole('button',{name:'Edit',exact:true}).click();
+  const middle=items.nth(1), last=items.nth(2);
+  await middle.locator('.pe-row-toggle').click();
+  await middle.locator('[name=kind]').selectOption('passage');
+  await checkInheritedMode(middle,true);
+  await last.locator('.pe-row-toggle').click();
+  await last.locator('[name=day]').fill(await items.first().locator('[name=day]').inputValue());
+  // The later-dated Adherent start was entered first. It wins an exact tie.
+  await checkInheritedMode(middle,false);
+  const clock=last.locator('[name=time]');
+  await clock.fill('08:30');
+  await clock.blur();
+  await checkInheritedMode(middle,false);
+  await clock.fill('10:00');
+  await clock.blur();
+  await checkInheritedMode(middle,true);
+  await last.locator('.pe-time-toggle').click();
+  await checkInheritedMode(middle,false);
+  await items.first().locator('.pe-time-toggle').click();
+  await checkInheritedMode(middle,false);
+  await last.locator('.pe-clear').click();
+  await checkInheritedMode(middle,true);
+  await click('pe-cancel');
   const moveItem=el('#plan_dialog').getByRole('button',{name:'Move item'});
   async function changeDate(row) {
     await row.click();
@@ -177,7 +215,6 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   await moveItem.click();
   await el('#plan_dialog').waitFor({state:'hidden'});
   await followUp.and(el('[title*="'+movedDay+'"]')).waitFor();
-  const starts=repeated.locator('.pv-open').filter({hasText:'Passage'});
   await changeDate(starts.last());
   await el('[data-move-day]').nth(6).click();
   assert.ok(await moveItem.isEnabled());

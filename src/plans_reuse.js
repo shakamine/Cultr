@@ -1,6 +1,6 @@
 // Choose the subset before editing. From then on, protect any linked outputs.
 window.cultrPlanReuse = ({editor,form,rows,actions,draft,data,el,div,button,groupKey,targets,
-  syncGroups,updateActions,rowValue,describe,copying,finish})=>{
+  syncGroups,updateActions,rowValue,describe,copying,reference,finish})=>{
   const {add,dayNumber,dayText}=window.cultrDates;
   const start=form.querySelector('#pe-start');
   const all=draft.slice();
@@ -58,7 +58,8 @@ window.cultrPlanReuse = ({editor,form,rows,actions,draft,data,el,div,button,grou
         ambiguous.add(r);
         continue;
       }
-      let fallback=i.planned_key?i.original_group:groupKey(i);
+      // Omitting a copied start restores the same default as selecting its follow-up alone.
+      let fallback=i.planned_key ? (reference ?? i.original_group) : groupKey(i);
       if (fallback && !fallback.startsWith('planned:') && !data.groups.some(g=>g.id===fallback && g.status==='active')) fallback='';
       r.target.group.value=refs.get(ref) || fallback || '';
     }

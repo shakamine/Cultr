@@ -62,6 +62,10 @@
 .pe-birth {grid-column:1/-1}
 .pe-destination .pe-new { grid-column: auto; }
 .pe-destination .pe-remove { grid-column: 3; align-self: start; margin-top: 28px; }
+:is(.pe-quick,.pe-grid) .pe-destination>.pe-field:first-child { display: none; }
+:is(.pe-quick,.pe-grid) .pe-destination { grid-template-columns: minmax(0,1fr) auto; }
+:is(.pe-quick,.pe-grid) .pe-destination .pe-new { grid-column: 1; }
+:is(.pe-quick,.pe-grid) .pe-destination .pe-remove { grid-column: 2; }
 .pe-date { position: relative; }
 .pe-clock { position: relative; min-width: 0; }
 .pe-time-toggle { position: absolute; top: 0; right: 0; border: 0; padding: 0; background: transparent;

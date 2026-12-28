@@ -491,6 +491,30 @@ test_plan_links <- function() {
   plan_change(db,follow,item(follow)$revision,list(group_id=other),"Edited")
   plan_change(db,follow,item(follow)$revision,list(group_id=thawed$entity_id),"Edited")
   stopifnot(is.null(plan_assignment_origins(db)[[follow]]))
+
+  # Correct a linked Thaw without moving its pending follow-up.
+  thaw_ref$planned_label <- "T01"
+  thaw_ids <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="thaw",destinations=list(thaw_ref)),c(list(kind="feed"),thaw_ref))))$ids
+  start <- thaw_ids[[1]]
+  request$operation$label <- "T10"
+  d <- dispatch_tool(db,"preview_operation",request,c(ctx,list(plan_item=start)))
+  record <- commit(d,plan_link_inputs(plan_link_preview(db,d,start),list(plan_link=start)))
+  follow <- item(thaw_ids[[2]])
+  correct_label <- function(name) draft("correct",group_id=record$entity_id,event_id=record$event_id,
+    field="group_label",replacement_text=name)
+  reject(correct_label("Thaw target"),"already uses")
+  commit(correct_label("T01"))
+  stopifnot(group_snapshot(db,record$entity_id)$label=="T01",!is.null(follow$planned_id),
+    follow$status=="pending",identical(item(follow$id),follow))
+
+  # A new plan reusing the same name has a different reservation.
+  commit(correct_label("T10"))
+  plan_write(db,list(op="cancel",id=follow$id,revision=follow$revision))
+  new_start <- plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="thaw",destinations=list(thaw_ref)))))$ids[[1]]
+  stopifnot(item(new_start)$destinations[[1]]$planned_id!=follow$planned_id)
+  reject(correct_label("T01"),"reserved")
 }
 test_plan_links()
 cat("PASS: plan preview links, late links, routing, copy, stale rollback, replay and review.\n")

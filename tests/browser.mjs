@@ -206,6 +206,14 @@ await runBrowser(url, mode, async controls => {
     await closeRecord('commit');
     await page.locator('#details .history-number').filter({hasText:'P3'}).waitFor();
     assert.match(await changes('register_group'),/Passage number\s*\(empty\)\s*→\s*3/);
+    await openEdit('register_group');
+    await tap('details:has(#edit_seed_live_per_unit) > summary');
+    await fill('edit_seed_live_per_unit','2e');
+    await click('save_record');
+    await page.locator('#edit_seed_live_per_unit:focus.record-error-field').waitFor();
+    await fill('edit_seed_live_per_unit','500000');
+    await direct();
+    await history('register_group').filter({hasText:'live cells / dish'}).waitFor();
     await fill('cell_format','compact');
     await click('action_freeze');
     await fill('vial_mode','cells');

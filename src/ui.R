@@ -973,8 +973,12 @@ mount_workspace <- function(input, output, session, db, zone) {
   reserved_labels <- reactive({
     f <- req(form())
     if (f$kind=="register_group") return(character())
+    if (f$kind=="thaw" && !is.null(f$plan_item)) {
+      plan_revision()
+      return(planned_label_keys(db,thaw_id=f$plan_item))
+    }
     sources <- if (f$kind=="passage") c(f$group$id,pool_ids())
-    reserved_plan_labels(db,sources,planned_labels(),thaw_id=if (f$kind=="thaw") f$plan_item)
+    reserved_plan_labels(db,sources,planned_labels())
   })
   observe({
     f <- req(form())

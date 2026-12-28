@@ -101,6 +101,11 @@ test_planned_destinations <- function() {
   reject(write("new",feed("2026-11-30")))
   write("new",list(kind="thaw",day="2026-12-01",destinations=list(list(planned_id=ref))))
   write("new",feed("2026-12-01","08:00"))
+  # Moving the first-created start onto the same date-only slot wins the tie.
+  move(starts[1],"2026-12-01")
+  links <- plan_dependencies(db)
+  stopifnot(links$producer[links$id==between][1]==starts[1],
+    !"entry_order" %in% names(item(starts[1])))
   # Unnamed groups show the same first date that the editor enforces.
   unnamed <- write("new",list(kind="thaw",day="2026-02-08",destinations=list(one)),start,later)
   stopifnot(item(unnamed[3])$group_label=="Thaw · 2026-02-02")

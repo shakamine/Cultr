@@ -34,7 +34,7 @@
   const {dayNumber,weekday,dayText,weekStart,add:addDays} = window.cultrDates;
   const stamp = row => [dayText(row.day),row.day && row.time].filter(Boolean).join(' ');
   const clock = value => value.trim().replace(/^(\d{1,2})(\d\d)$/,'$1:$2').replace(/^(\d):/,'0$1:');
-  const groupKey = item => item.planned_id ? 'planned:' + item.planned_id : item.group_id || '';
+  const groupKey = item => item.planned_key || (item.planned_id ? 'planned:' + item.planned_id : item.group_id || '');
   const planLabel = item => item.plan_name || 'Unnamed plan · ' + item.plan_id.slice(0,6);
 
   // These are display shortcuts only. The selected kind still identifies the
@@ -257,6 +257,7 @@
       return true;
     }
     const normalized = label=>label.trim().toLowerCase();
+    const startHint=(kind,day)=>data.kinds[kind]+' · '+(day || 'Date open');
     const destinationLabel=(index,source,day)=>
       'Destination '+(index+1)+' · '+source+' · '+(day || 'Date open');
     // Draft references are identities, not labels. If a defining row is removed,
@@ -290,7 +291,7 @@
         seen.add(key);
         const {r,j}=origins.get(key);
         const first=r.dates?.days()[0] || r.day.value;
-        if (isStart(r.kind.value)) return data.kinds[r.kind.value]+' · '+(first || 'Date open');
+        if (isStart(r.kind.value)) return startHint(r.kind.value,first);
         const ref=r.target.reference();
         const source=ref.startsWith('draft:') ? currentLabel(ref,seen) :
           r.target.group.selectedOptions[0]?.textContent || 'Unassigned';
@@ -341,23 +342,23 @@
           reused ? 'Another planned group uses this label. Choose a different group.' :
           ended ? '“'+actual.label+'” has ended. Choose an active group or leave this item unassigned.' : '');
       }
+      // Only edits retain the original entry order. Copies are new rows.
+      const items=new Map(data.items.map(i=>[i.id,i]));
+      for (const r of draft) {
+        const item=rowValue(r,true);
+        item.day=r.dates?.days()[0] || item.day;
+        if (editing && item.id) {
+          item.entry_order=r.source.entry_order;
+          items.set(item.id,item);
+        } else items.set(r,item);
+      }
       // A planned branch can itself be the source of a later Passage.
       const conditions=new Map();
-      function remember(outputs,amounts,source) {
-        outputs.forEach((ref,j)=>conditions.set(ref,{
-          mode:amountCulture(amounts?.outputs?.[j]) ?? amounts?.culture_mode,
-          source
-        }));
-      }
-      for (const item of data.items) {
-        if (item.status==='canceled' || !item.destinations?.length ||
-            (editing && draft.some(r=>r.source.id===item.id))) continue;
-        remember(item.destinations.map(groupKey),item.amounts,item.kind==='passage'?groupKey(item):null);
-      }
-      for (const r of draft) {
-        const outputs=targets(r).slice(1);
-        if (outputs.length) remember(outputs.map(t=>t.reference()),r.amounts.value(true),
-          r.kind.value==='passage'?r.target.reference():null);
+      for (const [ref,item] of api.firstStarts(items.values(),groupKey)) {
+        const index=item.destinations.findIndex(d=>groupKey(d)===ref);
+        const mode=amountCulture(item.amounts?.outputs?.[index]) ?? item.amounts?.culture_mode;
+        const source=item.kind==='passage'?groupKey(item):null;
+        conditions.set(ref,{mode,source});
       }
       function sourceMode(ref) {
         const seen=new Set();
@@ -461,6 +462,8 @@
         groupField.firstChild.textContent=passage?'Source group':'Group';
         destinations.hidden=!passage;
         for (const t of outputs) t.group.disabled=t.label.disabled=!passage;
+        // Follow-ups read the active section when resolving inherited conditions.
+        r.amounts.setKind(r);
         syncGroups();
       }
       kind.addEventListener('change',()=>{
@@ -481,11 +484,14 @@
       time.setAttribute('list',times.id);
       time.pattern='([01][0-9]|2[0-3]):[0-5][0-9]';
       time.title='Enter HH:MM or choose a time.';
-      time.addEventListener('change',()=>{ time.value=clock(time.value); });
+      time.addEventListener('change',()=>{ time.value=clock(time.value); syncGroups(); });
       const timeField=labeled('Time',time,'pe-time');
       const timeToggle=button('+ Time',null,()=>{
         const open=timeField.hidden;
-        if (!open) time.value='';
+        if (!open) {
+          time.value='';
+          syncGroups();
+        }
         syncTime(open);
         if (open) time.focus();
       },'pe-time-toggle');
@@ -618,25 +624,30 @@
       else if (!nameField.hidden && (copying || !plan || name !== (plan.plan_name || null))) request.name=name;
       return request;
     }
-    function targetName(i) {
+    const outputLabel = d => d?.planned_label || d?.label ||
+      (d?.planned_id && data.planned.find(g=>g.id===d.planned_id)?.label);
+    function groupSummary(i) {
+      // A start displays its only output as the group, just like the saved card.
+      if (isStart(i.kind) && !groupKey(i)) return {name:outputLabel(i.destinations?.[0]) || 'New group'};
       const group = byId(i.group_id);
       const linked=data.planned.find(g=>g.id===i.planned_id);
       const planned = i.planned_label || destinationLabels.get(i.planned_key) || linked?.label || linked?.display_label;
-      return planned ? planned+' · planned' : group ? groupText(group) : 'Unassigned';
+      const name=planned ? planned+' · planned' : group ? groupText(group) : 'Unassigned';
+      const outputs=i.destinations?.map((d,j)=>outputLabel(d) || 'Destination '+(j+1)).join(', ');
+      return {name,outputs};
     }
-    const destinationNames = i => i.destinations?.map((d,j)=>
-      d.label || d.planned_label || data.planned.find(g=>g.id===d.planned_id)?.label || 'Destination '+(j+1)).join(', ');
     function describe(i) {
-      const detail=div('pe-summary',el('strong','',(i.title || data.kinds[i.kind])+' · '+(isStart(i.kind) && !groupKey(i)?'New group':targetName(i))),el('span','',stamp(i)));
-      if (i.destinations?.length) detail.append(el('span','','→ '+destinationNames(i)));
+      const {name,outputs}=groupSummary(i);
+      const detail=div('pe-summary',el('strong','',(i.title || data.kinds[i.kind])+' · '+name),el('span','',stamp(i)));
+      if (outputs) detail.append(el('span','','→ '+outputs));
       if (i.amounts) detail.append(el('span','',window.cultrAmountText(i,data)));
       if (i.notes) detail.append(el('span','pe-hint',i.notes));
       return detail;
     }
     function calendarItem(i) {
       const saved=i.status==='pending';
-      const group=isStart(i.kind) && !groupKey(i) ? i.destinations?.[0]?.planned_label || i.destinations?.[0]?.label || 'New group' :
-        targetName(i)+(i.destinations?.length?' → '+destinationNames(i):'');
+      const {name,outputs}=groupSummary(i);
+      const group=outputs ? name+' → '+outputs : name;
       const row=draft[i.itemIndex];
       const label=row?'Item '+(i.itemIndex+1):saved?'Saved':'Draft';
       const open=el(row?'button':'div','pv-open',
@@ -692,7 +703,8 @@
           if (!original?.some(o=>o.planned_id===d.planned_id && !o.label)) return;
           const source=byId(row.group_id)?.label || row.planned_label ||
             data.planned.find(g=>g.id===row.planned_id)?.label || 'Unassigned';
-          labels.set(d.planned_id,d.planned_label || labels.get(d.planned_id) || destinationLabel(j,source,row.day));
+          const hint=isStart(row.kind) ? startHint(row.kind,row.day) : destinationLabel(j,source,row.day);
+          labels.set(d.planned_id,d.planned_label || labels.get(d.planned_id) || hint);
         });
       });
       return rows.map(row=>labels.has(row.planned_id) ? {...row,planned_label:labels.get(row.planned_id)} : row);
@@ -829,13 +841,13 @@
     if (draft.length) expand(draft[0],true);
     function openGrid() {
       grid=window.cultrPlanGrid({editor,heading,actions,workspace,el,div,button,api,copying,combine,
-        data,draft,targets,destinationLabels,canRemove,addRow,syncGroups,rowValue,expand,isStart,warn,submit,
+        data,draft,targets,destinationLabels,canRemove,addRow,syncGroups,rowValue,key:groupKey,expand,isStart,warn,submit,
         changed:()=>{ syncGroups(); updateActions(); renderPreview(); }});
     }
     if (options.grid) openGrid();
     if (history || copying) {
       reuse=window.cultrPlanReuse({editor,heading,form,rows,actions,draft,data,el,div,button,
-        groupKey,targets,syncGroups,updateActions,rowValue,describe,copying,
+        groupKey,targets,syncGroups,updateActions,rowValue,describe,copying,reference:options.history?.reference,
         finish:useGrid=>{
           reuse=null;
           if (useGrid) openGrid();

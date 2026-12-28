@@ -299,6 +299,12 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await settings.waitFor();
     assert.deepEqual(await settings.locator('.history-offsets strong').allTextContents(),['Day 0','Day 2']);
     await click('history_plan_open');
+    // Omitting the registration should target the same reference as Freeze alone.
+    const includeStart=page.locator('.pr-line input').first();
+    await includeStart.uncheck();
+    assert.deepEqual(await values('group'),[reference]);
+    await includeStart.check();
+    assert.match(await field(1,'group').inputValue(),/^draft:/);
     await click('pe-details');
     await rows.first().waitFor();
     assert.deepEqual(await values('kind'),['register_group','freeze']);

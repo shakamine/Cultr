@@ -216,17 +216,21 @@ $(function () {
   }
   const earlier=(a,b)=>a.day && b.day && (a.day<b.day || a.day===b.day && a.time && b.time && a.time<b.time);
   // Match plan_dependencies: dated starts first, date-only before timed on the same day.
-  function firstStarts(items) {
+  function firstStarts(items,key=d=>d.planned_id) {
     const starts=new Map();
     function precedes(item,first) {
       if (!first) return true;
-      if (!item.day) return false;
-      if (item.day!==first.day) return !first.day || item.day<first.day;
-      return (item.time || '')<(first.time || '');
+      const day=item.day || '', firstDay=first.day || '';
+      if (day!==firstDay) return !!day && (!firstDay || day<firstDay);
+      const time=item.time || '', firstTime=first.time || '';
+      if (time!==firstTime) return time<firstTime;
+      // New rows follow saved rows and will be inserted in draft order.
+      return (item.entry_order ?? Infinity)<(first.entry_order ?? Infinity);
     }
     for (const item of items) {
       if (item.status==='canceled') continue;
-      for (const {planned_id:id} of item.destinations || []) {
+      for (const destination of item.destinations || []) {
+        const id=key(destination);
         if (precedes(item,starts.get(id))) starts.set(id,item);
       }
     }

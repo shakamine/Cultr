@@ -77,7 +77,7 @@ record_edit_values <- function(f,input,zone,dest_ids,pool_ids) {
     if (target$kind=="register_group") {
       group["culture_start"] <- list(if (!isTRUE(input$start_unknown)) performed_value(input,zone))
       key <- registration_key(input,"edit_")
-      value <- input[[if (key=="seed_live_per_unit") "edit_initial" else paste0("edit_",key)]]
+      value <- input[[paste0("edit_",key)]]
       for (field in seed_keys) group[field] <- list(if (field==key && !blank(value)) value)
     } else if (target$kind=="thaw") {
       group$occurred_at <- performed_value(input,zone)

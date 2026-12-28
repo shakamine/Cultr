@@ -4,8 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
-## 6.6.2-dev · Shiny Server addresses and README
+## 6.6.2-dev · Plans, Thaw corrections, Shiny Server addresses and README
 
+- Reusing records from Compare keeps the active reference group as the default when you omit a start from the preview.
+- Grid and the schedule editor use the earliest eligible start to determine a planned group's seeding units. If starts share the same date and time, the first one entered takes precedence before and after saving.
+- Switching between Register group and Thaw immediately updates the volume field and seeding units of follow-up Passages.
+- Schedule previews show the selected planned group by name. Follow-ups to unnamed starts show the updated operation and date.
+- A linked Thaw can be corrected to its planned name while follow-up items remain on the planned group. Other group names stay reserved.
 - [Managed deployments](docs/reference/setup.md#optional-deployment-from-git) accept multiple live URLs. Optional `--allow-local PORT` adds HTTP access through localhost, 127.0.0.1 and [::1] on that port.
 - When a request supplies an Origin, its host and port must match the requested address, even if both addresses are allowed.
 - The [README](README.md#highlights) shows desktop and phone recording workflows and separates the R, Shiny Server and Docker setup instructions.

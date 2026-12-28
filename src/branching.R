@@ -84,22 +84,23 @@ stored_group_labels <- function(db) {
   groups[!duplicated(groups[c("id","label")]),,drop=FALSE]
 }
 
-planned_label_keys <- function(db) {
-  labels <- query(db,paste0("SELECT label FROM planned_groups WHERE id IN (",pending_planned_ids,")"))$label
-  keys <- label_keys(labels)
+planned_label_keys <- function(db,thaw_id=NULL,thaw_event=NULL) {
+  groups <- query(db,paste0("SELECT id,label FROM planned_groups WHERE id IN (",pending_planned_ids,")"))
+  # A follow-up can still reserve the linked Thaw's output after completion.
+  # Exclude only that ID, as the same label may later belong to a different plan.
+  if (!is.null(thaw_id) || !is.null(thaw_event)) {
+    own <- query(db,"SELECT d.planned_id FROM plan_destinations d JOIN plan_items i ON i.id=d.item_id
+      WHERE i.kind='thaw' AND ((i.status='pending' AND i.id=?) OR (i.status='completed' AND i.event_id=?))",
+      thaw_id %||% NA_character_,thaw_event %||% NA_character_)$planned_id
+    groups <- groups[!groups$id %in% own,,drop=FALSE]
+  }
+  keys <- label_keys(groups$label)
   keys[nzchar(keys)]
 }
 
-# Only the linked Thaw or an eligible Passage can use the proposed name.
-reserved_plan_labels <- function(db,sources=character(),planned=planned_label_keys(db),thaw_id=NULL) {
-  if (!length(planned)) return(planned)
-  if (!is.null(thaw_id)) {
-    own <- query(db,"SELECT g.label FROM planned_groups g
-      JOIN plan_destinations d ON d.planned_id=g.id JOIN plan_items i ON i.id=d.item_id
-      WHERE i.kind='thaw' AND i.status='pending' AND i.id=?",thaw_id)$label
-    return(setdiff(planned,label_keys(own)))
-  }
-  if (!length(sources)) return(planned)
+# An eligible Passage can use its proposed names.
+reserved_plan_labels <- function(db,sources=character(),planned=planned_label_keys(db)) {
+  if (!length(planned) || !length(sources)) return(planned)
   proposed <- query(db,"SELECT g.label FROM planned_groups g
     JOIN plan_destinations d ON d.planned_id=g.id JOIN plan_items i ON i.id=d.item_id
     WHERE i.kind='passage' AND i.status='pending' AND i.planned_id IS NULL
@@ -173,8 +174,8 @@ check_labels <- function(db, rows, replaced_parents=character(),sources=characte
 
 # Edits check siblings together, then check availability only for new names.
 check_label_availability <- function(db,labels,replaced_parents=character(),sources=character(),
-                                     stored=stored_group_labels(db),positions=seq_along(labels),thaw_id=NULL) {
-  reserved <- reserved_plan_labels(db,sources,thaw_id=thaw_id)
+                                     stored=stored_group_labels(db),positions=seq_along(labels),
+                                     reserved=reserved_plan_labels(db,sources)) {
   conflict <- function(i,message)
     with_input_row(cultr_error("CONFLICT",message,"label"),destination=positions[i])
   for (i in seq_along(labels)) {

@@ -311,7 +311,7 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,amountCu
 
   return {
     root,
-    sync(row,data) {
+    setKind(row) {
       const kind=row.kind.value;
       title.textContent=kind==='treat'?'Planned treatment':'Planned quantities';
       if (!sections.has(kind)) sections.set(kind,section(kind,(kind===source.kind && source.amounts) || {}));
@@ -326,8 +326,8 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,amountCu
           if (kind==='passage') active.content.append(row.destinations);
         }
       }
-      active?.sync(row,data);
     },
+    sync:(row,data)=>active?.sync(row,data),
     removeOutput(index) {
       const [output]=active.outputs.splice(index,1);
       output.block.remove();

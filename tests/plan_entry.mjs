@@ -138,6 +138,24 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   await tap('.pe-duplicate');
   assert.equal(await copy.locator('[name=amount_seed_method]').inputValue(),'density');
   await copy.locator('.pe-row-header .pe-remove').click();
+  // A follow-up must inherit the selected start immediately, before Preview or Save.
+  await tap('#pe-another');
+  await next.locator('[name=kind]').selectOption('passage');
+  const volume=next.locator('[name=amount_volume_per_vessel_ml]');
+  const perMl=next.locator('option[value=live_cells_ml]');
+  assert.equal(await next.locator('[name=amount_culture_mode]').inputValue(),'');
+  await volume.fill('5');
+  const origin=el('.pe-row').first();
+  await origin.locator('.pe-row-toggle').click();
+  await origin.locator('.pe-kind-toggle').click();
+  await origin.locator('[name=kind]').selectOption('thaw');
+  assert.ok(await volume.isHidden());
+  assert.ok(await perMl.isDisabled());
+  await origin.locator('[name=kind]').selectOption('register_group');
+  assert.ok(await volume.isVisible());
+  assert.ok(await perMl.isEnabled());
+  assert.equal(await volume.inputValue(),'5');
+  await next.locator('.pe-row-header .pe-remove').click();
   await tap('#pe-save');
   await closed();
   const pending=el(today+' .pv-open').filter({hasText:'Density pending'});
@@ -195,9 +213,17 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
     assert.match(ref,/^draft:/);
     await start.locator('.pe-kind-toggle').click();
     await start.locator('[name=kind]').selectOption(kind);
-    await start.locator('[name=day]').fill(await el(today).getAttribute('data-plan-day'));
+    const startDay=await el(today).getAttribute('data-plan-day');
+    await start.locator('[name=day]').fill(startDay);
     assert.ok(await source.isDisabled());
     const destination=start.locator('[name=destination]');
+    // An existing planned group is selected by ID, without a new label.
+    await destination.selectOption(await destination.locator('option').filter({hasText:'Old assignment'}).getAttribute('value'));
+    const card=el('[data-pe-day="'+startDay+'"] .pe-draft .pv-group');
+    assert.equal(await card.textContent(),'Old assignment');
+    await tap('#pe-preview');
+    assert.equal(await card.textContent(),'Old assignment');
+    await tap('#pe-back');
     await destination.selectOption(ref);
     assert.equal(await destination.evaluate(s=>s.validationMessage),'');
     await tap('#pe-save');
@@ -263,12 +289,24 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   assert.ok(await el('#pe-save').isEnabled());
   await tap('#pe-cancel');
   // A change of operation and a copy of an old start both create usable outputs.
-  await el('.pv-block').filter({hasText:'Change starts'}).locator('.pv-open').click();
+  const changed=el('.pv-block').filter({hasText:'Change starts'});
+  await changed.locator('.pv-open').click();
   await button('Edit');
   await tap('.pe-kind-toggle');
   await el('.pe-row [name=kind]').selectOption('register_group');
+  await tap('#pe-another');
+  await next.locator('[name=kind]').selectOption('passage');
+  await tap('#pe-preview');
   await tap('#pe-save');
   await closed();
+  // The follow-up takes its display hint from the edited start, even without a label.
+  await changed.getByRole('button',{name:'Edit',exact:true}).click();
+  await origin.locator('.pe-kind-toggle').click();
+  await origin.locator('[name=kind]').selectOption('thaw');
+  await tap('#pe-preview');
+  assert.deepEqual(await el('.pe-compare').last().locator('.pe-summary strong').allTextContents(),
+    ['Passage · Register group · Date open · planned','Passage · Thaw · Date open · planned']);
+  await tap('#pe-cancel');
   await earlier.getByRole('button',{name:'Duplicate',exact:true}).click();
   await button('Edit in grid');
   await button('Review');
@@ -278,7 +316,7 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   await el('.pv-block').filter({hasText:'Copied starts'}).waitFor();
   await tap('[data-plan-grid]');
   const starts=el('.pg-table tbody tr[data-group^="planned:"]');
-  const registrations=starts.filter({hasText:'Register group · Date open'});
+  const registrations=starts.filter({hasText:/^Register group · Date open/});
   assert.equal(await registrations.count(),2);
   for (const name of ['Change starts','Copied starts']) {
     const row=registrations.filter({hasText:name});

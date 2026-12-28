@@ -1,11 +1,8 @@
 .pe-grid .pe-workspace:has(.pe-live) {display:block;max-height:none}
 .pe-grid .pe-live,.pe-grid .pe-duplicate,.pe-grid .pe-row-header,.pe-grid .pe-kind,.pe-grid .pe-group,
-.pe-grid .pe-destination>.pe-field:first-child,.pe-grid #pe-another,.pe-grid .pe-date-tools .pe-dates-toggle,
+.pe-grid #pe-another,.pe-grid .pe-date-tools .pe-dates-toggle,
 .pg-edit .pe-row:not(.pg-current),.pg-edit .pe-name,.pg-edit .pe-form>.pe-combine,
 .pg-edit .pe-form>.pe-combine+.pe-hint,.pg-review .pe-rows,.pg-review .pe-more {display:none}
-.pe-grid .pe-destination {grid-template-columns:minmax(0,1fr) auto}
-.pe-grid .pe-destination .pe-new {grid-column:1}
-.pe-grid .pe-destination .pe-remove {grid-column:2}
 .pe-grid .pe-form {max-width:780px;margin:auto}
 .pg-edit .pe-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;border:none}
 .pg-edit .pg-current[data-grid-group]::before {content:attr(data-grid-group);font-size:15px;font-weight:600;grid-column:1/-1}

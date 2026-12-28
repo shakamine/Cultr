@@ -68,7 +68,7 @@ plan_thaw <- function(db, op, scheduled=NULL) {
                    vials_before=stock$remaining_vials, vials_after=stock$remaining_vials - op$vials)
     revision <- stock$revision
   }
-  check_label_availability(db,op$label,thaw_id=scheduled)
+  check_label_availability(db,op$label,reserved=planned_label_keys(db,thaw_id=scheduled))
   vessel <- destination_vessel(db,op$vessel_id)
   # Frozen stocks retain the mode at Freeze. The vial and counting volumes
   # never describe the new culture's medium volume.

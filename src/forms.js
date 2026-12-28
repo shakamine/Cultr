@@ -226,7 +226,7 @@ function recordErrorField(form, {field, destination, source}) {
   if (field === 'name') return find('line_name') || find('vessel_name');
   const aliases = {
     additional_pooled_sources:'extra_parents', confluence_pct:'replacement_pct',
-    replacement_passage:'edit_passage', label:'edit_group_label', seed_live_per_unit:'edit_initial',
+    replacement_passage:'edit_passage', label:'edit_group_label',
     treatment:'edit_initial_treatment', vessel_id:'edit_vessel', cell_line_id:'edit_line',
     freeze:'include_freeze', quantity:'harvested'
   };
