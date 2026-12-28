@@ -1,6 +1,6 @@
 # M37 · Feedback and navigation
 
-**6.7.0-dev** · Design decisions and regression checks for feedback, navigation and the compact inventory layout.
+**6.7.0** · Design decisions and regression checks for feedback, navigation and the compact inventory layout.
 
 Keep the next action available throughout every visual transition. Wait for the server to confirm a write before showing success. A user should be able to tell what changed, find the affected item and continue entering records without dismissing a message.
 

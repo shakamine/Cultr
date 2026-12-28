@@ -331,7 +331,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | M34 | Open forms and prepare drafts | 6.6.0-dev includes [M34-1](m34-forms.md) for opening one verified form and [M34-2](m34-drafts.md) for suggested values with review and explicit user approval. |
 | README follow-up | Show everyday recording | 6.6.2-dev adds animated [Highlights](../../README.md#highlights), desktop and phone recording demos and a single expandable gallery for Lineage, Compare, Plans and Ask Cultr. |
 | Deployment follow-up | Reach one logbook through multiple addresses | 6.6.2-dev accepts multiple live URLs for [managed deployments](setup.md#optional-deployment-from-git). Add `--allow-local PORT` for localhost and IPv4 and IPv6 loopback access. |
-| M37 | [Feedback and navigation](m37-feedback.md) | 6.7.0-dev adds save receipts, navigation cues, an optional compact grid and feedback on changed plans. Check phone keyboard and safe-area behavior on a device. |
+| M37 | [Feedback and navigation](m37-feedback.md) | 6.7.0 adds save receipts, navigation cues, an optional compact grid and feedback on changed plans. Check phone keyboard and safe-area behavior on a device. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 

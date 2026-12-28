@@ -4,7 +4,7 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
-## 6.7.0-dev · Feedback and navigation
+## 6.7.0 · Feedback and navigation
 
 - Record forms show progress for slower saves and place validation messages beside the affected field. A lost connection prompts you to check the result before retrying.
 - Saved groups briefly show a check. Use the bottom bar to edit a record, review a batch or open a new group.
