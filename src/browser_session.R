@@ -20,9 +20,7 @@ browser_tickets <- function(db) {
 
 ticket_response <- function(req, settings, issue) {
   if (!identical(req$REQUEST_METHOD, "POST")) return(http_reply(405, headers = list(Allow = "POST")))
-  origin <- req$HTTP_ORIGIN
-  if (!trusted_request(req, settings) || !scalar_text(origin) ||
-      tolower(sub("^https?://", "", origin)) != tolower(req$HTTP_HOST))
+  if (is.null(req$HTTP_ORIGIN) || !trusted_request(req, settings))
     return(http_reply(403, "A same-origin request is required."))
   http_reply(200, json(list(ticket = issue())), "application/json")
 }

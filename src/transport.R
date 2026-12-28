@@ -5,7 +5,7 @@ scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
                                                  na = "null", digits = NA))
 decode <- function(x) jsonlite::parse_json(x, simplifyVector = FALSE)
-cultr_version <- "6.6.1-dev"
+cultr_version <- "6.6.2-dev"
 mcp_version <- "2025-11-25"
 body_limit <- 65536L
 
@@ -13,19 +13,22 @@ authority_settings <- function() {
   port <- Sys.getenv("CULTR_PORT", "4317")
   origins <- strsplit(Sys.getenv("CULTR_ORIGINS",
     paste0("http://", c("127.0.0.1", "localhost"), ":", port, collapse = ",")), ",", fixed = TRUE)[[1]]
-  if (!length(origins) || any(!grepl("^https?://[a-zA-Z0-9.-]+(:[0-9]{1,5})?$", origins)))
+  if (!length(origins) || any(!grepl("^https?://([a-zA-Z0-9.-]+|\\[::1\\])(:[0-9]{1,5})?$", origins)))
     stop("Configure exact HTTP or HTTPS origins without paths.")
   # Browsers omit the scheme's default port from both Host and Origin.
-  origins <- sub("^(http://[^:]+):0*80$", "\\1", origins)
-  origins <- sub("^(https://[^:]+):0*443$", "\\1", origins)
+  origins <- sub("^(http://.+):0*80$", "\\1", origins)
+  origins <- sub("^(https://.+):0*443$", "\\1", origins)
   list(origins = tolower(origins), hosts = tolower(sub("^https?://", "", origins)))
 }
 
 trusted_request <- function(req, settings) {
   host <- req$HTTP_HOST
   origin <- req$HTTP_ORIGIN
-  scalar_text(host) && tolower(host) %in% settings$hosts &&
-    (is.null(origin) || (scalar_text(origin) && tolower(origin) %in% settings$origins))
+  if (!scalar_text(host) || !tolower(host) %in% settings$hosts) return(FALSE)
+  if (is.null(origin)) return(TRUE)
+  # A second allowed address does not authorize cross-origin requests between them.
+  scalar_text(origin) && tolower(origin) %in% settings$origins &&
+    sub("^https?://", "", tolower(origin)) == tolower(host)
 }
 
 http_reply <- function(status, body = "", mime = "text/plain; charset=utf-8", headers = list()) {

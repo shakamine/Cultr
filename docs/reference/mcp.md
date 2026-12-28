@@ -29,7 +29,7 @@ For an existing entry, remove the `enabled_tools` line to allow all tools. The [
 
 ## 3. Verify the connection
 
-`codex mcp list` shows the saved configuration. Start a new Codex session and use `/mcp` to check the connection. With the [demo](../../README.md#demo) loaded, try these prompts.
+`codex mcp list` shows the saved configuration. Start a new Codex session and use `/mcp` to check the connection. With the [demo database](setup.md#demo-database) loaded, try these prompts.
 
 > Use Cultr to list the active groups for HEK999 (Demo). Return just the group labels.
 

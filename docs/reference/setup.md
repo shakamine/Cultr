@@ -6,7 +6,7 @@ The [Docker image](container.md) includes R and its packages. The steps below co
 
 ## R environment
 
-Use R 4.6.x and run the [setup command](../../README.md#setup) from the project root on the machine that runs R. Setup downloads packages from [CRAN](https://cran.r-project.org). Repeat it after changing R or [renv.lock](../../renv.lock).
+Use R 4.6.x. From the [project root](../../README.md#setup) on the computer that runs R, install the packages from [CRAN](https://cran.r-project.org) with `Rscript --vanilla scripts/setup.R`. Repeat this after changing R or [renv.lock](../../renv.lock).
 
 Some pinned versions may need to be compiled from source. Common prerequisites include [Rtools](https://cran.r-project.org/bin/windows/Rtools/) on Windows, [Command Line Tools for Xcode](https://cran.r-project.org/bin/macosx/) on macOS, or a compiler toolchain, GNU make and development headers for libcurl, libuv and zlib on Linux.
 
@@ -48,11 +48,22 @@ If the server runs apps under a shared account, ask the administrator to provisi
 
 If the managed installation runs Cultr 5, [switch the database during maintenance](upgrade.md#managed-shiny-server) before deploying Cultr 6.
 
-For a Linux server using the per-user layout above, [deploy.sh](../../scripts/deploy.sh) transfers the committed revision over SSH. The remote account needs Bash, R, tar, flock, sha256sum, sqlite3 and shiny-server on its path. The acceptance worker also uses a systemd user service. Set the live URL to the full address of the published app, including its path. The installer derives the browser origin from it.
+For a Linux server using the per-user layout above, [deploy.sh](../../scripts/deploy.sh) transfers the committed revision over SSH. The remote account needs a `~/ShinyApps` directory and Bash, R, tar, flock, sha256sum, sqlite3 and shiny-server on its path. The acceptance worker also uses a systemd user service. Supply the full app URL, including its path.
 
 ```sh
 bash scripts/deploy.sh my-server live https://shiny.example.org/users/example/cultr/
 ```
+
+To reach the same logbook by hostname, LAN address and local loopback, list the app URLs and put `--allow-local PORT` last.
+
+```sh
+bash scripts/deploy.sh my-server live \
+  https://shiny.example.org/users/example/cultr/ \
+  http://192.168.1.20:3838/users/example/cultr/ \
+  --allow-local 3838
+```
+
+Each deployment replaces the allowed origins for Shiny and MCP. Cultr uses the scheme, host and port from each URL. The example also allows `http://localhost:3838`, `http://127.0.0.1:3838` and `http://[::1]:3838`. Use the app path on each address. The server or proxy must already listen on the requested addresses and route them to Cultr. Browser preferences and chat history are separate for each origin.
 
 The [installer](../../scripts/install-server.sh) manages the `~/ShinyApps/cultr` link and keeps data and releases under `~/.local/share/cultr`. Check the destination and take a backup before updating an existing installation. For an isolated test worker, follow the [server checks](checks.md#optional-server-checks).
 
@@ -67,6 +78,9 @@ Follow the [OpenAI-compatible API setup guide](openai-compatible-api.md) to conf
 
 ## Demo database
 
-To try Cultr in a separate database, run `Rscript --vanilla scripts/demo.R` from the checkout. Set `CULTR_DB` to the absolute path of the resulting `.local/demo.sqlite` before starting the app. You can pass a new file path to the script. It refuses to overwrite an existing file.
+To try Cultr with fictional records and plans, use a separate database. Both options below use today's date in the configured lab time zone. Dates stay fixed after generation.
 
-The script and [Load demo data](../../README.md#demo) both use today's date in the configured lab time zone. Dates stay fixed after generation. Generate a fresh demo to bring the plans back to the current week.
+- **Create a separate file with R.** Run `Rscript --vanilla scripts/demo.R` from the project root. Set `CULTR_DB` to the absolute path of the resulting `.local/demo.sqlite` before starting Cultr. You can pass a new file path to the script. It refuses to overwrite an existing file.
+- **Load sample data in the app.** This replaces **the entire database for all users**. In a test installation, choose **Options → Backup & restore → Reset current data → Load demo data**. Cultr asks twice for confirmation and verifies a **Before reset** backup before replacing the data.
+
+Try **H11 → History → Reuse in Plans** or **C02 → Compare**. Generate a fresh demo to bring the plans back to the current week.

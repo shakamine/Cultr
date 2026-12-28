@@ -68,7 +68,7 @@ We built Linux AMD64 images under WSL2 for both the checkout and the revised set
 
 The [Help checks](../tests/test_help.R) verified chapter and topic targets, including links in the articles. The [Ask Cultr tool checks](../tests/test_ai_tools.R) retrieved all 50 topics and compared the text after JSON serialization. In local Chrome, [Help](../tests/help.mjs) linked the first steps to Observe and Reuse in Plans and preserved open drafts. The [loopback AI fixture](../tests/ai_acceptance.py) exercised separate text and search tests, consent, fallback and links from answers to Help.
 
-We captured [11 desktop and phone pairs](../README.md#screenshots-on-desktop-and-mobile) in Chrome with a fresh demo, Light theme and the demo operator. The examples include two ready groups and two blank groups, H11 observations reused at days 0, 2 and 4, and a mock reply comparing H11 (65%) with H13 (59%). The capture left the demo records unchanged. A local Markdown preview at 1,180 and 390 pixels loaded all images side by side within each pair. These checks used browser viewports and a mock API.
+For the M27 README, we captured 11 desktop and phone pairs in Chrome with a fresh demo, Light theme and the demo operator. The examples included two ready groups and two blank groups, H11 observations reused at days 0, 2 and 4, and a mock reply comparing H11 (65%) with H13 (59%). The capture left the demo records unchanged. A local Markdown preview at 1,180 and 390 pixels loaded all images side by side within each pair. These checks used browser viewports and a mock API.
 
 ## M26 workflow checks
 

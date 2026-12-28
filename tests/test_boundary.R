@@ -24,6 +24,22 @@ test_live_origins <- function() {
             status("other:443", "http://other:443") == 200L, status("alt:80", "https://alt:80") == 200L,
             status("other", "http://other") == 403L, status("alt", "https://alt") == 403L,
             status("app", "http://app") == 403L, status("lab", "https://app") == 403L)
+
+  Sys.setenv(CULTR_ORIGINS = paste("https://app", "http://192.168.1.20:3838",
+    "http://localhost:3838", "http://127.0.0.1:3838", "http://[::1]:3838", sep = ","))
+  live <- authority_settings()
+  for (host in c("192.168.1.20:3838", "localhost:3838", "127.0.0.1:3838", "[::1]:3838")) {
+    origin <- paste0("http://", host)
+    stopifnot(status(host, origin) == 200L, trusted_request(list(HTTP_HOST = host), live),
+              trusted_socket(list(HTTP_HOST = host, HTTP_ORIGIN = origin), live),
+              !trusted_request(list(HTTP_HOST = host, HTTP_ORIGIN = "https://app"), live))
+  }
+  stopifnot(status("[::1]:3839", "http://[::1]:3839") == 403L,
+            status("[::1]:3838", "http://localhost:3838") == 403L,
+            status("192.168.1.21:3838", "http://192.168.1.21:3838") == 403L)
+  Sys.setenv(CULTR_ORIGINS = "http://[::1]:80,https://[::1]:443")
+  live <- authority_settings()
+  stopifnot(status("[::1]", "http://[::1]") == 200L, status("[::1]", "https://[::1]") == 200L)
 }
 test_live_origins()
 

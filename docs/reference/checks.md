@@ -72,7 +72,7 @@ Set `CULTR_TRACES` to a local directory to capture a failed scenario or `CULTR_S
 
 ### README screenshots
 
-When a featured view changes, refresh its desktop and phone images together in [docs/demo](../demo). Use a fresh [demo database](setup.md#demo-database), Light theme and the demo operator `shakamine`. Check that the captions, example replies and visible values agree with the demo. Use a sample chat for Ask Cultr so no provider connection is needed.
+When a featured view changes, refresh its [README images](../demo) with fictional records and the Light theme. Check both recording animations on desktop and phone layouts. Expand the gallery and open each full screenshot. Check that the labels, captions and sample Ask Cultr reply agree with the displayed records. The [MCP example](mcp.md#compare-growth-across-past-logs) uses a separate [demo database](setup.md#demo-database).
 
 ## Ask Cultr
 
@@ -91,6 +91,8 @@ The mock API checks the group selected from a card or in Observe / Feed, destina
 Use `python3 tests/probe.py` for the isolated connection probe. `python3 tests/branch_acceptance.py` uses the Codex CLI to exercise a browser write, receipt replay and a worker restart.
 
 ## Optional server checks
+
+Run `bash tests/live-origins.sh` locally to check URL and loopback argument handling without SSH.
 
 Use a server you control. Replace `my-server` with the SSH alias for the deployment account and the example URLs with the corresponding browser-facing addresses.
 

@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.6.2-dev · Shiny Server addresses and README
+
+- [Managed deployments](docs/reference/setup.md#optional-deployment-from-git) accept multiple live URLs. Optional `--allow-local PORT` adds HTTP access through localhost, 127.0.0.1 and [::1] on that port.
+- When a request supplies an Origin, its host and port must match the requested address, even if both addresses are allowed.
+- The [README](README.md#highlights) shows desktop and phone recording workflows and separates the R, Shiny Server and Docker setup instructions.
+
 ## 6.6.1-dev · Ask Cultr dates
 
 - Apply a suggested date to an untouched form even when keeping other entries. Ask before replacing a date entered manually, copied from a plan or saved in a record.

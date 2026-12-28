@@ -5,11 +5,10 @@ umask 077
 instance=${1:?Choose live or acceptance}
 case "$instance" in
   live)
-    live_url=${2:?Supply the public HTTP or HTTPS URL of the live Cultr app.}
-    [[ $live_url =~ ^(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?)(/[A-Za-z0-9._~-]+)*/?$ ]] || {
-      echo "Use an HTTP or HTTPS app URL without credentials, query or fragment." >&2; exit 2;
+    origins=$(bash scripts/live-origins.sh "${@:2}") || {
+      echo "Supply one or more HTTP or HTTPS app URLs, optionally followed by --allow-local PORT." >&2
+      exit 2
     }
-    origin=${BASH_REMATCH[1]}
     ;;
   acceptance) port=43839; location=acceptance; idle=12; unit=cultr-acceptance ;;
   *) exit 2 ;;
@@ -36,8 +35,8 @@ fi
 if [[ $instance == live ]]; then
   public="$HOME/ShinyApps/cultr"
   sites="$state/sites"
-  # A redeploy of the same release may change its trusted origin or R library.
-  config=$(printf '%s\n' "$origin" "$lib" | sha256sum | cut -d' ' -f1)
+  # A redeploy of the same release may change its trusted origins or R library.
+  config=$(printf '%s\n' "$origins" "$lib" | sha256sum | cut -d' ' -f1)
   site="$sites/${release##*/}-$config"
   mkdir -p "$sites"
   if [[ -e $public || -L $public ]]; then
@@ -56,7 +55,7 @@ if (normalizePath(dirname(getNamespaceInfo("shiny", "path"))) != normalizePath("
     normalizePath(getNamespaceInfo("shiny", "path")) != normalizePath(file.path("$lib", "shiny")))
   stop("The Shiny worker must use the pinned Cultr library.")
 .libPaths(c("$lib", .libPaths()))
-Sys.setenv(CULTR_DB = "$db", CULTR_ORIGINS = "$origin")
+Sys.setenv(CULTR_DB = "$db", CULTR_ORIGINS = "$origins")
 source("$release/app.R", local = TRUE)\$value
 APP
     mv "$stage" "$site"
@@ -66,7 +65,8 @@ APP
   ln -s "$site" "$tmp_link/cultr"
   mv -Tf "$tmp_link/cultr" "$public"
   rmdir "$tmp_link"
-  echo "Cultr live URL: ${live_url%/}/"
+  echo "Cultr live URL: ${2%/}/"
+  echo "Allowed origins: $origins"
   exit 0
 fi
 mkdir -p "$state"/{logs,bookmarks} "$HOME/.config/systemd/user"

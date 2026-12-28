@@ -10,7 +10,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | --- | --- | --- |
 | M25 | [Review everyday workflows](m25-workflows.md) | Implemented M25-1 and M25-4 for initial setup and contextual controls, then M25-2, M25-5 and M25-7 for Observe / Feed. M25-3 and M25-9 add filtered selection and a direct path to a schedule draft. M25-6 is deferred. M25-8 adds an optional synthetic search test in AI settings. |
 | M26 | Verify the selected workflow improvements | [Local comparison completed](../verification.md#m26-workflow-checks) at desktop and phone widths. Checked cancellation, corrections, plan links and existing 5.x data. Reusing three filtered observations took two actions, down from five. |
-| M27 | Align Help, README and screenshots | [Local checks completed](../verification.md#m27-help-and-readme). The [six highlights](../../README.md#highlights) cover routine entry, desktop and mobile, lineage and growth, planning, AI and deployment. The README includes paired demo views and marks Docker, Ask Cultr and suspension cultures as beta. |
+| M27 | Align Help, README and screenshots | [Local checks completed](../verification.md#m27-help-and-readme). The [six highlights](../../README.md#highlights) cover routine entry, desktop and mobile, lineage and growth, planning, AI and deployment. The README marks Docker, Ask Cultr and suspension cultures as beta. |
 | M28 | Review tests and installation | [Local checks completed](../verification.md#m28-installation-and-test-checks). Verified a fresh R installation, Linux AMD64 builds and independent restore and rollback. Kept all test scenarios, shared routine fixture setup and added targeted runs to the [test commands](checks.md). |
 | M29 | Check publication readiness and run independent reviews | [Pre-release review completed](../verification.md#m29-publication-review) on the 5.x tree. Resolved the review findings and documented the local build policy. |
 | M30 | Prepare the release candidate | [Local checks and independent reviews completed](../verification.md#m30-release-candidate). Coverage includes setup, the [v6.0.0 converter](#observation-simplification), rollback, application workflows and Docker. |
@@ -73,7 +73,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M12-5c | [Export optional fields](specification-v0.1.md#m12-5c-export-optional-fields) start collapsed with a summary of selected names. | Check defaults, none and all six fields on a narrow screen. Verify that selections survive Preview and reopening Export from either History or Compare, and that the summary agrees with the preview and download. |
 | M12-6 | Updated Help, tooltips and the local browser checks for the revised workflows. | Run the [isolated scenarios](checks.md#browser-checks) against synthetic data. Verify new database creation, backup, recovery and links between records and schedules. |
 
-**Local M12 status, December 13, 2026.** A single [schema](../../src/schema.sql) defines the fresh database format. Opening a database or restoring a backup requires the current format. Use the [display demo](../../README.md#demo) for fictional examples. Use [M12](specification-v0.1.md#m12-simplification-and-refinement) for current entry and planning behavior. Earlier milestones below record the evolution of the app. The shared installation was outside this verification run.
+**Local M12 status, December 13, 2026.** A single [schema](../../src/schema.sql) defines the fresh database format. Opening a database or restoring a backup requires the current format. Use the [demo database](setup.md#demo-database) for fictional examples. Use [M12](specification-v0.1.md#m12-simplification-and-refinement) for current entry and planning behavior. Earlier milestones below record the evolution of the app. The shared installation was outside this verification run.
 
 The [verification record](../verification.md) summarizes local checks. Validate each hosted setup separately with a disposable database.
 
@@ -295,7 +295,7 @@ The [M29 review](../verification.md#m29-publication-review), [M30 checks](../ver
 
 | Stage | Version | Implemented behavior |
 | --- | --- | --- |
-| M31 | 6.0.2 | Current cultures starts grouped by lineage and respects saved choices. Small grids fit without nested scrolling. The logo keeps its color on hover. The [README](../../README.md#screenshots-on-desktop-and-mobile) includes refreshed desktop and phone examples. |
+| M31 | 6.0.2 | Current cultures starts grouped by lineage and respects saved choices. Small grids fit without nested scrolling. The logo keeps its color on hover. The [README](../../README.md#highlights) includes desktop and phone examples. |
 | M32 | 6.1.0 | [Ask Cultr](ask-cultr.md#m14-4--conversation-and-navigation) stays available in record and schedule forms. Switching views preserves drafts on desktop and phone. |
 | M33 | 6.2.0 | [Form attachments](ask-cultr.md#form-attachments) let Ask Cultr guide data entry. New questions include unsaved fields by default. Users can inspect or omit the attachment and add notes, reasons and operator names for one question. |
 | AI settings | 6.3.0 | [Model settings](openai-compatible-api.md#3-add-and-test-a-model) include reasoning effort and a shared question timeout. Chat shows response times. Optional logs capture timings and available token counts. |
@@ -329,7 +329,8 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | --- | --- | --- |
 | M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and [schedule changes](m36-planning.md#managing-saved-plans). Check phone keyboard and safe-area behavior on a device before release. |
 | M34 | Open forms and prepare drafts | 6.6.0-dev includes [M34-1](m34-forms.md) for opening one verified form and [M34-2](m34-drafts.md) for suggested values with review and explicit user approval. |
-| README follow-up | Show everyday recording after the release | Try short, vertically stacked desktop and iPhone-sized demos with the default lineage grouping. Illustrate the six Highlights in flat panels, optionally animating one icon at a time. Keep secondary examples concise and open the full gallery in one click. |
+| README follow-up | Show everyday recording | 6.6.2-dev adds animated [Highlights](../../README.md#highlights), desktop and phone recording demos and a single expandable gallery for Lineage, Compare, Plans and Ask Cultr. |
+| Deployment follow-up | Reach one logbook through multiple addresses | 6.6.2-dev accepts multiple live URLs for [managed deployments](setup.md#optional-deployment-from-git). Add `--allow-local PORT` for localhost and IPv4 and IPv6 loopback access. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 
