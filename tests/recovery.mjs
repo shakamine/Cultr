@@ -3,10 +3,14 @@ import {runBrowser} from './browser_session.mjs';
 
 await runBrowser(process.argv[2],'recovery', async ({page,tap,openGroup}) => {
   // Use a live worker. Drop just the WebSocket, as when a suspended tab wakes.
-  let socket;
+  let socket, holdSave=false, submissions=0;
   await page.routeWebSocket('**/*', route => {
     socket = route;
-    route.connectToServer();
+    const server = route.connectToServer();
+    route.onMessage(message=>{
+      if (holdSave && String(message).includes('"quick_save"')) submissions++;
+      else server.send(message);
+    });
   });
   const inventory = page.locator('#current_table [data-culture-id]').first();
   const notice = page.locator('#connection-notice');
@@ -137,5 +141,31 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap,openGroup}) => {
   await page.locator('#details [data-history-id="'+id+'"]').waitFor();
   assert.equal(await page.locator('.history-select:checked').count(),0);
   await expectProtected();
-  console.log('PASS: recover once after Shiny stops retrying, protect drafts and offscreen plan and history selections.');
+  // Hold the request so no success can arrive before the connection drops.
+  await freshPage();
+  await tap('#current_table [data-quick-action=feed]');
+  const save=page.locator('#save_record');
+  await save.waitFor();
+  await page.locator('#medium').fill('Keep this medium');
+  holdSave=true;
+  const width=(await save.boundingBox()).width;
+  await save.evaluate(button=>{button.click();button.click();});
+  await page.locator('#save_record[data-wait="Saving…"]').waitFor();
+  await page.locator('#save_record[data-wait="Still saving…"]').waitFor();
+  assert.equal((await save.boundingBox()).width,width);
+  assert.equal(submissions,1);
+  await page.evaluate(()=>Shiny.shinyapp.dispatchMessage(JSON.stringify({
+    custom:{'cultr-save-finished':{token:'previous-form',message:'Stale error'}}
+  })));
+  assert.equal(await save.getAttribute('aria-busy'),'true');
+  assert.ok(await save.evaluate(el=>el.closest('.modal-content').inert));
+  assert.equal(await page.locator('#record-error').count(),0);
+  await close();
+  await notice.filter({hasText:'Save result unknown'}).waitFor();
+  assert.equal(await page.locator('.saved-notice').count(),0);
+  await save.waitFor();
+  assert.ok(await save.evaluate(el=>!el.closest('[inert]')));
+  assert.equal(await page.locator('#medium').inputValue(),'Keep this medium');
+  assert.equal(submissions,1);
+  console.log('PASS: recovery, protected drafts and selections, and a single pending save with a lost connection.');
 });

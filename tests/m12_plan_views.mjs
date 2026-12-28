@@ -337,6 +337,36 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await tap(picker);
   await page.keyboard.press('Escape');
   assert.equal(await find('#pv-filter-panel').isVisible(),false);
+  // Project both delivery orders without writing the synthetic IDs to the worker.
+  await page.evaluate(()=>$(document).on('shiny:inputchanged',event=>{
+    if (event.name==='plan_request') event.preventDefault();
+  }));
+  const dispatch=custom=>page.evaluate(value=>Shiny.shinyapp.dispatchMessage(JSON.stringify({custom:value})),custom);
+  const reply=version=>dispatch({'cultr-plan-result':{ok:true,version,result:{}}});
+  const snapshot=(version,status)=>dispatch({'cultr-plans':{...base,version,
+    items:[item('delivery',{kind:'task',revision:version,status})]}});
+  await page.setViewportSize({width:1280,height:850});
+  await snapshot(1,'pending');
+  await find('[data-plan-status=completed]').uncheck();
+  const check='[data-plan-task=delivery]';
+  await tap(check);
+  await reply(2);
+  assert.equal(await find('[data-cue=plan]').count(),0);
+  await snapshot(2,'completed');
+  assert.ok(await find(check).isHidden());
+  await press('#plan_notice','View');
+  assert.ok(await find(check).isChecked());
+  assert.ok(await find(card('delivery')+'[data-cue=plan]').isVisible());
+  await tap(check);
+  await snapshot(3,'pending');
+  assert.equal(await find('[data-cue=plan]').count(),0);
+  await reply(3);
+  assert.ok(await find(card('delivery')+'[data-cue=plan]').isVisible());
+  await tap(check);
+  await dispatch({'cultr-plan-result':{ok:false,error:'Reopen the item.'}});
+  assert.equal(await find('[data-cue=plan]').count(),0);
+  assert.ok(!await find(check).isChecked());
+  await press('#plan_notice','Dismiss');
   assert.deepEqual(errors,[]);
   console.log('PASS: Calendar and List, aligned columns, clipped notes, grouping, filters, selections, print scope and keyboard actions.');
 });

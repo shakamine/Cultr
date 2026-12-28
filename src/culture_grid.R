@@ -3,8 +3,9 @@ culture_icon <- function(name, inline=FALSE) {
   path <- switch(name,
     operator = "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
     note = "M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5",
-    list = "M4 5h1m4 0h11M4 12h1m4 0h11M4 19h1m4 0h11",
-    grid = "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    list = "M3 5h18M3 12h18M3 19h18",
+    grid = "M2 3h20v7H2zM2 14h20v7H2zM9 3v7m0 4v7",
+    compact = "M2.5 2.5h19v19h-19zM2.5 9h19M10 9v12.5M14 2.5V9",
     filter = "M3 4h18l-7 8v6l-4 2v-8Z",
     up = "M5 4h14M12 21V8m-6 6 6-6 6 6",
     down = "M5 20h14M12 3v13m-6-6 6 6 6-6",
@@ -58,8 +59,8 @@ short_passage <- function(r) paste0("P",r$passage %||% "?")
 
 culture_view_control <- function() {
   div(id="culture_view",role="group",`aria-label`="Culture layout",
-    lapply(c("list","grid"),function(mode) {
-      label <- if (mode=="list") "List view" else "Grid view"
+    lapply(c("list","grid","compact"),function(mode) {
+      label <- switch(mode,list="List view",grid="Grid view",compact="Compact grid")
       tags$button(type="button",title=label,`aria-label`=label,`data-view`=mode,
         `aria-pressed`=if (mode=="grid") "true" else "false",culture_icon(mode))
     }))
@@ -315,15 +316,19 @@ lineage_sections <- function(rows,zone,groups,origin_id) {
     if (length(origins)>1L) origins <- origins[label_order(vapply(origins,`[[`,"","display"))]
     heading <- tags$h3(class="inventory-lineage",culture_icon("lineage"),
       if (length(origins)>1L) "Pooled",lapply(origins,origin_button))
-    list(heading=heading,indices=indices)
+    list(heading=heading,indices=indices,pooled=length(origins)>1L)
   })
 }
 
-culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=NULL) {
+culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=NULL,compact=FALSE) {
   if (grid) {
     grids <- if (is.null(sections)) culture_grid(rows,selected_id,zone) else
-      lapply(sections,function(s) tags$section(s$heading,culture_grid(rows[s$indices],selected_id,zone)))
-    return(div(class=if (length(rows)<=4L) "small-grid",grids))
+      lapply(sections,function(s) tags$section(
+        class=if (s$pooled) "pooled",
+        style=if (compact) paste0("--size:",length(s$indices)),
+        s$heading,culture_grid(rows[s$indices],selected_id,zone)))
+    classes <- c(if (length(rows)<=4L) "small-grid",if (compact) "compact-grid")
+    return(div(class=paste(classes,collapse=" "),grids))
   }
   group_cell <- function(r) {
     tags$td(tags$button(type="button",class="group-link",`data-culture-id`=r$id,r$label),

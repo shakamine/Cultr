@@ -89,8 +89,9 @@ plan_performed_record <- function(db,a,zone) {
 mount_plans <- function(input,session,db,zone,version,plan_revision,start_record) {
   observe({
     version()
-    plan_revision()
+    revision <- plan_revision()
     data <- DBI::dbWithTransaction(db,plan_snapshot(db,zone))
+    data$version <- revision
     session$sendCustomMessage("cultr-plans",data)
   })
   # A minute change only needs the lab clock, independent of the ledger size.
@@ -129,7 +130,8 @@ mount_plans <- function(input,session,db,zone,version,plan_revision,start_record
         message("Plan request failed: ",conditionMessage(e))
         list(ok=FALSE,error="Could not process this change. Check the item and try again.")
       })
-    plan_revision(plan_version(db))
+    reply$version <- plan_version(db)
+    plan_revision(reply$version)
     session$sendCustomMessage("cultr-plan-result",reply)
   })
 }

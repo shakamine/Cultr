@@ -1,0 +1,76 @@
+/* Keep workspace notices out of foreground controls without losing their state. */
+body.ask-full #shiny-notification-panel,
+body:is(.ask-full, .backup-active) :is(#save_bar, #plan_notice),
+body:has(#shiny-modal, dialog[open], .card-menu:not([hidden]),
+         .display-options[open], .more-actions[open], .pv-more[open]) :is(#save_bar, #plan_notice) {
+  display: none;
+}
+
+/* Keep the original label in the layout while progress text is visible. */
+.modal-footer .btn[aria-busy=true] { cursor: wait; opacity: .8; }
+.modal-footer .btn[data-wait] { position: relative; color: transparent; }
+.modal-footer .btn[data-wait]::after {
+  content: attr(data-wait); position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 12px; line-height: 1.1; white-space: normal; color: white;
+}
+.modal-footer .btn.btn-warning[data-wait]::after { color: #392900; }
+.modal-footer .btn.btn-default:not(.btn-primary,.btn-warning)[data-wait]::after { color: var(--ink); }
+.record-form #record-error { margin-top: 5px; padding: 6px 9px; font-size: 13px; grid-column: 1/-1; }
+
+:is(.workspace-nav,.group-tabs) button[aria-current] { position: relative; }
+:is(.workspace-nav,.group-tabs) button[aria-current]::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px;
+  transform-origin: left; background: currentColor; pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .modal-content:has(.record-form) { animation: cultr-dialog 200ms ease-out; }
+}
+@keyframes cultr-dialog { from { opacity: .55; transform: translateY(5px); } }
+
+@keyframes cultr-mark {
+  0%, 55% { background-color: var(--selected); outline-color: var(--ring); }
+  100% { outline-color: transparent; }
+}
+[data-cue] { outline: 2px solid transparent; outline-offset: -2px; animation: cultr-mark var(--cue-duration) ease-out; }
+[data-cue=step] { animation-name: cultr-step; }
+@keyframes cultr-step { from { outline-color: var(--teal); } }
+[data-cue=saved] span.card-passage { position: relative; }
+[data-cue=saved] span.card-passage::after {
+  content: ""; position: absolute; inset: -1px; border-radius: 6px; background: var(--accent);
+  animation: cultr-check-bg var(--cue-duration) both;
+}
+[data-cue=saved] span.card-passage::before {
+  content: ""; position: absolute; top: 22%; left: 39%; width: 6px; height: 10px;
+  border: solid white; border-width: 0 2px 2px 0; z-index: 1; transform: rotate(45deg);
+  animation: cultr-check var(--cue-duration) both;
+}
+@keyframes cultr-check-bg { 0%,55% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes cultr-check {
+  0% { clip-path: inset(100% 100% 0 0); }
+  17%,55% { clip-path: inset(0); opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-cue] { animation: none; outline-color: var(--ring); }
+  [data-cue=saved] span.card-passage::before, [data-cue=saved] span.card-passage::after { animation: none; }
+}
+
+/* Only an explicit disclosure animates. Restoring a different draft is immediate. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    details.folding::details-content, .quick-feed-fields.folding {
+      interpolate-size: allow-keywords; overflow: clip; block-size: auto;
+      transition: block-size 280ms ease-out, opacity 280ms, content-visibility 280ms allow-discrete,
+                  display 280ms allow-discrete;
+    }
+    details.folding:not([open])::details-content, .quick-feed-fields.folding[hidden] {
+      block-size: 0; opacity: 0; transition-duration: 200ms; pointer-events: none;
+    }
+    @starting-style { .quick-feed-fields.folding { block-size: 0; opacity: 0; } }
+  }
+}
+@media (max-height: 700px) {
+  .modal-content:has(.record-form) > :is(.modal-header,.modal-footer) { padding-block: 6px; }
+  .modal-content .record-form { row-gap: 7px; }
+  .modal-content:has(.record-form) > .modal-body { padding-block: 8px; }
+}

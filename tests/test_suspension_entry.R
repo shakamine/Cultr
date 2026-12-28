@@ -51,6 +51,12 @@ test_suspension_entry <- function() {
             row()$volume_per_vessel_ml==3.5,row(adherent)$last_confluence_pct==36)
   notice <- as.character(saved_notice_ui(saved_entries(db,c(result[[2]]$event_id,obs)),zone))
   stopifnot(grepl("live cells/mL",notice),grepl("Feed",notice))
+  # A single date on the bar would misrepresent a batch spanning two days.
+  batch <- saved_entries(db,c(result[[1]]$event_id,obs))
+  batch[[1]]$occurred_at <- as.character(as.Date(day)-1L)
+  receipt <- as.character(saved_notice_ui(batch,zone))
+  stopifnot(grepl("2 dates",receipt),grepl("Saved 2 groups",receipt),
+            grepl(batch[[1]]$occurred_at,receipt),grepl(day,receipt))
 
   # The observed group's historical quantity still applies after a split.
   child <- save("split_group",group_id=suspension,occurred_at=day,

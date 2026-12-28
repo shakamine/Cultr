@@ -87,6 +87,11 @@ test_group_records <- function() {
   result <- commit(d,key=id)
   primary <- event(result$event_id)
   extra <- event(result$observation_event_id)
+  receipt <- function(pair) {
+    ids <- c(pair$event_id,pair$observation_event_id)
+    gsub("[[:space:]]+"," ",as.character(saved_notice_ui(saved_entries(db,ids),zone)))
+  }
+  stopifnot(grepl("0% + Feed",receipt(result),fixed=TRUE))
   stopifnot(identical(commit(d,key=id),result),length(entries())==length(before)+2L,
             primary$kind=="feed",primary$note=="Primary only",is.null(extra$note),
             extra$kind=="observe",extra$confluence_pct==0,extra$occurred_at==timed,
@@ -119,6 +124,7 @@ test_group_records <- function() {
   reject(commit(d,stale))
   stopifnot(identical(before,entries()),plan_item(db,treatment)$status=="pending")
   result <- commit(d,choices())
+  stopifnot(grepl("45% + Treat",receipt(result),fixed=TRUE))
   stopifnot(plan_item(db,treatment)$event_id==result$event_id,
     plan_item(db,scheduled)$event_id==result$observation_event_id,
     event(result$event_id)$note=="Treatment only",is.null(event(result$observation_event_id)$note),

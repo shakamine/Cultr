@@ -164,6 +164,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await click('save_record');
   await find('#record-error').filter({hasText:/G02/}).waitFor();
   assert.equal(await find('.quick-nav strong').innerText(),'G02');
+  assert.equal(await find('#save_record').getAttribute('aria-busy'),null);
+  assert.ok(await quick.evaluate(el=>!el.closest('[inert]')));
   await change('#performed_day input','2026-12-08');
   await click('quick_next');
   assert.equal(await number.inputValue(),'46.7');
@@ -221,8 +223,9 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   }));
   const initialDay = await day.inputValue();
   await tap('#performed_mode summary');
-  assert.ok(await find('#performed_clock').isVisible());
+  await find('#performed_clock').waitFor();
   await tap('#performed_mode summary');
+  await find('#performed_clock').waitFor({state:'hidden'});
   assert.equal(await day.inputValue(),initialDay);
   // Switching to Feed alone leaves the observation plan pending.
   const planned = find('#quick_observe_link');
@@ -309,6 +312,21 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   assert.equal(await started.innerText(),await started.getAttribute('datetime'));
   await back();
   await card('G01').getByText('+1',{exact:true}).waitFor();
+  // Only the passage number gets a check. The ongoing treatment count stays readable.
+  for (const layout of ['list','grid']) {
+    await tap('#culture_view [data-view='+layout+']');
+    const group = find(layout==='list'?'#current_table tr':'#current_table article')
+      .filter({has:find('.treatment-more')});
+    await group.locator('[data-quick-action=observe]').click();
+    await change('.confluence-number',layout==='list'?'41':'43');
+    await save();
+    await group.and(find('[data-cue=saved]')).waitFor();
+    assert.deepEqual(await group.evaluate(row=>{
+      const overlay = row.querySelector('.treatment-more');
+      return [getComputedStyle(row.querySelector('span.card-passage'),'::before').animationName,
+        getComputedStyle(overlay,'::before').content,getComputedStyle(overlay,'::after').content];
+    }),['cultr-check','none','none']);
+  }
   await openGroup('G01');
   await click('action_end_treatment');
   await find('#treatment_ids input').first().check();

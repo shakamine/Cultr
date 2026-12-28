@@ -17,7 +17,12 @@ saved_owners <- function(entries) {
   stats::setNames(vapply(entries,`[[`,"","group_id"),vapply(entries,`[[`,"","id"))
 }
 
-saved_groups_ui <- function(entries,zone,batch=FALSE) {
+saved_edit <- function(e) {
+  tags$button(type="button",class="group-link",`data-saved-edit`=e$id,
+              `aria-label`=paste("Edit",history_operation(e),"for",e$label),"Edit")
+}
+
+saved_groups_ui <- function(entries,zone) {
   ids <- vapply(entries,`[[`,"","group_id")
   groups <- unique(ids)
   entry <- function(e,show_time) {
@@ -33,8 +38,7 @@ saved_groups_ui <- function(entries,zone,batch=FALSE) {
       div(class="saved-row",
         tags$span(kind,if (!is.null(detail)) tagList(" · ",detail),
           if (show_time) tags$time(class="text-nowrap",datetime=e$occurred_at,local_time(e$occurred_at,zone))),
-        tags$button(type="button",class="group-link",`data-saved-edit`=e$id,
-                    `aria-label`=paste("Edit",kind,"for",e$label),"Edit")),
+        saved_edit(e)),
       lapply(children,function(child) div(class="saved-row",
         tags$span(paste(child$label,"×",child$quantity)),
         tags$button(type="button",class="group-link",`data-saved-view`=child$group_id,
@@ -46,23 +50,44 @@ saved_groups_ui <- function(entries,zone,batch=FALSE) {
     # A correction can move a companion observation to another date.
     shared_time <- length(unique(vapply(rows,`[[`,"","occurred_at")))==1L
     div(class="saved-group",
-      tags$header(tags$strong(if (!batch && length(groups)==1L) "Saved · ",first$label),
+      tags$header(tags$strong(first$label),
         if (shared_time) tags$time(datetime=first$occurred_at,local_time(first$occurred_at,zone))),
       lapply(rows,entry,show_time=!shared_time))
   })
 }
 
 saved_notice_ui <- function(entries,zone) {
-  items <- saved_groups_ui(entries,zone)
-  div(class="saved-notice",role="status",
-      tags$button(class="dismiss-saved",type="button",`aria-label`="Dismiss saved records","×"),
-      if (length(items)==1L) items else tags$details(
-        tags$summary(paste("Saved",length(items),"groups · Review and edit")),items))
+  e <- entries[[1L]]
+  count <- length(unique(saved_owners(entries)))
+  children <- e$details$children
+  review <- length(entries)>1L || length(children)>1L
+  days <- unique(vapply(entries,function(entry) local_day(entry$occurred_at,zone),""))
+  dated <- length(days)>1L || days[[1]]!=format(Sys.time(),"%Y-%m-%d",tz=zone)
+  kinds <- vapply(entries,`[[`,"","kind")
+  label <- if (count>1L) paste("Saved",count,"groups") else paste("Saved ·",e$label)
+  detail <- if (count==1L) {
+    if ("observe" %in% kinds) {
+      obs <- entries[[match("observe",kinds)]]
+      main <- setdiff(kinds,"observe")
+      tagList(observation_reading(obs$confluence_pct,obs$live_cells_ml),
+              if (length(main)) paste0(" + ",history_kind(main[[1L]])))
+    } else if (!is.null(e$details$changes$rename)) {
+      if (e$kind=="passage") passage_rename_summary(e$details$changes) else rename_summary(e$details$changes$rename)
+    } else if (length(children)) paste("→",paste(vapply(children,`[[`,"","label"),collapse=", "))
+    else history_operation(e)
+  }
+  div(class="saved-notice",role="status",`data-seconds`=if (review || dated) 10 else 6,
+    if (dated) tags$span(class="saved-day",if (length(days)>1L) paste(length(days),"dates") else days[[1]]),
+    tags$span(class="saved-title",label,if (!is.null(detail)) tagList(" · ",detail)),
+    if (review) tags$details(tags$summary("Review"),div(class="saved-expanded",saved_groups_ui(entries,zone)))
+    else tagList(saved_edit(e),if (length(children)) tags$button(type="button",class="group-link",
+      `data-saved-view`=children[[1]]$group_id,`aria-label`=paste("View culture",children[[1]]$label),"View")),
+    tags$button(class="dismiss-saved",type="button",`aria-label`="Dismiss saved records","×"))
 }
 
 last_batch_dialog <- function(entries,zone,voided) {
   showModal(modalDialog(title="Last batch",
     if (voided) p(paste(voided,ngettext(voided,"voided record omitted.","voided records omitted."))),
-    div(class="saved-batch",saved_groups_ui(entries,zone,batch=TRUE)),
+    div(class="saved-batch",saved_groups_ui(entries,zone)),
     fade=FALSE,footer=modalButton("Close")))
 }

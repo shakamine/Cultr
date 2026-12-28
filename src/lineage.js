@@ -118,10 +118,14 @@ $(function () {
     }
   }).observe(rail,{childList:true});
 
-  let pending;
+  let pending, lastTab;
+  const feedback = window.cultrFeedback;
   Shiny.addCustomMessageHandler('cultr-lineage-nav', ({to,id,tab}) => {
     cancelAnimationFrame(pending);
-    if (to === 'plans') return window.cultrShowPlans();
+    if (to === 'plans') {
+      lastTab=null;
+      return window.cultrShowPlans();
+    }
     const target = tab ? '#group_' + to + '[aria-current]' : {
       inventory:'#inventory_page h1',
       reference:'#reference_page h1',
@@ -142,7 +146,13 @@ $(function () {
         table.scrollTop = tableTop;
         window.scrollTo(0,listTop);
         const chosen = table.querySelector('.chosen [data-culture-id]');
-        if (chosen) return chosen.focus({preventScroll:true});
+        if (chosen) chosen.focus({preventScroll:true});
+        if (lastTab) {
+          feedback.enter(inventory,340,-20);
+          feedback.mark(chosen?.closest('article,tr'));
+        }
+        lastTab=null;
+        if (chosen) return;
       } else if (to === 'row') el.scrollIntoView({block:'nearest'});
       else if (tab) {
         // Leave the selected tab and its content in view on a short screen.
@@ -152,6 +162,17 @@ $(function () {
       else window.scrollTo(0,0);
       if (el.tagName === 'H1') el.tabIndex = -1;
       el.focus({preventScroll:true});
+      if (tab && lastTab!==to) {
+        feedback.underline(document.getElementById('group_'+lastTab),el);
+        feedback.enter(document.getElementById(to+'_page'));
+      } else if (!tab && id && to!=='row') {
+        const details = document.getElementById('details');
+        if (lastTab) {
+          feedback.enter(details,280);
+          feedback.mark(el.closest('.detail'));
+        } else feedback.enter(details,340,20);
+      }
+      if (to!=='row') lastTab=id ? to : null;
     }
     pending = requestAnimationFrame(focusTarget);
   });

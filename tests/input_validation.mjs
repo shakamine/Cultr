@@ -119,7 +119,8 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await page.keyboard.type('0');
   assert.equal(await pct.inputValue(),'0');
   await tap('.optional-time summary');
-  assert.ok(await clock.isHidden());
+  assert.equal(await modal.locator('.optional-time').evaluate(el=>el.open),false);
+  await clock.waitFor({state:'hidden'});
   await click('save_record');
   await modal.waitFor({state:'detached'});
   const corrected = observation.filter({has:page.locator('.history-time[datetime="2026-12-08"]')});

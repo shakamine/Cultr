@@ -2,7 +2,7 @@
 // Let normal reconnection finish first. Never replay inputs or poll a live tab.
 (() => {
   const key = 'cultr.reloaded.' + location.pathname;
-  let disconnected = false, checking = false, timer;
+  let disconnected = false, checking = false, timer, uncertain = false;
   const overlay = () => document.getElementById('shiny-disconnected-overlay');
   const retrying = () => document.getElementById('shiny-reconnect-text');
   const retries = new MutationObserver(() => {
@@ -38,8 +38,10 @@
   }
   async function recover() {
     if (!ready() || checking) return;
-    if (unfinished()) {
-      explain('Disconnected. Keep a copy of any unsaved work before reloading. Check History or Plans before saving again.');
+    if (uncertain || unfinished()) {
+      explain(uncertain
+        ? 'Disconnected. Save result unknown. Keep a copy of your entries. Check History or Plans before saving again.'
+        : 'Disconnected. Keep a copy of any unsaved work before reloading. Check History or Plans before saving again.');
       return;
     }
     checking = true;
@@ -70,9 +72,11 @@
   }
   $(document).on('shiny:connected',() => {
     disconnected = false;
+    uncertain = false;
     wake();
     document.getElementById('connection-notice')?.remove();
   }).on('shiny:disconnected',() => {
+    uncertain = !!document.querySelector('.modal-footer [aria-busy=true], #plan_dialog[aria-busy=true]');
     disconnected = !!document.querySelector('#current_table > *');
     wake();
   });

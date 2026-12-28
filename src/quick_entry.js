@@ -9,6 +9,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const prev = find('#quick_prev'), next = find('#quick_next');
   const date = find('#performed_day input'), time = find('#performed_mode');
   const slider = this, feed = find('#quick_feed'), details = find('.quick-details');
+  feed.addEventListener('input',()=>foldSection(find('.quick-feed-fields')));
   const number = find('.confluence-number'), keepNote = find('#keep_note');
   const live = find('#live_cells_ml'), volume = find('#volume_per_vessel_ml'), viability = find('#viability_pct');
   const counts = window.cultrCounts;
@@ -224,6 +225,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
 
   function show(i) {
     form.switchingTab = true;
+    form.querySelectorAll('.folding').forEach(el=>el.classList.remove('folding'));
     pos = i;
     const g = groups[i], d = drafts[i];
     form.dataset.groupId = g.id;
@@ -271,6 +273,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     if (field) {showInvalidField(field);return;}
     capture();
     show(i);
+    if (prev) window.cultrFeedback.mark(tabs[i],'step');
   }
   if (prev) {
     prev.onclick = () => move(pos-1);
@@ -335,13 +338,12 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     const index = groups.findIndex(g=>g.id===id);
     if (index>=0) move(index);
   };
-  form.addEventListener('quick-result',event => {
+  form.finishQuick = ({id,message,field}) => {
     saving = false;
     modal.inert = false;
-    const {id,message,field} = event.detail;
     if (message) problemAt(groups.findIndex(g => g.id===id),message,field);
     update();
-  });
+  };
   save.onclick = () => {
     if (saving) return;
     capture();
@@ -397,12 +399,4 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   });
   $(form).on('click','.confluence-clear,.confluence-slider',update);
   show(start);
-});
-
-$(function () {
-  Shiny.addCustomMessageHandler('quick-result',message => {
-    const form = document.querySelector('.quick-entry');
-    if (form && form.dataset.formToken === message.token)
-      form.dispatchEvent(new CustomEvent('quick-result',{detail:message}));
-  });
 });

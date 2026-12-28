@@ -11,7 +11,7 @@
   background: #ffd884; color: #612e14; border-radius: 50%; font: bold 13px/17px Arial,sans-serif;
   text-align: center; height: 17px; width: 17px;
 }
-body.backup-active :is(#culture_workspace, #plans_view, #plan_notice),
+body.backup-active :is(#culture_workspace, #plans_view),
 #backup_page[hidden], #backup_page [hidden], #backup_warning[hidden] { display: none !important; }
 #backup_page { max-width: 1120px; margin: 2px auto; }
 #backup_page[aria-busy=true] { cursor: progress; }

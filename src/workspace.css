@@ -14,7 +14,7 @@
   background: transparent; color: var(--muted); border: none; padding: 6px 15px; font-weight: 600;
 }
 .group-tabs button:hover { background: var(--tint); color: var(--teal); }
-.group-tabs button[aria-current] { color: var(--teal); box-shadow: inset 0 -3px var(--teal); }
+.group-tabs button[aria-current] { color: var(--teal); }
 .group-tabs .operation-icon { margin: 0; }
 #history_page, #lineage_page, #compare_page > .toolbar {
   background: var(--surface); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 9px 9px;

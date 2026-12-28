@@ -292,15 +292,14 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     'phone keeps the new tab in focus with room for its content');
   await back();
   await until('document.activeElement.dataset.cultureId === '+JSON.stringify(g04),'back to selected card');
+  // With four cards the page itself scrolls. Return to the toolbar, leaving
+  // G04 off screen. Switching layouts must not jump back down to it.
+  await evaluate('window.scrollTo(0,0)');
   for (const mode of ['list','grid']) {
     await view(mode);
-    await until(`(() => {
-      const panel = document.getElementById('current_table');
-      const row = panel.querySelector('.chosen [data-culture-id="${g04}"]')?.getBoundingClientRect();
-      const viewport = panel.getBoundingClientRect();
-      return row && row.top >= viewport.top && row.bottom <= viewport.bottom;
-    })()`, 'selected label within ' + mode + ' scroll area');
+    await until(selected(g04),'same selected group after '+mode);
     if (mode === 'list') {
+      assert.equal(await page.locator('#current_table').evaluate(el=>el.scrollTop),0);
       await checkCardMenu('G02',['Regroup','End']);
       const panel = page.locator('#current_table');
       const pick = async id => {
@@ -315,6 +314,8 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
       };
       await pick(g02);
       await pick(g04);
+    } else {
+      await until(visible(cards+'.chosen[data-cue=target]'),'accent the previously visible row');
     }
   }
   assert.ok(await page.locator('#search').isHidden());

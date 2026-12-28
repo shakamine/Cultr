@@ -29,7 +29,6 @@ window.cultrPlanViews = function (root, api) {
   const planKey = item => item.plan_id ?? null;
 
   let data, allItems, items, start, dragged, selecting = false, from, to, todayOnly = false;
-  let savedIds;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
   window.cultrPlanViews.hasSelection = () => selected.size > 0;
@@ -605,11 +604,6 @@ window.cultrPlanViews = function (root, api) {
   }
   function paint() {
     if (!data) return;
-    // The save receipt can arrive before the snapshot. Dates sort first, then unscheduled items.
-    if (root.hidden) savedIds=null;
-    const saved=savedIds && allItems.find(i=>savedIds.has(i.id));
-    if (saved?.day) start=weekStart(saved.day);
-    if (saved && !matchesFilters(saved)) clearFilters();
     const focused = document.activeElement;
     const key = root.contains(focused) ? Object.keys(focused.dataset).find(k=>k.startsWith('plan')) : null;
     const scroll = Array.from(root.querySelectorAll('.pv-choices'),list=>list.scrollTop);
@@ -626,18 +620,44 @@ window.cultrPlanViews = function (root, api) {
     }
     root.replaceChildren(fragment);
     root.querySelectorAll('.pv-choices').forEach((list,n)=>{list.scrollTop=scroll[n] || 0;});
-    if (saved) {
-      savedIds=null;
-      const target=root.querySelector('[data-plan-open="'+saved.id+'"]');
-      target?.focus({preventScroll:true});
-      target?.scrollIntoView({block:'center'});
-    } else if (key) {
+    if (key) {
       const match = Array.from(root.querySelectorAll('button,input')).find(b=>b.dataset[key]===focused.dataset[key]);
       if (match) match.focus({preventScroll:true});
     }
   }
+  // An explicit View may reveal a filtered item. A save alone never navigates.
+  function reveal(id) {
+    const item=allItems.find(i=>i.id===id);
+    if (!item) return;
+    if (root.hidden || todayOnly) api.allPlans();
+    if (view==='calendar' && item.day && (item.day<start || item.day>end())) start=weekStart(item.day);
+    if (view==='list' && isPast(item)) showPast=true;
+    if (!isPending(item)) showStatus[item.status]=true;
+    if (plans.ids.size && !plans.ids.has(item.plan_id)) plans.ids.clear();
+    if (activeGroups.ids.size && !activeGroups.ids.has(item.group_id)) activeGroups.ids.clear();
+    if (!matchesFilters(item)) attention.clear();
+    paint();
+    const target=root.querySelector('[data-plan-open="'+id+'"]');
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'center'});
+    window.cultrFeedback.mark(target?.closest('.pv-item'),'plan');
+  }
+  function destination(ids,offerView=true) {
+    const unseen=new Set(ids);
+    for (const entry of root.querySelectorAll('[data-plan-item]')) {
+      const id=entry.dataset.planItem;
+      if (!unseen.has(id)) continue;
+      const box=entry.getBoundingClientRect();
+      if (box.bottom<=0 || box.top>=innerHeight || !box.height) continue;
+      window.cultrFeedback.mark(entry,'plan');
+      unseen.delete(id);
+    }
+    if (!offerView || !unseen.size) return;
+    const first=allItems.find(i=>unseen.has(i.id));
+    if (first) return button(root.hidden?'View plans':'View',()=>reveal(first.id));
+  }
   return {
-    pendingPlans,
+    pendingPlans,destination,
     planLabel:i=>plans.choices.get(i.plan_id) || i.plan_name || 'Unnamed plan',
     clearSelection() {
       selecting=false;
@@ -647,10 +667,6 @@ window.cultrPlanViews = function (root, api) {
     showToday(value) {
       if (todayOnly===value) return;
       todayOnly=value;
-      paint();
-    },
-    showSaved(ids) {
-      savedIds=new Set(ids);
       paint();
     },
     render(snapshot) {

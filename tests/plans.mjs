@@ -134,6 +134,8 @@ export async function exercisePlans(controls) {
   await commit(4);
   await page.locator('.pv-list [data-plan-task]').waitFor();
   assert.doesNotMatch(await page.locator('.pv-list .pv-open').innerText(),/08:45/);
+  // The phone Save button and the receipt can occupy the same screen area.
+  await page.mouse.move(0,0);
   await page.locator('#plan_notice').waitFor({state:'hidden'});
   await layout(390,844,'phone-plans-calendar');
   await layout(320,640,'small-phone-plans-calendar');
@@ -156,9 +158,13 @@ export async function exercisePlans(controls) {
   assert.ok(await card.evaluate(n=>n.draggable));
   await card.dragTo(page.locator(day(dates[9])));
   await page.locator(day(dates[9])+' '+item(task)).waitFor();
+  await page.locator('#plan_notice').filter({hasText:'Moved to'}).waitFor();
+  assert.equal(await card.getAttribute('data-cue'),'plan');
   assert.match(await card.innerText(),/14:30/);
   await press('#plan_notice','Undo');
   await page.locator(day(dates[8])+' '+item(task)).waitFor();
+  await page.locator('#plan_notice').filter({hasText:'Move undone'}).waitFor();
+  assert.equal(await card.getAttribute('data-cue'),'plan');
   await tap(item(task)+' .pv-open');
   await more('Schedule history');
   await page.locator('.plan-log').nth(3).waitFor();

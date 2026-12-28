@@ -331,6 +331,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | M34 | Open forms and prepare drafts | 6.6.0-dev includes [M34-1](m34-forms.md) for opening one verified form and [M34-2](m34-drafts.md) for suggested values with review and explicit user approval. |
 | README follow-up | Show everyday recording | 6.6.2-dev adds animated [Highlights](../../README.md#highlights), desktop and phone recording demos and a single expandable gallery for Lineage, Compare, Plans and Ask Cultr. |
 | Deployment follow-up | Reach one logbook through multiple addresses | 6.6.2-dev accepts multiple live URLs for [managed deployments](setup.md#optional-deployment-from-git). Add `--allow-local PORT` for localhost and IPv4 and IPv6 loopback access. |
+| M37 | [Feedback and navigation](m37-feedback.md) | 6.7.0-dev adds save receipts, navigation cues, an optional compact grid and feedback on changed plans. Check phone keyboard and safe-area behavior on a device. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 
@@ -357,7 +358,6 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 - **Plan corrections.** Defer bulk group reassignment (M36-10b) and unlinking a performed record (M36-11) until real cases justify them. Keep actual records intact when correcting a schedule. Voiding a valid record can affect downstream entries and inventory.
 
 - **Optional group label templates (long term, undecided).** Consider user-defined suggestions such as `{PREFIX} P{PASSAGE_NUMBER} {PASSAGE_CELL_NUMBER_SCIENTIFIC} {PASSAGE_DATE}`. Keep the [current numeric suggestion](../../src/branching.R) as the default. Before adopting templates, clarify the count and date for each destination, missing values, conflicts with reserved labels and how to preserve manual edits. Keep setup separate from routine entry.
-- **Motion and navigation.** Compare subtle transitions with the current views to see whether they make changes of screen or context easier to follow. Keep frequent actions immediate and respect reduced motion preferences.
 - **Images for Ask Cultr.** Revisit the [image proposal](#m34--future-ai-assisted-recording) after text drafts and approval work reliably.
 - **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
 - **Repeat a previous target (M25-6).** Keep **As planned** as the only shortcut. [Do not predict or prefill a previous target](m25-workflows.md#decisions-and-remaining-options).

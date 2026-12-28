@@ -2,7 +2,7 @@
 .workspace-nav button { display: inline-flex; align-items: center; justify-content: center;
   gap: 8px; background: transparent; padding: 0 15px; border: 0; font-size: 15px; font-weight: 600; }
 .workspace-nav button:hover { background: #ffffff12; }
-.workspace-nav button[aria-current] { color: white; background: #ffffff17; box-shadow: inset 0 -3px #e4f6ed; }
+.workspace-nav button[aria-current] { color: white; background: #ffffff17; }
 .workspace-nav button:focus-visible { outline: 2px solid #c8f4dc; outline-offset: -3px; }
 #plans_count { flex: none; align-self: center; padding: 5px 10px; background: #c1e4d0; color: #163f34;
   font-size: 13px; border-radius: 16px; white-space: nowrap; }
@@ -99,11 +99,14 @@
   .plan-change-values::after { content: '→' / ''; grid-area: 2 / 2; font-size: 17px; line-height: 1; color: var(--muted); }
 }
 #shift_days { max-width: 140px; }
-#plan_notice { position: fixed; z-index: 1010; bottom: 16px; left: 50%; transform: translateX(-50%);
-  display: flex; gap: 15px; align-items: center; width: max-content; max-width: calc(100% - 24px);
+#plan_notice { position: fixed; z-index: 1010; margin-inline: auto;
+  inset: auto var(--chat-width,0px) calc(16px + env(safe-area-inset-bottom) + var(--chat-height,0px)) 0;
+  display: flex; gap: 15px; align-items: center; width: max-content; max-width: calc(100% - var(--chat-width,0px) - 24px);
   padding: 10px 16px; color: white; background: #173d36; box-shadow: 0 2px 15px var(--shadow);
   font-size: 14px; border-radius: 9px; overflow-wrap: anywhere; }
-#plan_notice button { padding: 3px 8px; }
+#plan_notice.plan-failure { color: var(--danger); background: var(--danger-bg); border: 1px solid; }
+#plan_notice button { padding: 3px 8px; flex: none; }
+#plans_view [data-plan-select][aria-pressed=true] { background: var(--selected); border-color: var(--teal); }
 @media(max-width:660px) {
   .mast-inner { gap: 8px; }
   .workspace-nav button { padding: 0 8px; font-size: 14px; }

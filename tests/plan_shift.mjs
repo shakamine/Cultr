@@ -90,6 +90,7 @@ export async function exercisePlanShift({page,click,fill,until,tap,press,set,scr
   await capture(1280,860,'plan-shift-preview');
   await action('Confirm shift');
   await dialog.waitFor({state:'hidden'});
+  await page.locator('#plan_notice').filter({hasText:'3 items postponed · +2 days'}).waitFor();
   assert.equal(await page.locator(day(6)+' '+card('Review notes')).getAttribute('data-plan-open'),original);
   for (const [title,date,time] of [...tasks,['Separate plan',8]]) {
     const moved=['Review notes','Send reminder','Follow up'].includes(title);

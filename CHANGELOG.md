@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.7.0-dev · Feedback and navigation
+
+- Record forms show progress for slower saves and place validation messages beside the affected field. A lost connection prompts you to check the result before retrying.
+- Saved groups briefly show a check. Use the bottom bar to edit a record, review a batch or open a new group.
+- Current cultures adds a compact grid for adjacent lineages. Switching layouts keeps the visible selection in place.
+- Short transitions follow navigation and form changes. Preview keeps your place in the editor. Reduced motion preserves the visual cues without movement.
+- Plans highlights confirmed changes and offers View for results outside the current view. Postponement shows the number of items and days.
+
 ## 6.6.2-dev · Plans, Thaw corrections, Shiny Server addresses and README
 
 - Reusing records from Compare keeps the active reference group as the default when you omit a start from the preview.

@@ -116,7 +116,10 @@ await runBrowser(process.argv[2],'plan-batch',async ({page,tap,click,screenshot}
   await count('pending',3);
   await count('canceled',1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  // The Passage already belongs to First week. Only Other should light up.
+  await page.setViewportSize({width:1280,height:1000});
   await select();
+  await pick('Passage');
   await pick('Other');
   await menu();
   await bulk('Move to plan');
@@ -124,6 +127,9 @@ await runBrowser(process.argv[2],'plan-batch',async ({page,tap,click,screenshot}
   await action('Move 1 item');
   await closed();
   await first.locator('.pv-open').filter({hasText:'Other'}).waitFor();
+  assert.equal(await el('#plan_notice').innerText(),'1 item moved.');
+  assert.match(await el('.pv-item[data-cue=plan]').innerText(),/Other/);
+  await page.setViewportSize({width:375,height:750});
   await tap('[data-plan-grid]');
   await tap('.pg-action[data-action=observe]');
   await el('.pg-table tr').filter({hasText:'G01'}).first().locator('.pg-add').nth(4).click();

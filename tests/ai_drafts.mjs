@@ -174,6 +174,60 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     for (const expected of ['H11','H13','45','65','Washed']) assert.ok(text.includes(expected),text);
     await click('quick_commit');
     await detached();
+    // A visible but inert Dismiss button can pass a tap through to Send.
+    const desktop = page.viewportSize();
+    async function checkOverlay(notice) {
+      await notice.waitFor();
+      const bounds = await notice.boundingBox();
+      assert.ok(bounds.x + bounds.width <= (await panel.boundingBox()).x + 1);
+      await click('ask_expand');
+      await notice.waitFor({state:'hidden'});
+      await click('ask_expand');
+      await notice.waitFor();
+      await click('ask_close');
+      await page.setViewportSize({width:375,height:667});
+      await notice.waitFor();
+      await click('ask_open');
+      await notice.waitFor({state:'hidden'});
+      await page.locator('#ask_prompt').click();
+      await page.fill('#ask_prompt','Check access');
+      await page.locator('#ask_send').click({trial:true});
+      await page.fill('#ask_prompt','');
+      await click('ask_close');
+      await notice.waitFor();
+      await page.setViewportSize(desktop);
+    }
+    const receipt = page.locator('#save_bar');
+    await receipt.locator('summary').click();
+    await checkOverlay(receipt);
+    await receipt.locator('.saved-expanded').waitFor();
+    await receipt.locator('.dismiss-saved').click();
+    await click('tab_plans');
+    // Project a rejected move without changing the fixture's schedule.
+    const error = 'Observation for the selected group cannot precede its planned start. Choose a later date.';
+    await page.evaluate(error=>Shiny.shinyapp.dispatchMessage(JSON.stringify({
+      custom:{'cultr-plan-result':{ok:false,error}}
+    })),error);
+    const failure = page.locator('#plan_notice.plan-failure');
+    await page.setViewportSize({width:1024,height:768});
+    await click('ask_open');
+    await checkOverlay(failure);
+    await page.locator('.display-options summary').click();
+    await failure.waitFor({state:'hidden'});
+    await click('backup_open');
+    await page.locator('#backup_page').waitFor();
+    assert.ok(await failure.isHidden());
+    await click('backup_back');
+    assert.ok((await failure.innerText()).includes(error));
+    await failure.getByRole('button',{name:'Dismiss'}).click();
+    await failure.waitFor({state:'hidden'});
+    await click('tab_cultures');
+    await page.evaluate(()=>Shiny.notifications.show({id:'chat-check',type:'error',duration:null,
+      html:'This group is no longer in the list. Select it again.'}));
+    await click('ask_open');
+    await checkOverlay(page.locator('#shiny-notification-chat-check'));
+    await page.evaluate(()=>Shiny.notifications.remove('chat-check'));
+    console.log('PASS: batches, plan errors and Shiny notifications stay clear of chat controls.');
     console.log('PASS: zero, links, Feed, Reset, suspension readings and a mixed batch.');
   }
   if (run('passage')) {

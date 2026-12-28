@@ -1,7 +1,10 @@
 body { margin: 0; background: var(--canvas); color: var(--ink); font: 15px/1.45 Inter, "Helvetica Neue", Arial, sans-serif; }
 body > .container-fluid { padding: 0; }
 /* Let clicks in the space around a notification reach the form underneath. */
-#shiny-notification-panel { pointer-events: none; max-width: 100vw; }
+#shiny-notification-panel {
+  pointer-events: none; max-width: 100vw;
+  right: var(--chat-width,0); bottom: var(--chat-height,0);
+}
 #shiny-notification-panel .shiny-notification { pointer-events: auto; overflow-wrap: anywhere; }
 .mast { background: #173d36; color: white; border-bottom: 3px solid #96bb9e; }
 .mast-inner, .workspace { width: min(1400px, calc(100% - 48px)); margin: 0 auto; }

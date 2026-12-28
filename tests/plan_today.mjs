@@ -13,6 +13,20 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await badge(7);
   const today=await find('[data-plan-day][aria-current=date]').getAttribute('data-plan-day');
   const yesterday=await page.evaluate(day=>window.cultrDates.add(day,-1),today);
+  // View a move hidden by Overdue, then undo it from the same notice.
+  await click('tab_plans');
+  const previous=find('[data-plan-day="'+yesterday+'"]');
+  if (!await previous.count()) await tap('[data-plan-nav="0"]');
+  await tap('[data-plan-filters]');
+  await find('.pv-attention').getByText('Overdue').click();
+  await tap('[data-plan-filters]');
+  const move=previous.locator('.pv-item').filter({hasText:'Medium change'});
+  const tomorrow=find('.pv-day[aria-current=date] + .pv-day');
+  await move.dragTo(tomorrow);
+  await press('#plan_notice','View');
+  assert.match(await tomorrow.locator('[data-cue=plan]').innerText(),/Medium change/);
+  await press('#plan_notice','Undo');
+  await move.waitFor();
   await click('plans_count');
   assert.equal(await rows.count(),7);
   assert.equal(await rows.locator('[data-plan-record]').count(),4);
@@ -46,6 +60,7 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await tap('.pv-today [data-plan-task]');
   await badge(6);
   assert.equal(await rows.count(),6);
+  await find('#plan_notice').getByRole('button',{name:'View',exact:true}).waitFor();
   await rows.filter({hasText:'Treat'}).locator('[data-plan-record]').click();
   await modal.locator('#treatment').waitFor();
   assert.equal(await find('#plan_dialog').isVisible(),false);
@@ -157,6 +172,8 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await completed(ids[1]).waitFor();
   assert.equal(await overdue.getAttribute('data-plan-open'),ids[2]);
   assert.equal(await batch.count(),0);
+  await tap('.pv-completed [data-plan-task]');
+  await badge(7);
 
   // One observation per distinct group, in the order shown. A later
   // observation for the same group must remain available for individual entry.
@@ -170,10 +187,18 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await fill('confluence_pct','35');
   await click('save_record');
   await closed();
+  // A second action must leave its notice reachable above the phone safe area.
+  await badge(5);
+  await find('.saved-notice').waitFor();
+  await tap('.pv-today [data-plan-task]');
   await badge(4);
+  await press('#plan_notice','View');
+  assert.ok(await find('.saved-notice').isHidden());
+  await click('plans_count');
   assert.equal(await rows.count(),4);
   assert.equal(await rows.filter({hasText:'09:00'}).count(),0);
   const later=rows.filter({hasText:'10:00'});
+  const lastId=await later.getAttribute('data-plan-item');
   await later.locator('[data-plan-record]').click();
   await current.filter({hasText:'G01'}).waitFor();
   await fill('confluence_pct','45');
@@ -181,6 +206,9 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await closed();
   await badge(3);
   assert.equal(await later.count(),0);
+  await find('.saved-notice').getByRole('button',{name:'View plan',exact:true}).click();
+  await completed(lastId).waitFor();
+  assert.equal(await find('.pv-completed[data-cue=plan]').getAttribute('data-plan-item'),lastId);
 
   // View the earlier linked record, not the latest reading. Returning stays
   // on the same item in the date list with past items expanded.

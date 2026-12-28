@@ -166,7 +166,9 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await screenshot('desktop-plan-passage');
   await click('pe-save');
   await page.locator(upcoming).filter({hasText:/→ Planned child, Another child/}).waitFor();
-  await recordNow();
+  // Review must still open the exact child across the Plans → Cultures switch.
+  await click('tab_plans');
+  await recordNow('.pv-pending .pv-open[title*="Passage"]');
   assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
   assert.equal(await page.locator('#dest_2_label').inputValue(),'Another child');
   await preview('dest_2_label','Actual child');
@@ -175,6 +177,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.equal(await assign.inputValue(),'none');
   await assign.selectOption('2');
   await commit();
+  await tap('.saved-notice summary');
   await page.locator('.saved-notice [data-saved-view]').first().click();
   await page.locator('#details h2').filter({hasText:/^Planned child$/}).waitFor();
   await click('tab_plans');

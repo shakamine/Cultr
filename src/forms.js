@@ -243,12 +243,19 @@ function showRecordError(form,error) {
   if (!field) return;
   field.classList.add('record-error-field');
   showInvalidField(field,false);
+  const message = form.closest('.modal-content').querySelector('#record-error');
+  const container = field.closest('.shiny-input-container, .form-group, .quick-note, .quick-other');
+  if (message && container && field.getClientRects().length) {
+    container.append(message);
+    message.scrollIntoView({block:'nearest'});
+  }
 }
 $(function () {
   Shiny.addCustomMessageHandler('cultr-record-error', error =>
     showRecordError(document.querySelector('#shiny-modal .record-form'),error));
   $(document).on('input change', '.record-error-field', function () {
     this.classList.remove('record-error-field');
+    this.closest('.record-form')?.querySelector('#record-error')?.remove();
   });
 });
 
@@ -307,37 +314,49 @@ $(document).on('change', '#performed_clock', function () {
 // Only the presentation changes. The inventory, filter, sort and page stay bound.
 $(function () {
   const key = 'cultr.cultureView';
+  const grouping = document.getElementById('group_by_lineage');
+  const activeOption = document.querySelector('#inventory option[value=active]');
+  const narrow = matchMedia('(max-width: 394px)');
+  function fitInventoryName() { activeOption.label = narrow.matches ? 'Active' : activeOption.text; }
+  narrow.addEventListener('change', fitInventoryName);
+  fitInventoryName();
+  const groupKey = 'cultr.groupByLineage';
+  let preferred = 'grid';
+  try {
+    grouping.checked = localStorage.getItem(groupKey) !== 'false';
+    const saved = localStorage.getItem(key);
+    if (saved==='list' || saved==='compact') preferred=saved;
+  } catch { /* Use the defaults when browser storage is unavailable. */ }
   const view = new Shiny.InputBinding();
-  function choose(el, mode) {
+  function choose(el) {
+    const mode = preferred==='compact' && !grouping.checked ? 'grid' : preferred;
     for (const button of el.querySelectorAll('[data-view]')) {
+      button.hidden = button.dataset.view==='compact' && !grouping.checked;
       button.setAttribute('aria-pressed', button.dataset.view === mode);
     }
   }
   view.find = scope => $(scope).find('#culture_view');
-  view.initialize = el => {
-    try { if (localStorage.getItem(key) === 'list') choose(el, 'list'); }
-    catch { /* Keep the default grid. */ }
-  };
+  view.initialize = choose;
   view.getValue = el => el.querySelector('[aria-pressed=true]').dataset.view;
   view.subscribe = (el, callback) => {
     $(el).on('click.cultureView', '[data-view]', function () {
       const mode = this.dataset.view;
       if (mode === view.getValue(el)) return;
-      choose(el, mode);
+      rememberSelection();
+      preferred=mode;
+      choose(el);
       try { localStorage.setItem(key, mode); } catch { /* Session only. */ }
       callback(false);
     });
+    $(grouping).on('change.cultureView',()=>{
+      rememberSelection();
+      try { localStorage.setItem(groupKey, String(grouping.checked)); } catch { /* Session only. */ }
+      choose(el);
+      callback(false);
+    });
   };
-  view.unsubscribe = el => $(el).off('.cultureView');
+  view.unsubscribe = el => $([el,grouping]).off('.cultureView');
   Shiny.inputBindings.register(view, 'cultr.cultureView');
-
-  const grouping = document.getElementById('group_by_lineage');
-  const groupKey = 'cultr.groupByLineage';
-  try { grouping.checked = localStorage.getItem(groupKey) !== 'false'; }
-  catch { /* Keep the default grouping. */ }
-  grouping.addEventListener('change', () => {
-    try { localStorage.setItem(groupKey, String(grouping.checked)); } catch { /* Session only. */ }
-  });
 
   const inventory = document.getElementById('current_table');
   // One menu outside the scrolling table serves both layouts. Keep the
@@ -405,7 +424,8 @@ $(function () {
     const button = event.target.closest('button') || event.target.closest('.culture-card')?.querySelector('[data-culture-id]');
     if (button?.dataset.inventoryOrigin) {
       // A heading near the bottom can narrow the list to just a few rows.
-      inventory.scrollTop = 0;
+      if (button.matches('[aria-pressed=true]')) rememberSelection();
+      else inventory.scrollTop = 0;
       Shiny.setInputValue('inventory_origin', button.dataset.inventoryOrigin, {priority:'event'});
     } else if (button?.classList.contains('card-more')) {
       openMenu(button);
@@ -416,21 +436,36 @@ $(function () {
     }
   });
 
-  let previous;
+  // Anchor only user-initiated layout changes. Refreshing or searching should
+  // never pull an off-screen selection into view.
+  let anchor;
+  function rememberSelection() {
+    anchor = null;
+    const selected = inventory.querySelector('.chosen:has([data-culture-id])');
+    if (!selected) return;
+    const box = inventory.getBoundingClientRect(), row = selected.getBoundingClientRect();
+    const top = box.top + (inventory.querySelector('thead')?.offsetHeight || 0);
+    if (row.bottom > Math.max(0,top) && row.top < Math.min(innerHeight,box.bottom))
+      anchor = {id:selected.querySelector('[data-culture-id]').dataset.cultureId, offset:row.top-box.top};
+  }
+  $(document).on('click','#clear_origin',rememberSelection);
+  $('#culture_sort,#ended_sort').on('change',()=>{ anchor=null; inventory.scrollTop=0; });
+  $('#search,#inventory').on('input change',()=>{ anchor=null; });
   new MutationObserver(() => {
     closeMenu();
-    const grid = inventory.querySelector('.culture-grid');
-    const layout = (grid ? 'grid' : 'list') + (inventory.querySelector('.inventory-lineage') ? '-grouped' : '');
+    if (!anchor || !inventory.childElementCount) return;
+    const {id,offset} = anchor;
+    anchor = null;
     const selected = inventory.querySelector('.chosen');
-    if (previous && previous !== layout && selected) {
-      const box = inventory.getBoundingClientRect();
-      const row = selected.getBoundingClientRect();
-      const header = inventory.querySelector('thead')?.offsetHeight || 0;
-      if (row.top < box.top + header || row.bottom > box.bottom) {
-        inventory.scrollTop += row.top - box.top - Math.max(header, (box.height - row.height) / 2);
-      }
-    }
-    previous = layout;
+    if (selected?.querySelector('[data-culture-id]')?.dataset.cultureId !== id) return;
+    const box = inventory.getBoundingClientRect(), row = selected.getBoundingClientRect();
+    const header = inventory.querySelector('thead')?.offsetHeight || 0;
+    const target = Math.max(header,Math.min(offset,box.height-row.height));
+    inventory.scrollTop += row.top - box.top - target;
+    // A short inventory can scroll with the page instead of the panel.
+    if (inventory.scrollHeight<=inventory.clientHeight && row.bottom>innerHeight)
+      window.scrollBy(0,row.bottom-innerHeight);
+    window.cultrFeedback.mark(selected);
   }).observe(inventory, {childList: true});
 });
 
@@ -490,6 +525,27 @@ $(document).on('change', '.destination input[value=live_cells_ml]', function () 
 
 // Compact screens show one side of the passage form at a time. Both sides
 // remain mounted so crossing between them preserves all Shiny input values.
+// Start before the native toggle or the quick form's input handler. Keep the
+// summary in place and expose at most the first newly available field.
+function foldSection(section) {
+  clearTimeout(section.foldTimer);
+  const body = section.closest('.modal-body');
+  const top = body.scrollTop, focus = document.activeElement;
+  section.classList.add('folding');
+  section.foldTimer = setTimeout(()=>{
+    if (!section.classList.contains('folding')) return;
+    section.classList.remove('folding');
+    // A manual scroll, a field change or opening Help takes precedence.
+    if (section.hidden || section.open===false || body.scrollTop!==top || document.activeElement!==focus) return;
+    const field = Array.from(section.querySelectorAll('input,select,textarea')).find(el=>el.getClientRects().length);
+    if (!field) return;
+    const overflow = field.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+    if (overflow>0) body.scrollTop+=overflow+6;
+  },matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300);
+}
+$(document).on('click','.record-form .optional-time > summary, .record-form .extra-fields > summary',function () {
+  foldSection(this.parentElement);
+});
 $(document).on('click', '[data-passage-step]', function () {
   const modal = this.closest('.modal-content');
   const sheet = modal.querySelector('.passage-sheet');
@@ -499,6 +555,7 @@ $(document).on('click', '[data-passage-step]', function () {
     button.setAttribute('aria-pressed', String(button.dataset.passageStep === stage));
   }
   modal.querySelector('.modal-body').scrollTop = 0;
+  window.cultrFeedback.mark(sheet.querySelector('[aria-pressed="true"][data-passage-step]'),'step');
   if (this.classList.contains('step-next')) sheet.querySelector('[aria-pressed="true"]').focus();
 });
 
@@ -791,7 +848,28 @@ $(function () {
     $(el).closest('.confluence-field').find('.confluence-clear, .confluence-number').off('.cultr');
   };
   Shiny.inputBindings.register(slider, 'cultr.confluence');
-  Shiny.addCustomMessageHandler('cultr-focus', id => document.getElementById(id)?.focus());
+  // Preview hides the editor instead of replacing it. Remember its own scroll
+  // offset before it loses its dimensions, independent of the preview scroll.
+  $(document).on('shiny:inputchanged',event=>{
+    if (!['preview','save_record','quick_save'].includes(event.name)) return;
+    const body = document.querySelector('#shiny-modal .record-form')?.closest('.modal-body');
+    if (body) body.dataset.editTop=body.scrollTop;
+  });
+  Shiny.addCustomMessageHandler('cultr-focus', id => {
+    const button = document.getElementById(id);
+    const body = button?.closest('.modal-content')?.querySelector('.modal-body');
+    if (body?.dataset.editTop) body.scrollTop=Number(body.dataset.editTop);
+    button?.focus({preventScroll:true});
+  });
+  Shiny.addCustomMessageHandler('cultr-destination',({index,focus})=>{
+    const field = document.getElementById('dest_'+index+'_label');
+    if (!field?.getClientRects().length) return;
+    const tab = document.querySelector('#destination_tabs a[data-value="'+index+'"]');
+    window.cultrFeedback.mark(tab,'destination');
+    window.cultrFeedback.mark(field,'destination');
+    if (focus) field.focus({preventScroll:true});
+    field.scrollIntoView({block:'nearest'});
+  });
   Shiny.addCustomMessageHandler('cultr-labels', checks => {
     for (const check of checks) {
       const input = document.getElementById(check.id);

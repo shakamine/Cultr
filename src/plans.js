@@ -7,7 +7,7 @@ $(function () {
   const panel = el('plans_view'), cultures = el('culture_workspace');
   const dialog = el('plan_dialog'), body = el('plan_content'), alert = el('plan_error');
   const notice = el('plan_notice');
-  let data, waiting, noticeTimer, refreshEditor, printPreview;
+  let data, waiting, pendingReply, stopNotice, refreshEditor, printPreview;
   // History uses the same active IDs and lab day as the schedule editor.
   window.cultrPlanTarget = id => {
     const group = data?.groups.find(g => g.id===id && g.status==='active');
@@ -42,15 +42,34 @@ $(function () {
     return b;
   }
   const primary = (label,action) => button(label,action,'btn btn-primary');
-  function toast(message,action) {
-    clearTimeout(noticeTimer);
+  function hideNotice() {
+    stopNotice?.();
+    notice.hidden=true;
+  }
+  function showNotice(message,failure=false) {
+    window.cultrDismissSaved();
+    hideNotice();
+    notice.classList.toggle('plan-failure',failure);
     notice.replaceChildren(message);
-    if (action) notice.append(action);
     notice.hidden=false;
-    noticeTimer=setTimeout(()=>{notice.hidden=true;},action?12000:4500);
+  }
+  function toast(message,ids,{undo,canceled=false}={}) {
+    showNotice(message);
+    const view = views.destination(ids,!canceled);
+    if (view) {
+      // Inspecting the move keeps its original Undo action and deadline.
+      view.addEventListener('click',undo?()=>view.remove():hideNotice);
+      notice.append(view);
+    }
+    if (undo) notice.append(button('Undo',undo));
+    stopNotice=window.cultrFeedback.expire(notice,undo?12:view || ids.length>1?10:6,hideNotice);
   }
   function error(message) {
-    if (!dialog.open) return toast(message);
+    if (!dialog.open) {
+      showNotice(message,true);
+      notice.append(button('Dismiss',hideNotice));
+      return;
+    }
     alert.textContent=message;
     alert.hidden=false;
     dialog.scrollTop=0;
@@ -61,7 +80,14 @@ $(function () {
     dialog.setAttribute('aria-busy','true');
     Shiny.setInputValue('plan_request', payload, {priority:'event'});
   }
-  Shiny.addCustomMessageHandler('cultr-plan-result', response=>{
+  // Complete the one outstanding request against the confirmed snapshot.
+  // A rejected write has no new snapshot and is reported immediately.
+  function finishRequest(response) {
+    if (response.ok && response.version>data?.version) {
+      pendingReply=response;
+      return;
+    }
+    pendingReply=null;
     const done=waiting;
     waiting=null;
     dialog.removeAttribute('aria-busy');
@@ -70,7 +96,8 @@ $(function () {
       if (data) views.render(data);
       error(response.error);
     }
-  });
+  }
+  Shiny.addCustomMessageHandler('cultr-plan-result',finishRequest);
   function close() {
     refreshEditor=null;
     printPreview?.dispose();
@@ -107,7 +134,7 @@ $(function () {
   });
   function prepare(editor=false) {
     dismissible=backdropDown=false;
-    notice.hidden=true;
+    hideNotice();
     refreshEditor=null;
     body.replaceChildren();
     alert.hidden=true;
@@ -131,11 +158,7 @@ $(function () {
       save:payload=>request({op:'save',...payload},result=>{
         close();
         if (options.history) window.cultrHistoryPlan.saved(options.history);
-        toast(result.ids.length===1?'Item saved.':result.ids.length+' items saved.',
-          panel.hidden ? button('View plans',()=>{
-            switchPage(true);
-            views.showSaved(result.ids);
-          }) : null);
+        toast(result.ids.length===1?'Item saved.':result.ids.length+' items saved.',result.ids);
       })
     });
     body.querySelector('.pe-header').append(helpButton('schedule'));
@@ -147,8 +170,9 @@ $(function () {
   // Going back from a group keeps the open schedule, including Today and its filters.
   let planScroll=0;
   function switchPage(plans,{today=false,restore=false}={}) {
+    const changed = panel.hidden===plans;
     if (!plans && !panel.hidden) planScroll=window.scrollY;
-    notice.hidden=true;
+    hideNotice();
     panel.hidden=!plans;
     cultures.hidden=plans;
     el(plans?'tab_cultures':'tab_plans').removeAttribute('aria-current');
@@ -156,6 +180,11 @@ $(function () {
     if (plans && !restore) views.showToday(today);
     if (!plans) $(cultures).trigger('shown');
     window.scrollTo(0,restore?planScroll:0);
+    if (changed) {
+      window.cultrFeedback.underline(el(plans?'tab_cultures':'tab_plans'),el(plans?'tab_plans':'tab_cultures'));
+      window.cultrFeedback.enter(plans?panel:cultures);
+      window.cultrDismissSaved();
+    }
   }
   // Back links and contextual Help should agree on the visible destination.
   window.cultrWorkspace=()=>{
@@ -211,7 +240,7 @@ $(function () {
   function saveAction(i,op,values={},message='Schedule updated.') {
     request({op,...ref(i),...values},()=>{
       close();
-      toast(message);
+      toast(message,values.versions?Object.keys(values.versions):[i.id]);
     });
   }
   const earlier=(a,b)=>a.day && b.day && (a.day<b.day || a.day===b.day && a.time && b.time && a.time<b.time);
@@ -253,9 +282,9 @@ $(function () {
     const i=get(id);
     if (sourceWarning([{...i,day}],true)) return changeDate(i,day);
     request({op:'move',...ref(i),day},result=>{
-      toast('Moved to '+dateLabel(day),button('Undo',()=>{
-        request({op:'undo',...result},()=>toast('Move undone.'));
-      }));
+      toast('Moved to '+dateLabel(day),[id],{undo:()=>{
+        request({op:'undo',...result},()=>toast('Move undone.',[id]));
+      }});
     });
   }
   function complete(i,checked) {
@@ -401,7 +430,8 @@ $(function () {
         const confirm=primary('Confirm shift',()=>{
           request({op:'shift',...payload,versions:revisions(p.entries)},result=>{
             close();
-            toast(result.count+(result.count===1?' item postponed.':' items postponed.'));
+            toast(result.count+(result.count===1?' item':' items')+' postponed · +'+p.days+
+              (p.days===1?' day':' days'),p.entries.map(entry=>entry.id));
           });
         });
         confirm.disabled=p.conflicts.length>0;
@@ -430,20 +460,22 @@ $(function () {
     name.placeholder='Automatic';
     const field=text('label','Plan name (optional)','plan-field');
     field.append(name);
+    const moving=()=>items.filter(i=>i.plan_id!==target.input.value);
     const apply=primary('Move',()=>{
       const payload=target.input.value==='new'?{name:name.value.trim()}:{target:target.input.value};
+      const ids=moving().map(i=>i.id);
       request({op:'batch',action:'transfer',versions:revisions(items),...payload},({count})=>{
         close();
         views.clearSelection();
-        toast(count+(count===1?' item moved.':' items moved.'));
+        toast(count+(count===1?' item moved.':' items moved.'),ids);
       });
     });
     const preview=text('div','');
     function update() {
       field.hidden=target.input.value!=='new';
-      const moving=items.filter(i=>i.plan_id!==target.input.value);
-      preview.replaceChildren(batchList(moving));
-      apply.textContent='Move '+moving.length+(moving.length===1?' item':' items');
+      const rows=moving();
+      preview.replaceChildren(batchList(rows));
+      apply.textContent='Move '+rows.length+(rows.length===1?' item':' items');
       apply.disabled=!target.input.value;
     }
     target.input.addEventListener('change',update);
@@ -465,9 +497,10 @@ $(function () {
       const commit=()=>request({op:'batch',...payload,related:revisions(related),undo_warning,reason:note.input.value},result=>{
         close();
         if (!single) views.clearSelection();
-        toast(count+(cancel?' canceled.':' restored.'),cancel && !undo_warning?button('Undo',()=>{
-          request({op:'batch',action:'restore',versions:result.versions},()=>toast(count+' restored.'));
-        }):null);
+        const ids=Object.keys(result.versions);
+        const undo=cancel && !undo_warning && (()=>
+          request({op:'batch',action:'restore',versions:result.versions},()=>toast(count+' restored.',ids)));
+        toast(count+(cancel?' canceled.':' restored.'),ids,{canceled:cancel,undo});
       });
       if (single && !cancel && !related.length) return commit();
       const title=plan?'Cancel plan':verb+(single?' item':' selected');
@@ -677,6 +710,14 @@ $(function () {
     duplicate:ids=>openEditor({mode:'duplicate',ids}),
     open:id=>open(get(id)),move,complete
   });
+  // Record receipts arrive after the refreshed schedule. Reuse its event
+  // links rather than guessing which scheduled action the operator chose.
+  window.cultrPlanReceipt=events=>{
+    hideNotice();
+    if (panel.hidden || !data) return;
+    const ids=data.items.filter(i=>i.event_id && events.includes(i.event_id)).map(i=>i.id);
+    if (ids.length) return views.destination(ids);
+  };
   function refreshNext() {
     const strip=el('details').querySelector('[data-plan-group]');
     if (!strip || !data) return;
@@ -742,6 +783,7 @@ $(function () {
     refreshEditor?.(data);
     printPreview?.update(data);
     renderPlans();
+    if (pendingReply) finishRequest(pendingReply);
   });
   Shiny.addCustomMessageHandler('cultr-plan-clock',({today,now})=>{
     if (!data || (data.today===today && data.now===now)) return;

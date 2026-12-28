@@ -283,6 +283,7 @@ await runBrowser(url, mode, async controls => {
     await fill('dest_2_label','Sibling group');
     await fill('dest_1_ratio','5'); await fill('dest_2_ratio','5');
     await save();
+    await tap('.saved-notice summary');
     await tap('.saved-notice [data-saved-view]');
     await selected('New group');
     const event = history('passage').locator('.history-event');
@@ -584,6 +585,7 @@ await runBrowser(url, mode, async controls => {
     assert.equal(await page.locator('#search').inputValue(),'');
     await selected('G01');
     assert.equal(await page.locator('.saved-notice [data-saved-view]').count(),2);
+    await tap('.saved-notice summary');
     await tap('.saved-notice [data-saved-view]');
     await selected('Child plates');
     await click('back_to_cultures');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change,tap,openGroup,screenshot}) => {
+await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change,tap,fill,save,openGroup,screenshot}) => {
   const errors = [];
   page.on('pageerror',e=>errors.push(e.message));
   const table = page.locator('#current_table');
@@ -24,6 +24,34 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   assert.equal(await sections.last().locator('button').count(),2);
   assert.equal(await table.locator('.culture-card [data-inventory-origin]').count(),0);
   await screenshot('overview-grouped');
+  const layout = mode=>tap('#culture_view [data-view='+mode+']');
+  const compact = table.locator('.compact-grid');
+  await layout('compact');
+  await compact.waitFor();
+  await ordered(grouped);
+  const tops = await compact.locator('section').evaluateAll(nodes=>nodes.map(n=>n.offsetTop));
+  assert.equal(tops[0],tops[1]);
+  await screenshot('overview-compact');
+  await toggle.click();
+  await ordered(flat);
+  assert.ok(await page.isHidden('[data-view=compact]'));
+  assert.equal(await page.getAttribute('#culture_view [aria-pressed=true]','data-view'),'grid');
+  await toggle.click();
+  await compact.waitFor();
+  await page.reload();
+  await compact.waitFor();
+  await change('#culture_sort','label_asc');
+  await ordered(grouped);
+  for (const width of [320,375,760,1280]) {
+    await page.setViewportSize({width,height:750});
+    assert.ok(await compact.evaluate(el=>[el,...el.querySelectorAll('section,.culture-card')]
+      .every(n=>n.scrollWidth<=n.clientWidth+1)), 'compact fits '+width);
+    if(width===375) await screenshot('compact-phone');
+  }
+  await origin('G05').click();
+  await ordered(['G05','G06']);
+  await click('clear_origin');
+  await ordered(grouped);
   await table.locator('.culture-card').filter({hasText:'G03'}).locator('[data-quick-action=observe]').click();
   await page.locator('.quick-nav strong').filter({hasText:'G03'}).waitFor();
   await click('quick_next');
@@ -36,6 +64,11 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   await ordered(grouped);
   assert.equal(await table.locator('thead').count(),1);
   await screenshot('overview-list');
+  await layout('compact');
+  await compact.waitFor();
+  await ordered(grouped);
+  await layout('list');
+  await table.locator('tbody .inventory-lineage').first().waitFor();
   for (const [name,expected] of [['G04',['G04','G08','G06']],['G05',['G05','G06']]]) {
     await origin(name).click();
     await ordered(expected);
@@ -49,6 +82,16 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   await openGroup('G06');
   assert.deepEqual(await page.locator('#group_rail [data-rail-id] strong').allTextContents(),grouped);
   await click('back_to_cultures');
+  await table.locator('.chosen').scrollIntoViewIfNeeded();
+  await layout('compact');
+  await compact.locator('.chosen[data-cue=target]').waitFor();
+  await table.evaluate(el=>el.scrollTop=0);
+  await page.setViewportSize({width:760,height:550});
+  await layout('list');
+  await table.locator('tbody .chosen').waitFor();
+  assert.equal(await table.evaluate(el=>el.scrollTop),0);
+  assert.equal(await table.locator('[data-cue]').count(),0);
+  await page.setViewportSize({width:1280,height:850});
   await change('#search','G0');
   await toggle.click();
   await ordered(flat);
@@ -117,6 +160,27 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   await table.locator('.culture-card').first().waitFor();
   assert.ok(!await page.isChecked('#group_by_lineage'));
   assert.equal(await sections.count(),0);
+  // Both sources remain in the inventory after a partial pooled Passage.
+  await table.locator('.culture-card').filter({has:page.getByRole('button',{name:'Corrected',exact:true})})
+    .locator('[data-quick-action=passage]').click();
+  await fill('dest_1_label','Pooled');
+  await fill('dest_1_ratio','4');
+  await tap('#collection_section .extra-fields:has(#extra_parents) > summary');
+  await page.locator('#extra_parents').evaluate(select=>{
+    const picker=select.selectize;
+    picker.addItem(Object.values(picker.options).find(o=>o.label==='G05').value);
+  });
+  await change('#pool_counts input','1');
+  await save();
+  await page.locator('.saved-notice').waitFor();
+  assert.deepEqual((await table.locator('[data-cue=saved] '+labels).allTextContents()).sort(),
+    ['Corrected','G05','Pooled']);
+  const marked=table.locator('[data-cue=saved]');
+  assert.deepEqual(await marked.first().evaluate(el=>[
+    getComputedStyle(el).animationDuration,
+    getComputedStyle(el.querySelector('.card-passage'),'::before').animationDuration
+  ]),['1.5s','1.5s']);
+  await marked.first().waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
   console.log('PASS: flat and grouped inventory, pooled origins, search, quick order, layout and browser preferences.');
 });

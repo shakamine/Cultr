@@ -168,7 +168,10 @@ export async function exerciseHelp({page, click, tap, fill, set, until, screensh
 
   await page.setViewportSize({width:390,height:568});
   await click('action_passage');
-  await page.locator('#volume_ml').hover();
+  // Scrolling dismisses hints. Finish the phone-sized form's scroll before hovering.
+  const volume = page.locator('#volume_ml');
+  await volume.scrollIntoViewIfNeeded();
+  await volume.hover();
   await tooltip.filter({hasText:'total suspension volume in mL'}).waitFor();
   await set('#harvested','3');
   await tap('.step-next');

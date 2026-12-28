@@ -41,9 +41,9 @@ app_brand <- function() {
 }
 
 app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
-  styles <- c("theme","style","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
+  styles <- c("theme","style","feedback","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_quick","plans_grid","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
-  scripts <- c("theme","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
+  scripts <- c("theme","feedback","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_quick","plans_grid","plans_reuse","plans_editor","plans_paper","plans_print","plan_record","plans","forms","lineage","backup",
                "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
   if (ai_enabled) {
@@ -159,6 +159,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
             conditionalPanel("output.group_view === 'lineage'",id="lineage_page",lineage_page()),
             conditionalPanel("output.group_view === 'compare'",id="compare_page",compare_page()))))),
       plans_page(), export_dialog(), backup_page()),
+    div(id="save_bar"),
     help_page()
   )
 }
@@ -471,7 +472,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   # group. The saved entry may be on another page or no longer active.
   receipt <- reactiveVal(NULL)
   dismiss_receipt <- function() {
-    if (!is.null(receipt()$id)) removeNotification(receipt()$id)
+    if (!is.null(receipt()$id)) session$sendCustomMessage("cultr-dismiss",receipt()$id)
     receipt(NULL)
   }
   saved_notice <- function(results) {
@@ -483,16 +484,22 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!length(entries)) return(info("Record saved."))
     children <- unlist(lapply(results,function(r) vapply(r$children,`[[`,"","group_id")),use.names=FALSE)
     id <- paste0("cultr-saved-",entries[[1]]$id)
-    receipt(list(id=id,owners=saved_owners(entries),children=children))
+    owners <- saved_owners(entries)
+    receipt(list(id=id,owners=owners,children=children))
     removeNotification("cultr-error")
-    # Resolve reactive stock labels while the save observer is still active.
-    notice <- saved_notice_ui(entries,zone)
+    # Render the exact committed entries, even if the card shows a later reading.
+    notice <- as.character(saved_notice_ui(entries,zone))
+    # A pooled Passage changes every source, but only its owner can edit the event.
+    sources <- unlist(lapply(entries,function(e)
+      vapply(e$details$changes$sources,`[[`,"","group_id")),use.names=FALSE)
+    groups <- unique(c(unname(owners),sources,children))
     session$onFlushed(function() {
-      showNotification(notice,id=id,closeButton=FALSE,session=session,
-                       duration=if (length(results)>1L || length(children)>1L) 30 else 12)
+      session$sendCustomMessage("cultr-saved",list(id=id,html=notice,groups=as.list(groups),events=as.list(ids)))
     },once=TRUE)
   }
-  observeEvent(input$dismiss_saved,dismiss_receipt())
+  observeEvent(input$dismiss_saved,{
+    if (identical(input$dismiss_saved,receipt()$id)) receipt(NULL)
+  })
   observeEvent(input$review_batch,{
     req(inventory()=="active")
     ids <- req(last_batch())
@@ -579,7 +586,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (ended_chart()) return(ended_timeline(groups(),selected_id(),zone))
     grid <- inventory()=="active" && !identical(input$culture_view,"list")
     sections <- if (grouped()) lineage_sections(rows,zone,groups(),origin_filter())
-    culture_inventory(rows,selected_id(),zone,grid,outcomes=groups()$outcomes,sections=sections)
+    culture_inventory(rows,selected_id(),zone,grid,outcomes=groups()$outcomes,sections=sections,
+                      compact=grouped() && identical(input$culture_view,"compact"))
   })
   observeEvent(input$read_stock, {
     rows <- records(query(db,paste(stock_select,"WHERE s.id=?"),input$read_stock))
@@ -785,21 +793,18 @@ mount_workspace <- function(input, output, session, db, zone) {
     f <- req(form())
     # A delayed second click cannot submit a closed or replaced batch.
     req(f$kind=="quick",identical(f$token,request$token))
-    fail <- function(message,id=NULL,field=NULL) {
-      if (!is.null(pending()$quick)) resume_editing()
-      session$sendCustomMessage("quick-result",list(token=f$token,id=id,message=message,field=field))
-      NULL
-    }
     saved <- tryCatch(save_quick_entries(db,f,request$entries,zone,ctx,preview),
-      cultr_error=function(e) fail(e$message,e$group_id,e$field),
+      cultr_error=identity,
       error=function(e) {
         message("Quick entry failed: ",conditionMessage(e))
-        fail("Could not save these entries. Check the database and try again.")
+        simpleError("Could not save these entries. Check the database and try again.")
       })
-    if (is.null(saved)) return()
+    if (inherits(saved,"error")) {
+      if (!is.null(pending()$quick)) resume_editing()
+      return(saved)
+    }
     if (preview) {
       pending(list(quick=request,return_to="save_record"))
-      session$sendCustomMessage("quick-result",list(token=f$token))
       return(show_review("Preview",saved,confirm=actionButton("quick_commit","Save",class="btn-primary")))
     }
     pending(NULL)
@@ -811,11 +816,21 @@ mount_workspace <- function(input, output, session, db, zone) {
     removeModal()
     saved_notice(saved)
   }
+  # Completing a request can mean review or validation, not necessarily a write.
+  record_request <- function(action) {
+    token <- req(form())$token
+    response <- list(token=token)
+    on.exit(session$sendCustomMessage("cultr-save-finished",response))
+    result <- force(action)
+    # Quick entry locates the affected draft in the browser.
+    if (inherits(result,"error"))
+      response <- c(response,list(id=result$group_id,message=result$message,field=result$field))
+  }
   observeEvent(input$quick_save,{
     req(is.null(pending()))
-    submit_quick(input$quick_save,length(form()$assisted)>0L)
+    record_request(submit_quick(input$quick_save,length(form()$assisted)>0L))
   })
-  observeEvent(input$quick_commit,submit_quick(req(pending()$quick),FALSE))
+  observeEvent(input$quick_commit,record_request(submit_quick(req(pending()$quick),FALSE)))
 
   lifecycle_form <- function(kind,row=req(selected()),scheduled=NULL) {
     begin_form(kind, row)
@@ -1182,8 +1197,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (f$kind=="split_group") insertUI("#split_destinations",ui=split_row(i,f$group,amounts,added=editing))
     else appendTab("destination_tabs",destination_tab(i,f$vessels,f$group,label,amounts,
                    use_conditions=copied,added=editing,media=f$media),select=select)
-    if (copied || f$kind=="split_group") session$onFlushed(function()
-      session$sendCustomMessage("cultr-focus",paste0("dest_",i,"_label")),once=TRUE)
+    if (select) session$onFlushed(function()
+      session$sendCustomMessage("cultr-destination",list(index=i,focus=copied || f$kind=="split_group")),once=TRUE)
     invisible(i)
   }
   observeEvent(input$add_output,add_destination())
@@ -1312,7 +1327,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     },cultr_error=record_error)
   }
   observeEvent(input$preview,prepare_record(TRUE))
-  observeEvent(input$save_record,prepare_record(FALSE))
+  observeEvent(input$save_record,record_request(prepare_record(FALSE)))
   resume_editing <- function() {
     target <- pending()$return_to
     pending(NULL)
@@ -1364,5 +1379,5 @@ mount_workspace <- function(input, output, session, db, zone) {
       saved_notice(list(saved))
     },cultr_error=function(e) {resume_editing(); record_error(e)})
   }
-  observeEvent(input$commit,commit_record())
+  observeEvent(input$commit,record_request(commit_record()))
 }

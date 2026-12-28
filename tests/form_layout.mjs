@@ -269,6 +269,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   assert.equal(await inputValue('dest_1_cells'), '1.2E5');
   await tap('#add_output');
   await until(visible('#dest_2_ratio'), 'selected second destination');
+  await until(visible('#dest_2_label[data-cue=destination]'), 'mark the new destination');
   await fill('dest_2_label','Draft dish');
   await fill('dest_2_ratio','10');
   await until(contains('#dest_2_mode','Live cells per dish'), 'independent second dose label');
@@ -279,6 +280,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('#destination_tabs a[data-value="1"]');
   await until(visible('#dest_1_cells'), 'return to first destination');
   assert.equal(await inputValue('dest_1_label'), 'First plates');
+  const editor = page.locator('#shiny-modal .modal-content > .modal-body');
+  const editTop = await editor.evaluate(el=>{el.scrollTop=100; return el.scrollTop;});
   await openPreview();
   assert.equal(await previewTime(),'2026-12-10 10:15');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
@@ -286,6 +289,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await checkFit('phone-preview','#commit',false);
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'editing first destination again');
+  assert.equal(await editor.evaluate(el=>el.scrollTop),editTop);
   assert.equal(await inputValue('dest_1_cells'), '1.2E5');
   assert.equal(await inputValue('volume_ml'), '5');
   assert.equal(await inputValue('performed_slot'), '2026-12-10T15:15:00Z');
@@ -304,7 +308,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('[data-passage-step="collection"]');
   await tap('#performed_mode summary');
   assert.ok(await page.locator('#performed_day input').isVisible());
-  assert.ok(await clock.isHidden());
+  await clock.waitFor({state:'hidden'});
   assert.ok(await page.locator('#performed_slot').isHidden());
   await tap('.step-next');
   await openPreview();
@@ -331,6 +335,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#record-review','Second dish'), 'updated destination in fresh preview');
   await tap('#commit');
   await until('!document.getElementById("shiny-modal")', 'saved passage');
+  await tap('.saved-notice summary');
   await tap('.saved-notice [data-saved-view]');
   await until(contains('.detail h2','First plates'), 'plate group selected');
   const headline = await page.locator('.history-headline').first().innerText();

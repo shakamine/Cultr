@@ -35,8 +35,14 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await click('groups_next');
   await listed('G21');
   assert.deepEqual(await order(),['G21','G22']);
-  await page.setViewportSize({width:360,height:740});
+  await page.setViewportSize({width:375,height:667});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await tap('.display-options > summary');
+  await tap('#theme_choice [data-mode=dark]');
+  await tap('#culture_view [data-view=compact]');
+  await page.locator('.compact-grid').waitFor();
   await card('G21').locator('[data-quick-action=feed]').click();
+  assert.equal(await modal.locator('.modal-content').evaluate(el=>getComputedStyle(el).animationName),'none');
   await set('#performed_day input','2026-12-08');
   await page.locator('#washed').check();
   await page.locator('#confluence_pct').press('Home');
@@ -44,6 +50,15 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await page.locator('#confluence_pct').press('End');
   await submit();
   await listed('G22');
+  await notice.waitFor();
+  assert.equal(await notice.getAttribute('data-seconds'),'10');
+  assert.equal(await page.locator('.culture-card[data-cue=saved]').count(),2);
+  assert.ok(await card('G21').evaluate(el=>{
+    window.cultrFeedback.mark(el);
+    return el.dataset.cue==='saved' && getComputedStyle(el).animationName==='none' &&
+      getComputedStyle(el.querySelector('.card-passage'),'::before').animationName==='none';
+  }));
+  assert.equal(await notice.locator('details[open]').count(),0);
   await notice.locator('summary').click();
   assert.match(await notice.innerText(),/Saved 2 groups/);
   assert.match(await notice.innerText(),/G21[\s\S]+2026-12-08[\s\S]+Washed[\s\S]+0%/);
@@ -69,6 +84,8 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await card('G21').getByText('35%',{exact:true}).waitFor();
   await listed('G22');
   assert.deepEqual(await order(),['G21','G22']);
+  assert.ok(await page.locator('.compact-grid').isVisible());
+  await page.emulateMedia({reducedMotion:'no-preference'});
   assert.deepEqual(await reviewBatch(),ids);
   assert.deepEqual(await batch.locator('time').allTextContents(),['2026-12-08','2026-12-09','2026-12-08']);
   assert.match(await batch.innerText(),/G21[\s\S]*35%[\s\S]*G22/);

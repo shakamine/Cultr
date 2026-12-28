@@ -62,6 +62,8 @@ python3 tests/m12_acceptance.py
 
 The runner starts a local Shiny worker and a fresh temporary database for each scenario. It covers routine entry, editing and voiding, History, branching, schedules and follow-ups, Compare, export and Help. No running app or Codex CLI is required. Use `python3 tests/m12_acceptance.py --help` to list scenarios. Pass one or more names to run a subset in order, for example `python3 tests/m12_acceptance.py routine quick-entry history-plan`.
 
+For [navigation and save feedback](m37-feedback.md), start with `recovery saved-notice inventory-lineage forms plans plan-today`. Check slow saves and lost replies, changing layouts with a scrolled selection, Preview and Back, and Undo or View after a schedule change. The saved-notice scenario also exercises reduced motion and the compact grid. On a phone, check keyboard focus and access to the bottom controls above the safe area.
+
 For suspension cultures, run the individual scenarios `suspension-groups`, `suspension-entry` and `suspension-compare`. They exercise desktop and phone layouts.
 
 Run `grid` and `inventory-lineage` to check both layouts, stored preferences, origin searches, pooled groups and the order used for quick entry.
