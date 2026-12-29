@@ -296,7 +296,7 @@ mount_ai_records <- function(input,session,db,zone,open_record,quick_form,open_e
             invalid("ai","The destinations changed. Check them and ask again.")
           vessels <- f$vessels
         } else {
-          # A linked plan is available through As planned. Only an existing
+          # A linked plan is available through Copy values. Only an existing
           # form has destination labels that the operator may want to keep.
           tabs <- list(list())
           ids <- 1L
@@ -311,9 +311,11 @@ mount_ai_records <- function(input,session,db,zone,open_record,quick_form,open_e
           stock <- if (!is.null(choice$stock))
             records(query(db,paste(stock_select,"WHERE s.id=? AND s.remaining_vials>0"),choice$stock))[[1]]
           open_record(choice$kind,item=links[[choice$kind]],stock=stock)
-        } else if (choice$kind %in% ai_quick_kinds)
+        } else if (choice$kind %in% ai_quick_kinds) {
+          # An unchecked item in chat must stay unchecked when the form opens.
+          attr(links,"explicit") <- length(fresh$plans)>0L
           quick_form(group,choice$kind,list(group),links=links,focus_reading=FALSE)
-        else open_record(choice$kind,group,links[[choice$kind]],passage=passage)
+        } else open_record(choice$kind,group,links[[choice$kind]],passage=passage)
       }
       if (fresh$fill) {
         f <- form()

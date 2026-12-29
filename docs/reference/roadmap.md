@@ -39,7 +39,7 @@ Read the [English v0.1 specification](specification-v0.1.md) for definitions and
 | M12-1b | [Save and preview](specification-v0.1.md#m12-1b-save-and-preview). Allow direct saves for routine entries. Where preview is optional, place **Preview** at the far right as the primary action, with **Save** beside it. | Check button order and emphasis, equivalent validation on both paths, and a single commit per save. Confirm that corrections affecting later records require preview and unresolved choices are shown before saving. Verify that important omissions stand out above ordinary warnings and require one explicit confirmation on either path. |
 | M12-1c | [Record fields](specification-v0.1.md#m12-1c-record-fields). Keep Observe simple. Always show an optional Confluence slider in Feed and Treat. Method details belong in the note. | Test both forms with the slider untouched, set to 0% and cleared. Only an explicit value adds an independently editable observation. Verify that the note stays solely on Feed or Treat, Clear preserves other inputs and Compare plots one filled point per observation. |
 | M12-1c Groups and Split | Manage one or more vessels per group. Use one editable list for all Split destinations and show the remainder as counts change. | Split five vessels into two new groups of one and a remainder of three. Check a full split and a remainder of one. Confirm that the original observation still covers five, new one-vessel observations have a target of one and shared readings appear once. Verify count corrections, links and exports. |
-| M12-1c Passage | Start seeding amounts blank and allow omissions with confirmation. Keep vessel counts required. Show concentration and viability only for **Live** and **Total**. | Check mixed amounts after **As planned**. Verify that warnings identify missing fields and affected destinations. Check volume retention across all modes. |
+| M12-1c Passage | Start seeding amounts blank and allow omissions with confirmation. Keep vessel counts required. Show concentration and viability only for **Live** and **Total**. | Check mixed amounts after **Copy values**. Verify that warnings identify missing fields and affected destinations. Check volume retention across all modes. |
 | M12-1c Passage destinations | Put destination conditions under **More options**. Inherit the current medium and location from the selected source. | Verify the defaults after a medium change and with pooled sources. Check that overrides affect only the edited destination and that initial treatments start blank. |
 | M12-1c Passage labels | Offer **Keep label** and **New label** with the actual candidate names beside each label field. Preserve editable planned names and manual entry. | Check full and partial source use, a single successor keeping the source name, and numbering across active, ended, planned and draft names. Verify short names, zero padding, changes before save and explicit follow-up assignment. |
 | M12-1c Freeze | Manage all frozen stocks by optional label and vial count. Remove the separate tracking mode. | Verify single and multiple vials, unlabeled stocks and Lineage links. Test count corrections against recorded thaws. |
@@ -327,7 +327,6 @@ Prioritize reproducible problems with saving, reopening or restoring records ove
 
 | Stage | Focus | First question |
 | --- | --- | --- |
-| M43 | Connect Plans with actual records | Where do operators repeat work when recording a scheduled item or checking what remains pending? |
 | M44 | Simplify Frozen stock | How can operators identify the right stock, confirm the remaining count and reach the source history faster? |
 | M45 | Review the interface as a whole | Which actions, labels or screens could be simplified or combined across desktop and phone layouts? |
 
@@ -345,8 +344,48 @@ Prioritize reproducible problems with saving, reopening or restoring records ove
 | M38 | Confluence area guide | 6.10.0-dev adds an optional visual reference for adherent groups in Observe / Feed. Dispersed and Clustered illustrate the same entered percentage. Check blank and zero readings, typed decimals, slider changes, group switches and the browser preference. Other donut charts, Treat, edits and suspension entries stay unchanged. |
 | M41 | Record entry | 6.11.0-dev brings [scheduled dates](../../tests/plan_today.mjs) next to Date, shares one date across [Passage steps](../../tests/form_layout.mjs), groups [batch tabs by lineage](../../tests/inventory_lineage.mjs), supports [keyboard entry](../../tests/suspension_entry.mjs) and shortens edit headings. |
 | M42 | [Find and reuse past records](#m42--find-and-reuse-past-records) | 6.12.0-dev adds culture days, previous-generation summaries, History from the Compare legend and a date preview for Reuse in Plans. |
+| M43 | [Connect Plans with actual records](#m43--connect-plans-with-actual-records) | 6.13.0-dev adds date-based suggestions, batch link review, earlier work in Today and links from saved records. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
+
+### M43 · Connect Plans with actual records
+
+**M43-1 · Goal.** Record work once, see which scheduled items it completed and find what remains. A single group can have separate Observation and Feed records. Count groups, records and completed items separately. Keep ordinary entry uncluttered when there is no relevant plan.
+
+**M43-2 · Observe / Feed.** Show a compact link control beside the reading and another beside Feed. Open a batch review from the linked count at the lower left. Both views edit the same choices. Count only links that would be saved. A blank reading, a standalone note or a skipped group cannot complete an observation. Zero is a reading. A Feed alone can complete only a Feed.
+
+Use the following rules across record forms.
+
+- Prefer the item opened through **Record now**. Keep a scheduled observation tied to its reading if entered. Keep the Feed link adjustable. Respect **Open without linking** in Ask Cultr and any operation the user left unchecked there.
+- Otherwise preselect a single eligible pending item with the same group ID, operation and performed date in the lab time zone. Never match by label alone. Exclude **Needs review**, unresolved groups and unassigned items from automatic selection.
+- For multiple matches, show the time, plan name and a short ID as needed. Offer **No link**. Keep other dates, **Date open** and unassigned items available for explicit selection where allowed.
+- Recalculate automatic choices when the performed date changes. Preserve explicit selections and opt-outs across group switches, date changes and **Back to edit**. Show a date difference and offer **Use date**. Recheck stale choices before saving. Never silently substitute another item.
+
+**M43-3 · Today.** Show all of today's pending items in one chronological list, independent of Plans filters. Keep tasks, unassigned items and items needing review visible with the appropriate action. Use **Feed** for medium changes. Mark past times with a clock and keep those items in Today. Keep notes to one line and move the plan name into details on phones.
+
+Show earlier pending dates under **Earlier (n)**. Collapse this section on entry unless today is empty. In that case, show the earlier count in the header and expand it on entry. Hide the count if both are empty. Leave undated items in Plans. For each day with at least two eligible groups, show **Record observations (n)** with the groups and times. Take the first eligible observation per group in list order. Leave the remaining items pending.
+
+**M43-4 · After saving.** Show the group count and the number of plan items actually completed. Derive completions from committed event IDs. Keep the usual receipt when no plan applies. Add one **Link to plan** row only for unresolved same-day matches. Suppress this prompt after an explicit opt-out. Keep the normal six-second receipt and use ten seconds for batches, backdated records or link suggestions.
+
+Allow the operator to add a missing link from **Review**, **Last batch** or an expanded History record. Keep the saved event fixed, choose one compatible pending item and require **Confirm link**. Reuse the existing Plans action. Recheck eligibility and revision, update the schedule once and refresh counts. Do not create another record, change quantities or move follow-ups by label. Keep the full **Link existing record** path in Plans.
+
+**M43-5 · Planned values.** On Passage and other applicable forms, show the selected item with **Link on save**. Offer **Copy values** only when the item supplies entries. Changing the selection or date never copies values. Copy only specified fields, confirm before replacing manually edited quantities and leave the performed date, measurements and notes intact. Keep the source item visible after copying, even if the date changes. Respect a manual opt-out. In Preview or Confirm, show which item will be completed and allow a change. Identify the copy source if it differs.
+
+Keep existing destination mapping and explicit follow-up decisions. Recheck assignments if destinations or schedules change. Register group and Thaw have no source group, so require an explicit choice to link either operation. Check reserved labels against the final link. Freeze & Passage can complete only one item for the combined event. A rename alone cannot complete a split.
+
+**M43-6 · Scope and implementation order.** Target `6.13.0-dev` on `develop`. Keep the database format, MCP and export contracts unchanged. Keep selection intent in the form. Leave unlinking, replacing an existing link and bulk reassignment deferred.
+
+| Step | Work | First local check |
+| --- | --- | --- |
+| M43-7a | Share matching and selection rules across [record forms](../../src/plan_links.R) and [quick entry](../../src/quick_entry.R). Reuse existing server validation. | Check exact IDs, reused labels, mixed dates, ambiguous items, manual opt-outs and a changed plan. A failed batch must roll back every record and completion. |
+| M43-7b | Connect [inline choices and batch review](../../src/quick_entry.js) to each group draft. | Exercise blank, zero, suspension readings, Feed alone, both operations, Reset, Enter and changing tabs. Check that suggestions alone do not trigger a discard prompt. |
+| M43-7c | Update [Today](../../src/plans_views.js) and its [header count](../../src/plans.js). Reuse the daily queue. | Check earlier-only days, midnight, repeated observations, filters, tasks and a Passage needing review. Verify the actual queued IDs and remaining counts. |
+| M43-7d | Connect [planned values](../../src/plan_record_ui.R) to [Preview and Confirm](../../src/ui.R). Keep transfer eligibility separate from completion eligibility. | Test a backdated entry, a plan without quantities, copying after manual input, multiple destinations, a pool, a reserved Thaw label and Freeze & Passage. |
+| M43-7e | Show confirmed results in the [receipt](../../src/saved_notice.R) and its details. | Save two groups with three records. Compare two and three linked items. Check results from Cultures and Plans, with and without active filters. |
+| M43-7f | Share one missing-link action across receipts and [expanded History](../../src/history_ui.R). | Confirm one of two matches. Check Cancel, prior opt-out, a voided event, an inherited row, an already claimed event and a stale item. Verify unchanged record counts. |
+| M43-7g | Update [Help](../../src/help_content.R), check affected README examples and run the integrated workflow. | Repeat at desktop and phone widths in both themes on a disposable local Shiny database. Check Ask Cultr's explicit choices with the mock API and refresh after a plan change through MCP. |
+
+Extend the [local checks](checks.md#browser-checks) at each step. Finish with separate reviews for bugs and unnecessary complexity.
 
 ### M42 · Find and reuse past records
 
@@ -416,7 +455,7 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 
 - **Optional group label templates (long term, undecided).** Consider user-defined suggestions such as `{PREFIX} P{PASSAGE_NUMBER} {PASSAGE_CELL_NUMBER_SCIENTIFIC} {PASSAGE_DATE}`. Keep the [current numeric suggestion](../../src/branching.R) as the default. Before adopting templates, clarify the count and date for each destination, missing values, conflicts with reserved labels and how to preserve manual edits. Keep setup separate from routine entry.
 - **Images for Ask Cultr.** Revisit the [image proposal](#m34--future-ai-assisted-recording) after text drafts and approval work reliably.
-- **Repeat a previous target (M25-6).** Keep **As planned** as the only shortcut. [Do not predict or prefill a previous target](m25-workflows.md#decisions-and-remaining-options).
+- **Repeat a previous target (M25-6).** Keep **Copy values** as the only shortcut. [Do not predict or prefill a previous target](m25-workflows.md#decisions-and-remaining-options).
 - **AI scheduling assistance (formerly M14-6).** Revisit after reviewing actual [Ask Cultr](ask-cultr.md) use. Revisit automatic conversation summaries only if the current history limits prove restrictive.
 - **Multilingual interface.** Revisit additional languages after the interface settles. No implementation is scheduled.
 

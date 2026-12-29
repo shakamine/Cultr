@@ -48,7 +48,7 @@ Apply values to the intended group in [quick entry](../../src/quick_entry.js). P
 
 ### M34-2d · Passage
 
-When opening a new Passage with reported destinations, create tabs only for those destinations. Keep the linked plan available for **As planned**, even if its labels differ or are blank. On an existing form, reuse [destination matching](../../src/plan_record_ui.R) before allocating new tabs. Clarify ambiguous targets and preserve other tabs. Keep the performed date independent of the plan. Do not ask again for facts already supplied in the draft or confirmed by the operator.
+When opening a new Passage with reported destinations, create tabs only for those destinations. Keep the linked plan available for **Copy values**, even if its labels differ or are blank. On an existing form, reuse [destination matching](../../src/plan_record_ui.R) before allocating new tabs. Clarify ambiguous targets and preserve other tabs. Keep the performed date independent of the plan. Do not ask again for facts already supplied in the draft or confirmed by the operator.
 
 **Check.** Exercise one and several destinations, partial entry, reordered or removed tabs, manual changes to a planned value and a matching plan with a different performed date. Verify the selected destination and preserved inputs on desktop and phone layouts.
 

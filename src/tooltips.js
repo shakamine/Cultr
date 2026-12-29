@@ -93,7 +93,7 @@
     edit_stock_label: 'Name used for this lot in Frozen stock.',
     edit_passage: 'Review the change to this group and its descendants before saving.',
     replacement_pct: confluence,
-    planned_choice: 'Choose the item whose quantities or treatments you want to copy into this form.',
+    planned_choice: 'Choose a plan item. Link on save and Copy values work independently.',
     plan_link: 'Saving can complete one matching item and link it to this record.',
 
     lineage_mode: 'View events over time or trace connections between groups in the family tree.',
@@ -213,7 +213,7 @@
     ['[data-quick-action="passage"]', 'Record a passage for this group.'],
     ['#quick_reset', 'Clear this group’s draft only.'],
     ['#quick_prev, #quick_next', 'Switch groups without saving.'],
-    ['#plans_count', 'Open today’s pending items.'],
+    ['#plans_count', 'Open pending items for today and earlier dates.'],
     ['[data-condition="treat"]', 'Latest ongoing treatment. See the group details for all ongoing treatments.'],
     ['[data-condition="feed"]', 'Days since the last feed or the passage that started this group.'],
     ['.export-open', 'Choose groups, history and fields to download as JSON or Markdown.'],
@@ -244,7 +244,7 @@
     ['.pe-add-output', 'Add another planned group to receive follow-up items after passage.'],
     ['.pe-dates-toggle', 'Choose several dates to create an independent item for each day.'],
     ['[data-pe-remove]', 'Remove this date from the draft and keep the other dates.'],
-    ['.pe-amounts > summary', 'Optional entries to copy with As planned. Scheduling leaves inventory unchanged.'],
+    ['.pe-amounts > summary', 'Optional entries for Copy values. Scheduling leaves inventory unchanged.'],
     ['#backup_history button:nth-child(2)', 'Check this backup and compare it with the current database before restoring.'],
     ['#backup_history button:last-child', 'Review deletion of this backup. Current records stay unchanged.']
   ];

@@ -92,11 +92,37 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitText('.plan-transfer-summary','5,600');
   assert.equal(await page.locator('.plan-transfer select').count(),0);
   assert.match(await page.locator('.plan-transfer-detail').innerText(),/G01.*Freeze/);
-  assert.equal(await value('#vials'),'1','Copying still requires As planned');
+  assert.equal(await value('#vials'),'1','Copying still requires Copy values');
+  const link=page.locator('.plan-on-save');
+  assert.ok(await link.isChecked());
+  const today=await value('#performed_day input');
+  const yesterday=await page.evaluate(day=>window.cultrDates.add(day,-1),today);
+  await change('#performed_day input',yesterday);
+  assert.ok(!await link.isChecked());
+  await tap('.plan-use-date');
+  assert.ok(await link.isChecked());
+  assert.equal(await value('#vials'),'1');
+  await link.uncheck();
   await fill('vial_mode','wells');
   await tap('#use_planned');
+  await tap('.plan-keep');
+  assert.equal(await value('#vials'),'1');
+  await tap('#use_planned');
+  await tap('#replace_planned');
   await waitValue('#vial_mode input:checked','cells');
   await waitValue('#cells_per_vial','5,600');
+  assert.ok(!await link.isChecked());
+  await click('preview');
+  await waitValue('#plan_link','none');
+  await waitText('#record-review','Values copied from');
+  await page.locator('#plan_link').selectOption({index:1});
+  await page.locator('.plan-copy-source').waitFor({state:'hidden'});
+  await click('edit_record');
+  await link.waitFor();
+  assert.ok(await link.isChecked());
+  await change('#performed_day input',yesterday);
+  assert.ok(await link.isChecked());
+  await tap('.plan-use-date');
   await dismiss();
   await waitText(upcoming,'Freeze');
   await click('tab_plans');
@@ -107,9 +133,16 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await recordNow();
   // Switching from a scheduled Freeze retains the suggested link and maps
   // the planned source count to the shared collection field.
+  await fill('quantity','1');
+  await fill('vials','7');
   await click('freeze_to_passage');
   await page.locator('#include_freeze:checked').waitFor();
   await tap('#use_planned');
+  await tap('.plan-keep');
+  assert.equal(await value('#harvested'),'1');
+  assert.equal(await value('#vials'),'7');
+  await tap('#use_planned');
+  await tap('#replace_planned');
   await waitValue('#harvested','2');
   await waitValue('#vials','4');
   await waitValue('#cells_per_vial','5,600');
@@ -117,6 +150,21 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await fill('dest_1_ratio','3');
   await click('preview');
   await waitValue('#plan_link',id);
+  await click('edit_record');
+  await page.locator('#include_freeze').uncheck();
+  await page.locator('.plan-transfer').waitFor({state:'hidden'});
+  const copiedFreeze = page.locator('.plan-copy-from');
+  await copiedFreeze.waitFor();
+  assert.match(await copiedFreeze.innerText(),/Values copied from .*Freeze/);
+  assert.equal(await value('#harvested'),'2');
+  await page.locator('#include_freeze').check();
+  await page.locator('.plan-transfer').waitFor();
+  assert.ok(await copiedFreeze.isHidden());
+  await page.locator('#include_freeze').uncheck();
+  await copiedFreeze.waitFor();
+  await click('preview');
+  await page.locator('#commit').waitFor();
+  assert.equal(await page.locator('#plan_link').count(),0);
   await click('edit_record');
   await dismiss();
   await tap(freeze);
@@ -131,6 +179,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   // Override planned fields. Only the actual values affect the saved inventory.
   await fill('quantity','1');
   await fill('cells_per_vial','7800');
+  // Leave room for a second Freeze performed yesterday in the later preview.
+  await change('#performed_day input',yesterday);
   await click('preview');
   await waitText('#record-review','7,800');
   await page.locator('#commit').waitFor();
@@ -244,9 +294,18 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitText('#retained_label_status','available');
   await fill('dest_1_label','Fixture B');
   await fill('dest_1_quantity','6');
+  await fill('dest_1_ratio','11');
   const plannedItem = await value('#planned_choice');
   await page.locator('#dest_1_label_status:not(:empty)').waitFor({state:'attached'});
   await tap('#use_planned');
+  // The plan switches this tab from ratio to live cells. Nothing should
+  // change, including the number of tabs, before an explicit replacement.
+  await tap('.plan-keep');
+  assert.equal(await value('#dest_1_mode input:checked'),'ratio');
+  assert.equal(await value('#dest_1_ratio'),'11');
+  assert.equal(await page.locator('#destination_tabs a').count(),1);
+  await tap('#use_planned');
+  await tap('#replace_planned');
   await waitValue('#dest_2_label','Fixture A');
   assert.equal(await value('#retained_label'),'Reserve dishes');
   await waitValue('#dest_1_cells','9,100');
@@ -284,6 +343,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await waitValue('#dest_3_cells','9,100');
   await fill('dest_2_quantity','1');
   await tap('#use_planned');
+  await tap('#replace_planned');
   await waitValue('#dest_2_quantity','3');
   assert.equal(await page.locator('#destination_tabs a').count(),3);
   await dismiss();
@@ -301,7 +361,17 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
     for (const [key,v] of Object.entries(fields)) await change(field(key),v);
     await savePlan();
     await click('action_'+kind);
-    await tap('#use_planned');
+    if (kind==='freeze') {
+      // A value in the default mode counts as an edit even when the
+      // operator never touched the mode selector.
+      await fill('cells_per_vial','731');
+      await tap('#use_planned');
+      await tap('.plan-keep');
+      assert.equal(await value('#vial_mode input:checked'),'cells');
+      assert.equal(await value('#cells_per_vial'),'731');
+      await tap('#use_planned');
+      await tap('#replace_planned');
+    } else await tap('#use_planned');
     for (const [key,v] of Object.entries(expected)) await waitValue('#'+key,v);
     await dismiss();
   }
@@ -316,12 +386,16 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await click('action_freeze');
   const choice = page.locator('#planned_choice');
   await choice.locator('option').nth(1).waitFor({state:'attached'});
-  assert.equal(await choice.locator('option').count(),2);
-  for (const index of [0,1]) {
+  assert.equal(await choice.locator('option').count(),3);
+  assert.equal(await choice.inputValue(),'');
+  for (const index of [1,2]) {
     await choice.selectOption({index});
     if ((await page.locator('.plan-transfer-summary').innerText()).includes('8 vials')) break;
   }
   await waitText('.plan-transfer-summary','8 vials');
+  const freezeKey=await choice.inputValue();
+  const alternateKey=await choice.locator('option:not([value=""])').evaluateAll(
+    (options,key)=>options.find(o=>o.value!==key).value,freezeKey);
   await fill('quantity','3');
   await fill('cells_per_vial','731');
   await tap('#use_planned');
@@ -329,6 +403,96 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   assert.equal(await value('#quantity'),'3');
   assert.equal(await value('#cells_per_vial'),'731');
   await dismiss();
+
+  const alternateId=alternateKey.split(':')[0];
+  async function previewBackdatedFreeze(initialKey) {
+    const includeFreeze=page.locator('#include_freeze');
+    await click('freeze_to_passage');
+    await page.locator('#include_freeze:checked').waitFor();
+    assert.equal(await choice.inputValue(),initialKey);
+    if (initialKey) {
+      // Only an automatic link follows today's Passage when Freeze is off.
+      await includeFreeze.uncheck();
+      assert.ok(await choice.isVisible());
+      assert.ok(await choice.isEnabled());
+      assert.equal(await choice.locator('option:enabled:not([hidden])[value="'+plannedItem+'"]').count(),1);
+      await waitValue('#planned_choice',initialKey===freezeKey ? plannedItem : '');
+      if (initialKey===alternateKey) assert.ok(!await link.isChecked());
+      await includeFreeze.check();
+      await waitValue('#planned_choice',initialKey);
+    }
+    await change('#performed_day input',yesterday);
+    assert.equal((await choice.inputValue()).split(':')[0],alternateId);
+    assert.ok(await link.isChecked());
+    if (initialKey===freezeKey) {
+      // Changing the link leaves today's copied values and source intact.
+      assert.equal(await value('#harvested'),'1');
+      assert.equal(await value('#vials'),'8');
+      const source=page.locator('.plan-copy-from');
+      assert.ok(await source.isVisible());
+      assert.ok((await source.innerText()).includes(today));
+      assert.match(await source.innerText(),/Freeze/);
+    }
+    await fill('dest_1_label','Shared destination');
+    await fill('dest_1_ratio','3');
+    await click('preview');
+    await waitValue('#plan_link',alternateId);
+    await click('edit_record');
+    if (initialKey===alternateKey) {
+      // A new explicit choice supersedes the previous Freeze.
+      await includeFreeze.uncheck();
+      await choice.selectOption(plannedItem);
+      await includeFreeze.check();
+      assert.equal(await choice.inputValue(),plannedItem);
+      assert.ok(await link.isChecked());
+    }
+    await dismiss();
+  }
+
+  // A choice made in Preview must win over both the original Record now
+  // item and today's Passage, then stay pinned when the date changes.
+  await click('tab_plans');
+  await tap('[data-plan-open="'+freezeKey.split(':')[0]+'"]');
+  await recordNow();
+  assert.equal(await choice.inputValue(),freezeKey);
+  await fill('quantity','1');
+  await click('preview');
+  await page.locator('#plan_link').selectOption(alternateId);
+  await click('edit_record');
+  await link.waitFor();
+  assert.ok(await link.isChecked());
+  assert.equal(await choice.inputValue(),alternateKey);
+  await previewBackdatedFreeze(alternateKey);
+
+  // Move one Freeze to yesterday. Starting from Cultures without choosing
+  // a plan lets the link follow the date after switching to Freeze & Passage.
+  await tap('[data-plan-open="'+alternateId+'"]');
+  await dialogButton('Edit');
+  await change(first+'[name=day]',yesterday);
+  await savePlan();
+  await click('tab_cultures');
+  await page.locator('#inventory_page').waitFor();
+  await openGroup('G01');
+  // The same group's old header can still be visible during the tab switch.
+  await page.locator('html:not(.shiny-busy) #group_page').waitFor();
+  await click('action_freeze');
+  await waitValue('#planned_choice',freezeKey);
+  await fill('quantity','1');
+  await tap('#use_planned');
+  await waitValue('#vials','8');
+  await previewBackdatedFreeze(freezeKey);
+
+  // With no match at the switch, changing the date to yesterday should still
+  // select its only Freeze in both the combined form and Preview.
+  await click('action_freeze');
+  await waitValue('#planned_choice',freezeKey);
+  const unmatchedDay=await page.evaluate(day=>window.cultrDates.add(day,-2),today);
+  await change('#performed_day input',unmatchedDay);
+  await tap('#shiny-modal .modal-title'); // Close the date picker above the switch.
+  await fill('quantity','1');
+  assert.equal(await choice.inputValue(),'');
+  assert.ok(!await link.isChecked());
+  await previewBackdatedFreeze('');
 
   // A split plan supplies an amount for the first added group only. Both
   // the form and Auto must respect the names reserved for the passage.
@@ -353,9 +517,24 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   const plannedLabel=await value('#dest_1_label');
   await fill('dest_1_quantity','1');
   await tap('#use_planned');
+  await tap('#replace_planned');
   await waitValue('#dest_1_quantity','2');
   assert.equal(await value('#dest_1_label'),plannedLabel);
   assert.equal(await page.locator('.split-row').count(),1);
+  // All vessels assigned to a single name normalize to a rename. A pending
+  // split should neither prevent that rename nor be completed by it.
+  assert.ok(await link.isChecked());
+  const total=await page.locator('.split-editor').getAttribute('data-quantity');
+  await fill('dest_1_quantity',total);
+  await waitText('#split_balance','Rename');
+  assert.ok(await link.isHidden());
+  await click('preview');
+  await waitText('#record-review','Rename');
+  assert.equal(await page.locator('#plan_link').count(),0);
+  await click('edit_record');
+  await fill('dest_1_quantity','2');
+  await link.waitFor();
+  assert.ok(await link.isChecked());
   await dismiss();
 
   // A target per mL also selects suspension on an existing destination tab.
@@ -366,7 +545,7 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await savePlan();
   await click('action_passage');
   await choice.locator('option').nth(1).waitFor({state:'attached'});
-  for (const index of [0,1]) {
+  for (const index of [1,2]) {
     await choice.selectOption({index});
     if ((await page.locator('.plan-transfer-summary').innerText()).includes('live cells/mL')) break;
   }

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 export async function exercisePlanLinks({page,click,fill,tap,press,change,screenshot,openGroup}) {
   const upcoming = '#details .plan-upcoming button';
   const history = page.locator('#details .history-item');
-  const feedLink = page.locator('.quick-link[data-kind="feed"] input');
+  const feedLink = page.locator('#quick_feed_link');
+  const effective = kind => page.locator('.quick-link[data-kind='+kind+']').getAttribute('data-plan');
   const reselectDay = async () => {
     await tap('#performed_day input');
     await tap('.datepicker-dropdown td.day.active');
@@ -55,8 +56,8 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await click('tab_plans');
   await recordNow('#plans_view [data-plan-open]');
   await fill('medium','Unlinked fixture');
-  assert.ok(await feedLink.isChecked());
-  await feedLink.uncheck();
+  assert.ok(await effective('feed'));
+  await feedLink.selectOption('');
   assert.ok(await page.locator('.quick-scheduled').isHidden());
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
@@ -67,13 +68,12 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   assert.equal(await history.count(),before+1);
   await page.locator(upcoming).filter({hasText:/Medium change/}).waitFor();
 
-  // A normal dashboard entry offers the same pending item with no automatic link.
+  // A normal dashboard entry selects the one eligible item for this date.
   await click('feed');
   await fill('medium','Linked fixture');
-  assert.equal(await feedLink.isChecked(),false);
-  await feedLink.check();
+  assert.ok(await effective('feed'));
   await reselectDay();
-  assert.ok(await feedLink.isChecked());
+  assert.ok(await effective('feed'));
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await empty();
@@ -95,29 +95,30 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await empty();
   assert.equal(await history.count(),before+2);
 
-  // Cultures highlights today's match but leaves the choice to the user.
+  // Adjust the suggestion by date, then keep the explicit choice across dates.
   await schedule('observe');
   await click('back_to_cultures');
   await marker('observe').waitFor();
   await openGroup('G01');
   await click('observe');
   await fill('confluence_pct','55');
-  const observationLink=page.locator('.quick-link[data-kind=observe]');
-  assert.equal(await observationLink.locator('input').isChecked(),false);
-  assert.match(await observationLink.innerText(),/today’s observation · G01/);
+  const observationLink=page.locator('#quick_observe_link');
+  const match=await effective('observe');
+  assert.ok(match);
   await screenshot('observation-link-today');
   await tap('.quick-details > summary');
   await change('#note','Follow up');
-  await observationLink.locator('input').check();
   assert.equal(await page.locator('#note').inputValue(),'Follow up');
   await reselectDay();
-  assert.ok(await observationLink.locator('input').isChecked());
+  assert.equal(await effective('observe'),match);
   const today = await page.locator('#performed_day input').inputValue();
   const yesterday = await page.evaluate(day=>window.cultrDates.add(day,-1),today);
   await change('#performed_day input',yesterday);
-  assert.ok(await observationLink.isHidden());
+  assert.equal(await effective('observe'),'');
+  await observationLink.selectOption(match);
   await change('#performed_day input',today);
-  assert.equal(await observationLink.locator('input').isChecked(),false);
+  assert.equal(await effective('observe'),match);
+  await observationLink.selectOption('');
   assert.equal(await page.locator('#note').inputValue(),'Follow up');
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
@@ -159,7 +160,7 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await empty();
   await page.waitForFunction(()=>document.querySelector('#details').innerText.includes('75%'));
 
-  // Assign follow-ups to the second output after changing its proposed label.
+  // Route an existing Feed and assign planned follow-ups to the second output.
   await tap('#details [data-schedule]');
   await page.click('#pe-advanced');
   await change('.pe-row:first-child [name=kind]','passage');
@@ -174,29 +175,69 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await screenshot('desktop-plan-passage');
   await click('pe-save');
   await page.locator(upcoming).filter({hasText:/→ Planned child, Another child/}).waitFor();
+  await tap('#details [data-schedule]');
+  await tap('[data-quick-kind=feed]');
+  await tap('[data-quick-day]');
+  await click('pe-save');
+  await closed();
   // Review must still open the exact child across the Plans → Cultures switch.
   await click('tab_plans');
-  await recordNow('.pv-pending .pv-open[title*="Passage"]');
+  const passage = '.pv-pending .pv-open[title*="Passage"]';
+  const planned = await page.locator(passage).getAttribute('data-plan-open');
+  await recordNow(passage);
   assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
   assert.equal(await page.locator('#dest_2_label').inputValue(),'Another child');
   await preview('dest_2_label','Temporary child');
+  // A later checkbox change wins over the last Preview decision in either direction.
+  const link = page.locator('.plan-on-save');
+  const reviewLink = page.locator('#plan_link');
+  assert.equal(await reviewLink.inputValue(),planned);
+  await reviewLink.selectOption('none');
+  await click('edit_record');
+  await link.waitFor();
+  assert.ok(!await link.isChecked());
+  await link.check();
+  await click('preview');
+  assert.equal(await reviewLink.inputValue(),planned);
   const followUp = page.locator('#record-review select[id^=plan_assign_]');
+  const feedRoute = page.locator('#record-review select[id^=plan_route_]:visible');
   await followUp.selectOption('2');
+  await feedRoute.selectOption('move_2');
   await click('edit_record');
   await preview('dest_2_label','Actual child');
   const assign = page.locator('#record-review select[id^=plan_assign_]').filter({hasText:/Assign to Actual child/});
   await assign.waitFor();
   assert.equal(await assign.inputValue(),'none');
+  assert.equal(await feedRoute.inputValue(),'later');
+  await click('edit_record');
+  await link.uncheck();
+  await click('preview');
+  assert.equal(await reviewLink.inputValue(),'none');
+  await reviewLink.selectOption(planned);
+  await click('edit_record');
+  await link.waitFor();
+  assert.ok(await link.isChecked());
+  await link.uncheck();
+  await click('preview');
+  assert.equal(await reviewLink.inputValue(),'none');
+
+  // Changing the link in Preview and then editing only a note keeps both decisions.
+  await reviewLink.selectOption(planned);
   await assign.selectOption('2');
+  await feedRoute.selectOption('move_2');
   await click('edit_record');
   await preview('note','Remember this assignment');
+  assert.equal(await reviewLink.inputValue(),planned);
   assert.equal(await assign.inputValue(),'2');
+  assert.equal(await feedRoute.inputValue(),'move_2');
   await commit();
   await tap('.saved-notice summary');
   await page.locator('.saved-notice [data-saved-view]').first().click();
   await page.locator('#details h2').filter({hasText:/^Planned child$/}).waitFor();
   await click('tab_plans');
-  await page.waitForFunction(()=>document.querySelector('#plans_view').innerText.includes('Actual child'));
+  const actual = page.locator('#plans_view .pv-pending .pv-open').filter({hasText:'Actual child'});
+  await actual.filter({hasText:'Observation'}).waitFor();
+  await actual.filter({hasText:'Medium change'}).waitFor();
   assert.match(await page.locator('#plans_view').innerText(),/Planned child/);
 
   // The completed proposal must not reserve its actual successor's name.

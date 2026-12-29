@@ -189,9 +189,9 @@ function refreshPreviousDay() {
   const previous = document.querySelector('#performed_day .previous-day');
   if (!previous) return;
   const day = previous.dataset.performedDay;
-  const planned = document.querySelector('.record-plan-date:not([hidden]) button');
+  const planned = document.querySelectorAll('.record-plan-date:not([hidden]) button:not([hidden])');
   previous.hidden = day === document.querySelector('#performed_day input').value ||
-    day === planned?.dataset.performedDay;
+    [...planned].some(button => button.dataset.performedDay === day);
 }
 $(document).on('shiny:bound change','#performed_day',refreshPreviousDay);
 
@@ -291,7 +291,7 @@ $(function () {
 // Check before the Shiny action button fires. A partial number such as "2e"
 // otherwise reaches R as the same null value as an intentional deletion.
 document.addEventListener('click', event => {
-  const button = event.target.closest('#save_record, #preview, #history_plan_open, #freeze_to_passage, #archive_select, #duplicate_output');
+  const button = event.target.closest('#save_record, #preview, #use_planned, #replace_planned, #history_plan_open, #freeze_to_passage, #archive_select, #duplicate_output');
   if (!button) return;
   const fields = button.id === 'duplicate_output' ? '.tab-pane.active .destination input[type="number"]'
     : `${calendarField}, input[type="number"], #live_cells_ml, #edit_live_cells_ml`;
@@ -515,27 +515,23 @@ $(document).on('change shiny:bound', 'select.vessel-picker, .vessel-scope select
 
 // Keep each tab independent. Vessel names and units can be shared by
 // different reference entries, so only the selected ID can inherit volume.
-const destinationVessels = new WeakMap();
 $(document).on('change shiny:bound', '.destination select.vessel-picker', function (event) {
   const settings = this.closest('.destination').querySelector('.culture-settings');
   const suggestion = settings?.querySelector('.use-source-volume');
   if (!suggestion) return;
   const same = this.value === settings.dataset.sourceVessel;
+  const wasSource = suggestion.hidden;
   suggestion.hidden = same;
-  // As planned may resend the existing vessel ID. Preserve an explicit
-  // blank or accepted suggestion when only the quantities changed.
-  const previous = destinationVessels.get(this);
-  destinationVessels.set(this, this.value);
-  if (event.type !== 'change' || previous === this.value ||
+  // Only crossing the source-vessel boundary changes the automatic default.
+  if (event.type !== 'change' || same === wasSource ||
       !settings.querySelector('input[type=checkbox]').checked) return;
   const volume = settings.querySelector('input[type=number]');
+  // A plan can change the vessel without specifying a volume. Keep an
+  // operator's choice, including an explicit blank or the source suggestion.
+  if (!event.originalEvent && this.closest('.record-form')?.planEdits?.has(volume.id)) return;
   if (same && !volume.value) $(volume).val(settings.dataset.sourceVolume).trigger('change');
   if (!same && volume.valueAsNumber === Number(settings.dataset.sourceVolume))
     $(volume).val('').trigger('change');
-});
-$(document).on('click', '.use-source-volume', function () {
-  const settings = this.closest('.culture-settings');
-  $(settings.querySelector('input[type=number]')).val(settings.dataset.sourceVolume).trigger('change');
 });
 $(document).on('change', '.culture-settings input[type=checkbox]', function () {
   if (this.checked) {
@@ -617,9 +613,15 @@ $(document).on('click', '[data-remove-split]', function () {
   Shiny.setInputValue('remove_split', Number(this.dataset.removeSplit), {priority:'event'});
 });
 
-$(document).on('click', '.quantity-max', function () {
+// Accepting a suggestion is an operator edit. Notify native input listeners
+// as well as Shiny, just as typing into the field would.
+$(document).on('click', '.quantity-max, .use-source-volume, .recent-media button, .treatment-suggestions button', function () {
   const field = document.getElementById(this.getAttribute('aria-controls'));
-  $(field).val(field.max).trigger('input').trigger('change');
+  if (this.matches('.quantity-max')) field.value = field.max;
+  else if (this.matches('.use-source-volume')) field.value = this.closest('.culture-settings').dataset.sourceVolume;
+  else field.value = this.textContent;
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  $(field).trigger('change');
 });
 
 // Keep the balance local so it follows partial input and row removal immediately.
@@ -632,6 +634,9 @@ function regroupBalance(editor) {
   const left = valid ? total - quantities.reduce((sum,n) => sum+n,0) : NaN;
   const renamed = original && original.value.trim() !== original.defaultValue;
   const single = left === 0 && quantities.length === 1;
+  const link = editor.closest('.record-form')?.querySelector('.plan-on-save');
+  if (link && !editor.dataset.scheduled)
+    link.parentElement.hidden = single || (renamed && !quantities.length);
   const ends = left === 0 && !single;
   const units = total === 1 ? editor.dataset.unit : window.cultrUnitPlural(editor.dataset.unit);
   if (original) {
@@ -712,11 +717,6 @@ $(document).on('input shiny:bound', '.medium-field input', function () {
 $(document).on('shiny:bound change', '#cell_line_id, #edit_line', function () {
   showMediaForLine(this.closest('.record-form'), this.value);
 });
-$(document).on('click', '.recent-media button, .treatment-suggestions button', function () {
-  const input = document.getElementById(this.getAttribute('aria-controls'));
-  $(input).val(this.textContent).trigger('input').trigger('change');
-});
-
 // Edits have fixed parents. New records follow the current pool without changing typed values.
 function suggestInitialTreatments(input) {
   const sources = JSON.parse(input.closest('#seeding_section').dataset.sourceTreatments);

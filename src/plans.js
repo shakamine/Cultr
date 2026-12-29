@@ -240,7 +240,7 @@ $(function () {
   function saveAction(i,op,values={},message='Schedule updated.') {
     request({op,...ref(i),...values},()=>{
       close();
-      toast(message,values.versions?Object.keys(values.versions):[i.id]);
+      if (message) toast(message,values.versions?Object.keys(values.versions):[i.id]);
     });
   }
   const earlier=(a,b)=>a.day && b.day && (a.day<b.day || a.day===b.day && a.time && b.time && a.time<b.time);
@@ -565,6 +565,28 @@ $(function () {
       }));
     });
   }
+  // The reverse of Link existing record. Keep the opened revisions, even if
+  // another client refreshes the underlying schedule while choosing an item.
+  window.cultrLinkRecord=(slot,items)=>{
+    const {linkEvent,record,performed}=slot.dataset;
+    const {content,footer}=section('Link to plan',{topic:'complete'});
+    content.append(text('strong',record),text('div',performed+' · '+linkEvent.slice(0,8)));
+    const picker=choose('Scheduled item',items.map(i=>({
+      id:i.id,label:[group(i),when(i),i.kind==='feed'?'Feed':i.title,i.plan_name,
+        i.needs_review?'Needs review':'',i.id.slice(0,8)].filter(Boolean).join(' · ')
+    })));
+    content.append(picker.field);
+    const confirm=primary('Confirm link',()=>{
+      const item=items.find(i=>i.id===picker.input.value);
+      // Receipts refresh in place so the rest of the batch stays available.
+      const message=slot.closest('.saved-notice,.saved-batch') ? null : 'Record linked.';
+      if (item) saveAction(item,'link',{event_id:linkEvent},message);
+    });
+    confirm.disabled=true;
+    picker.input.addEventListener('change',()=>{confirm.disabled=!picker.input.value;});
+    footer.append(button('Cancel',close),confirm);
+    show();
+  };
   function changes(i) {
     request({op:'log',id:i.id},result=>{
       if (!dialog.open) return;
@@ -694,7 +716,7 @@ $(function () {
     amountText,icon,group,startLabel,batch,transfer,
     allPlans:()=>switchPage(true),
     canRecord:i=>!i.needs_review && recordOptions(i).canRecord,
-    record,
+    record,assign:i=>{assign(i);show();},
     observations:items=>request({op:'observations',items:items.map(ref)},close),
     print:options=>{
       prepare(true);
@@ -746,48 +768,61 @@ $(function () {
     }
   }
   new MutationObserver(markToday).observe(el('current_table'),{childList:true});
-  function refreshPerformedDay() {
-    const hint=document.querySelector('.plan-date-hint');
-    if (!hint) return;
-    const day=el('start_unknown')?.checked ? null : el('performed_day').querySelector('input').value;
-    if (hint.classList.contains('record-plan-date')) {
-      const item=hint.dataset;
-      hint.hidden=item.day===day && !item.time && !item.detail;
-      showPlanDate(hint,item,day,item.detail);
-      refreshPreviousDay();
-      return;
-    }
-    const use=hint.querySelector('[data-performed-day]');
-    hint.querySelector('.plan-performed-day').textContent=day || 'Unknown';
-    use.hidden=day===use.dataset.performedDay;
-  }
-  $(document).on('shiny:bound change','#performed_day, #start_unknown',refreshPerformedDay);
+  // Freeze can switch to a Passage with planned values even when Freeze
+  // itself has no plan. Capture edits before either action reaches Shiny.
+  $(document).on('shiny:bound','#use_planned, #freeze_to_passage',function() {
+    const form=this.closest('.record-form');
+    if (form.querySelector('#use_planned, #freeze_to_passage')!==this) return;
+    const warning=form.querySelector('.plan-copy-warning');
+    // Include entries applied through Ask Cultr, which emits jQuery input.
+    form.planEdits=new Set();
+    $(form).on('input',e=>{
+      if (e.target.closest('.plan-transfer')) return;
+      const id=e.target.name || e.target.id;
+      if (id) form.planEdits.add(id);
+      if (warning) warning.hidden=true;
+    });
+    form.addEventListener('click',e=>{
+      if (e.target.closest('#use_planned, #freeze_to_passage'))
+        Shiny.setInputValue('plan_edits',{token:form.dataset.formToken,fields:[...form.planEdits]});
+    },true);
+  });
   function transferSummary() {
     const choice=el('planned_choice');
     if (!choice || !data) return;
-    const [id,revision]=choice.value.split(':');
-    const item=get(id);
-    const current=item && item.revision===Number(revision) && item.status==='pending';
-    el('use_planned').disabled=!current;
-    const summary=choice.closest('.plan-transfer').querySelector('.plan-transfer-summary');
-    if (!current) summary.textContent='Schedule changed. Reopen the record.';
-    else if (item.kind==='passage') summary.textContent=window.cultrPassageFlow(item,data);
-    else summary.textContent=amountText(item);
+    choice.planBar ??= window.cultrPlanBar(choice);
+    choice.planBar.refresh(data);
   }
-  $(document).on('shiny:bound change','#planned_choice',transferSummary);
+  $(document).on('shiny:bound','#planned_choice',transferSummary);
+  $(document).on('shiny:bound change','#performed_day, #start_unknown, #include_freeze',transferSummary);
+  function reviewPlan(token,key,caption) {
+    if (token!==document.querySelector('.record-form')?.dataset.formToken) return;
+    el('planned_choice')?.planBar?.review(key,caption);
+  }
+  Shiny.addCustomMessageHandler('cultr-clear-plan',token=>reviewPlan(token,'none'));
+  $(document).on('change','#plan_link, #plan_observation_link',function(e) {
+    if (!e.originalEvent) return;
+    const token=document.querySelector('.record-form')?.dataset.formToken;
+    const keys=this.closest('[data-plan-keys]').dataset.planKeys.split(' ');
+    const key=keys.find(k=>k.startsWith(this.value+':')) || 'none';
+    if (this.id==='plan_observation_link')
+      return Shiny.setInputValue('plan_observation_link_decision',{token,key});
+    reviewPlan(token,key,this.selectedOptions[0].text);
+  });
+  Shiny.addCustomMessageHandler('cultr-copy-plan',result=>el('planned_choice')?.planBar?.copied(result));
   document.addEventListener('cultr-count-format',()=>{
     if (data) { views.render(data); refreshNext(); transferSummary(); }
   });
   function renderPlans() {
-    const count=data.items.filter(i=>i.day===data.today && i.status==='pending').length;
-    el('plans_count').textContent=count+' today';
-    el('plans_count').hidden=!count;
+    const {today,earlier}=views.render(data);
+    el('plans_count').textContent=today ? today+' today' : earlier+' earlier';
+    el('plans_count').hidden=!today && !earlier;
     markToday();
-    views.render(data);
     refreshNext();
   }
   Shiny.addCustomMessageHandler('cultr-plans',snapshot=>{
     data=snapshot;
+    window.cultrSavedPlans(data.items);
     transferSummary();
     refreshEditor?.(data);
     printPreview?.update(data);

@@ -9,6 +9,7 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   const live = modal.locator('#live_cells_ml'), volume = modal.locator('#volume_per_vessel_ml');
   const viability = modal.locator('#viability_pct');
   const pct = modal.locator('.confluence-number');
+  const links = modal.locator('#quick_link_count');
   const card = label => find('.culture-card').filter({hasText:label});
   const history = kind => find('#details [data-event-kind='+kind+']');
   const save = async (id='save_record') => {
@@ -35,10 +36,13 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   assert.ok(await focused(pct));
   assert.equal(await pct.inputValue(),'');
   assert.ok(await find('#save_record').isDisabled());
+  assert.ok(await links.isHidden());
   await page.keyboard.type('0');
   await page.keyboard.press('Enter');
   assert.ok(await focused(live));
+  assert.equal(await links.innerText(),'1 linked');
   await page.keyboard.type('250K');
+  assert.equal(await links.innerText(),'2 linked');
   await page.keyboard.press('Tab');
   assert.ok(await focused(viability));
   await page.keyboard.type('101');
@@ -56,6 +60,14 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await click('quick_prev');
   assert.ok(!await focused(live));
   assert.equal(await viability.inputValue(),'92.5');
+  await links.click();
+  const review = modal.locator('#quick_link_review');
+  assert.equal(await review.locator('select').count(),2);
+  await review.getByRole('combobox',{name:/G01/}).selectOption('');
+  assert.equal(await links.innerText(),'1 linked');
+  await click('quick_prev');
+  assert.equal(await find('#quick_observe_link').inputValue(),'');
+  assert.equal(await pct.inputValue(),'0');
   await click('quick_cancel');
   await tap('.quick-discard [data-dismiss=modal]');
   await modal.waitFor({state:'detached'});
@@ -79,12 +91,15 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   assert.equal(await volume.inputValue(),'3.5');
   assert.equal(await viability.inputValue(),'');
   assert.equal(await find('#save_record').innerText(),'Save 1 group');
+  assert.equal(await links.innerText(),'1 linked');
+  assert.ok(await find('#quick_observe_link').isHidden());
   await fits();
   await screenshot('suspension-quick-phone');
   await live.fill('bad');
   await click('quick_prev');
   assert.ok(await live.isVisible());
   await change('#live_cells_ml','250K');
+  assert.equal(await links.innerText(),'2 linked');
   await change('#volume_per_vessel_ml','2.5');
   for (const value of ['-1','101']) {
     await change('#viability_pct',value);
@@ -101,10 +116,12 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   assert.equal(await volume.inputValue(),'2.5');
   assert.equal(await viability.inputValue(),'92.5');
   await click('quick_reset');
+  assert.equal(await links.innerText(),'1 linked');
   assert.equal(await live.inputValue(),'');
   assert.equal(await volume.inputValue(),'3.5');
   assert.equal(await viability.inputValue(),'');
   await find('#quick_feed').check();
+  assert.equal(await links.innerText(),'1 linked');
   await change('#viability_pct','75');
   await click('save_record');
   await modal.getByText('Enter live cells/mL or clear viability.').waitFor();

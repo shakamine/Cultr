@@ -35,8 +35,9 @@ quick_data <- function(f,zone) {
   captions <- plan_link_captions(f$items)
   items <- lapply(f$items,function(i)
     list(id=i$id,kind=i$kind,group=i$group_id,label=captions$labels[[i$id]],
-         short=captions$suffixes[[i$id]],day=i$day,time=i$time,plan=i$plan_name))
-  json(list(groups=unname(groups),items=unname(items),
+         short=captions$suffixes[[i$id]],day=i$day,time=i$time,plan=i$plan_name,
+         review=isTRUE(i$needs_review==1L)))
+  json(list(groups=unname(groups),items=unname(items),explicit=isTRUE(attr(f$selected,"explicit")),
             today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
 }
 
@@ -57,21 +58,13 @@ quick_tabs <- function(sections,groups) {
 
 quick_modal <- function(db,f,r,zone,feed,focus_reading,origins=NULL) {
   button <- function(id,text,...) tags$button(id=id,type="button",class="btn btn-default",...,text)
-  plan_controls <- function(kind,what) {
-    div(class="quick-link",`data-kind`=kind,hidden=NA,
-        tags$strong(class="quick-link-head"),
-        tags$label(tags$input(type="checkbox"),tags$span()),
-        div(class="quick-choices",role="group",`aria-label`=paste("Link",what)),
-        tags$select(class="form-control",`aria-label`=paste("Link",what),hidden=NA))
-  }
-  other <- function(kind,what) div(class="quick-other",hidden=NA,
-    tags$label(`for`=paste0("quick_",kind,"_link"),paste("Link",what,"(optional)")),
-    tags$select(id=paste0("quick_",kind,"_link"),class="form-control"))
+  picker <- function(kind) tags$span(class="quick-link",`data-kind`=kind,hidden=NA,
+    tags$span(`aria-hidden`="true"),tags$select(id=paste0("quick_",kind,"_link")))
   navigation <- length(f$groups)>1L
   if (navigation) {
     ids <- names(f$groups)
     if (is.null(origins)) origins <- inventory_origins(db,ids)
-    sections <- lineage_blocks(origins[ids])
+    sections <- lineage_blocks(origins[ids],consecutive=length(f$scheduled)>0L)
     tabs <- quick_tabs(sections,f$groups)
     # Only reorder the displayed drafts. The selected group and links use IDs.
     f$groups <- f$groups[unlist(lapply(sections,`[[`,"indices"),use.names=FALSE)]
@@ -97,22 +90,25 @@ quick_modal <- function(db,f,r,zone,feed,focus_reading,origins=NULL) {
                 tags$path(fill="currentColor",d="M1.9 12C8 4 15 20 22.1 11A10.1 10.1 0 0 1 1.9 12Z")),
               "Area guide")),
           suspension_inputs(),
-          tags$small(class="field-hint quick-previous"),
+          div(class="quick-reading-info",tags$small(class="field-hint quick-previous"),picker("observe")),
           div(id="area_guide",class="area-guide",hidden=NA,role="group",`aria-label`="Illustrative coverage",
             lapply(c("Dispersed","Clustered"),function(label)
               tags$figure(div(tags$canvas(role="img")),tags$figcaption(label))))),
       div(class="quick-feed",
           checkboxInput("quick_feed",tagList(culture_icon("feed"),"Feed"),feed),
+          picker("feed"),
           tags$small(class="field-hint")),
       div(class="quick-feed-fields",field_grid(feed_fields(db,r))),
-      plan_controls("observe","observation"),plan_controls("feed","feed"),
       tags$details(class="quick-details extra-fields",tags$summary("Notes & details"),
         field_grid(wide_field(textAreaInput("note","Notes",rows=2)),
           div(class="quick-note wide-field",hidden=NA,checkboxInput("keep_note","Keep as note")),
-          operator_input(),
-          other("observe","observation"),other("feed","feed")))),
+          operator_input())),
+      tags$section(id="quick_link_review",hidden=NA,`aria-label`="Plan links")),
     fade=FALSE,footer=tagList(
-      if (navigation) tags$small(class="quick-summary",`aria-live`="polite"),
+      div(class="quick-overview",
+          if (navigation) tags$small(class="quick-summary",`aria-live`="polite"),
+          tags$button(type="button",id="quick_link_count",class="group-link",hidden=NA,
+                      `aria-expanded`="false",`aria-controls`="quick_link_review")),
       div(class="quick-discard",hidden=NA,tags$strong("Discard unsaved entries?"),
           button("quick_keep","Keep editing"),modalButton("Discard")),
       div(class="quick-submit",

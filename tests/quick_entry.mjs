@@ -20,6 +20,10 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   };
   const history = kind => find('#details [data-event-kind='+kind+']');
   const saveText = () => find('#save_record').textContent();
+  const planned = find('#quick_observe_link'), feedPlan = find('#quick_feed_link');
+  const count = find('#quick_link_count'), review = find('#quick_link_review');
+  const selected = kind => find('#quick_'+kind+'_link').evaluate(el=>el.parentElement.dataset.plan);
+  const optionId = (field,text) => field.locator('option:not([disabled])').filter({hasText:text}).getAttribute('value');
   const back = async () => {
     if (await find('#group_page').isVisible()) await click('back_to_cultures');
   };
@@ -88,6 +92,9 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   assert.ok(await guide.isHidden());
   assert.deepEqual(await recent(),usual);
   assert.equal(await find('#save_record').isDisabled(),false);
+  assert.equal(await count.innerText(),'1 linked');
+  assert.equal(await selected('feed'),await optionId(feedPlan,'08:30'));
+  assert.ok(await planned.isHidden());
   assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
   await click('quick_cancel');
   await modal.waitFor({state:'detached'});
@@ -102,6 +109,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   await checkGuide();
   await click('quick_reset');
   assert.equal(await find('#save_record').isDisabled(),true);
+  assert.ok(await count.isHidden());
   await click('quick_cancel');
   await modal.waitFor({state:'detached'});
   await open('G02','feed');
@@ -302,12 +310,13 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   await find('#performed_clock').waitFor({state:'hidden'});
   assert.equal(await day.inputValue(),initialDay);
   // Switching to Feed alone leaves the observation plan pending.
-  const planned = find('#quick_observe_link');
   assert.ok(await planned.isHidden());
+  assert.ok(await count.isHidden());
   await find('#quick_feed').uncheck();
   await tap('.quick-details > summary');
-  const planId = await planned.locator('option').nth(1).getAttribute('value');
+  const planId = await optionId(planned,'Date open');
   await planned.selectOption(planId);
+  assert.ok(await count.isHidden());
   // A standalone note needs explicit consent. Adding Feed clears that consent.
   const keepNote = find('#keep_note');
   await change('#note','Feed comment');
@@ -331,6 +340,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   await find('#quick_feed').check();
   if (!await find('.quick-details').evaluate(el=>el.open)) await tap('.quick-details > summary');
   assert.equal(await saveText(),'Save observation & feed');
+  assert.equal(await count.innerText(),'1 linked');
   assert.ok(await modal.locator('.modal-footer').evaluate(el=>
     el.scrollWidth<=el.clientWidth+1 &&
     el.querySelector('#quick_cancel').offsetTop===el.querySelector('#save_record').offsetTop));
@@ -343,7 +353,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   assert.doesNotMatch(await measured.innerText(),/sampled|Scope \/ quantity/i);
   assert.equal(await history('feed').count(),2);
   await open('G01','observe');
-  assert.equal(await planned.locator('option').count(),1);
+  assert.ok(await planned.isHidden());
+  assert.ok(await count.isHidden());
   await click('quick_cancel');
   await open('G02','passage');
   await find('#harvested').waitFor();
@@ -409,35 +420,128 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   assert.equal(await find('.ongoing-strip > span').count(),1);
   assert.equal(await history('treat').count(),3);
 
-  // Timed links are mutually exclusive and survive group navigation.
+  // Leave yesterday available as a shortcut in the next form.
+  const yesterday = await page.evaluate(day=>cultrDates.add(day,-1),initialDay);
+  await open('G01','feed');
+  await change('#performed_day input',yesterday);
+  await save();
+
+  // An ambiguous observation needs a choice. A Feed matches independently.
   await open('G02','observe');
-  const choices = find('.quick-link[data-kind=observe] .quick-choices button');
-  const early = choices.filter({hasText:'09:00'});
-  const late = choices.filter({hasText:'10:00'});
-  await late.click();
-  assert.equal(await late.getAttribute('aria-pressed'),'true');
-  await early.click();
-  assert.equal(await late.getAttribute('aria-pressed'),'false');
-  await choices.filter({hasText:'No link'}).click();
-  assert.equal(await early.getAttribute('aria-pressed'),'false');
-  await late.click();
+  const early = await optionId(planned,'09:00'), late = await optionId(planned,'10:00');
+  assert.equal(await selected('observe'),'');
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
+  assert.ok(await count.isHidden());
+  await planned.selectOption(late);
+  await planned.selectOption('');
+  await planned.selectOption(early);
+  // A choice under the reading must not shift the next group's slider.
+  await modal.locator('.modal-content').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   const y = async () => (await find('.confluence-slider').boundingBox()).y;
   const before = await y();
   await click('quick_next');
   assert.ok(Math.abs(await y()-before)<2);
   await click('quick_prev');
-  assert.equal(await late.getAttribute('aria-pressed'),'true');
+  assert.equal(await selected('observe'),early);
+  await click('quick_reset');
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
+  await number.fill('0');
+  assert.equal(await count.innerText(),'0 linked');
+  await planned.selectOption(early);
+  await find('#quick_feed').check();
+  assert.equal(await count.innerText(),'2 linked');
+  const feedId = await selected('feed');
+  await click('quick_link_count');
+  const batchObserve = review.locator('[data-kind=observe] select:visible');
+  const feedRow = review.locator('div:has([data-kind=feed])');
+  const batchFeed = feedRow.locator('select');
+  assert.equal(await batchObserve.inputValue(),early);
+  await batchObserve.selectOption(late);
+  assert.equal(await selected('observe'),late);
+  await feedPlan.selectOption('');
+  assert.equal(await batchFeed.inputValue(),'');
+  assert.equal(await count.innerText(),'1 linked');
+  await screenshot('quick-linked-phone');
+  const otherDay = await page.evaluate(day=>cultrDates.add(day,-2),initialDay);
+  await change('#performed_day input',otherDay);
+  assert.equal(await selected('observe'),late);
+  assert.equal(await selected('feed'),'');
+  await tap('.quick-scheduled [data-performed-day]');
+  assert.equal(await day.inputValue(),initialDay);
+  assert.equal(await selected('feed'),'');
+  await batchFeed.selectOption(feedId);
+  assert.equal(await count.innerText(),'2 linked');
+
+  // One performed day covers both operations. Keep both details but offer
+  // each different date once, even when one matches the previous save.
+  const hints = quick.locator('.record-plan-date:visible');
+  const shortcuts = () => hints.locator('button:visible').evaluateAll(nodes=>nodes.map(n=>n.dataset.performedDay).sort());
+  const reviewDates = review.getByRole('button',{name:'Use date'});
+  const previous = quick.locator('.previous-day');
+  assert.equal(await previous.getAttribute('data-performed-day'),yesterday);
+  await change('#performed_day input',otherDay);
+  assert.ok(await previous.isVisible());
+  assert.match(await hints.filter({hasText:'Observation'}).innerText(),/10:00/);
+  assert.match(await hints.filter({hasText:'Feed'}).innerText(),/08:30/);
+  assert.deepEqual(await shortcuts(),[initialDay]);
+  assert.equal(await reviewDates.count(),1);
+  await batchObserve.selectOption(await optionId(planned,'07:30'));
+  assert.deepEqual(await shortcuts(),[yesterday,initialDay]);
+  assert.equal(await reviewDates.count(),2);
+  assert.ok(await previous.isHidden());
+  // Removing Feed from the open review must also hide its Use date button.
+  await find('#quick_feed').uncheck();
+  assert.ok(await feedRow.isHidden());
+  assert.ok(await batchObserve.isVisible());
+  assert.equal(await reviewDates.count(),1);
+  await find('#quick_feed').check();
+  assert.ok(await feedRow.isVisible());
+  assert.equal(await reviewDates.count(),2);
+  await hints.filter({hasText:'Observation'}).locator('button').click();
+  assert.equal(await day.inputValue(),yesterday);
+  assert.deepEqual(await shortcuts(),[initialDay]);
+  await batchObserve.selectOption(late);
+  await hints.locator('button:visible').click();
+  assert.equal(await day.inputValue(),initialDay);
+  assert.equal(await reviewDates.count(),0);
+  assert.ok(await previous.isVisible());
+  await click('quick_next');
+  assert.ok(await planned.isHidden());
+  // Use date on G02 while G03 is visible. Both blank groups follow the
+  // new default until a reading pins G01 to its own date.
+  await batchObserve.selectOption(await optionId(batchObserve,'07:30'));
+  await reviewDates.click();
+  assert.equal(await day.inputValue(),yesterday);
+  await find('.quick-tabs button').first().click();
+  assert.equal(await day.inputValue(),yesterday);
+  await number.fill('42');
+  await feedRow.getByRole('button',{name:'Use date'}).click();
+  assert.equal(await day.inputValue(),yesterday);
+  await click('quick_reset');
+  await find('.quick-tabs button').last().click();
+  assert.equal(await day.inputValue(),initialDay);
+  await batchObserve.selectOption('');
+  assert.equal(await count.innerText(),'1 linked');
+  await click('quick_prev');
+  assert.equal(await selected('observe'),'');
+  await planned.selectOption(late);
+  assert.equal(await batchObserve.inputValue(),late);
   await find('#confluence_pct').press('End');
+  assert.equal(await count.innerText(),'2 linked');
   await save();
   await openGroup('G02');
   const latest = history('observe').filter({hasText:'100% confluence'});
   await latest.locator('summary').click();
   assert.doesNotMatch(await latest.innerText(),/sampled/i);
   await open('G02','observe');
-  const remaining = find('.quick-link[data-kind=observe] input');
-  assert.ok(await remaining.isVisible());
-  assert.equal(await choices.count(),0);
-  await remaining.check();
+  assert.equal(await selected('observe'),early);
+  assert.ok(await count.isHidden());
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
+  await change('#performed_day input',otherDay);
+  assert.equal(await selected('observe'),'');
+  await change('#performed_day input',initialDay);
+  assert.equal(await selected('observe'),early);
+  await tap('.quick-nav strong'); // dismiss the calendar before opening Notes
 
   // A comment cannot silently become an observation or complete a plan.
   await tap('.quick-details > summary');
@@ -452,7 +556,8 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   assert.ok(await keepNote.isVisible());
   await keepNote.check();
   assert.equal(await find('#record-error').count(),0);
-  assert.ok(await remaining.isHidden());
+  assert.ok(await planned.isHidden());
+  assert.ok(await count.isHidden());
   await click('quick_next');
   assert.equal(await saveText(),'Save 2 groups');
   await click('quick_prev');
@@ -463,7 +568,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   await history('note').filter({hasText:'Review later'}).waitFor();
   assert.equal(await history('observe').count(),2);
   await open('G02','observe');
-  assert.ok(await remaining.isVisible());
+  assert.equal(await selected('observe'),early);
   await click('quick_cancel');
   await openGroup('G03');
   await history('observe').filter({hasText:'42% confluence'}).waitFor();

@@ -131,6 +131,8 @@ browser_fixture <- function(path,scenario) {
     today <- as.character(as.Date(Sys.time(),tz=display_zone()))
     plan_write(db,list(op="save",mode="new",rows=list(
       list(kind="observe",group_id=data$observation$group_id),
+      list(kind="observe",day=as.character(as.Date(today)-1L),time="07:30",group_id=second),
+      list(kind="feed",day=today,time="08:30",group_id=second),
       list(kind="observe",day=today,time="09:00",group_id=second),
       list(kind="observe",day=today,time="10:00",group_id=second))))
   }
@@ -146,15 +148,27 @@ browser_fixture <- function(path,scenario) {
       list(kind="observe",day=day(),group_id=second,time="08:00",notes="First check"),
       list(kind="observe",day=day()),
       list(kind="observe",day=day(),planned_label="Future group"),
-      list(kind="treat",day=day(),group_id=first),
+      list(kind="treat",day=day(),group_id=first,amounts=list(treatment="First marker")),
       list(kind="treat",day=day(-1),time="14:30",group_id=first),
-      list(kind="register_group",day=day(-1)),
+      list(kind="register_group",day=day(-1),destinations=list(list(planned_label=""))),
       list(kind="feed",day=day(-1),group_id=first),
       list(kind="observe",day=day(-1),group_id=first,time="08:00"),
       list(kind="observe",day=day(-1),group_id=first,time="08:00",notes="Repeat check"),
       list(kind="observe",day=day(-1),group_id=second,time="09:00"),
       list(kind="observe",day=day(1),group_id=first),
       list(kind="observe",group_id=second))))
+  }
+  if (scenario=="saved-links") {
+    first <- data$observation$group_id
+    group$label <- "G02"
+    second <- save("register_group",group)$entity_id
+    today <- as.Date(Sys.time(),tz=display_zone())
+    add <- function(kind,id,offset=0L,time=NULL)
+      list(kind=kind,group_id=id,day=as.character(today+offset),time=time)
+    plan_write(db,list(op="save",mode="new",name="Morning checks",rows=list(
+      add("feed",first),add("observe",second),
+      add("observe",first,time="09:00"),add("observe",first,time="10:00"),add("observe",first,time="11:00"),
+      add("observe",first,-1L,"08:00"),add("observe",second,-1L,"09:00"),add("feed",first,-1L))))
   }
   if (scenario=="saved-notice") {
     for (i in 2:22) {
@@ -207,6 +221,11 @@ browser_fixture <- function(path,scenario) {
     if (scenario=="inventory-lineage") {
       save("split_group",list(group_id=source,occurred_at="2026-12-09",outputs=list(list(label="G07",quantity=1L))))
       save("split_group",list(group_id=primary,occurred_at="2026-12-09",outputs=list(list(label="G08",quantity=1L))))
+      yesterday <- as.character(as.Date(Sys.time(),tz=display_zone())-1)
+      observe <- function(id,time) list(kind="observe",group_id=id,day=yesterday,time=time)
+      plan_write(db,list(op="save",mode="new",rows=list(
+        observe(source,"09:00"),observe(data$observation$group_id,"10:00"),
+        observe(entry$children[[1L]]$group_id,"11:00"))))
     }
   }
   execute(db,"VACUUM INTO ?",path)

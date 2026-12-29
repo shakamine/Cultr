@@ -108,7 +108,7 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
   scope <- plan_link_scope(draft)
   kind <- draft$operation$kind
   types <- c(kind,if (!is.null(draft$operation$freeze)) "freeze")
-  # Offer plans for a companion observation without preselecting one.
+  # A companion observation has its own completion choice.
   companion <- draft$observation$kind
   rows <- pending_for_groups(db,unique(c(scope$sources,scope$affected)),c(types,companion))
   matches <- function(types) Filter(function(i) i$kind %in% types &&
@@ -136,14 +136,26 @@ plan_link_preview <- function(db,draft,preferred=NULL) {
   links
 }
 
-plan_link_label <- function(i) {
+plan_link_key <- function(i) paste(i$id,i$revision,sep=":")
+
+# Restore a manual choice only if this preview still offers the same revision.
+plan_link_id <- function(items,key) {
+  if (!scalar_text(key)) return(NULL)
+  index <- match(key,vapply(items,plan_link_key,""))
+  if (!is.na(index)) items[[index]]$id
+}
+
+plan_link_label <- function(i,include_date=TRUE) {
   day <- if (is.null(i$day)) "Date open" else date_with_weekday(i$day)
   what <- i$title %||% plan_kinds[[i$kind]] %||% i$kind
   group <- i$group_label %||% "Unassigned"
-  if (i$kind %in% plan_starts && length(i$destinations)) group <- planned_display(i$destinations[[1]])
-  else if (length(i$destinations))
+  if (i$kind %in% plan_starts && length(i$destinations)) {
+    # The generated placeholder already consists of the operation and date.
+    label <- i$destinations[[1]]$label
+    group <- if (nzchar(label)) label
+  } else if (length(i$destinations))
     group <- paste(group,"→",paste(vapply(i$destinations,planned_display,""),collapse=", "))
-  paste(c(group,paste(c(day,i$time),collapse=" "),what,i$plan_name),collapse=" · ")
+  paste(c(group,if (include_date) paste(c(day,i$time),collapse=" "),what,i$plan_name),collapse=" · ")
 }
 
 # One item may be both a link candidate and an affected follow-up.
@@ -162,11 +174,17 @@ plan_link_labels <- function(items) plan_link_captions(items)$labels
 
 plan_assignment_key <- function(i,d) paste0("plan_assign_",i$id,"_",d$planned_id)
 
-# Remember only this form's controls. Going back is allowed even while a
-# multi-destination choice is incomplete. Validate the choices on Save.
+# A different preferred link does not change any routing field or target.
+plan_routing_state <- function(links) {
+  links$preferred <- NULL
+  links
+}
+
+# Link choices live in the form. Remember the separate follow-up decisions
+# even if the operator goes back before finishing a multi-destination choice.
 remember_plan_choices <- function(links,input,rows) {
   if (is.null(links)) return(NULL)
-  values <- list(plan_link=input$plan_link,plan_observation_link=input$plan_observation_link)
+  values <- list()
   for (i in links$candidates) for (d in i$destinations) {
     key <- plan_assignment_key(i,d)
     if (length(links$followups[[d$planned_id]])) values[[key]] <- input[[key]]
@@ -179,41 +197,53 @@ remember_plan_choices <- function(links,input,rows) {
       values[[boxes]] <- input[[boxes]]
     }
   }
-  list(links=links,rows=rows,values=values)
+  list(links=plan_routing_state(links),rows=rows,values=values)
 }
 
 plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=display_zone()),
-                               previous=NULL,rows=NULL) {
-  if (is.null(links)) return(NULL)
+                               previous=NULL,rows=NULL,performed=today,copied=NULL,group=NULL,
+                               observation_key=NULL) {
+  source <- if (!is.null(copied)) shiny::tags$p(class="plan-copy-source",copied$caption)
+  if (is.null(links)) return(source)
   # Target positions are meaningful only for exactly the same rows, labels
   # and schedule revisions, including all eligible follow-ups.
-  restored <- if (identical(previous$rows,rows) && identical(previous$links,links)) previous$values
+  restored <- if (identical(previous$rows,rows) && identical(previous$links,plan_routing_state(links))) previous$values
   targets <- links$targets
   candidate_ids <- vapply(links$candidates,`[[`,"","id")
   observation_ids <- vapply(links$observations,`[[`,"","id")
   items <- c(links$candidates,links$observations,links$affected)
   labels <- plan_link_labels(items)
-  today_ids <- vapply(Filter(function(i) identical(i$day,today),items),`[[`,"","id")
-  picker <- function(key,label,options,unchanged) {
+  due_ids <- vapply(Filter(function(i) !is.null(i$day) && identical(i$day,performed),items),`[[`,"","id")
+  picker <- function(key,label,options,selected) {
     if (!length(options)) return(NULL)
-    selected <- if (isTRUE(links$preferred %in% options)) links$preferred else "none"
-    if (unchanged) selected <- previous$values[[key]] %||% selected
+    if (!isTRUE(selected %in% options)) selected <- "none"
     choices <- stats::setNames(options,labels[options])
-    due <- options %in% today_ids
+    due <- options %in% due_ids
     if (any(due)) {
-      label <- shiny::tagList(label,shiny::tags$span(class="plan-link-today",paste("Today",sum(due),sep=" · ")))
-      names(choices)[due] <- paste("Today",names(choices)[due],sep=" · ")
+      when <- if (identical(performed,today)) "Today" else "Record date"
+      label <- shiny::tagList(label,shiny::tags$span(class="plan-link-today",paste(when,sum(due),sep=" · ")))
+      names(choices)[due] <- paste(when,names(choices)[due],sep=" · ")
       choices <- c(choices[due],choices[!due])
     }
-    shiny::selectInput(key,label,choices=c("Save without linking"="none",choices),
+    shiny::selectInput(key,label,choices=c("No link"="none",choices),
                        selected=selected,selectize=FALSE,width="100%")
   }
+  # Treat can include a reading. Only an explicit choice survives a new date.
+  observation_choice <- NULL
+  if (!is.null(observation_key)) {
+    observation_choice <- plan_link_id(links$observations,observation_key)
+  } else if (!is.null(group)) {
+    matches <- Filter(function(i) identical(i$group_id,group) && i$id %in% due_ids &&
+                      !isTRUE(i$needs_review==1L),links$observations)
+    if (length(matches)==1L) observation_choice <- matches[[1]]$id
+  }
   shiny::tags$section(class="inset-section",
+    `data-plan-keys`=paste(vapply(c(links$candidates,links$observations),plan_link_key,""),collapse=" "),
     shiny::tags$h3("Plans"),
-    picker("plan_link","Complete scheduled item (optional)",candidate_ids,
-           identical(previous$links$candidates,links$candidates) && identical(previous$links$preferred,links$preferred)),
-    picker("plan_observation_link","Complete scheduled observation (optional)",observation_ids,
-           identical(previous$links$observations,links$observations)),
+    if (!is.null(source)) shiny::conditionalPanel(
+      sprintf("input.plan_link !== '%s'",copied$id),source),
+    picker("plan_link","Complete scheduled item (optional)",candidate_ids,links$preferred),
+    picker("plan_observation_link","Complete scheduled observation (optional)",observation_ids,observation_choice),
     lapply(links$candidates,function(i) {
       controls <- lapply(i$destinations,function(d) {
         items <- links$followups[[d$planned_id]]

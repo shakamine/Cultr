@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
+await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click,change})=>{
   const run = name=>process.argv.length===3 || process.argv.includes(name);
   page.setDefaultTimeout(7800);
   page.on('pageerror',error=>console.error(error.message));
@@ -78,13 +78,15 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await ask('feed',{confluence_pct:55},{group_label:'H13'});
     await pick('Open without linking');
     await page.waitForSelector('#confluence_pct[data-chosen="55"]');
-    await modal.locator('.quick-link[data-kind=observe] input').check();
-    await modal.locator('.quick-details summary').click();
+    for (const kind of ['observe','feed'])
+      assert.equal(await modal.locator('.quick-link[data-kind='+kind+']').getAttribute('data-plan'),'');
+    const observeLink = await modal.locator('#quick_observe_link option:not([disabled])').nth(1).getAttribute('value');
+    await page.selectOption('#quick_observe_link',observeLink);
     const feedLink = await modal.locator('#quick_feed_link option').filter({hasText:'Date open'}).getAttribute('value');
     await page.selectOption('#quick_feed_link',feedLink);
     await ask('observe',{performed_day:previous},{group_label:'H13'});
     await page.waitForFunction(day=>document.querySelector('#performed_day input').value===day,previous);
-    assert.ok(await page.inputValue('#quick_observe_link'));
+    assert.equal(await page.inputValue('#quick_observe_link'),observeLink);
     assert.equal(await page.inputValue('#quick_feed_link'),feedLink);
     await click('save_record');
     await review.waitFor();
@@ -127,6 +129,27 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await click('back_to_cultures');
     await page.locator('.culture-card').filter({hasText:'H11'}).locator('[data-quick-action=observe]').first().click();
     const tab = id=>modal.locator('.quick-tabs button').filter({hasText:id}).click();
+    // Changing a different group's date from batch review is still an edit.
+    await change('#performed_day input',previous);
+    await modal.locator('.quick-nav strong').click();
+    await tab('H13');
+    await page.fill('.confluence-number','45');
+    const scheduled = modal.locator('#quick_observe_link option:not([disabled])').filter({hasText:today});
+    await page.selectOption('#quick_observe_link',await scheduled.getAttribute('value'));
+    await tab('H11');
+    await click('quick_link_count');
+    await modal.locator('#quick_link_review button:visible').click();
+    await click('quick_link_count');
+    await tab('H13');
+    assert.equal(await page.inputValue('#performed_day input'),today);
+    await ask('observe',{performed_day:previous},{group_label:'H13'});
+    await conflicts.getByText(new RegExp(today+' → '+previous)).waitFor();
+    await press('Keep existing');
+    assert.equal(await page.inputValue('#performed_day input'),today);
+    await click('quick_reset');
+    await tab('H11');
+    await change('#performed_day input',today);
+    await modal.locator('.quick-nav strong').click();
     for (const key of ['Space','Enter']) {
       await modal.locator('#confluence_pct').press(key);
       assert.equal(await page.inputValue('.confluence-number'),'50');
@@ -309,6 +332,15 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     assert.equal(await page.inputValue('#dest_1_label'),'X01');
     assert.equal(await page.inputValue('#dest_2_label'),'Q01');
     assert.equal(await page.inputValue('#dest_2_quantity'),'4');
+    await press('Cancel');
+    await detached();
+    // Protect reported values when applying a plan, in either order.
+    await ask('passage',{outputs:[{label:'Q01',quantity:2}]},{group_label:'T22'});
+    await pick('Link & open');
+    await modal.locator('#dest_1_quantity.ai-filled').waitFor();
+    await click('use_planned');
+    await modal.locator('.plan-keep').click();
+    assert.equal(await page.inputValue('#dest_1_quantity'),'2');
     await press('Cancel');
     await detached();
     await ask('passage',undefined,{group_label:'T22'});

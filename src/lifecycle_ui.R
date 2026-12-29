@@ -142,10 +142,13 @@ vial_inputs <- function(values=list()) {
         htmltools::tagQuery(pct)$find("input")$addAttrs(placeholder="0–100")$allTags())))
 }
 
+vial_keys <- function(mode) {
+  if (identical(mode,"wells")) c("wells_per_vial","confluence_pct") else "cells_per_vial"
+}
+
 vial_values <- function(input) {
-  keys <- if (identical(input$vial_mode,"wells")) c("wells_per_vial","confluence_pct") else "cells_per_vial"
   values <- list()
-  for (key in keys) if (!blank(input[[key]])) values[[key]] <- input[[key]]
+  for (key in vial_keys(input$vial_mode)) if (!blank(input[[key]])) values[[key]] <- input[[key]]
   validate_vial_contents(values)
   values
 }

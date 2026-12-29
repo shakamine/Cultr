@@ -3,6 +3,9 @@
 $(function () {
   const filters = new Map();
   const normalize = text => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+  // Expanding an entry may add a schedule action. Search the record itself.
+  const recordText = row => normalize(Array.from(row.querySelectorAll('.history-event > summary, .history-body'),
+    el => el.textContent).join(' '));
   function mount(panel) {
     const plan = window.cultrHistoryPlan(panel, update);
     const key = panel.dataset.historyKey;
@@ -47,7 +50,7 @@ $(function () {
           row.hidden = selectedOnly ? !selectedOnly.has(row.dataset.eventId)
             : (row.classList.contains('history-voided') && !voided)
             || (!!kind && row.dataset.eventKind !== kind)
-            || (!!text && !normalize(row.querySelector('.history-event').textContent).includes(text));
+            || (!!text && !recordText(row).includes(text));
           if (!row.hidden) count++;
         }
         day.hidden = count === before;

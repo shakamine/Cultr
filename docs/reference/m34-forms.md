@@ -44,7 +44,7 @@ Use the [page at Send](../../src/ai_ask.js) or verified search matches. Resolve 
 
 Use [existing eligibility and labels](../../src/plan_links.R). Center the three calendar days on the requested date or today in the lab time zone. Prioritize the center day. Keep other eligible dates and undated items available without expanding the main list. Leave completed, canceled and ineligible items out. Preserve restrictions on **Needs review** items. Use the same group ID and operation. Never infer a stock or an unassigned item's group from a matching label.
 
-Carry selected IDs and revisions to the usual form. Show the choice in the existing controls without asking twice. Allow a change before saving. Keep the actual date and **As planned** separate from linking. Recheck eligibility and revisions on opening and saving. If a choice becomes stale, show the issue and let the operator choose again.
+Carry selected IDs and revisions to the usual form. Show the choice in the existing controls without asking twice. Allow a change before saving. Keep the actual date and **Copy values** separate from linking. Recheck eligibility and revisions on opening and saving. If a choice becomes stale, show the issue and let the operator choose again.
 
 For Observe / Feed, replace the single scheduled ID assumption at entry with independent selections, at most one per kind. Reuse the [existing paired save](../../src/quick_entry.R). Complete only the operations actually recorded. Linking an item alone must never create an observation or a feed.
 

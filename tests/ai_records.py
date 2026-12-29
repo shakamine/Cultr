@@ -40,7 +40,11 @@ def exercise():
                             JOIN events e ON e.id=i.event_id JOIN culture_groups g ON g.id=i.group_id
                             WHERE g.label='H13' AND i.status='completed'""").fetchall()
                         assert saved == [("feed", "feed")], saved
-                        print("PASS: only the operator's Feed was saved and linked.")
+                        status = check.execute("""SELECT i.kind, i.status FROM plan_items i
+                            JOIN culture_groups g ON g.id=i.group_id WHERE g.label='T25'
+                            ORDER BY i.kind""").fetchall()
+                        assert status == [("observe", "pending"), ("treat", "pending")], status
+                        print("PASS: only Feed was linked. Treat and its observation remained unlinked.")
                     start, = check.execute("SELECT max(rowid) FROM events").fetchone()
                     subprocess.run(["node", "tests/ai_drafts.mjs", url, *cases], check=True)
                     saved = check.execute("""SELECT g.label,e.kind,e.note FROM events e

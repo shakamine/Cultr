@@ -114,6 +114,16 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   assert.equal(await inherited.inputValue(),'live_cells_ml');
   assert.match(await inherited.evaluate(s=>s.validationMessage),/requires Suspension/);
   assert.equal(Number(await dose.inputValue()),132);
+  // Changing the method resolves the density mismatch, but not the inherited
+  // culture change that would also drop an explicitly entered volume.
+  await inherited.selectOption('ratio');
+  await dose.fill('2');
+  await button('Done');
+  assert.match(await parentMode.evaluate(s=>s.validationMessage),/keep 4 mL per vessel/);
+  await parentMode.selectOption('adherent');
+  assert.equal(await parentMode.evaluate(s=>s.validationMessage),'');
+  await parentMode.selectOption('suspension');
+  assert.equal(await volume.inputValue(),'4');
   await button('Cancel');
   await button('↳ Branch C');
   await parentMode.selectOption('suspension');

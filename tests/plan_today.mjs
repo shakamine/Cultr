@@ -1,18 +1,40 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,change,fill,screenshot}) => {
+await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,change,fill,screenshot,openGroup}) => {
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const find=s=>page.locator(s);
-  const rows=find('.pv-today .pv-item');
-  const badge=n=>find('#plans_count').filter({hasText:n+' today'}).waitFor();
   const modal=find('#shiny-modal');
+  const rows=find('.pv-today > .pv-list .pv-item');
+  const earlier=find('[data-plan-earlier]');
+  const queue=()=>modal.locator('.quick-entry').evaluate(form=>JSON.parse(form.dataset.quick).groups.map(g=>g.scheduled));
+  const observationIds=where=>where.locator('.pv-open').filter({hasText:'Observation'})
+    .evaluateAll(nodes=>nodes.map(n=>n.dataset.planOpen));
+  const badge=n=>find('#plans_count').filter({hasText:n+' today'}).waitFor();
   const closed=()=>modal.waitFor({state:'detached'});
   const cancel=async()=>{await tap('.modal-footer [data-dismiss=modal]');await closed();};
   await badge(7);
   const today=await find('[data-plan-day][aria-current=date]').getAttribute('data-plan-day');
   const yesterday=await page.evaluate(day=>window.cultrDates.add(day,-1),today);
+  // The date drives an automatic link even after a copy. The displayed
+  // source and copied values stay put when the link follows a different day.
+  await openGroup('G01');
+  await click('action_treat');
+  await tap('#use_planned');
+  await page.waitForFunction(()=>document.querySelector('#treatment').value==='First marker');
+  const original=await find('#planned_choice').inputValue();
+  await change('#performed_day input',yesterday);
+  const earlierKey=await find('#planned_choice').inputValue();
+  assert.ok(earlierKey && earlierKey!==original);
+  assert.ok((await find('.plan-copy-from').innerText()).includes(today));
+  assert.equal(await find('#treatment').inputValue(),'First marker');
+  await click('save_record');
+  assert.equal(await find('#plan_link').inputValue(),earlierKey.split(':')[0]);
+  assert.ok((await find('.plan-copy-source').innerText()).includes(today));
+  await click('edit_record');
+  await cancel();
+  await click('back_to_cultures');
   // View a move hidden by Overdue, then undo it from the same notice.
   await click('tab_plans');
   const previous=find('[data-plan-day="'+yesterday+'"]');
@@ -31,7 +53,15 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   assert.equal(await rows.count(),7);
   assert.equal(await rows.locator('[data-plan-record]').count(),4);
   assert.equal(await rows.filter({hasText:/Unassigned|Planned/}).locator('[data-plan-record]').count(),0);
-  assert.match(await find('.pv-today-start').innerText(),/Record observations \(2\).*first observation per group/is);
+  assert.match(await find('.pv-today-start').innerText(),/Record observations \(2\).*G02 08:00 · G01 09:00.*first observation per group/is);
+  assert.equal(await earlier.innerText(),'Earlier (6)');
+  assert.equal(await earlier.getAttribute('aria-expanded'),'false');
+  await tap('[data-plan-assign]');
+  assert.equal(await find('.plan-head h2').innerText(),'Assign group');
+  await press('#plan_dialog','Close');
+  await tap('[data-plan-link]');
+  assert.equal(await find('.plan-head h2').innerText(),'Link planned group');
+  await press('#plan_dialog','Close');
   await screenshot('plans-today');
   for (const width of [920,750,555,320]) {
     await page.setViewportSize({width,height:740});
@@ -39,6 +69,15 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
     assert.ok(await rows.evaluateAll(items=>items.every(i=>i.scrollWidth<=i.clientWidth+1)));
   }
   await screenshot('plans-today-phone');
+  await earlier.click();
+  const prior=find('.pv-earlier');
+  assert.equal(await prior.locator('.pv-item').count(),6);
+  assert.match(await prior.locator('.pv-today-start').innerText(),/G01 08:00 · G02 09:00/);
+  const priorIds=await observationIds(prior);
+  await prior.locator('[data-plan-observations]').click();
+  assert.deepEqual(await queue(),[priorIds[0],priorIds[2]]);
+  await cancel();
+  await earlier.click();
   // Only an assigned group has History. Returning from any group tab
   // restores Today's list at the same position.
   await rows.locator('.pv-open').filter({hasText:'Future group'}).click();
@@ -94,13 +133,16 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   const scheduled=async title=>{
     await past.locator('.pv-open').filter({hasText:title}).click();
     await press('#plan_dialog','Record now');
-    await modal.locator('.plan-date-hint').waitFor();
+    await modal.locator('.plan-transfer').waitFor();
   };
-  const useDay=modal.locator('.plan-date-hint [data-performed-day]');
+  const useDay=modal.locator('.plan-date-hint [data-performed-day], .plan-use-date');
   const performed=modal.locator('#performed_day input');
   await scheduled('Treat');
-  assert.equal(await modal.locator('#use_planned').count(),0);
-  assert.match(await modal.locator('.plan-date-hint').innerText(),new RegExp(yesterday+'.*14:30.*'+today,'s'));
+  assert.ok(await modal.locator('#use_planned').isHidden());
+  assert.ok(await modal.locator('.plan-on-save').isChecked());
+  assert.equal(await modal.locator('.plan-date-hint').count(),0);
+  assert.equal(await find('#planned_choice').inputValue(),earlierKey);
+  assert.match(await find('#planned_choice option:checked').innerText(),new RegExp(yesterday+'.*14:30.*Daily checks'));
   assert.equal(await performed.inputValue(),today);
   await tap('#performed_mode > summary');
   await change('#performed_clock','12:23');
@@ -110,6 +152,11 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   assert.equal(await useDay.isVisible(),false);
   await cancel();
   await scheduled('Register group');
+  // The unnamed placeholder remains linkable but has no entries to copy.
+  assert.ok(await modal.locator('.plan-on-save').isChecked());
+  assert.equal(await modal.locator('#use_planned').count(),0);
+  assert.match(await modal.locator('.plan-date-hint').innerText(),new RegExp(yesterday));
+  assert.doesNotMatch(await modal.locator('.plan-transfer-detail').innerText(),/\d{4}-\d{2}-\d{2}/);
   assert.equal(await find('#start_unknown').isChecked(),true);
   await useDay.click();
   await performed.waitFor();
@@ -126,20 +173,19 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await hint.waitFor();
   assert.ok(await hint.evaluate(e=>e.nextElementSibling.matches('.quick-reading')));
   assert.ok((await hint.innerText()).includes(yesterday));
-  assert.ok(await modal.locator('.quick-link[data-kind=feed]').isHidden());
+  const feedLink=modal.locator('.quick-link[data-kind=feed]');
+  assert.equal(await feedLink.getAttribute('data-plan'),feedId);
   await find('#quick_feed').uncheck();
   assert.ok(await hint.isHidden());
   await find('#quick_feed').check();
-  await tap('.quick-details > summary');
   const feedPicker=modal.locator('#quick_feed_link');
   await feedPicker.selectOption('');
   assert.ok(await hint.isHidden());
   await feedPicker.selectOption(feedId);
-  await tap('.quick-details > summary');
   await tap('.quick-scheduled [data-performed-day]');
   assert.equal(await performed.inputValue(),yesterday);
   assert.ok(!(await hint.innerText()).includes(yesterday));
-  assert.equal(await modal.locator('.quick-link[data-kind=feed] input').isChecked(),true);
+  assert.equal(await feedLink.getAttribute('data-plan'),feedId);
   await click('save_record');
   await closed();
   await click('tab_plans');
@@ -158,6 +204,7 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await screenshot('plans-overdue-phone');
   await batch.click();
   await current.filter({hasText:'G01'}).waitFor();
+  assert.deepEqual(await queue(),[ids[0],ids[2]]);
   assert.equal(await performed.inputValue(),today);
   const previousDay=modal.locator('.previous-day');
   assert.equal(await previousDay.getAttribute('data-performed-day'),yesterday);
@@ -204,8 +251,11 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   // observation for the same group must remain available for individual entry.
   await click('plans_count');
   await page.setViewportSize({width:1280,height:800});
+  assert.equal(await earlier.innerText(),'Earlier (3)');
+  const todayIds=await observationIds(rows.filter({has:find('[data-plan-record]')}));
   await tap('[data-plan-observations]');
   await current.filter({hasText:'G02'}).waitFor();
+  assert.deepEqual(await queue(),todayIds.slice(0,2));
   assert.ok(await modal.locator('.confluence-number').evaluate(el=>el===document.activeElement));
   assert.ok(await previousDay.isVisible());
   assert.ok(await hint.locator('button').isHidden());
@@ -230,6 +280,7 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   assert.equal(await rows.filter({hasText:'09:00'}).count(),0);
   const later=rows.filter({hasText:'10:00'});
   const lastId=await later.getAttribute('data-plan-item');
+  assert.equal(lastId,todayIds[2]);
   await later.locator('[data-plan-record]').click();
   await current.filter({hasText:'G01'}).waitFor();
   await fill('confluence_pct','45');
@@ -269,10 +320,8 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   const other = modal.locator('#quick_observe_link');
   const selectUnassigned = async () => {
     await find('#confluence_pct').press('Home');
-    await tap('.quick-details > summary');
     const id = await other.locator('option').filter({hasText:/^Unassigned/}).getAttribute('value');
     await other.selectOption(id);
-    await tap('.quick-details > summary');
   };
   await selectUnassigned();
   await click('quick_next');

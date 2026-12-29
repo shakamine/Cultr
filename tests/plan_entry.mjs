@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
-await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,screenshot})=>{
+await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGroup,screenshot})=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const el=q=>page.locator(q);
@@ -117,6 +117,9 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   await el('#seed_mode input[value=density]').check();
   await el('#seed_live_per_ml').fill('9');
   await tap('#use_planned');
+  await el('#replace_planned').waitFor();
+  assert.equal(Number(await el('#seed_live_per_ml').inputValue()),9);
+  await tap('#replace_planned');
   await page.waitForFunction(()=>document.querySelector('#label').value==='New group A' &&
     document.querySelector('#seed_mode input:checked').value==='density' &&
     !document.querySelector('#culture_mode').checked &&
@@ -261,6 +264,16 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   const linked=el('.pv-block').filter({hasText:'Start and feed'});
   await linked.locator('.pv-open[title^="Named thaw · Thaw"]').click();
   await button('Record now');
+  // A label-only item cannot replace an entered name or claim a copy.
+  await fill('label','Operator label');
+  await tap('#use_planned');
+  await page.getByText('No values to copy into the current fields.',{exact:true}).waitFor();
+  assert.equal(await el('#label').inputValue(),'Operator label');
+  await tap('#preview');
+  await el('#plan_link').waitFor();
+  assert.equal(await el('.plan-copy-source').count(),0);
+  await click('edit_record');
+  await fill('label','');
   await tap('#use_planned');
   await page.waitForFunction(()=>document.querySelector('#label').value==='Named thaw');
   await tap('#preview');
@@ -329,5 +342,5 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,openGroup,s
   assert.match(await el('.pg-record').textContent(),/Thaw · Date open/);
   await button('Cancel');
   assert.deepEqual(errors,[]);
-  console.log('PASS: single entry, saved icons, optional details, density units and As planned at registration.');
+  console.log('PASS: single entry, saved icons, optional details, density units and Copy values at registration.');
 });

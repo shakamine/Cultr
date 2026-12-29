@@ -35,6 +35,9 @@ invisible(plan_write(db,list(op="save",mode="new",rows=list(list(kind="passage",
   group_id=split$children[[1]]$group_id,day=as.character(today),
   destinations=list(list(planned_label=""),list(planned_label="")))))))
 stock <- query(db,"SELECT id FROM frozen_stocks WHERE label IS NULL")$id
-invisible(save("thaw",stock_id=stock,occurred_at=as.character(today-1L),vials=1L,
-               label="T25",vessel_id=ref$vessel_id,quantity=1L))
+t25 <- save("thaw",stock_id=stock,occurred_at=as.character(today-1L),vials=1L,
+            label="T25",vessel_id=ref$vessel_id,quantity=1L)$entity_id
+invisible(plan_write(db,list(op="save",mode="new",rows=list(
+  list(kind="treat",group_id=t25,day=as.character(today)),
+  list(kind="observe",group_id=t25,day=as.character(today))))))
 DBI::dbDisconnect(db)

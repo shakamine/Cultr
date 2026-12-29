@@ -479,7 +479,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     if (!is.null(receipt()$id)) session$sendCustomMessage("cultr-dismiss",receipt()$id)
     receipt(NULL)
   }
-  saved_notice <- function(results) {
+  saved_notice <- function(results,opt_out=character()) {
     ids <- unlist(lapply(results,function(r) c(r$event_id,r$observation_event_id)),use.names=FALSE)
     # Only a multi-group quick save replaces this session's batch. A single
     # Feed can have two events of its own.
@@ -492,7 +492,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     receipt(list(id=id,owners=owners,children=children))
     removeNotification("cultr-error")
     # Render the exact committed entries, even if the card shows a later reading.
-    notice <- as.character(saved_notice_ui(entries,zone))
+    notice <- as.character(saved_notice_ui(entries,zone,opt_out))
     # A pooled Passage changes every source, but only its owner can edit the event.
     sources <- unlist(lapply(entries,function(e)
       vapply(e$details$changes$sources,`[[`,"","group_id")),use.names=FALSE)
@@ -718,10 +718,11 @@ mount_workspace <- function(input, output, session, db, zone) {
     f <- form()
     showModal(modalDialog(div(class="record-form field-grid",
       `data-form-token`=f$token,
+      `data-no-plan`=if (isTRUE(f$no_plan)) "true",
       `data-group-id`=f$group$id,
       `data-record-kind`=if (!is.null(f$target)) "edit" else if (f$kind %in% ai_record_kinds) f$kind,
       `data-record-id`=f$event_id %||% f$stock_id %||% f$group$id,
-      `data-continues-draft`=if (isTRUE(f$continued)) "true",
+      `data-continues-draft`=if (isTRUE(f$from_freeze)) "true",
       `data-saved-rows`=if (kind %in% c("correct","branch_edit")) saved_rows, ...), title=help_title(title,topic),
       size=if (wide) "l" else "m", fade=FALSE, footer=record_footer(kind,steps,void_action)))
   }
@@ -755,9 +756,18 @@ mount_workspace <- function(input, output, session, db, zone) {
     tryCatch(reference_form(pick$kind,pick$id),cultr_error=function(e) info(e$message,TRUE))
   })
   operation_modal <- function(title,...,scheduled=NULL,wide=FALSE,steps=FALSE,passage_day=NULL) {
-    dates <- if (is.null(passage_day)) planned_date_hint(scheduled) else passage_date(passage_day,scheduled)
-    record_modal(title,dates,plan_record_bar(db,form(),scheduled),...,topic=operation_help(form()$kind),
-                 kind=form()$kind,wide=wide,steps=steps)
+    f <- form()
+    items <- record_plan_items(db,f,scheduled)
+    # Keep the full picker captions, including short IDs for matching labels.
+    if (length(items)) {
+      f$plan_labels <- plan_link_labels(items)
+      form(f)
+    }
+    # A multi-item picker already shows the selected date and its shortcut.
+    hint <- if (length(items)<=1L) scheduled
+    dates <- if (is.null(passage_day)) planned_date_hint(hint) else passage_date(passage_day,hint)
+    record_modal(title,dates,plan_record_bar(items,f,scheduled),...,topic=operation_help(f$kind),
+                 kind=f$kind,wide=wide,steps=steps)
   }
   register_form <- function(scheduled=NULL) {
     m <- all_masters()
@@ -838,7 +848,12 @@ mount_workspace <- function(input, output, session, db, zone) {
     refresh_versions()
     keep_observation_selection(f$groups[[last$id]])
     removeModal()
-    saved_notice(saved)
+    opt_out <- unlist(Map(function(result,entry) c(
+      if (isTRUE(entry$observe_opt_out))
+        if (result$kind=="observe") result$event_id else result$observation_event_id,
+      if (isTRUE(entry$feed_opt_out) && result$kind=="feed") result$event_id
+    ),saved,request$entries))
+    saved_notice(saved,opt_out)
   }
   # Completing a request can mean review or validation, not necessarily a write.
   record_request <- function(action) {
@@ -1011,9 +1026,10 @@ mount_workspace <- function(input, output, session, db, zone) {
   reserved_labels <- reactive({
     f <- req(form())
     if (f$kind=="register_group") return(character())
-    if (f$kind=="thaw" && !is.null(f$plan_item)) {
+    if (f$kind=="thaw") {
       plan_revision()
-      return(planned_label_keys(db,thaw_id=f$plan_item))
+      key <- record_plan_choice(f,input)$key
+      if (scalar_text(key)) return(planned_label_keys(db,thaw_id=sub(":.*","",key)))
     }
     sources <- if (f$kind=="passage") c(f$group$id,pool_ids())
     reserved_plan_labels(db,sources,planned_labels())
@@ -1131,8 +1147,8 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     pool_options(stats::setNames(parents,parent_ids))
     pool_ids(if (editing) parent_ids else character())
-    begin_form(kind,row,vessels=vessels,media=media,continued=!is.null(draft),
-               target=target,event_id=target$id,version=if (editing) change_version(db),
+    begin_form(kind,row,vessels=vessels,media=media,from_freeze=!is.null(draft$freeze),no_plan=draft$no_plan,
+               copied_plan=draft$copied_plan,target=target,event_id=target$id,version=if (editing) change_version(db),
                destination_ids=destination_ids,renamed_ids=renamed_ids)
     initial <- if (kind=="passage") max(1L,length(destinations)) else length(destinations)
     dest_ids(seq_len(initial))
@@ -1179,6 +1195,10 @@ mount_workspace <- function(input, output, session, db, zone) {
           selected=match(target$destination_id %||% target$view_id %||% "",destination_ids,nomatch=1L)))),
       wide=TRUE,steps=TRUE)
   }
+  edited_plan_fields <- function(f) {
+    edits <- input$plan_edits
+    c(f$freeze_edits,if (identical(edits$token,f$token)) unlist(edits$fields))
+  }
   observeEvent(input$freeze_to_passage,{
     f <- req(form())
     req(f$kind=="freeze",is.null(pending()))
@@ -1190,10 +1210,18 @@ mount_workspace <- function(input, output, session, db, zone) {
       draft <- c(list(freeze=stock,harvested=input$quantity,performed_by=input$performed_by,note=input$note,
                       occurred_at=performed_value(input,zone)),
                  counter_values(input))
-      scheduled <- if (!is.null(f$plan_item)) plan_item(db,f$plan_item)
+      pick <- record_plan_choice(f,input)
+      key <- pick$other %||% pick$key
+      # Keep matching Freeze items, but pin only an explicit link. An automatic
+      # match must still follow the performed date on the combined form.
+      item <- if (scalar_text(key)) record_plan_item(db,key,f)
+      scheduled <- if (!isTRUE(pick$automatic)) item
+      draft$no_plan <- pick$opt_out
+      draft$copied_plan <- f$copied_plan
+      edited <- intersect(edited_plan_fields(f),c("quantity",keys))
+      edited[edited=="quantity"] <- "harvested"
       branch_form("passage",f$group,scheduled=scheduled,draft=draft)
-      if (!is.null(scheduled)) form(c(form(),list(plan_item=f$plan_item,plan_revision=f$plan_revision,
-                                                 freeze_plan=TRUE)))
+      form(c(form(),list(plan_item=scheduled$id,plan_revision=scheduled$revision,freeze_edits=edited)))
     },cultr_error=record_error)
   })
   # Leave existing inputs mounted, including empty or partially typed numbers.
@@ -1232,20 +1260,32 @@ mount_workspace <- function(input, output, session, db, zone) {
     req(i %in% dest_ids())
     add_destination(amounts=copy_destination(input,i),copied=TRUE)
   })
-  observeEvent(input$use_planned, {
+  copy_planned <- function(replace=FALSE) {
     f <- req(form())
     req(is.null(pending()))
     tryCatch({
-      item <- record_amount_item(db,input$planned_choice,f)
-      apply_record_amounts(session,input,item,dest_ids(),function(label,amounts)
-        add_destination(label,amounts,select=FALSE),freeze_plan=isTRUE(f$freeze_plan))
-      f$plan_item <- item$id
-      f$plan_revision <- item$revision
+      key <- record_plan_choice(f,input)$choice %||% input$planned_choice
+      if (replace) req(identical(key,f$replace_key))
+      item <- record_plan_item(db,key,f,for_copy=TRUE)
+      if (!item$id %in% names(f$plan_labels)) invalid("Schedule","Reopen the record to choose a plan item.")
+      if (!has_planned_entries(item)) invalid("Schedule","This item has no values to copy.")
+      applied <- apply_record_amounts(session,input,item,dest_ids(),function(label,amounts)
+        add_destination(label,amounts,select=FALSE),freeze_plan=isTRUE(f$from_freeze) && item$kind=="freeze",
+        edited=if (!replace) edited_plan_fields(f),
+        rename_limit=if (passage_rename_open(f,input)) f$group$quantity)
+      if (is.null(applied)) return(info("No values to copy into the current fields."))
+      f$replace_key <- if (!applied) key
+      if (applied) f$copied_plan <- list(id=item$id,revision=item$revision,
+        caption=paste("Values copied from",f$plan_labels[[item$id]]))
       form(f)
       clear_record_error()
-      info("Planned entries copied. Review and adjust before saving.")
+      session$sendCustomMessage("cultr-copy-plan",list(token=f$token,key=key,applied=applied,
+                                                       caption=if (applied) f$copied_plan$caption))
+      if (applied) info("Planned values copied. Review and adjust before saving.")
     },cultr_error=record_error)
-  })
+  }
+  observeEvent(input$use_planned,copy_planned())
+  observeEvent(input$replace_planned,copy_planned(TRUE))
   observeEvent(input$remove_split, {
     req(form()$kind=="split_group")
     ids <- dest_ids()
@@ -1302,7 +1342,11 @@ mount_workspace <- function(input, output, session, db, zone) {
   prepare_record <- function(preview) {
     require_current_session(session)
     f <- req(form())
-    plan_controls <- function(links) plan_link_controls(links,previous=f$previous_plans,rows=dest_ids())
+    plan_controls <- function(links) plan_link_controls(links,previous=f$previous_plans,rows=dest_ids(),
+      performed=if (is.null(f$target) && !(f$kind=="register_group" && isTRUE(input$start_unknown)))
+        as.character(input$performed_day),
+      copied=f$copied_plan,group=f$group$id,
+      observation_key=record_observation_key(f,input))
     return_to <- if (preview) "preview" else "save_record"
     preview <- preview || length(f$assisted)>0L
     req(is.null(pending()))
@@ -1326,11 +1370,23 @@ mount_workspace <- function(input, output, session, db, zone) {
         invalid("record","Records changed. Reopen the record to review the latest values.")
       if (f$kind %in% reference_edits && !identical(f$original,reference_row(db,f$kind,f$reference_id)))
         invalid("record","Reference data changed. Reopen the record to see the latest values.")
-      if (isTRUE(f$freeze_plan) && is.null(op$freeze)) f$plan_item <- f$plan_revision <- NULL
-      if (!is.null(f$plan_revision))
-        plan_validate_revision(plan_item(db,f$plan_item),f$plan_revision)
-      draft <- dispatch_tool(db,"preview_operation",list(operation=op),c(ctx,list(plan_item=f$plan_item)))
-      links <- plan_link_preview(db,draft,f$plan_item)
+      pick <- record_plan_choice(f,input)
+      key <- pick$key
+      # Thaw needs the selected item to check its reserved label. Regroup
+      # needs the normalized draft to distinguish an all-to-one rename.
+      thaw <- if (f$kind=="thaw" && scalar_text(key)) record_plan_item(db,key,f)
+      draft <- dispatch_tool(db,"preview_operation",list(operation=op),c(ctx,list(plan_item=thaw$id)))
+      if (is_rename_only(draft) && is.null(f$plan_item)) key <- NULL
+      preferred <- if (scalar_text(key)) thaw %||% record_plan_item(db,key,f)
+      if (isTRUE(f$from_freeze) && is.null(op$freeze) && identical(preferred$kind,"freeze")) preferred <- NULL
+      links <- plan_link_preview(db,draft,preferred$id)
+      # A pooled or unassigned item can be selected only in Preview. Adding
+      # another source does not invalidate that item's own ID and revision.
+      if (scalar_text(pick$other)) {
+        id <- plan_link_id(links$candidates,pick$other)
+        if (is.null(id)) session$sendCustomMessage("cultr-clear-plan",f$token)
+        else links$preferred <- id
+      }
       omission <- important_omission(draft$operation)
       pending(list(id=draft$draft_id,key=new_id(db),links=links,
                    day=if (!is.null(op$occurred_at)) as.character(input$performed_day),
@@ -1390,6 +1446,9 @@ mount_workspace <- function(input, output, session, db, zone) {
       }
       saved <- dispatch_tool(db,"commit_operation",list(draft_id=draft$id,request_id=draft$key),
                              c(ctx,list(plan_links=choices)))
+      opt_out <- c(if (isTRUE(record_plan_choice(form(),input)$opt_out)) saved$event_id,
+                   if (identical(record_observation_key(form(),input),"none"))
+                     saved$observation_event_id)
       refresh_versions()
       if (!is.null(draft$day)) session$userData$last_record_day <- draft$day
       if (!is.null(saved$observation_event_id)) keep_observation_selection(shown)
@@ -1408,7 +1467,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       pending(NULL)
       form(NULL)
       removeModal()
-      saved_notice(list(saved))
+      saved_notice(list(saved),opt_out)
     },cultr_error=function(e) {resume_editing(); record_error(e)})
   }
   observeEvent(input$commit,record_request(commit_record()))

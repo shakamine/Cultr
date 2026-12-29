@@ -152,7 +152,11 @@ See [Managing saved plans](m36-planning.md#managing-saved-plans) for the current
 
 **Planned quantities.** Show the current quantity beside the vessel name in the selected culture heading. Keep schedule quantities optional and use the corresponding record units. Allow entries per destination for Passage and the first new group for Split. Preserve entered quantities in copies, schedule history and printouts. Leave unknown quantities empty.
 
-**As planned.** Offer the scheduled item from Record now or a choice of matching pending items in Cultures. Copy supplied fields into the editable draft on request. Preserve unrelated entries. Recheck the item revision and retain the normal Preview and save steps. A different actual quantity requires no explanation. Keep the plan and actual record separately and use only committed records for inventory.
+**Link on save.** Prefer the item opened from Record now. Otherwise suggest one eligible match for the same group ID, operation and performed day. Retain an explicit Preview choice while the item and revision remain eligible, even if the pool changes. This also applies to an observation recorded with Treat. If its revision changes, leave it unlinked until the operator selects it again. Show the main choice and offer **Use date** on return to the form even when the original group had no plan.
+
+**Freeze & Passage.** After switching from Freeze, automatic matching checks Freeze first on each date, then Passage if no Freeze matches or the operator removes Freeze. From either entry point, turning off Freeze suspends a manual Freeze choice and leaves Passage available. Restore the choice on rechecking Freeze unless the operator chose another item or opted out. See [M43](roadmap.md#m43--connect-plans-with-actual-records) for batch review, completion counts and linking an existing record.
+
+**Copy values.** Copy supplied fields into the editable draft on request. Confirm before replacing edited values. Preserve the date, link and unrelated entries. When several items share a label, keep the picker's short ID in the copy source on the form and in Preview. Recheck the item revision and retain the normal Preview and save steps. A different actual quantity requires no explanation. Keep the plan and actual record separately and use only committed records for inventory.
 
 For Passage, reserve matching destination labels first. Assign unmatched names to blank tabs or add tabs as needed. Apply unnamed destinations to the remaining tabs in order. If the result would exceed 50 tabs, leave the draft unchanged.
 
@@ -415,7 +419,7 @@ When a continuing source later splits, include its earlier name changes in the c
 
 **Observe / Feed.** Show Date, **+ Time**, the reading and Feed together. Place an item opened from Plans under Date and keep manual [schedule links](#linking-scheduled-operations-to-actual-records) below the controls. Show a different scheduled date with **Use date**, retaining any entered time. Keep the planned time visible on a matching date. Offer the previous date separately only when it differs from both. Switching drafts retains manual input. Keep notes under **Notes & details**.
 
-**Batch tabs.** Group the selected page or scheduled batch by the same origins as Current cultures, even when the inventory is flat. Keep lineages in order of first appearance and preserve the order within each. Start on the selected group. A single-line bar spans each lineage. Join pooled origins with a plus sign and truncate long captions with an ellipsis.
+**Batch tabs.** From Cultures, group the selected page by lineage in order of first appearance, even when the inventory is flat. Preserve the order within each lineage and start on the selected group. From Plans, keep the displayed queue order and repeat the lineage bar when a lineage returns after another. Each bar spans adjacent groups with the same origins. Join pooled origins with a plus sign and truncate long captions with an ellipsis.
 
 **Keyboard entry.** Focus the initial reading when opening Observe on desktop from Cultures or Plans. Leave focus alone on touch devices, in Feed, when opening through Ask Cultr and when browsing group tabs. Enter in Confluence, Live cells/mL or Viability advances one group without saving. Tab from Live cells/mL reaches Viability first.
 
@@ -435,7 +439,7 @@ Retire **Method** as a separate field for new observations. Use **Note** for any
 
 **Note ownership.** Keep a single **Note** field on the Feed or Treat form. Save its text only on the Feed or Treat entry, even when it includes comments about the observation. Leave the accompanying observation's note blank. Standalone Observe keeps its own optional note.
 
-**Passage seeding amount.** Start **Split ratio**, **Live cells per vessel** and **Live cells/mL** blank for each new destination. **As planned** can copy a supplied amount on request. Keep vessel counts required. Allow a blank amount for the selected method and store it as unknown. A supplied amount must still be positive and valid. Preserve known values and skip only calculations that depend on missing amounts, including totals that would otherwise be incomplete.
+**Passage seeding amount.** Start **Split ratio**, **Live cells per vessel** and **Live cells/mL** blank for each new destination. **Copy values** can copy a supplied amount on request. Keep vessel counts required. Allow a blank amount for the selected method and store it as unknown. A supplied amount must still be positive and valid. Preserve known values and skip only calculations that depend on missing amounts, including totals that would otherwise be incomplete.
 
 For a supplied **Split ratio**, use live concentration and total suspension volume even when viability is blank. A positive **Total** reading also requires viability to derive the live count. If live cells per destination are unknown, identify the missing inputs in Preview.
 
@@ -449,7 +453,7 @@ For a supplied **Split ratio**, use live concentration and total suspension volu
 
 Treat a blank seeding amount as an important omission. List all affected destinations together under **Missing seeding amount** and offer **Back to edit** or **Save without seeding amount**. Check the current draft on either save path, including after applying a plan. If all amounts are present, skip this warning.
 
-**One Passage record.** Enter all destinations together in the original **Passage** form. Place Date and optional Time above both steps. Show the planned source and destinations with **As planned**. Keep copying the scheduled day separate from transferring quantities. Keep **Add destination** available before saving. Validate the combined entries using the known quantities for that passage. After saving, retain the measurements and destination details with the record. Do not track leftover suspension as available inventory or require a disposal entry.
+**One Passage record.** Enter all destinations together in the original **Passage** form. Place Date and optional Time above both steps. Show the planned source and destinations with **Copy values**. Keep copying the scheduled day separate from transferring quantities. Keep **Add destination** available before saving. Validate the combined entries using the known quantities for that passage. After saving, retain the measurements and destination details with the record. Do not track leftover suspension as available inventory or require a disposal entry.
 
 **Total source.** Use this label in Preview and in both source and destination History for the full harvest before allocation. A pooled Passage has a single source total across contributing groups. Freeze & Passage uses the same total for both operations. Show destination quantities separately.
 

@@ -3,9 +3,9 @@ function watchDraft(form) {
   if (!form?.dataset.formToken || form.draft) return;
   const tabs = new Map();
   const group = () => form.dataset.groupId;
-  function tab() {
-    if (!tabs.has(group())) tabs.set(group(),{touched:new Set(),filled:new Set()});
-    return tabs.get(group());
+  function tab(key=group()) {
+    if (!tabs.has(key)) tabs.set(key,{touched:new Set(),filled:new Set()});
+    return tabs.get(key);
   }
   const find = id => form.querySelector(id==='performed_day' ? '#performed_day input' : '#'+CSS.escape(id));
   const mark = (id,active) => {
@@ -16,6 +16,12 @@ function watchDraft(form) {
     applying:false,
     resets:0,
     get assisted() {return [...tabs.values()].some(t=>t.assisted);},
+    touch(id,key=group()) {
+      const draft = tab(key);
+      draft.touched.add(id);
+      draft.filled.delete(id);
+      if (key===group()) mark(id,false);
+    },
     switchTab() {
       form.querySelectorAll('.ai-filled').forEach(el=>el.classList.remove('ai-filled'));
       tab().filled.forEach(id=>mark(id,true));
@@ -43,10 +49,7 @@ function watchDraft(form) {
     if (state.applying || form.switchingTab) return;
     const id = el.closest('.confluence-field')?.querySelector('.confluence-slider').id ||
       (el.closest('#performed_day') ? 'performed_day' : el.type==='radio' ? el.name : el.id);
-    if (!id) return;
-    tab().touched.add(id);
-    tab().filled.delete(id);
-    mark(id,false);
+    if (id) state.touch(id);
   }
   $(form).on('change input shiny:updateinput',e=>{
       // The datepicker emits change while Shiny is setting the initial day.

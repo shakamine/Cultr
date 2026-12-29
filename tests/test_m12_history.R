@@ -59,6 +59,7 @@ test_history_browser <- function() {
   stopifnot(grepl("history-edited",html),grepl("Checked both",html),
     grepl("Initial note",html),grepl("Attached note",html),grepl("Memo 51",html),
     grepl("Earlier · Initial",html),!grepl('data-event-kind="correct"',html,fixed=TRUE),
+    !grepl(paste0('data-link-event="',feed$event_id,'"'),html,fixed=TRUE),
     grepl('data-day="2026-12-03"',html,fixed=TRUE),!grepl('data-day="2026-12-04"',html,fixed=TRUE),
     grepl("source-history-filters",markup(history(),TRUE)),!grepl("history_next",html))
   commit_void(db,preview_void(db,feed$event_id),"Reviewer","Duplicate")
@@ -73,7 +74,7 @@ test_history_browser <- function() {
     !feed$event_id %in% ids(call("get_culture_history",group_id=child)$events),
     length(archived$edits[[1]]$fields)==2L,archived$voided$reason=="Duplicate",
     grepl("Voided",archived_html),grepl("Reviewer",archived_html),grepl("Duplicate",archived_html),
-    !grepl("data-correct-id|data-void-id",archived_html))
+    !grepl("data-correct-id|data-void-id|data-link-event",archived_html))
   orphan <- register("Withdrawn")
   commit_void(db,preview_void(db,orphan$event_id),"Reviewer","Entered by mistake")
   retired <- as.character(orphaned_history(orphaned_voids(db),zone))
@@ -95,6 +96,7 @@ test_history_browser <- function() {
   entries <- group_history(db,id)$events
   render <- function(record) as.character(history_event(row(entries,record$event_id),current,zone))
   stopifnot(grepl("4 × T25",render(birth)),grepl("4 flasks",render(birth)),
+            !grepl("data-link-event",render(end)),!grepl("data-link-event",render(freeze)),
             grepl("1 dish ended",render(end)),!grepl("flask",render(end)),
             grepl("2 dishes harvested for freezing",render(freeze)),!grepl("flask",render(freeze)),
             !nrow(query(db,"PRAGMA foreign_key_check")))

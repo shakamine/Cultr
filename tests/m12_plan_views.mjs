@@ -60,13 +60,68 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     await plans();
     assert.equal(await find('[data-plan-grouping][aria-pressed=true]').getAttribute('data-plan-grouping'),group);
   }
-  // Keep the fixture's Sunday when the server sends its next real minute tick.
-  // The live clock and rollover are exercised separately in plans.mjs.
+  // Ignore the worker's real minute ticks while projecting the fixture's clock.
   await page.evaluate(()=>{
     $(document).on('shiny:message',event=>{
-      if (event.message.custom?.['cultr-plan-clock']) event.preventDefault();
+      const clock=event.message.custom?.['cultr-plan-clock'];
+      if (clock && !clock.fixture) event.preventDefault();
     });
   });
+  const tick=(today,now)=>page.evaluate(clock=>Shiny.shinyapp.dispatchMessage(
+    JSON.stringify({custom:{'cultr-plan-clock':clock}})),{today,now,fixture:true});
+  const count=find('#plans_count'), earlier=find('[data-plan-earlier]');
+  const due=[item('review-passage',{kind:'passage',title:'Passage',needs_review:true,time:'10:00'}),
+    item('feed',{title:'Medium change',time:'08:00',overdue:true,notes}),
+    item('work',{kind:'task',time:'09:00'})];
+  const excluded=rows.filter(i=>['done','canceled','no-day','later','finished'].includes(i.id));
+  await render(excluded);
+  assert.ok(await count.isHidden());
+  await render([...excluded,...due,item('prior',{day:past,overdue:true})]);
+  await tick(today,'08:00');
+  assert.equal(await count.innerText(),'3 today');
+  await click('plans_count');
+  assert.deepEqual(await ids('.pv-today'),['feed','work','review-passage']);
+  assert.equal((await find(card('feed')+' .pv-title').innerText()).trim(),'Feed');
+  assert.equal(await find('.pv-past-time').count(),0);
+  await tick(today,'08:01');
+  assert.equal(await find('.pv-past-time svg').count(),1);
+  assert.equal(await earlier.getAttribute('aria-expanded'),'false');
+  const theme=async mode=>{
+    await tap('.display-options > summary');
+    await tap('#theme_choice [data-mode='+mode+']');
+    await page.keyboard.press('Escape');
+  };
+  await theme('dark');
+  await fits(1280);
+  await screenshot('plans-today-dark');
+  await fits(320);
+  await screenshot('plans-today-dark-phone');
+  assert.ok(await find(card('feed')+' .pv-plan-name').isHidden());
+  assert.ok(await find(card('feed')+' .pv-notes').evaluate(n=>n.scrollWidth>n.clientWidth &&
+    n.clientHeight<parseFloat(getComputedStyle(n).lineHeight)*1.5));
+  await open('feed');
+  assert.equal(await find('#plan_dialog .plan-muted').innerText(),'One');
+  assert.equal(await find('#plan_dialog .plan-notes').textContent(),notes);
+  await press('.plan-head','Close');
+  assert.equal(await find('.pv-review').innerText(),'Needs review');
+  assert.equal(await find(card('review-passage')+' [data-plan-record]').count(),0);
+  await tap('[data-plan-review]');
+  await find('#plan_dialog .record-warning').filter({hasText:'Needs review'}).waitFor();
+  await press('.plan-head','Close');
+  await tick('2026-12-07','00:00');
+  assert.equal(await count.innerText(),'4 earlier');
+  assert.equal(await earlier.getAttribute('aria-expanded'),'true');
+  assert.deepEqual(await ids('.pv-earlier'),['prior','feed','work','review-passage']);
+  assert.equal(await find('.pv-earlier .pv-block').count(),2);
+  await earlier.click();
+  await tick('2026-12-07','00:01');
+  assert.equal(await earlier.getAttribute('aria-expanded'),'false');
+  await click('tab_cultures');
+  await click('plans_count');
+  assert.equal(await earlier.getAttribute('aria-expanded'),'true');
+  await fits(1280);
+  await theme('light');
+  await plans();
   // Reusing a label must not make a pending item for the ended group look current.
   const ended={group_id:'b',group_status:'ended'};
   await render([item('old',{...ended,needs_review:true,notes}),item('current'),

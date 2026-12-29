@@ -106,7 +106,7 @@ Use one set of action fields for quick entry and editing a grid item. Keep the a
 | End | Number of vessels to end. | Leave the reason for the actual record. |
 | Task | Required title. | A task can be unassigned. Complete it in Plans. |
 
-**Handling incomplete plans.** Keep optional quantities empty until entered. A blank count never means all remaining vessels. Use the actual source unit if known and fall back to vessels. Preserve the existing [field checks](../../src/plan_amounts.R). For Freeze, accept both well fields blank or require both together, including 0% as valid confluence. Save only one vial method. For collection, default to mL, offer μL and save the unit only with a volume. Keep different seeding units separate, including explicit zero for registration. Preserve the original unit through [As planned](../../src/plan_record_ui.R), [reuse](../../src/history_plan.R) and [print](../../src/plans_paper.js). Keep omitted quantities blank on the worksheet.
+**Handling incomplete plans.** Keep optional quantities empty until entered. A blank count never means all remaining vessels. Use the actual source unit if known and fall back to vessels. Preserve the existing [field checks](../../src/plan_amounts.R). For Freeze, accept both well fields blank or require both together, including 0% as valid confluence. Save only one vial method. For collection, default to mL, offer μL and save the unit only with a volume. Keep different seeding units separate, including explicit zero for registration. Preserve the original unit through [Copy values](../../src/plan_record_ui.R), [reuse](../../src/history_plan.R) and [print](../../src/plans_paper.js). Keep omitted quantities blank on the worksheet.
 
 **Batch entry (selected).** Keep Observe, Feed, Passage, Treat, Freeze, Task and More in a single row. Only Observe and Feed toggle directly in a cell. Every other action opens its form before adding an item. Done applies the item to the draft. Cancel leaves it unchanged. Treat accepts an optional treatment and Keep active. Task requires a title and may use the Unassigned row.
 
@@ -183,13 +183,13 @@ Resolve [storage and unit handling](m36-seeding.md) before offering new targets 
 
 ### 7c · All twelve actions and planned quantities
 
-Extend [plan validation](../../src/plan_amounts.R), [quantity controls](../../src/plans_amounts.js) and [As planned](../../src/plan_record_ui.R) together. Share one set of action fields between single entry, item editing and the grid. Implement the [phone layout](#m36-6--small-screens) here. Keep draft values when switching actions and submit only the active fields.
+Extend [plan validation](../../src/plan_amounts.R), [quantity controls](../../src/plans_amounts.js) and [Copy values](../../src/plan_record_ui.R) together. Share one set of action fields between single entry, item editing and the grid. Implement the [phone layout](#m36-6--small-screens) here. Keep draft values when switching actions and submit only the active fields.
 
 **Check.** Reopen and edit each action. Try a mixed Passage with two destinations, a missing conversion factor and a blank dose. Change the order of the actual tabs before applying the plan. Check both print formats, registration with zero and manual values left unspecified in the plan.
 
 ### 7d · Planned groups and follow-ups
 
-Extend the current planned group and destination references to Thaw and Register group. Keep the source empty for those starts. Handle their single output separately from Passage tabs in As planned and in [record linking](../../src/plan_links.R). Enforce output dependencies on the server across saved items and proposed changes. Keep source warnings separate from invalid references and impossible start dates.
+Extend the current planned group and destination references to Thaw and Register group. Keep the source empty for those starts. Handle their single output separately from Passage tabs in Copy values and in [record linking](../../src/plan_links.R). Enforce output dependencies on the server across saved items and proposed changes. Keep source warnings separate from invalid references and impossible start dates.
 
 **Check.** Start with Thaw or Register group, add a two-way Passage and one follow-up per destination. Save and reopen. Confirm the actual assignment when recording and verify that only the intended pending items move. Repeat without assigning, with an old start that has no output and with a source that still has pending work. Exercise correction and void.
 

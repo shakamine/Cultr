@@ -179,9 +179,12 @@
 .pv-today-head { justify-content: start; gap: 8px 16px; }
 .pv-today-head .pv-link { margin-left: auto; }
 .pv-today-date, .pv-today-start { font-size: 14px; color: var(--muted); }
-.pv-today-start { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.pv-today-start { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 14px; overflow-wrap: anywhere; }
 .pv-list-head .pv-today-start { margin-bottom: 0; font-size: 13px; }
-.pv-today [data-plan-record] { margin-right: 12px; color: var(--teal); font-weight: 600; }
+.pv-today-action.btn { margin-right: 12px; color: var(--teal); font-weight: 600; }
+.pv-earlier { margin-top: 14px; }
+.pv-time.pv-past-time { color: var(--pv-warm); white-space: nowrap; }
+.pv-past-time svg.operation-icon { display: inline-block; }
 .pv-list .pv-open {
   display: grid; align-items: center; min-height: 44px; gap: 3px 14px;
   grid-template-columns: var(--pv-time-width,152px) 148px minmax(0,1.25fr) minmax(0,1fr) 104px;
@@ -196,7 +199,7 @@
 @container (min-width: 691px) {
   .pv-today .pv-item { display: grid; grid-template-columns: 34px minmax(0,1fr) 90px; }
   .pv-today .pv-list .pv-item .pv-open { grid-column: 2; padding-left: 12px; }
-  .pv-today [data-plan-record] { justify-self: end; }
+  .pv-today-action { justify-self: end; }
   #plans_view .pv-list .pv-open[aria-pressed] { padding-left: 46px; }
   .pv-list .pv-open[aria-pressed]::before { margin-left: 17px; }
 }
@@ -287,7 +290,8 @@
   .pv-slots .pv-flags span { font-size: 11px; }
 }
 @container (max-width: 690px) {
-  .pv-today [data-plan-record] { margin-right: 8px; min-height: 40px; }
+  .pv-today .pv-today-action { margin-right: 8px; min-height: 40px; }
+  .pv-today .pv-plan-name { display: none; }
   .pv-today .pv-today-start { font-size: 13px; }
   .pv-today .pv-today-date { order: 1; flex-basis: 100%; }
   .pv-heading { gap: 8px; }

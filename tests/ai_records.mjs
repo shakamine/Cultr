@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click})=>{
+await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click,fill})=>{
   page.setDefaultTimeout(9500);
   page.on('pageerror',error=>console.error(error.message));
   const modal = page.locator('#shiny-modal');
@@ -23,12 +23,39 @@ await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click})=>{
   const edited = () => modal.locator('.record-form').evaluate(f=>f.hasUnsavedEntries());
   await openGroup('H11');
   await click('ask_open');
+  const unlinkedTreat=async()=>{
+    await ask('treat',{group_label:'T25'});
+    await press('Open without linking');
+    await title('T25');
+    await fill('treatment','Fixture');
+    await fill('confluence_pct','77');
+    await click('save_record');
+    assert.equal(await page.inputValue('#plan_link'),'none');
+    assert.equal(await page.inputValue('#plan_observation_link'),'none');
+  };
   if (process.argv[3]==='save') {
     await ask('feed',{group_label:'H13'});
     await press('Link & open');
     await title('Observe / Feed');
     await click('save_record');
     await modal.waitFor({state:'detached'});
+    // The chat opt-out applies to both records until the operator changes it.
+    await unlinkedTreat();
+    const observation=page.locator('#plan_observation_link');
+    await observation.selectOption({index:1});
+    const chosen=await observation.inputValue();
+    await click('edit_record');
+    await click('save_record');
+    assert.equal(await observation.inputValue(),chosen);
+    assert.equal(await page.inputValue('#plan_link'),'none');
+    await click('edit_record');
+    await dismiss();
+    await unlinkedTreat();
+    await click('commit');
+    await modal.waitFor({state:'detached'});
+    const receipt=page.locator('.saved-notice').filter({hasText:'T25'});
+    await receipt.waitFor();
+    assert.ok(await receipt.locator('.saved-suggestion').isHidden());
     return;
   }
   await ask('note');
@@ -71,22 +98,35 @@ await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click})=>{
   await press('Link & open');
   await title('Observe / Feed');
   assert.ok(await page.isChecked('#quick_feed'));
-  assert.ok(await page.isChecked('[data-kind=feed].quick-link input'));
+  const linked = kind => page.locator('.quick-link[data-kind='+kind+']').getAttribute('data-plan');
+  assert.ok(await linked('feed'));
   assert.equal(await edited(),false);
   await page.locator('.confluence-slider').click();
-  assert.ok(await page.isChecked('[data-kind=observe].quick-link input'));
+  assert.ok(await linked('observe'));
   await click('quick_reset');
   assert.equal(await edited(),false);
   await page.locator('.confluence-slider').click();
-  assert.equal(await page.isChecked('[data-kind=observe].quick-link input'),false);
+  assert.equal(await linked('observe'),'');
   await page.check('#quick_feed');
-  assert.equal(await page.isChecked('[data-kind=feed].quick-link input'),false);
+  assert.equal(await linked('feed'),'');
   await click('quick_cancel');
   await modal.locator('.quick-discard [data-dismiss=modal]').click();
+  await ask('feed',{group_label:'H13'});
+  await actions.locator('.ask-record-item').filter({hasText:/Observation/}).locator('input:checked').uncheck();
+  await press('Link & open');
+  await title('Observe / Feed');
+  await page.locator('.confluence-slider').click();
+  assert.ok(await linked('feed'));
+  assert.equal(await linked('observe'),'');
+  assert.equal(await page.innerText('#quick_link_count'),'1 linked');
+  await click('quick_reset');
+  await click('quick_cancel');
+  await modal.waitFor({state:'detached'});
   await ask('passage',{group_label:'H13'});
   await press('Open without linking');
   await title('H13');
   assert.equal(await modal.locator('.plan-date-hint').count(),0);
+  assert.ok(!await modal.locator('.plan-on-save').isChecked());
   const label = modal.locator('#dest_1_label');
   await label.evaluate(field=>{field.value='Draft'; field.dispatchEvent(new Event('input',{bubbles:true}));});
   assert.equal(await edited(),true);
@@ -94,6 +134,7 @@ await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click})=>{
   await ask('passage',{group_label:'H13'});
   await press('Link & open');
   await modal.locator('.plan-date-hint').waitFor();
+  assert.ok(await modal.locator('.plan-on-save').isChecked());
   await dismiss();
   console.log('PASS: paired plan links, other dates, scheduled and unlinked Passage.');
   for (const operation of ['observe','split_group','treat','end_treatment','freeze','harvest_cells',

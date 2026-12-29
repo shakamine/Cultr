@@ -29,6 +29,7 @@ window.cultrPlanViews = function (root, api) {
   const planKey = item => item.plan_id ?? null;
 
   let data, allItems, items, start, dragged, selecting = false, from, to, todayOnly = false;
+  let todayRows, earlierRows, showEarlier;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
   window.cultrPlanViews.hasSelection = () => selected.size > 0;
@@ -42,9 +43,9 @@ window.cultrPlanViews = function (root, api) {
   const isEarlier = i => i.day && i.day<data.today;
   const isPast = i => isEarlier(i) && !isPending(i);
   const end = () => add(start, weeks*7 - 1);
-  function itemLabels(i) {
+  function itemLabels(i,title=i.title) {
     const group = i.group_label || i.destinations?.length ? api.group(i) : '';
-    return {group, label:[group,i.title].filter(Boolean).join(' · ')};
+    return {group, label:[group,title].filter(Boolean).join(' · ')};
   }
   function node(tag,cls,...children) {
     const el = document.createElement(tag);
@@ -340,7 +341,7 @@ window.cultrPlanViews = function (root, api) {
   function flags(i) {
     const labels = [];
     if (i.needs_review && isPending(i)) labels.push(span('pv-review','Needs review'));
-    if (i.overdue && isPending(i)) labels.push(span('pv-late','Overdue'));
+    if (!todayOnly && i.overdue && isPending(i)) labels.push(span('pv-late','Overdue'));
     if (i.status==='canceled') labels.push(span('pv-closed','Canceled'));
     if (i.status==='completed') labels.push(span('pv-closed','Completed'));
     return labels.length ? span('pv-flags',labels) : null;
@@ -359,11 +360,23 @@ window.cultrPlanViews = function (root, api) {
     });
     return node('label','pv-check',check);
   }
+  function todayAction(i,label) {
+    function action(title,run) {
+      const name = [title,label,i.time,i.plan_name].filter(Boolean).join(' ');
+      const b = button(title,run,'btn btn-default pv-today-action',name);
+      b.dataset['plan'+title] = i.id;
+      return b;
+    }
+    if (api.canRecord(i)) return action('Record',()=>api.record(i));
+    if (!i.needs_review && !i.group_id) return action(i.planned_id?'Link':'Assign',()=>api.assign(i));
+    return action('Review',()=>api.open(i.id));
+  }
   function item(i, compact=false) {
     const task = i.kind === 'task';
     const status = isPending(i);
     const selectable = selecting && !todayOnly;
-    const {group,label} = itemLabels(i);
+    const operation = todayOnly && i.kind==='feed' ? 'Feed' : i.title;
+    const {group,label} = itemLabels(i,operation);
     const entry = div('pv-item pv-'+i.status + (task?' pv-task':''));
     entry.dataset.planItem = i.id;
     if (selectable) entry.classList.toggle('pv-selected',selected.has(i.id));
@@ -378,7 +391,7 @@ window.cultrPlanViews = function (root, api) {
     if (selectable) open.setAttribute('aria-pressed',String(selected.has(i.id)));
     const amounts=api.amountText(i);
     open.title = [label,dayText(i.day),i.time,i.plan_name,amounts,i.notes].filter(Boolean).join(' · ');
-    const title = span('pv-title',api.icon(i),i.title);
+    const title = span('pv-title',api.icon(i),operation);
     if (compact) {
       if (i.time || group) open.append(span('pv-meta',i.time,group && span('pv-group',group)));
       open.append(title);
@@ -388,19 +401,19 @@ window.cultrPlanViews = function (root, api) {
         (i.time || (i.day?'Any time':''));
       const content = span('pv-content',title);
       if (amounts) content.append(span('pv-plan-label',amounts));
-      open.append(span('pv-time',timing),span('pv-group',group || 'Unassigned'),content);
+      const time = span('pv-time',timing);
+      if (todayOnly && i.time && i.overdue) {
+        time.classList.add('pv-past-time');
+        time.prepend(api.icon({kind:'clock'}),span('sr-only','Overdue '));
+      }
+      open.append(time,span('pv-group',group || 'Unassigned'),content);
       if ((todayOnly || view!=='list' || grouping!=='plan') && i.plan_name) open.append(span('pv-plan-label pv-plan-name',i.plan_name));
       if ((todayOnly || view==='list') && i.notes) open.append(span('pv-notes',i.notes));
     }
     const tags = flags(i);
     if (tags) open.append(tags);
     entry.append(open);
-    if (todayOnly && api.canRecord(i)) {
-      const name=['Record',label,i.time,i.plan_name].filter(Boolean).join(' ');
-      const record=button('Record',()=>api.record(i),'btn btn-default',name);
-      record.dataset.planRecord=i.id;
-      entry.append(record);
-    }
+    if (todayOnly && !task) entry.append(todayAction(i,label));
     if (!todayOnly && view==='calendar' && status && !selecting) {
       entry.draggable = true;
       entry.addEventListener('dragstart',e=>{
@@ -502,9 +515,9 @@ window.cultrPlanViews = function (root, api) {
     const queue=Array.from(groups.values(),items=>items[0]);
     const start=button('Record observations ('+queue.length+')',()=>api.observations(queue),'btn btn-primary');
     start.dataset.planObservations=queue[0].day;
-    return div('pv-today-start',start,
-      span('','One group at a time, in list order.'+(observations.length>queue.length?
-        ' Only the first observation per group is included.':'')));
+    const labels=queue.map(i=>i.group_label+' '+(i.time || 'Any time'));
+    return div('pv-today-start',start,span('',labels.join(' · '),
+      observations.length>queue.length?' · Only the first observation per group is included.':''));
   }
   function dateSections(rows) {
     return Array.from(Map.groupBy(rows,dayKey),([day,entries])=>{
@@ -585,21 +598,27 @@ window.cultrPlanViews = function (root, api) {
       view==='calendar' ? 'Choose a day to add your first item, or use Schedule to start a plan.' :
       'No plans yet. Choose Schedule to add an item.');
   }
-  // The badge counts every pending item for the lab day, across all plans.
   // Keep the previous Calendar or List filters and selections for the return.
   function todayList() {
-    const rows=allItems.filter(i=>isPending(i) && i.day===data.today);
     const head=div('toolbar pv-today-head',node('h1','','Today'),
-      span('pv-today-date',dayText(data.today)+' · '+rows.length+' pending'),
+      span('pv-today-date',dayText(data.today)+' · '+todayRows.length+' pending'),
       button('Back to Plans',api.allPlans,'pv-link'));
     const result=div('pv-today',head);
-    if (!rows.length) {
-      result.append(div('pv-empty panel-box','No pending items for today.'));
-      return result;
+    if (todayRows.length) {
+      const batch=observationStart(todayRows);
+      if (batch) result.append(batch);
+      result.append(div('pv-list panel-box',todayRows.map(i=>item(i))));
+    } else result.append(div('pv-empty panel-box','No pending items for today.'));
+    if (earlierRows.length) {
+      showEarlier ??= !todayRows.length;
+      const toggle=button('Earlier ('+earlierRows.length+')',()=>{showEarlier=!showEarlier;paint();},'pv-link pv-past');
+      toggle.dataset.planEarlier='';
+      toggle.setAttribute('aria-expanded',String(showEarlier));
+      const earlier=div('pv-section pv-earlier',toggle);
+      if (showEarlier) for (const [day,entries] of Map.groupBy(earlierRows,dayKey))
+        earlier.append(itemList(dayText(day),entries,observationStart(entries)));
+      result.append(earlier);
     }
-    const batch=observationStart(rows);
-    if (batch) result.append(batch);
-    result.append(div('pv-list panel-box',rows.map(i=>item(i))));
     return result;
   }
   function paint() {
@@ -665,17 +684,23 @@ window.cultrPlanViews = function (root, api) {
       paint();
     },
     showToday(value) {
-      if (todayOnly===value) return;
+      if (!value && !todayOnly) return;
       todayOnly=value;
+      showEarlier=undefined;
       paint();
     },
     render(snapshot) {
       if (!start || (data && data.today!==snapshot.today && start===weekStart(data.today))) start=weekStart(snapshot.today);
+      if (data?.today!==snapshot.today) showEarlier=undefined;
       data = snapshot;
       allItems = data.items.slice().sort(compare);
+      // The header and Today share the full pending list, independent of filters.
+      todayRows = allItems.filter(i=>isPending(i) && i.day===data.today);
+      earlierRows = allItems.filter(i=>isPending(i) && isEarlier(i));
       updateChoices();
       finishDrop();
       paint();
+      return {today:todayRows.length,earlier:earlierRows.length};
     }
   };
 };

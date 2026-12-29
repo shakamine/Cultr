@@ -224,6 +224,20 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
     getComputedStyle(el.querySelector('.card-passage'),'::before').animationDuration
   ]),['1.5s','1.5s']);
   await marked.first().waitFor({state:'detached'});
+
+  // Scheduled batches follow the list, even when the same lineage recurs.
+  await click('plans_count');
+  const earlier=page.locator('.pv-earlier .pv-today-start');
+  assert.match(await earlier.innerText(),/G02 09:00 · G01 10:00 · G03 11:00/);
+  await earlier.locator('[data-plan-observations]').click();
+  await tabs.waitFor();
+  assert.deepEqual(await tabs.locator('button b').allTextContents(),['G02','G01','G03']);
+  assert.deepEqual((await bars.allTextContents()).map(s=>s.trim()),['G02','G01','G02']);
+  await page.locator('.confluence-number').press('Enter');
+  assert.equal(await page.locator('.quick-nav strong').innerText(),'G01');
+  await click('quick_next');
+  assert.equal(await page.locator('.quick-nav strong').innerText(),'G03');
+  await closeBatch();
   assert.deepEqual(errors,[]);
   console.log('PASS: flat and grouped inventory, pooled origins, search, quick order, layout and browser preferences.');
 });

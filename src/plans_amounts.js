@@ -117,6 +117,8 @@ window.cultrPlanAmounts = (source,{el,div,field,select,labeled,optional,amountCu
             // An upstream edit can affect a folded destination. Keep the original
             // unit and value until the operator resolves the mismatch.
             const incompatible=suspension?'live_cells_cm2':'live_cells_ml';
+            culture.setCustomValidity(!culture.value && !suspension && volume.value && mode.value!==incompatible ?
+              'The source is Adherent. Choose Suspension to keep '+volume.value+' mL per vessel or Adherent to omit it.' : '');
             for (const option of mode.options)
               option.hidden=option.disabled=option.value===incompatible && !option.selected;
             mode.setCustomValidity(mode.value!==incompatible ? '' :

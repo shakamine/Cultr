@@ -64,7 +64,9 @@ The runner starts a local Shiny worker and a fresh temporary database for each s
 
 For [navigation and save feedback](m37-feedback.md), start with `recovery saved-notice inventory-lineage forms plans plan-today`. Check slow saves and lost replies, changing layouts with a scrolled selection, Preview and Back, and Undo or View after a schedule change. The saved-notice scenario also exercises reduced motion and the compact grid. On a phone, check keyboard focus and access to the bottom controls above the safe area.
 
-For suspension cultures, run the individual scenarios `suspension-groups`, `suspension-entry` and `suspension-compare`. They exercise desktop and phone layouts.
+For suspension cultures, run the individual scenarios `suspension-groups`, `suspension-entry` and `suspension-compare`. They exercise desktop and phone layouts. Check that **Copy values** asks before replacing a volume or treatment accepted from a suggestion.
+
+For [links between plans and records](roadmap.md#m43--connect-plans-with-actual-records), start with `node tests/plan_match.mjs`. Run `python3 tests/m12_acceptance.py quick-entry suspension-entry inventory-lineage plan-today plan-views plan-amounts plan-choices plan-entry plan-links saved-links saved-notice history plan-mcp`. Check tab order across interleaved lineages, changing the date before and after switching from Freeze, pooled source changes, explicit No link, copying over edited values, and a late link from History. Compare the saved group, record and completion counts.
 
 Run `grid` and `inventory-lineage` to check both layouts, stored preferences, origin searches, pooled groups and the order used for quick entry.
 
@@ -80,7 +82,7 @@ When a featured view changes, refresh its [README images](../demo) with fictiona
 
 Run `python3 tests/ai_acceptance.py` with the browser dependencies above. It starts a temporary Shiny app with AI disabled, then uses a loopback API fixture to test model setup, external confirmation, fallback and a delayed response alongside Shiny and MCP requests. The checks follow H11 and H13 across views, ask from the panel, try another model, reopen History and verify chat deletion and storage settings. The logbook must remain unchanged. No provider account or live model is needed.
 
-Run `python3 tests/ai_records.py` for [record form shortcuts](m34-forms.md) with a disposable demo and the same fixture. First verify that opening, switching and dismissing forms leaves the database unchanged. Then save a Feed explicitly and check that the separate Observation stays pending.
+Run `python3 tests/ai_records.py` for [record form shortcuts](m34-forms.md) with a disposable demo and the same fixture. First verify that opening, switching and dismissing forms leaves the database unchanged. Then save a Feed explicitly and check that the separate Observation stays pending. For Treat, verify that **Open without linking** leaves both items pending and that a manual selection survives a return to edit.
 
 The same runner exercises [assisted drafts](m34-drafts.md), replacement choices, batch review, destinations, phones and corrections. Append one or more of `note quick passage edit` to repeat individual draft scenarios.
 

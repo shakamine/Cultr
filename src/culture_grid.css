@@ -14,13 +14,21 @@
   background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -3px 12px var(--shadow);
 }
 body:has(#save_bar:not(:empty)) { padding-bottom: calc(50px + env(safe-area-inset-bottom)); }
+body:has(#save_bar .saved-suggestion:not([hidden])) { padding-bottom: calc(94px + env(safe-area-inset-bottom)); }
 .saved-notice {
-  display: flex; align-items: center; gap: 10px; width: min(900px,100%); margin: auto;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; width: min(900px,100%); margin: auto;
   position: relative; padding: 2px 10px; color: var(--ink); font-size: 14px;
 }
 .saved-notice::before { content: "✓"; font-size: 18px; font-weight: 700; color: var(--teal); }
-.saved-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; flex: 1; }
+.saved-title { min-width: 0; flex: 1; }
+.saved-caption { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .saved-day { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.saved-totals, .saved-plan { font-size: 13px; overflow-wrap: anywhere; color: var(--muted); }
+.saved-plan:not([hidden]) { display: block; }
+.saved-plan .group-link { min-height: 36px; }
+.history-event .saved-plan { margin: 0 16px 10px; }
+.saved-notice > .saved-suggestion { order: 1; width: 100%; border-top: 1px solid var(--line); }
+.saved-notice:has(details[open]) .saved-suggestion { display: none; }
 .saved-notice summary, .saved-notice > .group-link, .dismiss-saved {
   color: var(--teal); cursor: pointer; font-weight: 600; line-height: 42px; padding-inline: 4px;
 }
@@ -31,9 +39,8 @@ body:has(#save_bar:not(:empty)) { padding-bottom: calc(50px + env(safe-area-inse
   background: var(--surface); border: 1px solid var(--line); box-shadow: 0 -4px 16px var(--shadow);
   max-height: 46dvh; overflow: auto; overflow-wrap: anywhere; }
 @media (max-width: 520px) {
-  .saved-notice { font-size: 13px; gap: 4px; padding-inline: 6px; }
-  .saved-notice:has(.saved-day) .saved-title { padding-bottom: 14px; }
-  .saved-day { position: absolute; bottom: 4px; left: 26px; font-size: 11px; }
+  .saved-notice { font-size: 13px; column-gap: 4px; padding-inline: 6px; }
+  .saved-day, .saved-totals { font-size: 12px; }
 }
 .saved-group > header { padding-right: 32px; }
 .saved-group time { margin-left: 8px; font-size: 12px; color: var(--muted); }

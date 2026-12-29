@@ -67,6 +67,14 @@ test_plan_amounts <- function() {
     values <- cases[[kind]]
     stopifnot(identical(item(create(kind,values))$amounts,values))
   }
+  empty <- list(planned_label="")
+  for (kind in plan_starts) {
+    named <- list(planned_label=paste("Named",kind))
+    stopifnot(!has_planned_entries(item(create(kind,NULL,destinations=list(empty)))),
+              has_planned_entries(item(create(kind,NULL,destinations=list(named)))),
+              has_planned_entries(item(create(kind,list(quantity=1L),destinations=list(empty)))))
+  }
+  stopifnot(has_planned_entries(item(create("passage",NULL,destinations=list(empty,empty)))))
   reject(create("unknown",list(quantity=1L)))
   reject(create("observe",list(sampled_quantity=3L)))
   old <- create("observe",NULL)

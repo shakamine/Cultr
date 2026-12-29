@@ -7,7 +7,7 @@ This review guides [implementation](roadmap.md#path-to-the-first-public-release)
 1. **M25-1 and M25-4** are implemented together. They include the conditional **Show voided** control from M25-3. These changes leave the database format intact.
 2. **M25-2, M25-5 and M25-7** are implemented together. Use one editor on desktop and phone, with explicit standalone notes and fewer observation fields.
 3. **M25-3 and M25-9** are implemented together. Select eligible matches and open a draft directly for a single active target.
-4. **M25-6** is deferred. Keep **As planned** as the one quantity transfer action.
+4. **M25-6** is deferred. Keep **Copy values** as the one quantity transfer action.
 5. **M25-8** adds an optional **Test search** action alongside **Test connection**.
 
 ### Local checks for M25-1 and M25-4
@@ -78,7 +78,7 @@ Retire **Observation scope**, **Vessels observed** and **Value basis** together.
 
 Remove **Register group** from **Ended cultures**. Registration always creates an active group. Keep it on **Current cultures** and retain **Archive** in the ended view. Check that switching views preserves searches.
 
-In the [planned quantity control](../../src/plan_record_ui.R), replace a single-option picker with the plan, date and quantity summary. Keep the explicit **As planned** action. Multiple matches still require a choice. Use the existing label disambiguation for similar items.
+In the [planned quantity control](../../src/plan_record_ui.R), replace a single-option picker with the plan, date and quantity summary. Keep the explicit **Copy values** action. Multiple matches still require a choice. Use the existing label disambiguation for similar items.
 
 The [Passage layout](../../src/style.css) already hides tabs for a single destination. Leave that behavior, the total volume field, shortage warnings and the two-step phone layout intact. Keep the plan ID and revision checks even when the picker is hidden. A lone item on another date still needs an explicit choice before linking.
 
@@ -87,7 +87,7 @@ The [Passage layout](../../src/style.css) already hides tabs for a single destin
 | Candidate | Benefit | Cost or failure to avoid | Recommendation |
 | --- | --- | --- | --- |
 | M25-5 · Note in the batch | Preserve a comment without leaving the other drafts. | A forgotten reading could become a note. An observation plan could be completed incorrectly. | Offer an explicit **Keep as note** only for a note without a reading, Feed or partial measurement. Keep the plan pending. Never convert automatically. Retain direct **Note** entry. |
-| M25-6 · Repeat a previous Passage target | Avoid looking up and typing the same target again. | Even an exact match requires deciding whether the previous target applies today. Another button next to **As planned** makes the source easier to confuse. | Deferred. Keep **As planned** as the only shortcut. Do not predict or prefill a previous target. |
+| M25-6 · Repeat a previous Passage target | Avoid looking up and typing the same target again. | Even an exact match requires deciding whether the previous target applies today. Another button next to **Copy values** makes the source easier to confuse. | Deferred. Keep **Copy values** as the only shortcut. Do not predict or prefill a previous target. |
 | M25-7 · Multiple groups on one sheet | Compare neighboring drafts without moving between panels. | Links, mixed dates, errors and suspension fields can make rows crowded and easier to confuse. | Retain one group at a time on both devices. Do not add a second editor or a global preference. |
 | M25-8 · Test search capability | Detect a model that can chat but cannot use tools before sending records. | Another external request can cost money. Some providers handle tools differently. | Offer a separate search test using a synthetic lookup and a fresh code. Send no logbook or chat data. Report text and tool results separately. |
 

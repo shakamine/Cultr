@@ -25,6 +25,64 @@ await runBrowser(process.argv[2], 'suspension-groups', async ({page,openGroup,cl
   assert.equal(await value('volume_per_vessel_ml'),'');
   await cancel();
 
+  // Use a fresh form for each suggestion so one conflict cannot hide the other.
+  await openGroup('Choices');
+  for (const choice of ['volume','treatment']) {
+    await click('action_passage');
+    await conditions('dest_1_culture_mode');
+    if (choice==='volume') {
+      await find('#dest_1_vessel_id').selectOption({label:'Flask B'});
+      assert.equal(await value('dest_1_volume_per_vessel_ml'),'');
+      await tap('.use-source-volume');
+    } else await tap('.treatment-suggestions button[aria-controls=dest_1_treatment]');
+    await tap('#use_planned');
+    await find('.plan-copy-warning').waitFor();
+    assert.equal(await value('dest_1_volume_per_vessel_ml'),'5');
+    assert.equal(await value('dest_1_treatment'),choice==='treatment'?'Fixture A':'');
+    await tap('#replace_planned');
+    await page.waitForFunction(() => document.querySelector('#dest_1_volume_per_vessel_ml').value==='3' &&
+      document.querySelector('#dest_1_treatment').value==='Fixture B');
+    await cancel();
+  }
+
+  // A vessel-only copy can change an inherited volume, not an operator's choice.
+  await click('back_to_cultures');
+  await set('#search','Transfer');
+  await openGroup('Transfer');
+  await click('action_passage');
+  await conditions('dest_1_culture_mode');
+  const choosePlan = async name => {
+    const option = find('#planned_choice option').filter({hasText:name});
+    await find('#planned_choice').selectOption(await option.getAttribute('value'));
+    await tap('#use_planned');
+  };
+  const copyVessel = async key => {
+    await choosePlan('Plan '+key);
+    await page.waitForFunction(k=>document.querySelector('#dest_1_vessel_id option:checked').textContent==='Flask '+k,key);
+    return value('dest_1_volume_per_vessel_ml');
+  };
+  assert.equal(await copyVessel('B'),'');
+  assert.equal(await copyVessel('A'),'5');
+  assert.equal(await copyVessel('B'),'');
+  await tap('.use-source-volume');
+  assert.equal(await copyVessel('C'),'5');
+  await set('#dest_1_volume_per_vessel_ml','');
+  assert.equal(await copyVessel('A'),'');
+  await set('#dest_1_volume_per_vessel_ml','5');
+  assert.equal(await copyVessel('B'),'5');
+  await tap('#rename_remaining > summary');
+  await set('#retained_label','Reserve');
+  await choosePlan('Full transfer');
+  await tap('.plan-keep');
+  assert.equal(await value('harvested'),'1');
+  assert.equal(await value('retained_label'),'Reserve');
+  await choosePlan('Full transfer');
+  await tap('#replace_planned');
+  await page.waitForFunction(()=>document.querySelector('#harvested').value==='15');
+  await cancel();
+  await click('back_to_cultures');
+  await set('#search','');
+
   // The sibling and the successor have different IDs. The successor uses
   // the original name of the second destination in this group's History.
   await openGroup('H03 kept');

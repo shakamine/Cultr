@@ -2,7 +2,7 @@
 // Send one snapshot on Save, including exact readings and the displayed day.
 $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const form = this.closest('.quick-entry');
-  const {groups, items, today} = JSON.parse(form.dataset.quick);
+  const {groups, items, today, explicit} = JSON.parse(form.dataset.quick);
   const modal = form.closest('.modal-content');
   const find = selector => modal.querySelector(selector);
   const save = find('#save_record'), reset = find('#quick_reset');
@@ -22,6 +22,9 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const operator = find('#performed_by').value;
   let pos = start, defaultDay = today, saving = false;
 
+  // null follows the performed day. An empty string is a deliberate No link,
+  // including operations left unchecked when opening a form from Ask Cultr.
+  const automatic = explicit ? '' : null;
   function empty(g,selected) {
     const scheduled = byId.get(g.scheduled);
     const fixed = scheduled?.kind === 'observe' ? scheduled : null;
@@ -29,12 +32,12 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
       id:g.id, quick_feed:false, washed:false, medium:g.medium || '', note:'',
       performed_by:operator, performed_clock:defaultClock, performed_mode:'day',
       keep_note:false, confluence_pct:null, live_cells_ml:null, viability_pct:null, volume_per_vessel_ml:g.volume,
-      feed_link:selected?.feed || '', observe_link:fixed?.id || selected?.observe || '', more:false
+      feed_link:selected?.feed ?? automatic, observe_link:fixed?.id ?? selected?.observe ?? automatic, more:false
     };
   }
   const drafts = groups.map(g => empty(g,g.selected));
   drafts[start].quick_feed = feed.checked;
-  if (feed.checked && groups[start].scheduled) drafts[start].feed_link = groups[start].scheduled;
+  if (feed.checked && byId.get(groups[start].scheduled)?.kind==='feed') drafts[start].feed_link = groups[start].scheduled;
   // Feed is ready to save on open, even before the user edits anything.
   const baseline = d => ({...d,performed_day:today});
   const initial = drafts.map(baseline);
@@ -59,100 +62,140 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     button.onclick = () => move(i);
   });
 
-  const links = ['observe','feed'].map(kind => {
-    const area = find('.quick-link[data-kind='+kind+']');
-    const other = find('#quick_'+kind+'_link');
-    const check = area.querySelector('input'), select = area.querySelector('select');
-    const choices = area.querySelector('.quick-choices'), header = area.querySelector('.quick-link-head');
-    const observe = kind === 'observe', key = kind+'_link';
-    const active = observe ? reading : d => d.quick_feed;
-    let due = [], fixed = false;
-    function choose(id) {
-      const d = drafts[pos];
-      d[key] = id;
-      if (id) d.performed_day ??= defaultDay;
-    }
-    check.oninput = () => choose(check.checked ? due[0].id : '');
-    select.oninput = other.oninput = event => choose(event.target.value);
-    function tile(id,label,detail) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.plan = id;
-      button.textContent = label;
-      if (detail) {
-        const small = document.createElement('small');
-        small.textContent = detail;
-        button.append(small);
-      }
-      button.onclick = () => {
-        choose(id);
-        update();
+  const kinds = ['observe','feed'];
+  const review = find('#quick_link_review'), toggle = find('#quick_link_count');
+  const inline = kind => find('#quick_'+kind+'_link').parentElement;
+  const active = (d,kind) => kind==='observe' ? reading(d) : d.quick_feed;
+  const chosen = (d,kind) => d[kind+'_link'] ??
+    window.cultrPlanMatch(items,d.id,kind,d.performed_day ?? defaultDay);
+  const plans = groups.flatMap((g,i) => kinds.map(kind => ({
+    i,kind,g,options:items.filter(item => item.kind===kind && (!item.group || item.group===g.id)),
+    title:kind==='observe' ? 'Observation' : 'Feed',
+    fixed:kind==='observe' && byId.get(g.scheduled)?.kind===kind
+  }))).filter(plan => plan.options.length);
+  function picker(area,plan,d,item) {
+    const {kind,g,options,fixed,title} = plan;
+    const select = area.querySelector('select'), day = d.performed_day ?? defaultDay;
+    if (area.dataset.group!==g.id || area.dataset.day!==day) {
+      area.dataset.group = g.id;
+      area.dataset.day = day;
+      select.setAttribute('aria-label','Link '+title.toLowerCase()+' · '+g.label);
+      select.hidden = fixed;
+      // A separate initial option lets the operator explicitly keep a
+      // suggestion or choose No link even when there is no automatic pick.
+      const suggested = new Option('Link to plan…','auto');
+      suggested.hidden = suggested.disabled = true;
+      const due = window.cultrSameDayPlans(options,g.id,kind,day);
+      const ordered = [...due,...options.filter(i => !due.includes(i))];
+      select.replaceChildren(suggested,new Option('No link',''),...ordered.map(i=>new Option(i.label,i.id)));
+      select.oninput = () => {
+        const row = drafts[plan.i];
+        row[kind+'_link'] = select.value;
+        if (select.value) row.performed_day ??= defaultDay;
       };
-      return button;
     }
-    function prepare(matches,scheduled,day) {
-      const g = groups[pos];
-      fixed = observe && scheduled?.kind === kind;
-      const options = matches.filter(i => i.kind === kind);
-      due = options.filter(i => i.group === g.id && i.day === day);
-      const action = observe ? 'Observation' : 'Feed';
-      const option = i => new Option(i.label,i.id);
-      const extra = options.filter(i => !due.includes(i));
-      other.replaceChildren(new Option('Other dates or unassigned…',''),...extra.map(option));
-      const single = due.length===1;
-      check.parentElement.hidden = !single;
-      check.nextElementSibling.textContent = 'Complete '+(day===today?'today’s ':'')+action.toLowerCase()+' · '+g.label;
-      const useTiles = observe && due.length>0 && !single && due.length<=3;
-      select.hidden = !due.length || single || useTiles;
-      choices.hidden = !useTiles;
-      select.replaceChildren(new Option('No link',''),...due.map(option));
-      if (useTiles) {
-        const buttons = due.map(i => {
-          const sameTime = due.filter(j => j.time===i.time);
-          const title = i.time || 'Any time';
-          const plan = sameTime.length>1 ? i.plan || '' : '';
-          return tile(i.id,title,[plan,i.short].filter(Boolean).join(' · '));
-        });
-        choices.replaceChildren(tile('','No link'),...buttons);
+    const intent = d[kind+'_link'];
+    select.options[0].textContent = item?.label || 'Link to plan…';
+    select.value = intent ?? 'auto';
+    area.dataset.plan = item?.id || '';
+    area.title = item?.label || 'Choose a plan item';
+    const caption = item ? [active(d,kind) ? 'Linked' : 'Planned',item.time].filter(Boolean).join(' ') :
+      intent==='' ? 'No link' : options.filter(i=>i.day===day && i.group===g.id).length>1 ? 'Link time' : 'Link to plan';
+    area.firstElementChild.setAttribute('aria-hidden',String(!fixed));
+    area.firstElementChild.textContent = caption;
+  }
+  function setDraftDay(i,day) {
+    drafts[i].performed_day = day;
+    if (form.draft?.applying) return; // An assisted date applies only to this draft.
+    // If review changes another group, refresh an untouched date without
+    // pinning the visible draft or marking its date as a manual edit.
+    const followsDefault = drafts[pos].performed_day == null && date.value===defaultDay;
+    defaultDay = day;
+    if (followsDefault && date.value!==day) {
+      form.switchingTab = true;
+      setPerformedDay(day);
+      form.switchingTab = false;
+    }
+  }
+  function reviewRow(plan) {
+    const row = document.createElement('div'), label = document.createElement('span');
+    const area = inline(plan.kind).cloneNode(false);
+    area.append(document.createElement('span'),document.createElement('select'));
+    delete area.dataset.group;
+    area.hidden = false;
+    const detail = document.createElement('small');
+    const use = document.createElement('button');
+    use.type = 'button';
+    use.className = 'group-link';
+    use.textContent = 'Use date';
+    use.onclick = () => {
+      const day = byId.get(chosen(drafts[plan.i],plan.kind)).day;
+      if (plan.i===pos) setPerformedDay(day);
+      else {
+        setDraftDay(plan.i,day);
+        form.draft?.touch('performed_day',plan.g.id);
+        update();
+      }
+    };
+    row.append(label,area,detail,use);
+    review.append(row);
+    return {row,label,area,detail,use};
+  }
+  const secondHint = hint.cloneNode(true);
+  secondHint.classList.remove('quick-scheduled');
+  hint.before(secondHint);
+  function syncPlans() {
+    const dates = [], linked = new Set(), reviewDays = new Map();
+    let offered = 0;
+    for (const kind of kinds) inline(kind).hidden = true;
+    for (const plan of plans) {
+      const {i,kind,g,title} = plan, d = drafts[i];
+      const included = ready(d) && active(d,kind) && (i!==pos || !invalidReading());
+      const item = byId.get(chosen(d,kind));
+      if (i===pos && !d.keep_note && (kind==='observe' ? !d.quick_feed || reading(d) : d.quick_feed)) {
+        const area = inline(kind);
+        area.hidden = false;
+        picker(area,plan,d,item);
+        if (item && (item.id===g.scheduled || item.day && item.day!==date.value))
+          dates.push({item,title});
+      }
+      if (included) {
+        offered++;
+        if (item) linked.add(item.id);
+      }
+      if (review.hidden) continue;
+      if (plan.view) plan.view.row.hidden = !included;
+      if (!included) continue;
+      const view = plan.view ??= reviewRow(plan);
+      view.label.textContent = g.label+' · '+title+' · '+d.performed_day;
+      picker(view.area,plan,d,item);
+      view.detail.textContent = item?.label || '';
+      view.detail.hidden = !item;
+      // Observation and Feed share a performed day within each group.
+      view.use.hidden = !item?.day || item.day===d.performed_day || reviewDays.get(i)===item.day;
+      if (!view.use.hidden) reviewDays.set(i,item.day);
+    }
+    for (const [index,el] of [hint,secondHint].entries()) {
+      const selected = dates[index];
+      el.hidden = !selected;
+      if (selected) {
+        const {item,title} = selected;
+        showPlanDate(el,item,date.value,[title,item.plan,item.short].filter(Boolean).join(' · '));
+        if (index===1 && item.day===dates[0].item.day) el.querySelector('button').hidden = true;
       }
     }
-    function sync() {
-      const d = drafts[pos], id = d[key];
-      const match = due.some(i => i.id === id);
-      const hidden = d.keep_note || fixed || (observe ? d.quick_feed && !reading(d) : !d.quick_feed);
-      const outside = id && !match;
-      const showOutside = outside && id!==groups[pos].scheduled;
-      area.hidden = hidden || (!due.length && !showOutside);
-      other.parentElement.hidden = hidden || other.options.length<=1;
-      other.value = outside ? id : '';
-      other.options[0].textContent = outside ? 'No link' : 'Other dates or unassigned…';
-      check.checked = match;
-      if (!select.hidden) {
-        if (!outside && select.options.length>due.length+1) select.remove(due.length+1);
-        if (outside && select.value!==id) select.options[due.length+1] = new Option(other.selectedOptions[0].text,id);
-        select.value = id;
-      }
-      for (const b of choices.children) b.setAttribute('aria-pressed',String(b.dataset.plan===id));
-      header.hidden = !showOutside && !check.parentElement.hidden;
-      header.textContent = showOutside ? byId.get(id).label :
-        (date.value===today?'Today':date.value)+' · '+(observe?'Observation':'Feed');
-    }
-    return {prepare,sync,other,selected:d => active(d) && d[key]};
-  });
+    toggle.hidden = !offered;
+    if (!offered) review.hidden = true;
+    toggle.setAttribute('aria-expanded',String(!review.hidden));
+    toggle.textContent = linked.size+' linked';
+    refreshPreviousDay();
+  }
+  toggle.onclick = () => {
+    review.hidden = !review.hidden;
+    syncPlans();
+    if (!review.hidden) review.scrollIntoView({block:'nearest'});
+  };
 
-  function refreshScheduledDate() {
-    const scheduled = byId.get(groups[pos].scheduled);
-    if (scheduled) {
-      const kind = scheduled.kind==='observe' ? 'Observation' : 'Feed';
-      showPlanDate(hint,scheduled,date.value,[kind,scheduled.plan,scheduled.short].filter(Boolean).join(' · '));
-    }
-  }
-  function configurePlans() {
-    const g = groups[pos], day = date.value;
-    const scheduled = byId.get(g.scheduled);
-    const matches = items.filter(i => !i.group || i.group === g.id);
-    for (const link of links) link.prepare(matches,scheduled,day);
-  }
   const textKeys = ['medium','note','performed_by','performed_clock'];
   const invalidReading = () => [number,live,viability,volume].find(field => !field.disabled && !field.validity.valid);
   function capture() {
@@ -184,15 +227,11 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     const scheduled = groups[pos].scheduled;
     reset.disabled = !changed(d) && d.volume_per_vessel_ml===groups[pos].volume &&
       !viability.validity.badInput && !volume.validity.badInput &&
-      !d.feed_link && (!d.observe_link || d.observe_link===scheduled) &&
+      d.feed_link===automatic && (d.observe_link===automatic || d.observe_link===scheduled) &&
       !time.open && date.value === defaultDay &&
       d.performed_by === operator;
     find('.quick-feed-fields').hidden = !d.quick_feed;
-    const feedOnly = d.quick_feed && !reading(d);
-    const fixed = byId.get(scheduled);
-    hint.hidden = !fixed || (fixed.kind==='feed' ? !d.quick_feed || d.feed_link!==fixed.id : feedOnly || d.keep_note);
-    refreshPreviousDay();
-    for (const link of links) link.sync();
+    syncPlans();
     if (prev) {
       const mixed = new Set(drafts.filter(ready).map(row => row.performed_day)).size>1;
       drafts.forEach((row,i) => {
@@ -250,8 +289,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     volume.value = d.volume_per_vessel_ml ?? '';
     live.setCustomValidity('');
     $(slider).trigger('quickvalue',[d.confluence_pct]);
-    refreshScheduledDate();
-    configurePlans();
     find('#record-error')?.remove();
     form.querySelector('.record-error-field')?.classList.remove('record-error-field');
     form.switchingTab = false;
@@ -350,20 +387,23 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
       if (find('.quick-note').hidden) return problemAt(bad,'Check the reading or reset this group.','live_cells_ml');
       return problemAt(bad,'Choose Keep as note, enter a reading or select Feed.','keep_note');
     }
-    const entries = drafts.filter(ready);
+    const entries = drafts.filter(ready).map(d => ({...d,
+      observe_link:reading(d) ? chosen(d,'observe') : '', feed_link:d.quick_feed ? chosen(d,'feed') : '',
+      observe_opt_out:d.observe_link==='', feed_opt_out:d.feed_link===''
+    }));
     if (!entries.length) return;
     // Unassigned items are offered to every group, but can be completed only once.
     const selected = new Map();
-    for (const [i,d] of drafts.entries()) {
-      for (const link of links) {
-        const id = link.selected(d);
+    for (const d of entries) {
+      for (const kind of kinds) {
+        const id = d[kind+'_link'];
         if (!id) continue;
         if (selected.has(id)) {
-          problemAt(i,'This item is already selected for '+selected.get(id)+'. Choose another item or save without linking.');
-          showInvalidField(link.other,false);
+          problemAt(groups.findIndex(g=>g.id===d.id),'This item is already selected for '+selected.get(id)+'. Choose another item or save without linking.');
+          showInvalidField(inline(kind).querySelector('select'),false);
           return;
         }
-        selected.set(id,groups[i].label);
+        selected.set(id,groups.find(g=>g.id===d.id).label);
       }
     }
     saving = true;
@@ -374,25 +414,8 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   $(form).on('change input toggle',function (e) {
     if (form.switchingTab || saving) return;
     if (e.type==='input') find('#record-error')?.remove();
-    // Plan checkboxes and selects already refreshed on the bubbling input event.
-    if (e.type==='change' && e.target.closest('.quick-link,.quick-other')) return;
-    // Keep Use date available even while the typed day is incomplete.
-    if (e.target===date) refreshScheduledDate();
-    if (e.target===date && e.type==='change' && checkCalendarDate(date)) {
-      const d = drafts[pos];
-      const previous = d.performed_day ?? defaultDay;
-      d.performed_day = date.value;
-      // A suggested date only edits this entry. Keep the operator's links,
-      // including ones that now appear under Other dates.
-      if (!form.draft?.applying) {
-        defaultDay = date.value;
-        if (date.value !== previous) for (const kind of ['observe','feed']) {
-          const key = kind+'_link', group = groups[pos];
-          if (d[key]!==group.scheduled && d[key]!==group.selected?.[kind]) d[key] = '';
-        }
-      }
-      if (date.value !== previous) configurePlans();
-    }
+    if (e.type==='change' && e.target.closest('.quick-link')) return;
+    if (e.target===date && e.type==='change' && checkCalendarDate(date)) setDraftDay(pos,date.value);
     update();
   });
   $(form).on('click','.confluence-slider',update);

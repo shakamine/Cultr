@@ -53,6 +53,15 @@ test_plan_links <- function() {
             item(one)$status=="pending")
   reject(plan_link_preview(db,d,unmatched))
   reject(plan_link_inputs(offers,list(plan_link=task)))
+  # After Back the form supplies the latest choice, even when it matches
+  # the initial suggestion that the operator overrode in Preview.
+  relinked <- remember_plan_choices(offers,list(plan_link="none"),NULL)
+  unlinked <- plan_link_preview(db,d)
+  declined <- remember_plan_choices(unlinked,list(plan_link=one),NULL)
+  stopifnot(grepl(paste0('value="',one,'" selected'),
+                  as.character(plan_link_controls(offers,previous=relinked)),fixed=TRUE),
+            grepl('value="none" selected',
+                  as.character(plan_link_controls(unlinked,previous=declined)),fixed=TRUE))
   first <- commit(d,plan_link_inputs(offers,list(plan_link="none")))
   stopifnot(item(one)$status=="pending",item(two)$status=="pending")
   d <- draft("feed",group_id=source,occurred_at=at)
@@ -202,6 +211,7 @@ test_plan_links <- function() {
   plan_write(db,list(op="task",id=ids[4],revision=item(ids[4])$revision,checked=TRUE))
   proposed <- item(ids[2])$planned_id
   unchanged <- item(ids[3])$planned_id
+  alternate <- add("passage",origin)
   d <- draft("passage",group_id=origin,harvested=1L,occurred_at=at,outputs=list(
     list(label="Unchanged",quantity=1L,vessel_id=vessel,mode="ratio",dose=10),
     list(label="Renamed",quantity=1L,vessel_id=vessel,mode="ratio",dose=10)))
@@ -216,16 +226,23 @@ test_plan_links <- function() {
   input[[control]] <- "3"
   reject(plan_link_inputs(opts,input))
   input[[control]] <- "2"
-  previous <- remember_plan_choices(opts,input,1:2)
-  assigned <- function(current,rows=1:2)
-    grepl('value="2" selected',as.character(plan_link_controls(current,previous=previous,rows=rows)),fixed=TRUE)
+  # Preview started with the other passage selected. Switching to this one
+  # also makes the original passage available to move to the second output.
+  input[[paste0("plan_route_",alternate)]] <- "move_2"
+  previous <- remember_plan_choices(plan_link_preview(db,d,alternate),input,1:2)
+  check_restored <- function(expected,rows=1:2) {
+    html <- as.character(plan_link_controls(preview(),previous=previous,rows=rows))
+    stopifnot(grepl('value="2" selected',html,fixed=TRUE)==expected,
+              grepl('value="move_2" selected',html,fixed=TRUE)==expected)
+  }
   # A new row with the same name and position is still a different destination.
-  stopifnot(assigned(preview()),!assigned(preview(),c(1L,3L)))
+  check_restored(TRUE)
+  check_restored(FALSE,c(1L,3L))
   # A separate group's new start and follow-up do not change this choice.
   unrelated <- list(planned_key="draft:separate",planned_label="Separate child")
   plan_write(db,list(op="save",mode="new",rows=list(
     list(kind="passage",group_id=g5,destinations=list(unrelated)),c(list(kind="feed"),unrelated))))
-  stopifnot(assigned(preview()))
+  check_restored(TRUE)
   pick <- plan_link_inputs(opts,input)
   input$plan_link <- "none"
   stopifnot(is.null(plan_link_inputs(opts,input)$link),pick$link$assignments[[proposed]]$target==2L)
@@ -235,19 +252,22 @@ test_plan_links <- function() {
   count <- nrecords()
   reject(commit(d,wrong))
   plan_change(db,ids[2],item(ids[2])$revision,list(notes="Other tab"),"Edited")
-  stopifnot(!assigned(preview()))
+  check_restored(FALSE)
   reject(commit(d,pick))
+  previous <- remember_plan_choices(preview(),input,1:2)
   pick <- plan_link_inputs(preview(),input)
   extra <- plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_id=proposed))))$ids[[1]]
+  check_restored(FALSE)
   before <- activity()
   reject(commit(d,pick))
   stopifnot(nrecords()==count,activity()==before,item(ids[1])$status=="pending",
     item(ids[2])$planned_id==proposed,require_group(db,origin)$quantity==5L)
   pick <- plan_link_inputs(preview(),input)
   key <- new_id(db)
-  result <- commit_batch(c(ids[2],extra),d,pick,key)
+  result <- commit_batch(c(ids[2],extra,alternate),d,pick,key)
   target <- result$children[[2]]$group_id
   stopifnot(item(ids[1])$event_id==result$event_id,item(ids[1])$group_id==origin,
+    item(alternate)$group_id==target,item(alternate)$status=="pending",
     item(ids[2])$group_id==target,item(extra)$group_id==target,item(ids[2])$status=="pending",
     item(ids[3])$planned_id==unchanged,is.null(item(ids[3])$group_id),item(ids[4])$planned_id==proposed,
     identical(plan_log(db,ids[2])[[1]]$before$notes,"Other tab"),
@@ -366,7 +386,7 @@ test_plan_links <- function() {
     identical(item(first$id)$destinations,first$destinations),
     grepl("Destination 1 · Branch A",item(ids[2])$group_label,fixed=TRUE))
 
-  # Treat offers today's observation first but never preselects a companion.
+  # Treat offers a companion reading only for the exact group and performed day.
   observed <- group("Scheduled observation")
   earlier <- add("observe",observed)
   today <- add("observe",observed)
@@ -374,12 +394,26 @@ test_plan_links <- function() {
   d <- draft("treat",group_id=observed,occurred_at=at,treatment="Example",confluence_pct=55)
   manual <- plan_link_preview(db,d)
   controls <- as.character(plan_link_controls(manual,today="2026-01-08"))
+  selected_reading <- function(id,...) {
+    html <- as.character(plan_link_controls(plan_link_preview(db,d),today="2026-02-01",performed="2026-01-08",...))
+    grepl(paste0('value="',id,'" selected'),html,fixed=TRUE)
+  }
+  chosen <- plan_link_key(item(earlier))
+  stopifnot(selected_reading(today,group=observed),selected_reading("none",group="other"),
+            selected_reading("none",group=observed,observation_key="none"),
+            selected_reading(earlier,group=observed,observation_key=chosen))
   stopifnot(grepl("Today · 1",controls),grepl("Today · Scheduled observation",controls),
-            regexpr(today,controls)<regexpr(earlier,controls),
+            regexpr(paste0('value="',today),controls)<regexpr(paste0('value="',earlier),controls),
             !grepl("Today",as.character(plan_link_controls(manual,today="2026-02-01"))),
             is.null(plan_link_inputs(manual,list())),
             identical(plan_link_inputs(manual,list(plan_observation_link=today))$observation$id,today))
   reject(plan_link_preview(db,d,today))
+
+  # A second tab postpones the manual choice during Back to edit. Neither
+  # the revised item nor the remaining same-day suggestion should be selected.
+  plan_change(db,earlier,item(earlier)$revision,list(day="2026-01-09"),"Moved")
+  stopifnot(selected_reading("none",group=observed,observation_key=chosen),
+            selected_reading(earlier,group=observed,observation_key=plan_link_key(item(earlier))))
 
   # Record now fixes the observation even if an earlier selection is supplied.
   row <- plan_record_group(db,item(today))

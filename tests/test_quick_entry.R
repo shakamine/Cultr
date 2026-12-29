@@ -32,6 +32,8 @@ test_quick_entry <- function() {
   stopifnot(length(labels)==2L,
             identical(unname(labels),paste(label,substr(names(labels),1,8),sep=" · ")))
   f <- quick_session(db,rows(),fixed)
+  stopifnot(!decode(quick_data(f,zone))$explicit,
+            decode(quick_data(quick_session(db,rows(),links=structure(list(),explicit=TRUE)),zone))$explicit)
   first <- list(id=a,quick_feed=TRUE,confluence_pct=0,washed=TRUE,
                 feed_link=scheduled[[2]],performed_day=day,performed_mode="day")
   second <- list(id=b,confluence_pct=46.7,performed_day=day,performed_mode="pick",performed_clock="11:23")
@@ -129,6 +131,8 @@ test_quick_entry <- function() {
   direct <- function(i) quick_session(db,list(plan_record_group(db,i)),list(i))
   f <- direct(held_feed)
   stopifnot(setequal(names(f$items),c(held_feed$id,kept$id)))
+  choices <- decode(quick_data(f,zone))$items
+  stopifnot(all(vapply(choices,function(i) identical(i$review,i$id==held_feed$id),TRUE)))
   save_quick_entries(db,f,list(feed),zone,ctx,preview=TRUE)
   plan_change(db,held_feed$id,held_feed$revision,list(notes="Revised"),"Edited")
   reject(save_quick_entries(db,f,list(feed),zone,ctx,preview=TRUE))

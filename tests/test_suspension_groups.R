@@ -203,6 +203,18 @@ test_suspension_groups <- function() {
   path <- Sys.getenv("CULTR_BROWSER_FIXTURE")
   if (nzchar(path)) {
     commit(passage(b,list(out("H03")),retained_label="H03 kept"))
+    source <- register("Choices",culture_mode="suspension",volume_per_vessel_ml=5,treatment="Fixture A")
+    today <- as.character(as.Date(Sys.time(),tz=display_zone()))
+    planned <- list(culture_mode="suspension",volume_per_vessel_ml=3,treatment="Fixture B")
+    plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind="passage",group_id=source$entity_id,day=today,amounts=list(outputs=list(planned))))))
+    transfer <- register("Transfer",culture_mode="suspension",volume_per_vessel_ml=5)
+    vessels <- list(A=first,B=second,C=vessel("Flask C"))
+    for (key in names(vessels)) plan_write(db,list(op="save",mode="new",name=paste("Plan",key),
+      rows=list(list(kind="passage",group_id=transfer$entity_id,day=today,
+        amounts=list(outputs=list(list(vessel_id=vessels[[key]])))))))
+    plan_write(db,list(op="save",mode="new",name="Full transfer",rows=list(
+      list(kind="passage",group_id=transfer$entity_id,day=today,amounts=list(harvested=15L)))))
     execute(db,"VACUUM INTO ?",path)
   }
   cat("PASS: independent culture defaults, pooled sources, stock snapshots, Thaw, splits and History edits.\n")

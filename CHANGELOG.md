@@ -4,6 +4,19 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.13.0-dev · Plans and recorded work
+
+- Observe / Feed suggests a matching item for each entry. In batch review, **Use date** also updates untouched groups and keeps dates already entered for other groups.
+- Today keeps all pending work visible in one list. Expand **Earlier** for previous days. Observation batches follow the listed order across lineages.
+- **Link on save** controls completion independently of **Copy values**. Changing the record date updates automatic matches. Back to edit keeps explicit choices and follow-up assignments when their targets are unchanged.
+- A pooled Passage keeps the selected plan when another source joins. **Use date** works for links chosen in Preview, even without a plan on the original group.
+- Turning off Freeze in **Freeze & Passage** suspends the Freeze link, keeps the source of a copied count visible and leaves Passage choices available.
+- When an observation selected with Treat changes during editing, review the link again before completing that item.
+- **Copy values** keeps explicitly chosen volumes when a plan changes only the vessel. It asks before replacing typed, suggested or AI-assisted entries or dropping a pending rename.
+- Plans flag a change in the source culture type that would discard a destination's volume.
+- In Ask Cultr, **Open without linking** also covers observations recorded with a treatment.
+- Save receipts show completed plan items. Add a missing link from the receipt, Last batch or a record in History.
+
 ## 6.12.0-dev · History and plan reuse
 
 - History shows the culture day, origin and seeding conditions. Expand the source to check the previous generation without leaving the current group.

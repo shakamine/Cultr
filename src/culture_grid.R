@@ -296,8 +296,12 @@ ended_destination <- function(exit,zone) {
         "Stock · ",stock_display(exit$stock_label,exit$stock_id,exit$occurred_at,zone)))
 }
 
-# Keep first appearance order, including when a plan mixes several lineages.
-lineage_blocks <- function(origins,keys=inventory_origin_keys(origins)) {
+# Scheduled batches keep list order. Repeat the heading when a lineage returns.
+lineage_blocks <- function(origins,keys=inventory_origin_keys(origins),consecutive=FALSE) {
+  if (consecutive) {
+    runs <- rle(keys)$lengths
+    keys <- rep(seq_along(runs),runs)
+  }
   sections <- split(seq_along(keys),factor(keys,levels=unique(keys)))
   lapply(sections,function(indices) {
     roots <- origins[[indices[1L]]]

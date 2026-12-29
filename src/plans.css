@@ -38,7 +38,7 @@
 .plan-notes { white-space: pre-wrap; }
 .plan-status { color: var(--teal); font-size: 14px; }
 .plan-amount-summary, .plan-transfer { padding: 10px 12px; background: var(--tint); border-radius: 8px; font-size: 14px; }
-.plan-date-hint:not(.record-plan-date) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
+.plan-date-hint:not(.record-plan-date):not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
   padding: 8px 12px; background: var(--tint); border-radius: 8px; color: var(--muted); font-size: 13px; }
 .plan-date-hint strong { color: var(--ink); }
 .plan-date-hint button { margin-left: auto; }
@@ -50,8 +50,15 @@
 .record-plan-date:has(button:not([hidden])) strong { color:var(--warn); }
 .record-plan-date:has(button:not([hidden])) span > span { display:block; }
 .record-plan-date:has(button[hidden]) span > span:not(:empty)::before { content:" · "; }
-.plan-transfer { display: flex; align-items: center; gap: 8px 12px; }
+.plan-transfer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.plan-transfer[hidden], .plan-transfer [hidden] { display:none; }
+.plan-transfer-actions, .plan-copy-warning { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; }
+.plan-transfer-actions label { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; cursor:pointer; }
+.plan-transfer-actions input { margin:0; accent-color:var(--teal); }
+.plan-copy-warning { flex-basis:100%; border-top:1px solid var(--line); padding-top:7px; }
+.plan-use-date { margin-left:6px; }
 .plan-transfer-detail { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.plan-copy-from { font-size: 14px; overflow-wrap: anywhere; }
 .plan-transfer-detail > strong { display: block; margin-bottom: 4px; }
 .plan-transfer .shiny-input-container { margin: 0 0 4px; }
 .plan-transfer .plan-transfer-summary { font-size: 13px; }
@@ -59,7 +66,7 @@
   background: var(--selected); color: var(--teal); font-size: 13px; font-weight: 600; white-space: nowrap; }
 @media(max-width: 490px) {
   .plan-transfer { flex-direction: column; align-items: start; }
-  .plan-transfer-detail { width: 100%; }
+  .plan-transfer-detail { width: 100%; flex:auto; }
 }
 .plan-actions { border-top: 1px solid var(--line); padding: 12px 18px; background: var(--surface); position: sticky; bottom: 0; }
 .plan-actions:empty { display: none; }

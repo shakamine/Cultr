@@ -101,11 +101,13 @@ The [setup guide](openai-compatible-api.md) covers server configuration, model c
 
 Try “Open Passage for this group”. Cultr opens the usual form when the target is clear. “I passaged H11” offers a button. “How do I record a Passage?” opens no form. For “Edit yesterday’s observation”, check the original group, date and summary before choosing **Edit**.
 
-Choose matching pending items for the requested day or today and the adjacent lab dates. Find other dates and **Date open** under **Other scheduled items**. Select **Link & open** or **Open without linking**. A link leaves the performed date and **As planned** under your control. In Observe / Feed, choose each link separately. Saving only a Feed leaves the Observation pending.
+Choose matching pending items for the requested day or today and the adjacent lab dates. Find other dates and **Date open** under **Other scheduled items**. Select **Link & open** or **Open without linking**. A link leaves the performed date and **Copy values** under your control.
+
+In Observe / Feed, choose each link separately. Saving only a Feed leaves the Observation pending. For Treat, **Open without linking** applies to both the treatment and any observation you enter with it. You can still choose either link in Confirm.
 
 Try “Enter 62% confluence for H11 and add the note 'Checked twice'”. Ask Cultr can fill **Observe**, **Feed** (with or without an observation), **Note** and **Passage** from one source. For a suspension observation, specify live cells/mL. For Passage, name each destination and include the quantity and seeding method when known. If asked for missing details, answer in chat or finish the draft in the form.
 
-If you name the destinations for a new Passage, **Link & open** keeps those destinations. Choose **As planned** to copy planned entries, including any additional destinations.
+If you name the destinations for a new Passage, **Link & open** keeps those destinations. Choose **Copy values** to copy planned entries, including any additional destinations.
 
 For a correction, select a saved Observation, Feed or Note first. Distinguish the date of the original entry from a new date you want to enter. Use manual entry for Passage corrections, pooling, combined Freeze & Passage and renaming a remaining group.
 

@@ -61,6 +61,13 @@ function recordActions({button,node,notice,close,bottom,compact}) {
   });
   $(document).on('shown.bs.modal','#shiny-modal',function(e) {
     if (e.target===this && opening) {
+      const form=current();
+      if (opening.skipLink && form && !form.matches('.quick-entry')) {
+        form.dataset.noPlan='true';
+        form.querySelector('#planned_choice')?.planBar?.review('none');
+        if (form.dataset.recordKind==='treat')
+          Shiny.setInputValue('plan_observation_link_decision',{token:form.dataset.formToken,key:'none'});
+      }
       finish();
       clear();
     }
@@ -128,7 +135,7 @@ function recordActions({button,node,notice,close,bottom,compact}) {
       // If the lookup fails, let the operator choose again without retaining discard consent.
       if (discard) resetConfirmation();
       notice('');
-      opening = {content};
+      opening = {content,skipLink:!reuse && plans.length>0 && !links.length};
       box.inert = true;
       if (content) content.inert = true;
       Shiny.setInputValue('ask_record',{token:proposal.token,key:choice.key,links,tabs,

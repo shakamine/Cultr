@@ -79,7 +79,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await until(contains('#current_table','G01'), 'cleared inventory');
   assert.equal(await evaluate('document.activeElement.id'), 'search');
   await openGroup('G01');
-  assert.ok((await page.locator('.history-time').allTextContents()).includes('2026-12-03 10:00'));
+  await page.locator('.history-time').filter({hasText:'2026-12-03 10:00'}).first().waitFor({state:'attached'});
   await click('action_split_group');
   const retained = page.locator('#retained_label');
   const available = page.locator('#retained_quantity');

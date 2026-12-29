@@ -4,10 +4,10 @@ plans_nav <- function() {
                 `aria-controls`="culture_workspace",culture_icon("dish",inline=TRUE),"Cultures"),
     tags$button(type="button",id="tab_plans",`aria-controls`="plans_view",culture_icon("plan",inline=TRUE),"Plans"),
     tags$button(type="button",id="plans_count",`aria-controls`="plans_view",hidden="hidden",
-                title="Show today's pending items"))
+                title="Show pending items for today and earlier dates"))
 }
 plans_page <- function() {
-  tagList(lapply(c("plan",setdiff(names(plan_kinds),"task")),function(kind)
+  tagList(lapply(c("plan","clock",setdiff(names(plan_kinds),"task")),function(kind)
       tags$template(id=paste0("plan-icon-",kind),culture_icon(kind,inline=TRUE))),
     tags$section(id="plans_view",hidden="hidden",`aria-label`="Plans"),
     tags$dialog(id="plan_dialog",`aria-label`="Schedule",
