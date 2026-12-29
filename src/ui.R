@@ -734,8 +734,9 @@ mount_workspace <- function(input, output, session, db, zone) {
     req(pick$kind %in% reference_edits,scalar_text(pick$id))
     tryCatch(reference_form(pick$kind,pick$id),cultr_error=function(e) info(e$message,TRUE))
   })
-  operation_modal <- function(title,...,scheduled=NULL,wide=FALSE,steps=FALSE) {
-    record_modal(title,planned_date_hint(scheduled),plan_record_bar(db,form(),scheduled),...,topic=operation_help(form()$kind),
+  operation_modal <- function(title,...,scheduled=NULL,wide=FALSE,steps=FALSE,passage_day=NULL) {
+    dates <- if (is.null(passage_day)) planned_date_hint(scheduled) else passage_date(passage_day,scheduled)
+    record_modal(title,dates,plan_record_bar(db,form(),scheduled),...,topic=operation_help(form()$kind),
                  kind=form()$kind,wide=wide,steps=steps)
   }
   register_form <- function(scheduled=NULL) {
@@ -771,13 +772,13 @@ mount_workspace <- function(input, output, session, db, zone) {
       else record_notes())
   }
 
-  quick_form <- function(r,kind,rows=visible(),scheduled=list(),links=list()) {
+  quick_form <- function(r,kind,rows=visible(),scheduled=list(),links=list(),focus_reading=kind=="observe") {
     if (!r$id %in% vapply(rows,`[[`,"","id")) rows <- list(r)
     f <- quick_session(db,rows,scheduled,links)
     dismiss_receipt()
     pending(NULL)
     form(f)
-    quick_modal(db,f,r,zone,kind=="feed")
+    quick_modal(db,f,r,zone,kind=="feed",focus_reading,if (!length(scheduled)) groups()$origins)
   }
   observeEvent(input$observe,quick_form(req(selected()),"observe"))
   observeEvent(input$feed,quick_form(req(selected()),"feed"))
@@ -889,7 +890,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     row <- group_snapshot(db,id)
     birth <- group_creation_event(db,id)
     begin_form("correct",row,event_id=birth$id,version=change_version(db))
-    record_modal(paste("Edit passage ·",row$label,"·",substr(id,1,8)),topic="passage-number",kind="passage_number",
+    record_modal(edit_title("passage_number",row),topic="passage-number",kind="passage_number",
       wide_field(numericInput("edit_passage","Passage number",row$passage %||% NA,min=0,step=1)),
       textInput("reason","Reason for edit (optional)"),operator_input("Edited by"))
   },cultr_error=edit_unavailable))
@@ -942,8 +943,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       branch_form(target$kind,row,target=target)
     } else {
       begin_form("correct",row,event_id=target$id,target=target,version=change_version(db))
-      record_modal(paste("Edit",if (target$display_kind=="rename") "Rename" else title_for[[target$kind]],
-                         "·",row$label),topic="corrections",
+      record_modal(edit_title(target$display_kind,row),topic="corrections",
                    if (target$display_kind=="rename")
                      wide_field(tags$strong(class="recorded-rename",rename_summary(target$detail$changes$rename))),
                    record_edit_inputs(target,zone,
@@ -1117,16 +1117,16 @@ mount_workspace <- function(input, output, session, db, zone) {
     initial <- if (kind=="passage") max(1L,length(destinations)) else length(destinations)
     dest_ids(seq_len(initial))
     next_row(initial+1L)
-    action <- if (editing) history_kind(target$display_kind) else title_for[[kind]]
-    title <- tagList(if (editing) "Edit ",if (kind=="passage") tags$span(class="freeze-prefix","Freeze & "),
-                     paste(action,row$label,sep=" · "))
+    title <- if (editing) edit_title(target$display_kind,row) else
+      tagList(if (kind=="passage") tags$span(class="freeze-prefix","Freeze & "),
+              paste(title_for[[kind]],row$label,sep=" · "))
     performed <- if (editing) wide_field(p(paste("Performed",local_time(target$occurred_at,zone,disambiguate=TRUE)))) else
       performed_input(zone,draft$occurred_at)
     modal <- function(...,wide=FALSE,steps=FALSE) {
       if (editing) record_modal(title,...,edit_notes(target),topic="corrections",
                                 wide=wide,steps=steps,kind="branch_edit",saved_rows=length(destinations),
                                 void_action=void_button(db,form()))
-      else operation_modal(title,scheduled=scheduled,...,
+      else operation_modal(title,scheduled=scheduled,passage_day=if (kind=="passage") performed,...,
         record_notes(draft=draft,options_title=if (kind=="passage") "Performed by" else "More options"),
         wide=wide,steps=steps)
     }
@@ -1137,7 +1137,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     collect <- tags$section(id="collection_section",class="collection-section",
       tags$h3("Collection and count"),
-      field_grid(performed,
+      field_grid(if (editing) performed,
         harvest_quantity_input(row,value=op$harvested %||% 1L),
         passage_rename_input(row,target),
         if (editing) lapply(unname(pool_options()),function(s) harvest_quantity_input(s,TRUE,s$harvested)),

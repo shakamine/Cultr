@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.11.0-dev · Record entry
+
+- Observe / Feed shows the scheduled item under Date. A short ID distinguishes otherwise identical items. **Use date** changes only the day. Matching dates share one shortcut.
+- Batch entry groups tabs under slim lineage bars. Hover over a shortened lineage name to see it in full.
+- Passage keeps Date and optional Time above both steps. Check the planned source and destinations together before choosing **As planned**.
+- On desktop, opening Observe puts the cursor in the reading field. Press Enter in Confluence, Live cells/mL or Viability to move to the next group without saving.
+- Edit headings separate the operation from the group name and distinguish a passage record from its passage number.
+
 ## 6.10.0-dev · Confluence area guide
 
 - In **Observe / Feed** for adherent groups, open **Area guide** beside **Confluence**. The **Dispersed** and **Clustered** examples show the same percentage of area covered as you move the slider or type.

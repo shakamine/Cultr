@@ -380,7 +380,7 @@ list_cultures <- function(db, a, show_archived=NULL, prior_ids=NULL,
       members <- names(origins)[vapply(origins,function(roots) origin_id %in% names(roots),TRUE)]
       ids <- ids[ids %in% members]
     }
-    keys <- vapply(origins[ids],function(roots) paste(names(roots),collapse="+"),"")
+    keys <- inventory_origin_keys(origins[ids])
     ids <- ids[order(match(keys,unique(keys)))]
   }
   page_ids <- if (offset) tail(ids,-offset) else ids

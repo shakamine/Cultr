@@ -12,7 +12,10 @@ function cultrFormAttachment(isBusy) {
     const name = node.querySelector(':scope > .pe-caption');
     if (name) return name.firstChild.textContent.trim();
     const copy = node.cloneNode(true);
-    copy.querySelectorAll('button,input,select,textarea,svg,.freeze-prefix').forEach(n=>n.remove());
+    copy.querySelectorAll('button,input,select,textarea,svg').forEach(n=>n.remove());
+    const prefix = copy.querySelector('.freeze-prefix');
+    if (prefix && !source.querySelector('#include_freeze:checked')) prefix.remove();
+    copy.querySelector('.edit-group')?.prepend(' · ');
     return copy.textContent.replace(/\s+/g,' ').trim();
   }
   function active(field) {
@@ -29,9 +32,7 @@ function cultrFormAttachment(isBusy) {
     const title = schedule ? source.closest('.pe-editor').querySelector('.pe-header h2') :
       source.querySelector('#review-title') || source.closest('.modal-content').querySelector(':scope > .modal-header .modal-title');
     const group = source.querySelector('.quick-nav strong');
-    const operation = source.querySelector('#include_freeze:checked') ?
-      caption(title).replace('Passage','Freeze & Passage') : caption(title);
-    const name = [operation,group?.textContent].filter(Boolean).join(' · ');
+    const name = [caption(title),group?.textContent].filter(Boolean).join(' · ');
     const result = {title:name.slice(0,200),fields:[],partial:name.length>200};
     const rows = Array.from(source.querySelectorAll('.pe-row'));
     let budget = 4000;

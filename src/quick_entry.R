@@ -32,15 +32,30 @@ quick_data <- function(f,zone) {
          selected=lapply(Filter(function(i) identical(i$group_id,r$id),f$selected),function(i) i$id),
          scheduled=f$scheduled[[r$id]]$id)
   })
-  labels <- plan_link_labels(f$items)
+  captions <- plan_link_captions(f$items)
   items <- lapply(f$items,function(i)
-    list(id=i$id,kind=i$kind,group=i$group_id,label=labels[[i$id]],day=i$day,
-         time=i$time,plan=i$plan_name))
+    list(id=i$id,kind=i$kind,group=i$group_id,label=captions$labels[[i$id]],
+         short=captions$suffixes[[i$id]],day=i$day,time=i$time,plan=i$plan_name))
   json(list(groups=unname(groups),items=unname(items),
             today=format(Sys.time(),"%Y-%m-%d",tz=zone)))
 }
 
-quick_modal <- function(db,f,r,zone,feed) {
+quick_tabs <- function(sections,groups) {
+  div(class="quick-tabs",role="group",`aria-label`="Group drafts",
+    lapply(sections,function(section) {
+      label <- paste(vapply(section$roots,`[[`,"","display"),collapse=" + ")
+      div(class="quick-lineage",role="group",`aria-label`=paste("Lineage",label),
+          style=paste("grid-column:span",length(section$indices)),
+          div(class="quick-lineage-bar",title=label,
+              tags$b(culture_icon("lineage"),label)),
+          lapply(section$indices,function(i) {
+            name <- groups[[i]]$label
+            tags$button(type="button",title=name,tags$b(name))
+          }))
+    }))
+}
+
+quick_modal <- function(db,f,r,zone,feed,focus_reading,origins=NULL) {
   button <- function(id,text,...) tags$button(id=id,type="button",class="btn btn-default",...,text)
   plan_controls <- function(kind,what) {
     div(class="quick-link",`data-kind`=kind,hidden=NA,
@@ -53,16 +68,26 @@ quick_modal <- function(db,f,r,zone,feed) {
     tags$label(`for`=paste0("quick_",kind,"_link"),paste("Link",what,"(optional)")),
     tags$select(id=paste0("quick_",kind,"_link"),class="form-control"))
   navigation <- length(f$groups)>1L
+  if (navigation) {
+    ids <- names(f$groups)
+    if (is.null(origins)) origins <- inventory_origins(db,ids)
+    sections <- lineage_blocks(origins[ids])
+    tabs <- quick_tabs(sections,f$groups)
+    # Only reorder the displayed drafts. The selected group and links use IDs.
+    f$groups <- f$groups[unlist(lapply(sections,`[[`,"indices"),use.names=FALSE)]
+  }
   showModal(modalDialog(
     title=tagList(help_title("Observe / Feed","observe"),
       tags$button(id="quick_reset",type="button",class="group-link","Reset",disabled=NA)),
     div(class="record-form quick-entry",`data-form-token`=f$token,`data-quick`=quick_data(f,zone),`data-start`=r$id,
-      if (navigation) div(class="quick-tabs",role="group",`aria-label`="Group drafts"),
+      `data-focus-reading`=if (focus_reading) NA,
+      if (navigation) tabs,
       div(class="quick-nav",
         if (navigation) button("quick_prev","‹ Prev"),
         div(`aria-live`="polite",tags$strong(r$label),tags$small(),div(class="quick-context")),
         if (navigation) button("quick_next","Next ›")),
       performed_input(zone),
+      record_plan_date("quick-scheduled"),
       div(class="quick-reading",
           confluence_slider("confluence_pct","Confluence",optional=TRUE,
             action=tags$button(type="button",class="group-link area-guide-toggle",
@@ -80,8 +105,6 @@ quick_modal <- function(db,f,r,zone,feed) {
           checkboxInput("quick_feed",tagList(culture_icon("feed"),"Feed"),feed),
           tags$small(class="field-hint")),
       div(class="quick-feed-fields",field_grid(feed_fields(db,r))),
-      div(class="quick-scheduled",hidden=NA,tags$span(),
-          tags$button(type="button",class="group-link",`data-performed-day`="","Use planned date")),
       plan_controls("observe","observation"),plan_controls("feed","feed"),
       tags$details(class="quick-details extra-fields",tags$summary("Notes & details"),
         field_grid(wide_field(textAreaInput("note","Notes",rows=2)),

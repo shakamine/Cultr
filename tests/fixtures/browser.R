@@ -151,7 +151,7 @@ browser_fixture <- function(path,scenario) {
       list(kind="register_group",day=day(-1)),
       list(kind="feed",day=day(-1),group_id=first),
       list(kind="observe",day=day(-1),group_id=first,time="08:00"),
-      list(kind="observe",day=day(-1),group_id=first,time="10:00"),
+      list(kind="observe",day=day(-1),group_id=first,time="08:00",notes="Repeat check"),
       list(kind="observe",day=day(-1),group_id=second,time="09:00"),
       list(kind="observe",day=day(1),group_id=first),
       list(kind="observe",group_id=second))))

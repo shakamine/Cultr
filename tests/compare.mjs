@@ -71,7 +71,7 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot,
   const edit = page.locator('#shiny-modal').getByRole('button',{name:'Edit record'});
   assert.equal(await edit.getAttribute('data-correct-id'),id);
   await edit.click();
-  await page.locator('#shiny-modal .modal-title').filter({hasText:/Edit .* · G01/}).waitFor();
+  assert.match(await page.locator('.edit-title').innerText(),/Edit observation\s+G01/);
   assert.equal(await page.locator('#edit_passage').count(),0);
   await page.locator('#replacement_pct').press('ArrowRight');
   await fill('reason','Compare correction');

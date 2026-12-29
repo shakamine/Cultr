@@ -82,6 +82,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGrou
   const recent = () => modal.locator('.recent-media button').allTextContents();
   const usual = ['Second medium','DMEM plain','DMEM + serum'];
   await open('G02','feed');
+  assert.ok(!await find('.confluence-number').evaluate(el=>el===document.activeElement));
   await checkGuide();
   await guideToggle.click();
   assert.ok(await guide.isHidden());

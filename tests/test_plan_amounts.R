@@ -44,7 +44,7 @@ test_plan_amounts <- function() {
   write(op="save",mode="edit",rows=list(current))
   entry <- plan_log(db,first)[[1]]
   stopifnot(identical(entry$before$amounts,quantities),is.null(entry$after$amounts),
-    is.null(item(first)$amounts),is.null(entry$reason))
+    is.null(item(first)$amounts),has_planned_entries(item(first)),is.null(entry$reason))
 
   # Moving and copying a pending follow-up preserves the proposed quantities.
   targets <- lapply(groups[2:3],function(id) list(group_id=id))
@@ -93,7 +93,7 @@ test_plan_amounts <- function() {
   reject(create("passage",list(outputs=list(list(culture_mode="suspension",mode="live_cells_cm2")))),field="mode")
   wells <- list(wells_per_vial=1.25,confluence_pct=0L)
   stopifnot(identical(item(create("freeze",wells))$amounts,wells),
-            is.null(item(create("passage",list(outputs=list(NULL))))$amounts))
+            !has_planned_entries(item(create("passage",list(outputs=list(NULL))))))
   reject(create("task",list(quantity=1L),title="Test"))
   reject(create("feed",list(quantity=1L)))
   reject(create("freeze",list(quantity="1")))

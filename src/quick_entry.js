@@ -8,6 +8,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const save = find('#save_record'), reset = find('#quick_reset');
   const prev = find('#quick_prev'), next = find('#quick_next');
   const date = find('#performed_day input'), time = find('#performed_mode');
+  const hint = find('.quick-scheduled');
   const slider = this, feed = find('#quick_feed'), details = find('.quick-details');
   feed.addEventListener('input',()=>foldSection(find('.quick-feed-fields')));
   const number = find('.confluence-number'), keepNote = find('#keep_note');
@@ -45,11 +46,9 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const ready = d => !badCount(d) && (reading(d) || d.quick_feed || d.keep_note);
   const incomplete = d => badCount(d) || (!ready(d) && d.note.trim() !== '');
   const changed = d => ready(d) || incomplete(d);
-  const tabs = groups.map((g,i) => {
-    if (!prev) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = g.label;
+  const tabs = form.querySelectorAll('.quick-tabs button');
+  tabs.forEach((button,i) => {
+    const g = groups[i];
     const count = items.filter(item => item.group === g.id && item.day === today).length;
     if (count) {
       const badge = document.createElement('small');
@@ -58,8 +57,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     }
     button.append(document.createElement('span'),document.createElement('time'));
     button.onclick = () => move(i);
-    find('.quick-tabs').append(button);
-    return button;
   });
 
   const links = ['observe','feed'].map(kind => {
@@ -114,8 +111,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
           const sameTime = due.filter(j => j.time===i.time);
           const title = i.time || 'Any time';
           const plan = sameTime.length>1 ? i.plan || '' : '';
-          const id = sameTime.some(j => j!==i && j.plan===i.plan) ? i.id.slice(0,8) : '';
-          return tile(i.id,title,[plan,id].filter(Boolean).join(' · '));
+          return tile(i.id,title,[plan,i.short].filter(Boolean).join(' · '));
         });
         choices.replaceChildren(tile('','No link'),...buttons);
       }
@@ -144,22 +140,21 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     return {prepare,sync,other,selected:d => active(d) && d[key]};
   });
 
+  function refreshScheduledDate() {
+    const scheduled = byId.get(groups[pos].scheduled);
+    if (scheduled) {
+      const kind = scheduled.kind==='observe' ? 'Observation' : 'Feed';
+      showPlanDate(hint,scheduled,date.value,[kind,scheduled.plan,scheduled.short].filter(Boolean).join(' · '));
+    }
+  }
   function configurePlans() {
     const g = groups[pos], day = date.value;
     const scheduled = byId.get(g.scheduled);
-    const hint = find('.quick-scheduled');
-    hint.hidden = !scheduled;
-    if (scheduled) {
-      hint.querySelector('span').textContent = 'Planned · '+scheduled.label;
-      const use = hint.querySelector('button');
-      use.hidden = !scheduled.day || scheduled.day === day;
-      use.dataset.performedDay = scheduled.day || '';
-    }
     const matches = items.filter(i => !i.group || i.group === g.id);
     for (const link of links) link.prepare(matches,scheduled,day);
   }
   const textKeys = ['medium','note','performed_by','performed_clock'];
-  const invalidReading = () => [number,live,volume,viability].find(field => !field.disabled && !field.validity.valid);
+  const invalidReading = () => [number,live,viability,volume].find(field => !field.disabled && !field.validity.valid);
   function capture() {
     const d = drafts[pos];
     d.quick_feed = feed.checked;
@@ -195,11 +190,8 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     find('.quick-feed-fields').hidden = !d.quick_feed;
     const feedOnly = d.quick_feed && !reading(d);
     const fixed = byId.get(scheduled);
-    if (fixed?.kind==='feed') {
-      find('.quick-scheduled').hidden = !d.quick_feed || d.feed_link!==fixed.id;
-    } else if (fixed?.kind==='observe') {
-      find('.quick-scheduled').hidden = feedOnly || d.keep_note;
-    }
+    hint.hidden = !fixed || (fixed.kind==='feed' ? !d.quick_feed || d.feed_link!==fixed.id : feedOnly || d.keep_note);
+    refreshPreviousDay();
     for (const link of links) link.sync();
     if (prev) {
       const mixed = new Set(drafts.filter(ready).map(row => row.performed_day)).size>1;
@@ -258,6 +250,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     volume.value = d.volume_per_vessel_ml ?? '';
     live.setCustomValidity('');
     $(slider).trigger('quickvalue',[d.confluence_pct]);
+    refreshScheduledDate();
     configurePlans();
     find('#record-error')?.remove();
     form.querySelector('.record-error-field')?.classList.remove('record-error-field');
@@ -277,23 +270,24 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     show(i);
     if (prev) window.cultrFeedback.mark(tabs[i],'step');
   }
+  function focusReading() {
+    const input = groups[pos].suspension ? live : number;
+    input.focus({preventScroll:true});
+    input.select();
+  }
   if (prev) {
     prev.onclick = () => move(pos-1);
     next.onclick = () => move(pos+1);
-    for (const field of [number,live]) field.addEventListener('keydown',e => {
-      if (e.key!=='Enter' || e.isComposing) return;
-      e.preventDefault();
-      if (!field.reportValidity()) return;
-      if (next.disabled) {field.blur();return;}
-      const target = pos+1;
-      move(target);
-      if (pos===target) {
-        const input = groups[pos].suspension ? live : number;
-        input.focus({preventScroll:true});
-        input.select();
-      }
-    });
   }
+  for (const field of [number,live,viability]) field.addEventListener('keydown',e => {
+    if (e.key!=='Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (e.repeat || !field.reportValidity()) return;
+    if (!next || next.disabled) {field.blur();return;}
+    const target = pos+1;
+    move(target);
+    if (pos===target) focusReading();
+  });
   reset.onclick = () => {
     form.draft?.reset();
     drafts[pos] = empty(groups[pos]);
@@ -382,6 +376,8 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     if (e.type==='input') find('#record-error')?.remove();
     // Plan checkboxes and selects already refreshed on the bubbling input event.
     if (e.type==='change' && e.target.closest('.quick-link,.quick-other')) return;
+    // Keep Use date available even while the typed day is incomplete.
+    if (e.target===date) refreshScheduledDate();
     if (e.target===date && e.type==='change' && checkCalendarDate(date)) {
       const d = drafts[pos];
       const previous = d.performed_day ?? defaultDay;
@@ -401,4 +397,13 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   });
   $(form).on('click','.confluence-slider',update);
   show(start);
+  if (!form.hasAttribute('data-focus-reading')) return;
+  // Record now can mount the form while the native plan dialog still owns focus.
+  function focusInitialReading() {
+    if (pos===start && !changed(drafts[start]) && document.activeElement===form.closest('#shiny-modal') &&
+        matchMedia('(min-width:721px) and (pointer:fine)').matches) focusReading();
+  }
+  const plan = document.querySelector('#plan_dialog[open]');
+  if (plan) plan.addEventListener('close',focusInitialReading,{once:true});
+  else focusInitialReading();
 });

@@ -55,3 +55,27 @@
   #retained_quantity { min-height: 40px; }
   .label-heading .label-suggestions button { min-height: 32px; }
 }
+.passage-date {
+  display:flex; align-items:center; gap:6px 18px; flex-wrap:wrap;
+}
+.passage-date > .wide-field { width:min(430px,100%); }
+.passage-date .field-grid:has(#performed_mode:not([open])) {
+  grid-template-columns:minmax(0,230px) auto; align-items:start;
+}
+.passage-date #performed_day:has(+ #performed_mode:not([open])) {
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 8px; align-items:center;
+}
+.passage-date .previous-day { grid-column:1/-1; justify-self:start; }
+.passage-date #performed_day + #performed_mode:not([open]) { padding-top:0; }
+.passage-date .record-plan-date { padding:0; background:transparent; }
+@media (min-width:721px) {
+  .modal-body:has(.passage-date) { padding-block:10px; }
+  .passage-date ~ .passage-sheet .destination > .field-grid { row-gap:7px; }
+}
+.record-form[data-record-kind=passage] .plan-transfer {
+  flex-direction:row; align-items:center; gap:8px; padding:7px 9px;
+}
+.record-form[data-record-kind=passage] .plan-transfer-detail > strong {
+  font-size:13px; margin-bottom:0; color:var(--teal);
+}
+.record-form[data-record-kind=passage] #use_planned { font-size:13px; padding:7px 9px; }

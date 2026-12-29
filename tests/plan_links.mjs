@@ -126,7 +126,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   // Record now already identifies the target, so Save completes it directly.
   await click('tab_plans');
   await recordNow('#plans_view .pv-pending [data-plan-open]');
-  await fill('confluence_pct','65');
+  const reading=page.locator('.confluence-number:focus');
+  await reading.waitFor();
+  assert.equal(await reading.inputValue(),'');
+  await page.keyboard.type('65');
+  assert.equal(await reading.inputValue(),'65');
   await click('save_record');
   await page.locator('#shiny-modal').waitFor({state:'detached'});
   await click('tab_cultures');

@@ -226,8 +226,8 @@ observation_viability_input <- function(id="viability_pct",value=NULL) {
 suspension_inputs <- function(volume=NULL) {
   div(class="suspension-reading wide-field",
     field_grid(count_input("live_cells_ml","Live cells/mL"),
-               volume_per_vessel_input(value=volume),
-               observation_viability_input()))
+               observation_viability_input(),
+               volume_per_vessel_input(value=volume)))
 }
 
 history_scope <- function(event, group) {

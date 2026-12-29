@@ -249,6 +249,8 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('performed_slot','2026-12-10T15:15:00Z');
   assert.equal(await clockValue(),'10:15');
   await tap('.step-next');
+  assert.ok(await page.locator('#performed_day input').isVisible());
+  assert.ok(await clock.isVisible());
   await fill('dest_1_label','First plates');
   await selectVessel('dest_1_vessel_id','Example plate');
   await until(contains('#dest_1_quantity-label','Number of plates'), 'plate quantity label');

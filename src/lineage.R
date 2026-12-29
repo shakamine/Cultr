@@ -57,6 +57,10 @@ inventory_origins <- function(db,ids) {
   lapply(split(rows$id,factor(rows$group_id,levels=unique(ids))),function(keys) catalog[keys])
 }
 
+inventory_origin_keys <- function(origins) {
+  vapply(origins,function(roots) paste(names(roots),collapse="+"),"")
+}
+
 # Both timelines supply members(id). Entry order places every source before
 # its descendants, even when several transfers share a performed date.
 lineage_groups_sql <- paste0(group_entries_sql,"

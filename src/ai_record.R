@@ -311,7 +311,8 @@ mount_ai_records <- function(input,session,db,zone,open_record,quick_form,open_e
           stock <- if (!is.null(choice$stock))
             records(query(db,paste(stock_select,"WHERE s.id=? AND s.remaining_vials>0"),choice$stock))[[1]]
           open_record(choice$kind,item=links[[choice$kind]],stock=stock)
-        } else if (choice$kind %in% ai_quick_kinds) quick_form(group,choice$kind,list(group),links=links)
+        } else if (choice$kind %in% ai_quick_kinds)
+          quick_form(group,choice$kind,list(group),links=links,focus_reading=FALSE)
         else open_record(choice$kind,group,links[[choice$kind]],passage=passage)
       }
       if (fresh$fill) {

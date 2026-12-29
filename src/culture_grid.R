@@ -296,12 +296,20 @@ ended_destination <- function(exit,zone) {
         "Stock · ",stock_display(exit$stock_label,exit$stock_id,exit$occurred_at,zone)))
 }
 
-# Headers use the same ID sets that determined the page order. A shared
-# section can start on a previous page, so repeat its heading here.
+# Keep first appearance order, including when a plan mixes several lineages.
+lineage_blocks <- function(origins,keys=inventory_origin_keys(origins)) {
+  sections <- split(seq_along(keys),factor(keys,levels=unique(keys)))
+  lapply(sections,function(indices) {
+    roots <- origins[[indices[1L]]]
+    if (length(roots)>1L) roots <- roots[label_order(vapply(roots,`[[`,"","display"))]
+    list(indices=indices,roots=roots)
+  })
+}
+
+# A shared section can start on a previous page, so repeat its heading here.
 lineage_sections <- function(rows,zone,groups,origin_id) {
   ids <- vapply(rows,`[[`,"","id")
-  keys <- groups$keys[ids]
-  sections <- split(seq_along(rows),factor(keys,levels=unique(keys)))
+  sections <- lineage_blocks(groups$origins[ids],groups$keys[ids])
   origin_button <- function(root) {
     active <- identical(origin_id,root$id)
     kind <- if (root$kind=="thaw") "Thaw" else "Registered"
@@ -311,12 +319,11 @@ lineage_sections <- function(rows,zone,groups,origin_id) {
       title=if (active) "Show all lineages" else paste("Show only groups from",root$label),
       tags$strong(root$display),tags$span(paste(kind,day)))
   }
-  lapply(sections,function(indices) {
-    origins <- groups$origins[[indices[1L]]]
-    if (length(origins)>1L) origins <- origins[label_order(vapply(origins,`[[`,"","display"))]
+  lapply(sections,function(section) {
+    origins <- section$roots
     heading <- tags$h3(class="inventory-lineage",culture_icon("lineage"),
       if (length(origins)>1L) "Pooled",lapply(origins,origin_button))
-    list(heading=heading,indices=indices,pooled=length(origins)>1L)
+    list(heading=heading,indices=section$indices,pooled=length(origins)>1L)
   })
 }
 

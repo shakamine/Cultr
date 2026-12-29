@@ -215,6 +215,12 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
 .modal-content { background: var(--surface); display: flex; flex-direction: column; border-radius: 10px; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); }
 .modal-header, .modal-footer { flex: none; padding: 11px 18px; border-color: var(--line); }
 .modal-title { font-size: 21px; overflow-wrap: anywhere; }
+.edit-title { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:8px; }
+.edit-group {
+  padding-inline-start:8px; border-inline-start:1px solid var(--border);
+  font-size:.9em; font-weight:500; color:var(--muted); letter-spacing:-.01em;
+}
+.edit-group small { font-size:13px; color:inherit; white-space:nowrap; }
 .modal-body { min-height: 0; padding: 15px 18px; overflow: auto; overscroll-behavior: contain; }
 .modal-footer { background: var(--subtle); border-radius: 0 0 10px 10px; }
 .modal-footer .btn { min-height: 36px; }
@@ -351,7 +357,9 @@ h3 { margin: 12px 0 8px; font-size: 17px; }
   .passage-steps button[aria-pressed=true] { color: white; background: var(--accent); }
   .passage-columns { display: block; }
   .record-form:has(.passage-sheet[data-stage=collection]) > .extra-fields { display: none; }
-  .collection-section > h3 { display: none; }
+  .collection-section > h3, #seeding_section .section-head h3 { display: none; }
+  .freeze-destination .checkbox { margin-block: 2px; }
+  .freeze-destination { margin-top: 8px; }
   .passage-sheet[data-stage=collection] .destination-editor, .passage-sheet[data-stage=seeding] .collection-section { display: none; }
   .modal-content:has(.passage-sheet[data-stage=collection]) .step-next { display: inline-block; }
   .modal-content:has(.passage-sheet[data-stage=collection]) :is(#preview,#save_record) { display: none; }

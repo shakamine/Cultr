@@ -38,10 +38,18 @@
 .plan-notes { white-space: pre-wrap; }
 .plan-status { color: var(--teal); font-size: 14px; }
 .plan-amount-summary, .plan-transfer { padding: 10px 12px; background: var(--tint); border-radius: 8px; font-size: 14px; }
-.plan-date-hint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
+.plan-date-hint:not(.record-plan-date) { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 14px;
   padding: 8px 12px; background: var(--tint); border-radius: 8px; color: var(--muted); font-size: 13px; }
 .plan-date-hint strong { color: var(--ink); }
 .plan-date-hint button { margin-left: auto; }
+.record-plan-date:not([hidden]) {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  background:var(--tint); border-radius:6px; padding:6px 9px; font-size:13px; overflow-wrap:anywhere;
+}
+.record-plan-date button { flex:none; min-height:36px; }
+.record-plan-date:has(button:not([hidden])) strong { color:var(--warn); }
+.record-plan-date:has(button:not([hidden])) span > span { display:block; }
+.record-plan-date:has(button[hidden]) span > span:not(:empty)::before { content:" · "; }
 .plan-transfer { display: flex; align-items: center; gap: 8px 12px; }
 .plan-transfer-detail { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .plan-transfer-detail > strong { display: block; margin-bottom: 4px; }

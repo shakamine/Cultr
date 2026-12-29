@@ -185,10 +185,27 @@ $(document).on('click','[data-performed-day]',function () {
   if (unknown?.checked) unknown.click();
   setPerformedDay(this.dataset.performedDay);
 });
-$(document).on('shiny:bound change','#performed_day',function () {
-  const shortcut = this.querySelector('.previous-day');
-  if (shortcut) shortcut.hidden = shortcut.dataset.performedDay === this.querySelector('input').value;
-});
+function refreshPreviousDay() {
+  const previous = document.querySelector('#performed_day .previous-day');
+  if (!previous) return;
+  const day = previous.dataset.performedDay;
+  const planned = document.querySelector('.record-plan-date:not([hidden]) button');
+  previous.hidden = day === document.querySelector('#performed_day input').value ||
+    day === planned?.dataset.performedDay;
+}
+$(document).on('shiny:bound change','#performed_day',refreshPreviousDay);
+
+function showPlanDate(hint,item,day,detail='') {
+  const use = hint.querySelector('button');
+  use.hidden = !item.day || item.day===day;
+  use.dataset.performedDay = item.day || '';
+  let heading = 'Planned';
+  if (!item.day) heading = 'Date open';
+  else if (item.day!==day) heading = ['Planned',window.cultrDates.dayText(item.day),item.time].filter(Boolean).join(' ');
+  else if (item.time) heading = 'Planned for '+item.time;
+  hint.querySelector('strong').textContent = heading;
+  hint.querySelector('span > span').textContent = detail;
+}
 document.addEventListener('paste', event => {
   if (event.target.matches(calendarField)) event.stopPropagation();
 }, true);

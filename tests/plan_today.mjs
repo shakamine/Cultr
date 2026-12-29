@@ -99,6 +99,7 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   const useDay=modal.locator('.plan-date-hint [data-performed-day]');
   const performed=modal.locator('#performed_day input');
   await scheduled('Treat');
+  assert.equal(await modal.locator('#use_planned').count(),0);
   assert.match(await modal.locator('.plan-date-hint').innerText(),new RegExp(yesterday+'.*14:30.*'+today,'s'));
   assert.equal(await performed.inputValue(),today);
   await tap('#performed_mode > summary');
@@ -123,6 +124,8 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await press('#plan_dialog','Record now');
   const hint=modal.locator('.quick-scheduled');
   await hint.waitFor();
+  assert.ok(await hint.evaluate(e=>e.nextElementSibling.matches('.quick-reading')));
+  assert.ok((await hint.innerText()).includes(yesterday));
   assert.ok(await modal.locator('.quick-link[data-kind=feed]').isHidden());
   await find('#quick_feed').uncheck();
   assert.ok(await hint.isHidden());
@@ -135,6 +138,7 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await tap('.quick-details > summary');
   await tap('.quick-scheduled [data-performed-day]');
   assert.equal(await performed.inputValue(),yesterday);
+  assert.ok(!(await hint.innerText()).includes(yesterday));
   assert.equal(await modal.locator('.quick-link[data-kind=feed] input').isChecked(),true);
   await click('save_record');
   await closed();
@@ -155,22 +159,43 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   await batch.click();
   await current.filter({hasText:'G01'}).waitFor();
   assert.equal(await performed.inputValue(),today);
-  assert.match(await modal.locator('.quick-scheduled').innerText(),/08:00/);
+  const previousDay=modal.locator('.previous-day');
+  assert.equal(await previousDay.getAttribute('data-performed-day'),yesterday);
+  assert.ok(await previousDay.isHidden());
+  // Two items have the same time, plan and group. Only matching labels need IDs.
+  assert.ok((await hint.innerText()).includes(ids[0].slice(0,8)));
+  await tap('#performed_mode > summary');
+  await change('#performed_clock','11:30');
   await tap('.quick-scheduled [data-performed-day]');
   assert.equal(await performed.inputValue(),yesterday);
+  assert.equal(await find('#performed_clock').inputValue(),'11:30');
+  assert.match(await hint.innerText(),/Planned for 08:00/);
+  assert.ok(await hint.locator('button').isHidden());
+  // A mistyped date must not remove the only shortcut back to the planned day.
+  for (const invalid of ['', '2026-02-31']) {
+    await performed.fill(invalid);
+    await performed.blur();
+    assert.ok((await hint.innerText()).includes(yesterday));
+    assert.ok(await previousDay.isHidden());
+    await hint.getByText('Use date').click();
+    assert.equal(await performed.inputValue(),yesterday);
+    assert.equal(await find('#performed_clock').inputValue(),'11:30');
+    assert.ok(await hint.locator('button').isHidden());
+  }
   await fill('confluence_pct','15');
   await click('quick_next');
   await current.filter({hasText:'G02'}).waitFor();
   assert.equal(await performed.inputValue(),yesterday);
-  assert.match(await modal.locator('.quick-scheduled').innerText(),/09:00/);
+  assert.match(await hint.innerText(),/09:00/);
+  assert.ok(!(await hint.innerText()).includes(ids[2].slice(0,8)));
   await fill('confluence_pct','20');
   await click('save_record');
   await closed();
   await badge(6);
   const completed=id=>find('.pv-completed [data-plan-open="'+id+'"]');
   await completed(ids[0]).waitFor();
-  await completed(ids[1]).waitFor();
-  assert.equal(await overdue.getAttribute('data-plan-open'),ids[2]);
+  await completed(ids[2]).waitFor();
+  assert.equal(await overdue.getAttribute('data-plan-open'),ids[1]);
   assert.equal(await batch.count(),0);
   await tap('.pv-completed [data-plan-task]');
   await badge(7);
@@ -178,8 +203,14 @@ await runBrowser(process.argv[2], 'plan-today', async ({page,click,tap,press,cha
   // One observation per distinct group, in the order shown. A later
   // observation for the same group must remain available for individual entry.
   await click('plans_count');
+  await page.setViewportSize({width:1280,height:800});
   await tap('[data-plan-observations]');
   await current.filter({hasText:'G02'}).waitFor();
+  assert.ok(await modal.locator('.confluence-number').evaluate(el=>el===document.activeElement));
+  assert.ok(await previousDay.isVisible());
+  assert.ok(await hint.locator('button').isHidden());
+  assert.ok(!(await hint.innerText()).includes(today));
+  await page.setViewportSize({width:320,height:740});
   assert.equal(await modal.locator('.quick-tabs button').count(),2);
   await fill('confluence_pct','25');
   await click('quick_next');

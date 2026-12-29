@@ -750,6 +750,13 @@ $(function () {
     const hint=document.querySelector('.plan-date-hint');
     if (!hint) return;
     const day=el('start_unknown')?.checked ? null : el('performed_day').querySelector('input').value;
+    if (hint.classList.contains('record-plan-date')) {
+      const item=hint.dataset;
+      hint.hidden=item.day===day && !item.time && !item.detail;
+      showPlanDate(hint,item,day,item.detail);
+      refreshPreviousDay();
+      return;
+    }
     const use=hint.querySelector('[data-performed-day]');
     hint.querySelector('.plan-performed-day').textContent=day || 'Unknown';
     use.hidden=day===use.dataset.performedDay;
@@ -762,8 +769,10 @@ $(function () {
     const item=get(id);
     const current=item && item.revision===Number(revision) && item.status==='pending';
     el('use_planned').disabled=!current;
-    choice.closest('.plan-transfer').querySelector('.plan-transfer-summary').textContent=
-      current?amountText(item):'Schedule changed. Reopen the record.';
+    const summary=choice.closest('.plan-transfer').querySelector('.plan-transfer-summary');
+    if (!current) summary.textContent='Schedule changed. Reopen the record.';
+    else if (item.kind==='passage') summary.textContent=window.cultrPassageFlow(item,data);
+    else summary.textContent=amountText(item);
   }
   $(document).on('shiny:bound change','#planned_choice',transferSummary);
   document.addEventListener('cultr-count-format',()=>{

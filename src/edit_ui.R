@@ -1,3 +1,15 @@
+edit_title <- function(kind,row) {
+  operation <- switch(kind,
+    register_group="group registration",passage_number="passage number",
+    treat="treatment",end_treatment="treatment end",end="culture end",
+    harvest_cells="cell harvest",harvest_supernatant="supernatant collection",
+    tolower(history_kind(kind)))
+  tags$span(class="edit-title",
+    tags$span("Edit ",if (kind=="passage") tags$span(class="freeze-prefix","freeze & "),operation)," ",
+    tags$span(class="edit-group",row$label,
+      if (kind=="passage_number") tags$small(paste("·",substr(row$id,1,8)))))
+}
+
 edit_notes <- function(target,...) {
   tagList(wide_field(textAreaInput("note","Note",target$note %||% "",rows=2)),
     extra_fields(if (target$kind=="passage") "Performed by and edit details" else "More options",...,

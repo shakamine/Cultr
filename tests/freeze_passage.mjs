@@ -120,6 +120,7 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   assert.match(await entry.locator('.history-body').textContent(),/Frozen A · 0\.75 mL per vial/);
   await tap('#details [data-event-kind=passage] [data-correct-id]');
   await page.locator('#include_freeze:checked').waitFor();
+  assert.match(await modal.locator('.edit-title').innerText(),/Edit freeze & passage/);
   await page.locator('.recorded-rename').filter({hasText:'G01 → G01 backup'}).waitFor();
   assert.equal(await page.locator('#retained_label').count(),0);
   await set('#vials','2');

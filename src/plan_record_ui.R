@@ -1,3 +1,17 @@
+has_planned_entries <- function(item) !is.null(item$amounts) || length(item$destinations)>0L
+
+record_plan_date <- function(class,item=NULL) {
+  div(class=paste("record-plan-date",class),hidden=NA,`data-day`=item$day,`data-time`=item$time,
+      `data-detail`=if (!has_planned_entries(item)) item$plan_name,
+      tags$span(tags$strong(),tags$span()),
+      tags$button(type="button",class="group-link",`data-performed-day`="","Use date"))
+}
+
+passage_date <- function(performed,scheduled) {
+  div(class="passage-date wide-field",performed,
+      if (!is.null(scheduled)) record_plan_date("plan-date-hint",scheduled))
+}
+
 planned_date_hint <- function(scheduled) {
   day <- scheduled$day
   if (is.null(day)) return(NULL)
@@ -13,7 +27,7 @@ plan_record_bar <- function(db,f,scheduled) {
   if (!f$kind %in% names(plan_amount_fields)) return(NULL)
   if (f$kind=="split_group" && f$group$quantity==1L) return(NULL)
   if (!is.null(scheduled)) {
-    if (is.null(scheduled$amounts) && !length(scheduled$destinations)) return(NULL)
+    if (!has_planned_entries(scheduled)) return(NULL)
     items <- list(scheduled)
   } else {
     items <- plan_records(query(db,paste(plan_select,
@@ -22,12 +36,20 @@ plan_record_bar <- function(db,f,scheduled) {
       f$kind,f$group$id))
   }
   if (!length(items)) return(NULL)
-  labels <- plan_link_labels(items)
+  single <- length(items)==1L
+  labels <- if (single && f$kind=="passage") {
+    item <- items[[1]]
+    when <- if (is.null(scheduled)) {
+      day <- if (is.null(item$day)) "Date open" else date_with_weekday(item$day)
+      paste(c(day,item$time),collapse=" ")
+    }
+    paste(c(when,if (item$kind=="freeze") "Freeze",item$plan_name),collapse=" · ")
+  } else plan_link_labels(items)
   keys <- vapply(items,function(i) paste(i$id,i$revision,sep=":"),"")
   tags$div(class="wide-field plan-transfer",
     div(class="plan-transfer-detail",
-        if (length(items)==1L) tagList(
-          tags$strong(labels[[1]]),
+        if (single) tagList(
+          if (nzchar(labels[[1]])) tags$strong(labels[[1]]),
           # Keep the same Shiny value and revision check as the multi-item picker.
           tags$input(id="planned_choice",type="text",hidden=NA,readonly=NA,value=keys[[1]])
         ) else selectInput("planned_choice","Planned entries",choices=stats::setNames(keys,labels),
@@ -43,7 +65,7 @@ record_amount_item <- function(db,key,f) {
   i <- plan_item(db,parts[1])
   plan_validate_revision(i,as.integer(parts[2]))
   if (i$status!="pending") invalid("Schedule","Only pending items can supply planned entries. Reopen the record to choose another item.")
-  if (is.null(i$amounts) && !length(i$destinations)) invalid("Schedule","This item has no planned entries to copy.")
+  if (!has_planned_entries(i)) invalid("Schedule","This item has no planned entries to copy.")
   if (!is.null(i$planned_id) || (i$kind!=f$kind && !(isTRUE(f$freeze_plan) && i$kind=="freeze")) ||
       !identical(i$group_id,f$group$id))
     invalid("Schedule","The scheduled operation or group differs from this record. Reopen the record to choose a matching item.")

@@ -335,6 +335,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | M40 | [Manage Plans through MCP](m40-mcp-plans.md) | 6.8.0-dev adds client-reviewed schedule changes, record links and server access modes. Check [receipt replay](../../tests/mcp_plans.py) and [live refresh](../../tests/plan_mcp.mjs) before release. |
 | Record previews | [Simplify the review before saving](#record-previews) | 6.9.0-dev shows a branching view for Passage, Freeze, Thaw and Regroup. |
 | M38 | Confluence area guide | 6.10.0-dev adds an optional visual reference for adherent groups in Observe / Feed. Dispersed and Clustered illustrate the same entered percentage. Check blank and zero readings, typed decimals, slider changes, group switches and the browser preference. Other donut charts, Treat, edits and suspension entries stay unchanged. |
+| M41 | Record entry | 6.11.0-dev brings [scheduled dates](../../tests/plan_today.mjs) next to Date, shares one date across [Passage steps](../../tests/form_layout.mjs), supports [keyboard entry](../../tests/suspension_entry.mjs) and shortens edit headings. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 

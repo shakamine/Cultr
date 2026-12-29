@@ -413,7 +413,11 @@ When a continuing source later splits, include its earlier name changes in the c
 
 **History.** Each group created by Split keeps the source episode, passage, start date and relevant earlier history. Preserve the target group size of earlier observations. A change in group size never reclassifies earlier readings. Keep plan links attached to their original group IDs.
 
-**Observe / Feed.** Show the date, **+ Time**, confluence and Feed together. Keep the active draft above the controls and [scheduled links](#linking-scheduled-operations-to-actual-records) for that date below them. Switching drafts retains manual input. Keep notes under **Notes & details**.
+**Observe / Feed.** Show Date, **+ Time**, the reading and Feed together. Place an item opened from Plans under Date and keep manual [schedule links](#linking-scheduled-operations-to-actual-records) below the controls. Show a different scheduled date with **Use date**, retaining any entered time. Keep the planned time visible on a matching date. Offer the previous date separately only when it differs from both. Switching drafts retains manual input. Keep notes under **Notes & details**.
+
+**Batch tabs.** Group the selected page or scheduled batch by the same origins as Current cultures, even when the inventory is flat. Keep lineages in order of first appearance and preserve the order within each. Start on the selected group. A single-line bar spans each lineage. Join pooled origins with a plus sign and truncate long captions with an ellipsis.
+
+**Keyboard entry.** Focus the initial reading when opening Observe on desktop from Cultures or Plans. Leave focus alone on touch devices, in Feed, when opening through Ask Cultr and when browsing group tabs. Enter in Confluence, Live cells/mL or Viability advances one group without saving. Tab from Live cells/mL reaches Viability first.
 
 **Confluence input.** Pair a slider in 5% steps with a directly editable percentage from 0 to 100. Preserve decimals until a new value is chosen. Enter in the number field advances to the next group without saving. Use the same numeric and slider controls for edits and optional observations.
 
@@ -425,7 +429,7 @@ Retire **Method** as a separate field for new observations. Use **Note** for any
 
 **Clear** returns the slider to the unset state without changing other inputs. If the value is unset at save time, save only the primary action. Leave **Last observation** unchanged and add no point to Compare.
 
-**Suspension observations.** Use **Live cells/mL** with optional **Volume per vessel (mL)** and **Viability (%)**. Accept decimal viability from 0 through 100 only with a live reading. Start viability blank for each new observation. Show the recorded percentage and any known total live cells in the History summary. Calculate the total from live concentration, volume and the vessel count at observation, without applying viability again.
+**Suspension observations.** Use **Live cells/mL** with optional **Viability (%)** and **Volume per vessel (mL)**. Accept decimal viability from 0 through 100 only with a live reading. Start viability blank for each new observation. Show the recorded percentage and any known total live cells in the History summary. Calculate the total from live concentration, volume and the vessel count at observation, without applying viability again.
 
 **Combined save.** When a reading is entered, reuse the group, performed date, optional time and performer. Save the primary action and the observation together as two independently editable History entries. If either entry fails validation, save neither. Count the observation once in Compare. Apply the [scheduled linking rules](#linking-scheduled-operations-to-actual-records) to each entry.
 
@@ -445,7 +449,7 @@ For a supplied **Split ratio**, use live concentration and total suspension volu
 
 Treat a blank seeding amount as an important omission. List all affected destinations together under **Missing seeding amount** and offer **Back to edit** or **Save without seeding amount**. Check the current draft on either save path, including after applying a plan. If all amounts are present, skip this warning.
 
-**One Passage record.** Enter all destinations together in the original **Passage** form. Keep **Add destination** available before saving. Validate the combined entries using the known quantities for that passage. After saving, retain the measurements and destination details with the record. Do not track leftover suspension as available inventory or require a disposal entry.
+**One Passage record.** Enter all destinations together in the original **Passage** form. Place Date and optional Time above both steps. Show the planned source and destinations with **As planned**. Keep copying the scheduled day separate from transferring quantities. Keep **Add destination** available before saving. Validate the combined entries using the known quantities for that passage. After saving, retain the measurements and destination details with the record. Do not track leftover suspension as available inventory or require a disposal entry.
 
 **Total source.** Use this label in Preview and in both source and destination History for the full harvest before allocation. A pooled Passage has a single source total across contributing groups. Freeze & Passage uses the same total for both operations. Show destination quantities separately.
 
@@ -518,7 +522,7 @@ Show the note as its own History entry in performed order. Saving or editing a n
 
 ##### M12-2a Editing records
 
-**Edit form.** Open the operation's usual entry form in edit mode from **Edit**. Load the latest saved values, including earlier corrections, blank fields, the original performer and the recorded date precision. Keep new-entry defaults from filling historical blanks. Allow several fields to be edited together. Highlight changed fields and added rows. Clear the highlight when a value returns to its saved state.
+**Edit form.** Open the operation's usual entry form in edit mode from **Edit**. Show the operation and group together, wrapping long names. Distinguish **Edit passage number** with the short group ID from **Edit passage**. Load the latest saved values, including earlier corrections, blank fields, the original performer and the recorded date precision. Keep new-entry defaults from filling historical blanks. Allow several fields to be edited together. Highlight changed fields and added rows. Clear the highlight when a value returns to its saved state.
 
 **Saving a correction.** Allow direct **Save** for minor edits. If any change affects later records, require **Preview** for the entire edit. Show the old and new values and the effects on later records. Keep the reason optional and record the editor separately from the performer. Validate the complete draft and save all changes together as one correction to the original record. Preserve the prior values and correction time. On conflict, identify the affected entry and keep the draft available for revision.
 

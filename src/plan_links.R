@@ -148,13 +148,17 @@ plan_link_label <- function(i) {
 
 # One item may be both a link candidate and an affected follow-up.
 # Only distinct items with the same display text need a short ID.
-plan_link_labels <- function(items) {
+plan_link_captions <- function(items) {
   ids <- vapply(items,`[[`,"","id")
   labels <- stats::setNames(vapply(items,plan_link_label,""),ids)[!duplicated(ids)]
   repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
-  labels[repeated] <- paste(labels[repeated],substr(names(labels)[repeated],1,8),sep=" · ")
-  labels
+  shared <- names(labels)[repeated]
+  suffixes <- stats::setNames(substr(shared,1,8),shared)
+  labels[repeated] <- paste(labels[repeated],suffixes,sep=" · ")
+  list(labels=labels,suffixes=as.list(suffixes))
 }
+
+plan_link_labels <- function(items) plan_link_captions(items)$labels
 
 plan_assignment_key <- function(i,d) paste0("plan_assign_",i$id,"_",d$planned_id)
 

@@ -295,7 +295,7 @@ await runBrowser(url, mode, async controls => {
     assert.ok(await event.evaluate(el => el.querySelector('table').offsetWidth > el.offsetWidth * 0.85));
     await summary.click();
     await tap('.detail [data-passage-group]');
-    await until(text('Edit passage · New group'),'correction anchored at selected child');
+    assert.match(await page.locator('.edit-title').innerText(),/Edit passage number\s+New group/);
     assert.equal(await evaluate('document.getElementById("edit_passage").value'),'4');
     await fill('edit_passage','7');
     await fill('reason','Correct child only');
@@ -420,7 +420,7 @@ await runBrowser(url, mode, async controls => {
     await tap('.saved-notice [data-saved-view]');
     await selected('Linked child');
     await openEdit('passage');
-    await until(text('Edit Passage · G01'), 'edit on original group');
+    assert.match(await page.locator('.edit-title').innerText(),/Edit passage\s+G01/);
     await fill('note','Linked revision');
     await fill('reason','Checked shared history');
     await direct();

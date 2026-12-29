@@ -117,6 +117,7 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await ask('observe',{live_cells_ml:130000,viability_pct:95},{group_label:'C02'});
     if (await panel.getByText('Open without linking').isVisible()) await pick('Open without linking');
     await page.waitForSelector('#live_cells_ml.ai-filled');
+    assert.ok(!await page.locator('#live_cells_ml').evaluate(el=>el===document.activeElement));
     await click('save_record');
     await review.getByText('95',{exact:true}).waitFor();
     await click('edit_record');
@@ -335,7 +336,7 @@ await runBrowser(process.argv[2],'ai-drafts',async ({page,openGroup,click})=>{
     await modal.locator('.step-next').click();
     assert.equal(await page.inputValue('#dest_1_label'),'X01');
     await page.setViewportSize({width:1440,height:960});
-    await press('Use planned date');
+    await press('Use date');
     await ask('passage',{performed_day:today},{group_label:'H13'});
     await conflicts.getByText(new RegExp(previous+' → '+today)).waitFor();
     await press('Keep existing');

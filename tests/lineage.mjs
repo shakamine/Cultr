@@ -157,7 +157,7 @@ export async function exerciseLineage({page, click, fill, set, until, evaluate, 
   // must not expose the passage number of the identically named parent.
   assert.equal(await page.locator(edit('passage')).first().textContent(), 'Edit linked record');
   await tap(edit('passage'));
-  await until(el('#shiny-modal .modal-title') + '?.innerText.includes("Edit Passage · G02")', 'edit the linked Passage');
+  assert.match(await page.locator('.edit-title').innerText(),/Edit passage\s+G02/);
   assert.equal(await page.locator('#edit_passage').count(),0);
   await fill('note','Checked in Lineage');
   await click('save_record');

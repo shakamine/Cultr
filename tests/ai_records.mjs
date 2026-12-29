@@ -134,7 +134,7 @@ await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click})=>{
   await ask('edit',{record_kind:'observe',latest:true});
   assert.equal(await modal.count(),0);
   await actions.getByRole('button',{name:/Edit · H11 .*65%/}).click();
-  await title('Edit Record observation');
+  await title('Edit observation');
   await modal.locator('.confluence-number').fill('');
   assert.equal(await edited(),true);
   await dismiss();

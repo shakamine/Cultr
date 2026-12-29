@@ -214,6 +214,8 @@ export async function exercisePlanAmounts({page,click,fill,tap,press,change,scre
   await fill('dest_2_quantity','6');
   await waitText('.plan-transfer-summary','Suspension · 7.5 mL/vessel');
   const summary=await page.locator('.plan-transfer-summary').textContent();
+  assert.match(summary,/G01 × 2 → Fixture A × 3.*1:7.*\+ Fixture B/);
+  assert.doesNotMatch(await page.locator('.plan-transfer-detail').innerText(),/\d{4}-\d{2}-\d{2}/);
   for (const name of ['Fixture A','Fixture B']) assert.equal(summary.split(name).length,2);
   assert.equal(await value('#dest_1_treatment'),'');
   await tap('#use_planned');
