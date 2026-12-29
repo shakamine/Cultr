@@ -282,7 +282,7 @@ Each file must be understandable on its own. Include the format version, export 
 
 #### M9-2 MCP review
 
-**Single endpoint.** Keep the existing `/mcp` endpoint available for both reads and writes whenever the app is running. Clients can still use `preview_operation` and `commit_operation` during a review. Preserve the existing preview and commit workflow without adding a write toggle or timer.
+**Single endpoint.** The default `/mcp` endpoint supports reads and previewed writes. [M40](m40-mcp-plans.md) adds schedule drafts and server access modes. The server can restrict the endpoint to reads or disable it without affecting Shiny.
 
 **Group selection.** Clients can search for groups with `list_cultures` and call `get_review_snapshot` with one or more group IDs without opening a browser. Reuse the M9-1 history scopes, record IDs, units and field projection. The snapshot tool only reads data and never creates an operation draft.
 

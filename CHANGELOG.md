@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.8.0-dev · Manage Plans through MCP
+
+- Preview schedule changes across plans and save them together with one confirmation in the MCP client. A preview shows affected items, warnings and changes suggested by the client. A changed proposal needs a fresh preview.
+- Link a saved record or include schedule links, destination assignments and follow-up choices in a new record preview. Drafts last 30 minutes. The database format is unchanged.
+- Server operators can disable MCP or restrict it to read tools with `CULTR_MCP_ACCESS`. Full access remains the default.
+
 ## 6.7.0 · Feedback and navigation
 
 - Record forms show progress for slower saves and place validation messages beside the affected field. A lost connection prompts you to check the result before retrying.

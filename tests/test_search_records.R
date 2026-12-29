@@ -40,7 +40,7 @@ test_search_records <- function() {
     list(kind="feed",group_id=current,day="2026-03-31"))))
   plan_write(db,list(op="save",mode="new",name="Second",rows=list(list(kind="task",title="Other"))))
   execute(db,"PRAGMA query_only=ON")
-  for (tool in c("preview_operation","commit_operation","get_operation_result","restore","unknown"))
+  for (tool in c("preview_operation","preview_plan_changes","commit_operation","get_operation_result","restore","unknown"))
     reject(dispatch_read_tool(db,tool),"tool")
   compact <- dispatch_read_tool(db,"list_cultures",object(fields=list("id","label")))
   stopifnot(identical(compact$cultures,list(list(id=current,label="G01"))))

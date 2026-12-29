@@ -65,7 +65,7 @@ After you record the observations, **Ask Cultr** can summarize both groups on yo
 
 **Ask Cultr (beta)** can [prepare a draft](docs/reference/ask-cultr.md#open-a-record-form) from your message. You review the values in Preview and decide what to save. [Connect a local or hosted model](docs/reference/openai-compatible-api.md) through an OpenAI-compatible API. External models can receive questions, retrieved records and [unsaved form fields](docs/reference/ask-cultr.md#form-attachments). Use **Review fields** or clear **Include form** before sending. A red recording icon indicates [optional server logging](docs/reference/openai-compatible-api.md#optional-server-logging).
 
-The **Model Context Protocol (MCP) server** starts with Shiny and works without Ask Cultr. [Set up Codex](docs/reference/mcp.md) for read-only review or full access, including previews and saves.
+The **Model Context Protocol (MCP) server** starts with Shiny by default and works without Ask Cultr. [Set up Codex](docs/reference/mcp.md) to review records or preview and approve changes to records and plans.
 
 [Try the example prompts](docs/reference/mcp.md#compare-growth-across-past-logs) to compare readings across earlier cultures.
 

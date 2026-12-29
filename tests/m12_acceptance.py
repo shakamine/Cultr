@@ -28,6 +28,7 @@ SCENARIOS = {
     "plan-entry": ("plan_entry.mjs", "fixtures/browser.R"),
     "plan-views": ("m12_plan_views.mjs", None),
     "plan-today": ("plan_today.mjs", "fixtures/browser.R"),
+    "plan-mcp": ("plan_mcp.mjs", None),
     "history-plan": ("history_plan_browser.mjs", "test_history_plan.R"),
     "forms": STANDARD,
     "thaw-counts": ("thaw_counts.mjs", "fixtures/browser.R"),

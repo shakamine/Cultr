@@ -276,9 +276,16 @@ read_catalog <- list(
 )
 
 catalog <- c(read_catalog,list(
-  preview_operation = define_tool("preview_operation", "Validate a proposed operation and return a durable draft and changes.",
-    list(operation = list(oneOf = unname(operation_schemas))), "operation"),
-  commit_operation = define_tool("commit_operation", "Commit one preview. Reuse the request ID after an uncertain response.",
+  preview_operation = define_tool("preview_operation", paste(
+    "Preview a record and optional schedule links together. item_id links the main event, observation_item_id a companion.",
+    "Match planned follow-ups and route pending source items by exact new destination labels.",
+    "Omitted routes on a branch or ending defer to Needs review. Copy moves to the first destination and copies to the rest."),
+    list(operation = list(oneOf = unname(operation_schemas)),schedule=schema_object(list(
+      item_id=id_field,observation_item_id=id_field,
+      assignments=array_field(schema_object(list(planned_id=id_field,destination=string_field()),c("planned_id","destination"))),
+      routes=array_field(schema_object(list(item_id=id_field,action=string_field(values=c("keep","move","copy","cancel","later")),
+        destinations=array_field(string_field())),c("item_id","action")),max=100L)))), "operation"),
+  commit_operation = define_tool("commit_operation", "Commit a preview after operator approval. Retry the same draft and request ID after an uncertain response.",
     list(draft_id = id_field, request_id = request_field), c("draft_id", "request_id")),
   get_operation_result = define_tool("get_operation_result", "Look up a durable receipt by request ID.",
     list(request_id = request_field), "request_id")

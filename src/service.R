@@ -817,10 +817,10 @@ clear_expired_drafts <- function(db) {
     (SELECT 1 FROM operation_results r WHERE r.draft_id=operation_drafts.id)", utc_now())
 }
 
-preview_operation <- function(db, op, scheduled=NULL) {
+preview_operation <- function(db, op, scheduled=NULL, schedule=NULL) {
   write_transaction(db,{
     clear_expired_drafts(db)
-    draft_operation(db,op,scheduled)
+    draft_operation(db,op,scheduled,schedule)
   })
 }
 
@@ -832,19 +832,32 @@ draft_hash <- function(plan) {
   digest::digest(json(payload),algo="sha256",serialize=FALSE)
 }
 
-# Single records and quick-entry batches share this path inside a write transaction.
-draft_operation <- function(db, op, scheduled=NULL) {
-  id <- new_id(db)
-  plan <- plan_operation(db, op, id, scheduled)
+store_draft <- function(db,id,op,hash,revision=0L,versions=NULL) {
   now <- Sys.time()
-  expires <- utc_now(now + 15 * 60)
-  execute(db, "INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id, json(plan$operation),
-          plan$expected_revision, draft_hash(plan), utc_now(now), expires)
-  for (target in names(plan$versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,plan$versions[[target]])
+  expires <- utc_now(now + 30 * 60)
+  execute(db,"INSERT INTO operation_drafts VALUES (?,?,?,?,?,?)", id,json(op),revision,hash,utc_now(now),expires)
+  for (target in names(versions)) execute(db,"INSERT INTO draft_versions VALUES (?,?,?)",id,target,versions[[target]])
+  list(draft_id=id,expires_at=expires)
+}
+
+# Single records and quick-entry batches share this path inside a write transaction.
+draft_operation <- function(db, op, scheduled=NULL, schedule=NULL) {
+  id <- new_id(db)
+  plan <- plan_operation(db, op, id, schedule$item_id %||% scheduled)
+  payload <- plan$operation
+  hash <- draft_hash(plan)
+  if (!is.null(schedule) && (length(schedule) || length(plan_link_scope(plan)$affected)) &&
+      !op$kind %in% c("correct","void")) {
+    review <- mcp_record_schedule(db,plan,schedule)
+    payload <- list(kind="scheduled_record",operation=payload,schedule=schedule)
+    hash <- schedule_hash(hash,review)
+    plan$schedule <- review$items
+  } else if (length(schedule)) invalid("schedule","Schedule choices are unavailable for this operation.")
+  draft <- store_draft(db,id,payload,hash,plan$expected_revision,plan$versions)
   plan$versions <- NULL
   plan$edit <- NULL
   plan$warnings <- c(plan$warnings,missing_detail_warnings(plan)) %||% list()
-  c(list(draft_id = id, expires_at = expires), plan)
+  c(draft,plan)
 }
 
 apply_operation <- function(db, op, revision, ctx, now) {
@@ -918,47 +931,63 @@ commit_draft <- function(db, draft_id, key, ctx) {
     now <- utc_now()
     if (d$expires_at <= now) cultr_error("DRAFT_UNAVAILABLE", "Draft expired. Preview again.", "draft_id")
     op <- decode(d$operation_json)
-    validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
-    check_dependencies(db,op,draft_id)
-    if (!is.null(op$group_id)) {
-      group <- require_group(db,op$group_id)
-      if (group$revision != d$expected_revision)
-        cultr_error("CONFLICT",sprintf('Group "%s" changed after preview. Review it and preview again.',group$label),"group_id")
-    }
-    if (op$kind=="passage") {
-      changed <- query(db,"SELECT g.label FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
-        WHERE v.draft_id=? AND v.revision!=g.revision LIMIT 1",draft_id)
-      if (nrow(changed)) cultr_error("CONFLICT",sprintf('Pooled source "%s" changed. Preview again.',changed$label),"group_id")
-    }
-    if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
-      cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
-    # Recheck the reservation against the operator's final choice, including unlinking.
-    plan <- plan_operation(db, op, draft_id, ctx$plan_links$link$id)
-    if (!identical(op,plan$operation))
-      cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
-    history_edit <- op$kind=="void" || !is.null(plan$edit)
-    if (op$kind %in% c("void","correct") && draft_hash(plan)!=d$payload_hash)
-      cultr_error("CONFLICT","The effects of this edit changed. Preview again.","draft_id")
-    change <- if (op$kind=="void") apply_planned_void(db,plan,ctx) else
-      if (!is.null(plan$edit)) apply_planned_edit(db,plan,ctx) else
-      if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
-      if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
-      if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
-    if (day_only(op$occurred_at)) save_day_order(db,change$event_id,op$occurred_at)
-    if (!is.null(plan$observation)) {
-      extra <- apply_operation(db,plan$observation,change$revision,ctx,now)
-      if (day_only(op$occurred_at)) save_day_order(db,extra$event_id,op$occurred_at)
-      change$observation_event_id <- extra$event_id
-      change$revision <- extra$revision
-    }
-    result <- c(list(request_id = key), change)
-    if (!history_edit) apply_plan_links(db,plan,change,ctx$plan_links)
+    change <- if (op$kind=="plan_changes") commit_plan_changes(db,d,op) else commit_record_draft(db,d,op,ctx,now)
+    result <- c(list(request_id=key),change)
     result$plan_choice_hash <- link_hash
     execute(db, "INSERT INTO operation_results VALUES (?,?,?,?,?,?,?)", key, draft_id, json(result),
             now, ctx$channel, ctx$client, "local_operator")
-    execute(db, "UPDATE change_state SET version=version+1 WHERE singleton=1")
     result
   }
+}
+
+commit_record_draft <- function(db,d,op,ctx,now) {
+  draft_id <- d$id
+  if (op$kind=="scheduled_record") {
+    schedule <- op$schedule
+    op <- op$operation
+  } else schedule <- NULL
+  validate_fields(list(operation=op),catalog$preview_operation$inputSchema)
+  check_dependencies(db,op,draft_id)
+  if (!is.null(op$group_id)) {
+    group <- require_group(db,op$group_id)
+    if (group$revision != d$expected_revision)
+      cultr_error("CONFLICT",sprintf('Group "%s" changed after preview. Review it and preview again.',group$label),"group_id")
+  }
+  if (op$kind=="passage") {
+    changed <- query(db,"SELECT g.label FROM draft_versions v JOIN culture_groups g ON g.id=v.group_id
+      WHERE v.draft_id=? AND v.revision!=g.revision LIMIT 1",draft_id)
+    if (nrow(changed)) cultr_error("CONFLICT",sprintf('Pooled source "%s" changed. Preview again.',changed$label),"group_id")
+  }
+  if (op$kind == "thaw" && !is.null(op$stock_id) && !isTRUE(query(db, "SELECT revision FROM frozen_stocks WHERE id=?", op$stock_id)$revision == d$expected_revision))
+    cultr_error("CONFLICT", "This frozen stock changed after preview. Check the remaining vials and preview again.", "stock_id")
+  # Recheck the reservation against the operator's final choice, including unlinking.
+  plan <- plan_operation(db, op, draft_id, schedule$item_id %||% ctx$plan_links$link$id)
+  if (!is.null(schedule)) {
+    review <- mcp_record_schedule(db,plan,schedule)
+    if (schedule_hash(draft_hash(plan),review)!=d$payload_hash)
+      cultr_error("CONFLICT","The related schedule changed. Preview the record again.","draft_id")
+    ctx$plan_links <- review$choices
+  }
+  if (!identical(op,plan$operation))
+    cultr_error("DRAFT_UNAVAILABLE","The operation changed since preview. Preview again.","draft_id")
+  history_edit <- op$kind=="void" || !is.null(plan$edit)
+  if (op$kind %in% c("void","correct") && draft_hash(plan)!=d$payload_hash)
+    cultr_error("CONFLICT","The effects of this edit changed. Preview again.","draft_id")
+  change <- if (op$kind=="void") apply_planned_void(db,plan,ctx) else
+    if (!is.null(plan$edit)) apply_planned_edit(db,plan,ctx) else
+    if (op$kind %in% lifecycle_kinds) apply_lifecycle(db, plan, ctx, now) else
+    if (op$kind %in% reference_edits) apply_reference(db,plan,ctx,now) else
+    if (op$kind %in% branch_kinds) apply_branch(db,plan,ctx,now) else apply_operation(db,op,d$expected_revision,ctx,now)
+  if (day_only(op$occurred_at)) save_day_order(db,change$event_id,op$occurred_at)
+  if (!is.null(plan$observation)) {
+    extra <- apply_operation(db,plan$observation,change$revision,ctx,now)
+    if (day_only(op$occurred_at)) save_day_order(db,extra$event_id,op$occurred_at)
+    change$observation_event_id <- extra$event_id
+    change$revision <- extra$revision
+  }
+  if (!history_edit) apply_plan_links(db,plan,change,ctx$plan_links)
+  execute(db, "UPDATE change_state SET version=version+1 WHERE singleton=1")
+  change
 }
 
 # Ask Cultr only receives this entry point and the read catalog.
@@ -983,7 +1012,9 @@ dispatch_tool <- function(db, name, args, context) {
   if (name %in% names(read_catalog)) return(dispatch_read_tool(db,name,args))
   a <- validate_fields(args, catalog[[name]]$inputSchema)
   result <- switch(name,
-    preview_operation = preview_operation(db, a$operation, context$plan_item),
+    preview_operation = preview_operation(db,a$operation,context$plan_item,
+      if (identical(context$channel,"mcp")) a$schedule %||% object()),
+    preview_plan_changes = preview_plan_changes(db,a),
     commit_operation = commit_operation(db, a$draft_id, a$request_id, context),
     get_operation_result = {
       r <- query(db, "SELECT result_json FROM operation_results WHERE request_id=?", a$request_id)

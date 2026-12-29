@@ -5,7 +5,7 @@ scalar_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x)
 json <- function(x) as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null",
                                                  na = "null", digits = NA))
 decode <- function(x) jsonlite::parse_json(x, simplifyVector = FALSE)
-cultr_version <- "6.7.0"
+cultr_version <- "6.8.0-dev"
 mcp_version <- "2025-11-25"
 body_limit <- 65536L
 
@@ -48,8 +48,8 @@ schema_object <- function(properties = object(), required = character()) {
   s
 }
 
-cultr_error <- function(code, message, field = NULL) {
-  stop(structure(list(message = message, call = NULL, code = code, field = field),
+cultr_error <- function(code, message, field = NULL, details = NULL) {
+  stop(structure(list(message = message, call = NULL, code = code, field = field, details = details),
                  class = c("cultr_error", "error", "condition")))
 }
 
@@ -98,7 +98,9 @@ mcp_dispatch <- function(req, catalog, invoke) {
     if (!is_object(args)) cultr_error("VALIDATION_ERROR", "Expected an argument object.", "arguments")
     tool_result(invoke(params$name, args, req$HTTP_USER_AGENT %||% "MCP client"))
   }, cultr_error = function(e) {
-    tool_result(list(schema_version = 1L, code = e$code, field = e$field, message = e$message), TRUE)
+    reply <- list(schema_version = 1L, code = e$code, field = e$field, message = e$message)
+    reply$details <- e$details
+    tool_result(reply, TRUE)
   }, error = function(e) {
     message("Cultr tool failure: ", conditionMessage(e))
     tool_result(list(schema_version = 1L, code = "INTERNAL_ERROR", message = "Operation failed."), TRUE)
@@ -106,12 +108,20 @@ mcp_dispatch <- function(req, catalog, invoke) {
   rpc_reply(id, value)
 }
 
+mcp_catalog <- function(access=Sys.getenv("CULTR_MCP_ACCESS","full")) {
+  switch(access,full=catalog,read=read_catalog,off=NULL,
+         stop("CULTR_MCP_ACCESS must be full, read or off."))
+}
+
 with_mcp <- function(app, catalog, invoke, settings = authority_settings()) {
   options(shiny.maxRequestSize = body_limit, shiny.sanitize.errors = TRUE)
   original <- app$httpHandler
   app$httpHandler <- function(req) {
     if (!trusted_request(req, settings)) return(http_reply(403, "Untrusted Host or Origin."))
-    if (identical(req$PATH_INFO, "/mcp")) return(mcp_dispatch(req, catalog, invoke))
+    if (identical(req$PATH_INFO, "/mcp")) {
+      if (is.null(catalog)) return(http_reply(404,"Not found."))
+      return(mcp_dispatch(req, catalog, invoke))
+    }
     response <- original(req)
     if (inherits(response, "httpResponse")) {
       response$headers[["Cache-Control"]] <- "no-store"

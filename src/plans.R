@@ -122,7 +122,8 @@ plan_insert <- function(db,values,action="Created",reason=NULL,source_id=NULL) {
   if (length(values$destinations)) plan_set_destinations(db,id,values$destinations)
   plan_audit(db,id,action,NULL,reason,source_id)
 }
-plan_group_ids <- function(i) c(i$planned_id,vapply(i$destinations,`[[`,"","planned_id"))
+plan_output_ids <- function(i) vapply(i$destinations,`[[`,"","planned_id")
+plan_group_ids <- function(i) c(i$planned_id,plan_output_ids(i))
 
 plan_change <- function(db,id,revision,changes,action,reason=NULL,before=plan_item(db,id)) {
   plan_update(db,before,revision,changes)
@@ -289,7 +290,7 @@ plan_placeholder <- function(db,row,created,destination=FALSE,previous=NULL) {
     id <- created$copies[[planned]] %||% planned
     if (id==planned) position <- reserve_saved_group(db,created,planned)
     if (!is.null(label)) {
-      original <- vapply(previous$destinations,`[[`,"","planned_id")
+      original <- plan_output_ids(previous)
       if (!destination || (id==planned && (nzchar(created$saved$label[position]) || !planned %in% original)))
         invalid("Group","Only an unnamed destination on this item can be named here.")
       if (is.null(created$renamed[[id]])) reserve_planned_name(created,label)
@@ -330,7 +331,8 @@ plan_row <- function(db,row,zone,created,previous=NULL) {
   if (length(dest)>50L) invalid("Destination","A passage can have at most 50 destinations. Remove the extra destinations.")
   if (row$kind %in% plan_starts) {
     if (length(dest)>1L) invalid("Destination","Choose one new group.")
-    if ((!is.null(group) || !is.null(planned)) && (length(dest) || is.null(previous)))
+    if ((!is.null(group) || !is.null(planned)) && (length(dest) || !identical(group,previous$group_id) ||
+        !identical(planned,previous$planned_id) || !identical(row$kind,previous$kind)))
       invalid("Group","Thaw and Register group start a new group. Leave the source unassigned.")
   } else if (length(dest) && row$kind!="passage") invalid("Destination","Choose Passage, Thaw or Register group for a destination.")
   destinations <- lapply(dest,function(d) {
@@ -404,7 +406,7 @@ copy_plan_source <- function(k,rows,previous,validated,sources) {
     ref <- validated[[k]]$planned_id
     if (is.null(ref)) break
     parents <- which(vapply(validated,function(i)
-      ref %in% vapply(i$destinations,`[[`,"","planned_id"),TRUE))
+      ref %in% plan_output_ids(i),TRUE))
     if (length(parents)!=1L) break
     k <- parents[[1]]
   }
@@ -416,7 +418,16 @@ copy_plan_source <- function(k,rows,previous,validated,sources) {
   source
 }
 
-plan_save <- function(db,a,zone,reason) {
+# Compare the validated values, ignoring generated destination display labels.
+# A newly named destination still needs a history entry on every related item.
+same_plan_values <- function(old,fields,renamed) {
+  if (any(plan_group_ids(old) %in% renamed)) return(FALSE)
+  keys <- setdiff(plan_fields,c("destinations","amounts"))
+  all(vapply(keys,function(k) identical(old[[k]],fields[[k]]),TRUE)) &&
+    identical(plan_output_ids(old),plan_output_ids(fields)) && identical(json(old$amounts),json(fields$amounts))
+}
+
+plan_save <- function(db,a,zone,reason,partitions=NULL,draft_groups=NULL) {
   if (length(setdiff(names(a),c("op","mode","rows","combine","name","reason","append_to"))))
     invalid("Schedule","Unexpected schedule field.")
   rows <- a$rows
@@ -444,9 +455,8 @@ plan_save <- function(db,a,zone,reason) {
   sources <- unique(unlist(lapply(previous,function(i)i$plan_id)))
   if (copying && !length(sources)) invalid("Schedule","Choose at least one original item to duplicate.")
   if (edit && !length(sources)) invalid("Schedule","Reopen the item to edit it.")
-  rename <- edit && length(sources)==1L && "name" %in% names(a) &&
-    !identical(name,Filter(Negate(is.null),previous)[[1]]$plan_name)
-  created <- plan_draft_groups(db,rows,previous,copying)
+  rename <- edit && length(sources)==1L && "name" %in% names(a)
+  created <- if (is.null(draft_groups)) plan_draft_groups(db,rows,previous,copying) else draft_groups
   validated <- lapply(seq_along(rows),function(k) plan_row(db,rows[[k]],zone,created,if (edit) previous[[k]]))
   if (length(created$renamed)) {
     # Preserve the old display in the audit for every linked item. An item
@@ -475,7 +485,16 @@ plan_save <- function(db,a,zone,reason) {
   } else {
     targets <- lapply(rows,function(row) if (!copying) a$append_to %||% row$plan_id)
     fresh <- vapply(targets,is.null,TRUE)
-    if (any(fresh)) targets[fresh] <- list(new_plan(db,name,validated[fresh]))
+    if (is.null(partitions)) {
+      if (any(fresh)) targets[fresh] <- list(new_plan(db,name,validated[fresh]))
+    } else {
+      for (key in unique(partitions[fresh])) {
+        selected <- which(fresh & partitions==key)
+        titles <- unique(unlist(lapply(rows[selected],`[[`,"plan_name")))
+        if (length(titles)>1L) invalid("Plan","Use one name per plan key.")
+        targets[selected] <- list(new_plan(db,if (length(titles)) titles[[1]],validated[selected]))
+      }
+    }
   }
   ids <- character()
   for (k in seq_along(rows)) {
@@ -483,6 +502,10 @@ plan_save <- function(db,a,zone,reason) {
     old <- previous[[k]]
     fields <- validated[[k]]
     if (edit && !is.null(old)) {
+      if (same_plan_values(old,fields,names(created$renamed))) {
+        ids <- c(ids,old$id)
+        next
+      }
       if (!identical(old$group_id,fields$group_id) || !identical(old$planned_id,fields$planned_id))
         fields$needs_review <- 0L
       id <- plan_change(db,old$id,old$revision,fields,"Edited",reason,before=old)
@@ -497,16 +520,24 @@ plan_save <- function(db,a,zone,reason) {
     }
     ids <- c(ids,id)
   }
-  if (rename) {
-    # A rename affects even the siblings outside the current selection.
-    siblings <- plan_records(query(db,paste(plan_select,"WHERE i.plan_id=?"),sources[[1]]))
-    execute(db,"UPDATE plans SET name=? WHERE id=?",name,sources[[1]])
-    for (before in siblings) {
-      execute(db,"UPDATE plan_items SET revision=revision+1 WHERE id=?",before$id)
-      plan_audit(db,before$id,"Renamed plan",before,reason)
-    }
+  if (rename) rename_plan(db,sources[[1]],name,reason)
+  result <- list(ids=as.list(ids))
+  if (!is.null(partitions)) {
+    result$plans <- stats::setNames(targets[!duplicated(partitions) & fresh],unique(partitions[fresh]))
   }
-  list(ids=as.list(ids))
+  result
+}
+
+# A rename affects even the siblings outside the current selection.
+rename_plan <- function(db,id,name,reason) {
+  siblings <- plan_records(query(db,paste(plan_select,"WHERE i.plan_id=?"),id))
+  if (!length(siblings)) invalid("Plan","Choose an existing plan.")
+  if (identical(name,siblings[[1]]$plan_name)) return(invisible(NULL))
+  execute(db,"UPDATE plans SET name=? WHERE id=?",name,id)
+  for (before in siblings) {
+    execute(db,"UPDATE plan_items SET revision=revision+1 WHERE id=?",before$id)
+    plan_audit(db,before$id,"Renamed plan",before,reason)
+  }
 }
 
 # Recheck the complete set shown in Preview, including additions in another tab.
@@ -555,13 +586,17 @@ plan_mutate <- function(db,a,zone) {
     return(change(decode(last$before_json)[c("day","time")],"Undid move"))
   }
   if (a$op=="link") {
-    plan_link_saved(db,i,a$revision,a$event_id)
+    plan_link_saved(db,i,a$revision,a$event_id,reason)
     return(list(id=i$id))
   }
   if (a$op=="assign") {
+    if (i$kind %in% plan_starts)
+      invalid("Group","Thaw and Register group start a new group. Leave the source unassigned.")
     if (!is.null(i$planned_id))
       return(list(count=plan_assign_pending(db,i$planned_id,a$group_id,a$versions,reason)))
-    change(list(group_id=plan_group(db,a$group_id),needs_review=0L),"Assigned group")
+    target <- plan_group(db,a$group_id)
+    if (identical(target,i$group_id) && i$needs_review==0L) return(list(count=0L))
+    change(list(group_id=target,needs_review=0L),"Assigned group")
     return(list(count=1L))
   }
   invalid("schedule","This change is unavailable for the selected item.")
@@ -593,14 +628,16 @@ before_plan_start <- function(day,time,start_day,start_time) {
     (day==start_day & !is.na(time) & !is.na(start_time) & time<start_time))
 }
 
-plan_dependency_issues <- function(before,after) {
+plan_dependency_issues <- function(before,after,original_outputs=character()) {
   if (!nrow(after)) return(after)
   # Keep every producer for cancellation checks. Only the first dated start
   # constrains each follow-up. SQLite sorts a date-only start before timed ones.
   early <- function(x) which(!duplicated(x$id) & before_plan_start(x$day,x$time,x$start_day,x$start_time))
   signatures <- function(x) paste(x$id,x$producer,x$day,x$time,x$start_day,x$start_time)
   newly_early <- setdiff(signatures(after)[early(after)],signatures(before)[early(before)])
-  lost <- setdiff(before$planned_id[!is.na(before$producer)],after$planned_id[!is.na(after$producer)])
+  # The first follow-up may arrive in the same edit that removes its start.
+  defined <- c(original_outputs,before$planned_id[!is.na(before$producer)])
+  lost <- setdiff(defined,after$planned_id[!is.na(after$producer)])
   # A copy may point to a canceled output even if no pending item used it before.
   links <- function(x) paste(x$id,x$planned_id)
   after$new_orphan <- after$canceled_only==1L & !links(after) %in% links(before)

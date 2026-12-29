@@ -27,7 +27,7 @@ plan_link_candidates <- function(db,id) {
 }
 
 # The caller reads the item in this write transaction, never from a preview.
-plan_link_saved <- function(db,item,revision,event_id) {
+plan_link_saved <- function(db,item,revision,event_id,reason=NULL) {
   if (!scalar_text(event_id)) invalid("schedule","Choose a record to link.")
   plan_validate_revision(item,revision)
   events <- plan_matching_events(db,item,event_id)
@@ -40,7 +40,7 @@ plan_link_saved <- function(db,item,revision,event_id) {
     invalid("schedule",sprintf("Choose an unlinked %s record%s.",plan_kinds[[item$kind]],target))
   }
   plan_change(db,item$id,revision,list(status="completed",needs_review=0L,event_id=event_id,
-    completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record",before=item)
+    completed_at=utc_now(),group_id=item$group_id %||% events[[1]]$group_id),"Linked record",reason,before=item)
 }
 
 ended_by_edit <- function(impact) {

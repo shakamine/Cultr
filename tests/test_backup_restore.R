@@ -34,7 +34,10 @@ test_backup_restore <- function() {
   save(draft("thaw", stock_id=lot$stock_id, occurred_at=at, vials=1L, label="B",
              vessel_id=vessel, quantity=1L))
   execute(db, "UPDATE events SET rowid=20 WHERE rowid=3")
-  plan_write(db, list(op="save", mode="new", rows=list(list(kind="task", title="Review"))), "UTC")
+  schedule <- function(title) call("preview_plan_changes",changes=list(list(action="create",kind="task",title=title)))
+  plan <- schedule("Review")
+  saved_plan <- save(plan,"saved-plan")
+  open_plan <- schedule("Unconfirmed")
   order <- query(db, "SELECT rowid, id FROM events ORDER BY rowid")
   pending <- draft("register_cell_line", name="Unsaved")
   latest <- query(db, "SELECT recorded_at FROM events ORDER BY recorded_at DESC LIMIT 1")$recorded_at
@@ -136,6 +139,8 @@ test_backup_restore <- function() {
             query(db, "PRAGMA journal_mode")[[1]] == "wal", query(db, "PRAGMA foreign_keys")[[1]] == 1L,
             backup_check(db), identical(save(original, "original"), receipt))
   reject(save(pending), "DRAFT_UNAVAILABLE")
+  reject(save(open_plan), "DRAFT_UNAVAILABLE")
+  stopifnot(identical(save(plan,"saved-plan"),saved_plan))
   reject(save(live_pending), "DRAFT_UNAVAILABLE")
   save(draft("register_cell_line", name="After restore"))
 

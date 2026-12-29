@@ -1,5 +1,8 @@
 # Only store the user's optional entries. Reuse the record field types without
 # requiring a complete operation or checking today's inventory.
+plan_collection_fields <- list(quantity=int_field(),volume=positive_field,
+  volume_unit=string_field(values=volume_display$enum,
+    description="Enter volume in this unit. Supply volume again when changing units. For 100 microliters use volume=100 and volume_unit=uL."))
 plan_amount_fields <- list(
   treat=operation_schemas$treat$properties[c("treatment","ongoing")],
   passage=list(harvested=int_field()),
@@ -8,8 +11,8 @@ plan_amount_fields <- list(
   thaw=list(quantity=int_field(),vials=int_field(),vessel_id=id_field),
   register_group=c(list(quantity=int_field(),vessel_id=id_field,seed_method=string_field(values="density")),
                    culture_fields,seed_properties),
-  harvest_cells=list(quantity=int_field(),volume=positive_field,volume_unit=volume_display),
-  harvest_supernatant=list(quantity=int_field(),volume=positive_field,volume_unit=volume_display),
+  harvest_cells=plan_collection_fields,
+  harvest_supernatant=plan_collection_fields,
   end=list(quantity=int_field())
 )
 plan_output_fields <- destination$properties[c("quantity","vessel_id","mode","dose","treatment","ongoing","culture_mode","volume_per_vessel_ml")]

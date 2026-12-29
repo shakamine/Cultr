@@ -92,6 +92,8 @@ The mock API checks the group selected from a card or in Observe / Feed, destina
 
 Use `python3 tests/probe.py` for the isolated connection probe. `python3 tests/branch_acceptance.py` uses the Codex CLI to exercise a browser write, receipt replay and a worker restart.
 
+Run `python3 tests/mcp_plans.py` for MCP access modes, schedule changes without a browser, restart, retry and conflict details. Run `python3 tests/m12_acceptance.py plan-mcp` to check that an open Plans calendar follows MCP commits.
+
 ## Optional server checks
 
 Run `bash tests/live-origins.sh` locally to check URL and loopback argument handling without SSH.

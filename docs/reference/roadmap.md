@@ -332,6 +332,8 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | README follow-up | Show everyday recording | 6.6.2-dev adds animated [Highlights](../../README.md#highlights), desktop and phone recording demos and a single expandable gallery for Lineage, Compare, Plans and Ask Cultr. |
 | Deployment follow-up | Reach one logbook through multiple addresses | 6.6.2-dev accepts multiple live URLs for [managed deployments](setup.md#optional-deployment-from-git). Add `--allow-local PORT` for localhost and IPv4 and IPv6 loopback access. |
 | M37 | [Feedback and navigation](m37-feedback.md) | 6.7.0 adds save receipts, navigation cues, an optional compact grid and feedback on changed plans. Check phone keyboard and safe-area behavior on a device. |
+| M40 | [Manage Plans through MCP](m40-mcp-plans.md) | 6.8.0-dev adds client-reviewed schedule changes, record links and server access modes. Check [receipt replay](../../tests/mcp_plans.py) and [live refresh](../../tests/plan_mcp.mjs) before release. |
+| M38 | Confluence visualization | After M40, compare the inventory donut with a simulated field of view. Prototype an optional preview in Observe, collapsed by default with a preference to start expanded. Evaluate distraction and consistency. No image measurement is planned. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 
@@ -343,7 +345,7 @@ Track beta feedback as it arrives. Check Next and Done on a physical iPhone, inc
 
 **M34-1 · [Open one form](m34-forms.md).** Ask Cultr can open one verified record form, including Edit. See the linked specification for selection, schedule links, draft protection and acceptance checks.
 
-**Complex work via MCP.** Prefer an MCP client for analysis across groups, reference changes and complex scheduling. Recommend a GPT-6.2 Sol-class model or stronger for complex plans. Current MCP tools can [inspect schedules and compare alternatives](mcp.md#review-a-schedule-conflict). Creating or changing plan items through MCP is future work. Keep dependency checks, a preview of the actual changes and human approval in that workflow.
+**Complex work via MCP.** External clients can [inspect schedules and compare alternatives](mcp.md#review-a-schedule-conflict). [M40](m40-mcp-plans.md) covers schedule changes and operator approval in the client. Ask Cultr keeps its existing form workflow.
 
 **M34-2 · [Prepare a draft](m34-drafts.md) (6.6.0-dev).** Fill new Observe, Feed, Note and single-source Passage records. Support corrections to saved Observe, Feed and Note records. Keep Passage corrections manual. Review conflicting fields together and let the operator select which replacements to apply. Require **Preview** before saving an assisted draft.
 
@@ -351,15 +353,16 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 
 **Optional images.** When the chosen model accepts images, let the operator select a screenshot or photo for advice, a new entry or a correction. Show the image and destination before sending it. Keep advice separate from changes. For a draft, flag uncertain readings and ask for clarification rather than guessing. If the model lacks image support, keep text entry available. Before implementation, decide how to handle image retention, logging and fallback to another model.
 
-**Always show a confirmation screen before saving.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
+**Confirmation in Ask Cultr.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
 
 ### Deferred ideas
+
+- **Simplify record previews, starting with Passage.** Audit the [current preview](../../src/preview_ui.R) and [destination values](../../src/branch_ui.R). Decide which details help catch a mistake before saving, which belong behind a disclosure and which can be removed. Compare visual layouts for a single destination, multiple branches, a retained source and Freeze & Passage on desktop and phone. Test whether an operator can quickly spot a wrong group, quantity or unit, distinguish source totals from per-destination values and see warnings or unresolved plan choices without expanding details. Apply the findings to other record previews.
 
 - **Plan corrections.** Defer bulk group reassignment (M36-10b) and unlinking a performed record (M36-11) until real cases justify them. Keep actual records intact when correcting a schedule. Voiding a valid record can affect downstream entries and inventory.
 
 - **Optional group label templates (long term, undecided).** Consider user-defined suggestions such as `{PREFIX} P{PASSAGE_NUMBER} {PASSAGE_CELL_NUMBER_SCIENTIFIC} {PASSAGE_DATE}`. Keep the [current numeric suggestion](../../src/branching.R) as the default. Before adopting templates, clarify the count and date for each destination, missing values, conflicts with reserved labels and how to preserve manual edits. Keep setup separate from routine entry.
 - **Images for Ask Cultr.** Revisit the [image proposal](#m34--future-ai-assisted-recording) after text drafts and approval work reliably.
-- **Confluence visualization.** Explore a simulated field of view showing the entered percentage as occupied area. Compare it with the inventory donut and test whether the same preview helps readers estimate percentages consistently during observation entry. Keep the preview collapsed by default, with an option to start expanded. Evaluate distraction and consistency. No image measurement is planned.
 - **Repeat a previous target (M25-6).** Keep **As planned** as the only shortcut. [Do not predict or prefill a previous target](m25-workflows.md#decisions-and-remaining-options).
 - **AI scheduling assistance (formerly M14-6).** Revisit after reviewing actual [Ask Cultr](ask-cultr.md) use. Revisit automatic conversation summaries only if the current history limits prove restrictive.
 - **Multilingual interface.** Revisit additional languages after the interface settles. No implementation is scheduled.

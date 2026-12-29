@@ -2,6 +2,7 @@ source("src/load.R", local = TRUE)
 source("src/ui.R", local = TRUE)
 shiny::addResourcePath("cultr-assets", "src/assets")
 settings <- authority_settings()
+external_tools <- mcp_catalog()
 zone <- display_zone()
 db <- open_database()
 shiny::onStop(function() DBI::dbDisconnect(db))
@@ -23,11 +24,11 @@ server <- function(input, output, session) {
   }, once = TRUE)
 }
 invoke <- function(name, args, client) {
-  if (backups$restoring && name %in% c("preview_operation","commit_operation"))
+  if (backups$restoring && name %in% c("preview_operation","preview_plan_changes","commit_operation"))
     cultr_error("CONFLICT","Restoring the database. Preview again after restoration.")
   dispatch_tool(db, name, args, list(channel = "mcp", client = substr(client, 1, 200)))
 }
-app <- with_mcp(shiny::shinyApp(ui, server), catalog, invoke, settings)
+app <- with_mcp(shiny::shinyApp(ui, server), external_tools, invoke, settings)
 # Allow SQLite uploads through Shiny. MCP enforces its own 64 KiB request limit.
 options(shiny.maxRequestSize = 128 * 1024^2)
 handler <- app$httpHandler

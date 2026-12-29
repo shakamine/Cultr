@@ -1,6 +1,8 @@
 # Connect Codex to Cultr
 
-Cultr runs a Streamable HTTP Model Context Protocol (MCP) server alongside Shiny. Codex uses the same records you see in the browser. Backups and restores are available only in Shiny.
+Cultr runs a Streamable HTTP Model Context Protocol (MCP) server alongside Shiny. Codex uses the same records and plans you see in the browser. Backup, restore and reset are available only in Shiny.
+
+Set `CULTR_MCP_ACCESS` before starting the app. The default `full` permits reads, previews and commits. Set `read` for read tools only or `off` to disable the endpoint. This applies to every MCP client. Shiny and Ask Cultr keep their existing access.
 
 ## 1. Find the endpoint
 
@@ -25,7 +27,7 @@ enabled_tools = ["list_cultures", "search_records", "get_review_snapshot"]
 codex mcp add cultr --url http://127.0.0.1:4317/mcp
 ```
 
-For an existing entry, remove the `enabled_tools` line to allow all tools. The [direct launch](../../config/codex.local.example.toml) and [hosted app](../../config/codex.server.example.toml) examples include startup timeouts.
+For an existing entry, remove the `enabled_tools` line to allow all tools the server exposes. To request confirmation for saves in Codex, add `tools.commit_operation.approval_mode = "prompt"` under `[mcp_servers.cultr]`. The [direct launch](../../config/codex.local.example.toml) and [hosted app](../../config/codex.server.example.toml) examples include startup timeouts.
 
 ## 3. Verify the connection
 
@@ -61,7 +63,9 @@ To check the result visually, open **Compare** for H11, select H01, H02 and H03,
 
 > In the Cultr demo, preview a note for H13 dated today in the lab time zone with the text “Reviewed shared history.” Show the proposed change and wait for my confirmation before saving.
 
-The preview stores a draft for 15 minutes. It leaves the group's history unchanged. Check the group, date and text before asking Codex to commit it. A client with full access can perform both steps.
+The preview stores a draft for 30 minutes. Check the proposal in your client before approving it. A client with full access can perform both steps. Cultr checks the draft and its effects at commit. It cannot verify what you approved in chat.
+
+For schedules, try “Preview two observation dates for H13 next week. Wait for approval before saving.” A single proposal can cover multiple plans. Each request is limited to 64 KiB and each proposal may affect up to 100 schedule items, including related changes.
 
 <details>
 <summary>MCP tool reference</summary>
@@ -100,11 +104,27 @@ For a rare conflict across plans, a read-only MCP client can compare options. Ke
 
 Each entry in `planned_outputs` has a `planned_id` and a label that may be blank. Match the ID to a follow-up's `planned_id`. A matching name alone does not establish a dependency. Check all pages before claiming the list is complete. Exclude canceled starts and consider the earliest dated start if several remain. Compare times on the same day only when both are known.
 
-The search sees saved items. Include the proposed change in your question.
+### Change schedules
 
-> I want to postpone First week by two days starting with H21 on December 21. Check for conflicts across plans. If the starting item is ambiguous, ask me to identify it. Suggest two alternatives with the affected items, their plans and their old and new dates side by side. Keep completed and canceled items unchanged. Flag missing information and assumptions. Do not make any changes.
+`preview_plan_changes` accepts a `changes` array. Choose an existing `plan_id` or group new items by `plan_key` (default `default`). Use a shared `planned_key` for a new destination and its follow-ups. Keys are local to one draft. The receipt returns saved IDs.
 
-The model can misread a link or calculate a date incorrectly. Enter the preferred changes in Plans, check the actual items and dates in Preview and confirm only if the result matches your intent. Cultr rechecks the affected revisions and dependencies at save. A valid schedule can still differ from your intended timing.
+```json
+{"changes":[{"action":"create","kind":"task","title":"Review plans","days":["2027-01-04","2027-01-07"]}]}
+```
+
+Edit by `item_id` or `item_ids`. Omitted fields stay unchanged. Use `clear` to remove optional values. To replace all planned quantities in one edit, send `"clear":["amounts"]` together with the complete new `amounts` object. Include any quantities you want to keep when switching entry methods.
+
+A postponement starts at one item and stays within its plan. Include necessary changes in other plans explicitly. Set `suggested: true` on additional proposals. The preview groups identical changes and lists each affected item. Conflicts reject the entire request.
+
+For a planned collection, `amounts.volume` uses `amounts.volume_unit` directly. For example, 100 µL is `{"volume":100,"volume_unit":"uL"}`. Supply both fields when changing units. Performed records use `volume_ml` in mL.
+
+For a Passage edit, supply one `amounts.outputs` object per destination in the proposed order. Use `{}` to keep a destination unchanged. Changing `mode` clears the previous `dose` unless the edit includes a new value.
+
+Thaw and Register group start a new culture. Leave their source empty. Duplicating a start together with its assigned follow-ups reconnects them to the copied destination. A follow-up copied alone retains an active assignment.
+
+To assign a planned group to an active culture, use `assign` with one pending `item_id` and the target `group_id`. Cultr applies the assignment last, regardless of request order. It includes new, restored and copied items that still refer to that planned group and skips canceled or redirected items.
+
+For an existing record, use `link` with an `item_id` and an unclaimed `event_id`. For a new record, pass `schedule` alongside `operation` to `preview_operation`. Optional links identify the main event and a companion observation. Assignments pair planned IDs with exact new destination labels. Pending source items without a routing choice go to **Needs review** after a branch or end.
 
 ### Read and write records
 
@@ -118,7 +138,7 @@ For `search_records` on events or voids, rename results include `previous_label`
 
 In inherited History, `rename_only: true` means only the source name change applies to this branch. The event retains its original ID and kind. Read the original group's History for the full transfer. Do not count this entry as another split or passage.
 
-For each write, send one `operation` to `preview_operation`, review the changes, then pass the draft ID and a new request ID to `commit_operation`. After a lost response, use `get_operation_result` or retry the same draft and request ID. The tool schemas describe all arguments.
+For either preview, pass the approved draft ID and a new request ID to `commit_operation`. After a lost response, use `get_operation_result` or retry the same draft and request ID. If the proposal has changed or expired, preview it again.
 
 | Type | New operation kinds |
 | --- | --- |

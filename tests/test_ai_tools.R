@@ -81,7 +81,7 @@ test_ai_tools <- function() {
             decode(page$content)$has_more,is.null(decode(page$content)$guide))
 
   # Reject writes, extra fields and invalid projections without leaking DB details.
-  for (name in c("preview_operation","commit_operation","get_operation_result","backup","sql"))
+  for (name in c("preview_operation","preview_plan_changes","commit_operation","get_operation_result","backup","sql"))
     stopifnot(call(name)$incomplete)
   stopifnot(call("list_cultures",sql="SELECT 1")$incomplete,
             call("list_cultures",limit=0L)$incomplete,

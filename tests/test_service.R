@@ -12,7 +12,11 @@ code_is <- function(code, expr) {
   err <- tryCatch({ force(expr); NULL }, cultr_error = identity)
   stopifnot(inherits(err, "cultr_error"), identical(err$code, code))
 }
-lines <- save(pre("register_cell_line", fixture$cell_line))
+stopifnot(identical(mcp_catalog("read"),read_catalog),identical(mcp_catalog("full"),catalog),
+          is.null(mcp_catalog("off")),inherits(try(mcp_catalog("typo"),silent=TRUE),"try-error"))
+line_draft <- pre("register_cell_line", fixture$cell_line)
+stopifnot(query(db,"SELECT unixepoch(expires_at)-unixepoch(created_at) AS ttl FROM operation_drafts")$ttl==1800L)
+lines <- save(line_draft)
 vessel <- save(pre("register_vessel", fixture$vessel))
 for (source_only in c("1234567", "memo"))
   code_is("VALIDATION_ERROR", pre("register_group", c(fixture$group,
