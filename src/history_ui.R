@@ -13,6 +13,105 @@ history_destination <- function(e,view_id) {
   if (!is.na(position)) list(id=id,position=position)
 }
 
+# Split and Rename inherit the episode. Only an incoming Passage starts a
+# new one, even when an outgoing transfer reuses the same display label.
+history_episode <- function(db,group,events) {
+  origin <- Find(function(e) is.null(e$voided) && (
+    (e$kind %in% c("register_group","thaw") && e$group_id==e$history_group_id) ||
+    (e$kind=="passage" && !is.null(history_destination(e,group$id)))),events)
+  end <- if (group$status=="ended") ended_outcomes(db,group$id)[[group$id]]$occurred_at
+  allocation <- if (identical(origin$kind,"passage")) {
+    origin$details$changes$allocations[[history_destination(origin,group$id)$position]]
+  }
+  list(start=group$started_at %||% group$started_on,end=end,origin=origin,allocation=allocation)
+}
+
+history_view <- function(db,group) {
+  h <- group_history(db,group$id)
+  episode <- history_episode(db,group,h$events)
+  origin <- episode$origin
+  if (identical(origin$kind,"passage") || !is.null(origin$details$stock_id)) {
+    # A split can inherit a transfer to an earlier member of this episode.
+    edges <- lineage_edges(db,json(list(origin$history_group_id)))
+    edges <- edges[edges$event_id==origin$id,]
+    labels <- source_group_labels(db,edges$parent_id)
+    episode$sources <- lineage_labels(names(labels),unname(labels))
+    episode$transfer <- edges$source_event_id[1]
+  }
+  group$episode <- episode
+  h$group <- group
+  h
+}
+
+history_day <- function(episode,day,zone) {
+  if (is.null(episode$start)) return(NULL)
+  if (!is.null(episode$end) && day>local_day(episode$end,zone)) return(NULL)
+  offset <- as.integer(as.Date(day)-as.Date(local_day(episode$start,zone)))
+  if (offset>=0L) tags$strong(class="history-age",paste("Day",offset))
+}
+
+history_seed <- function(episode,unit) {
+  a <- episode$allocation
+  d <- episode$origin$details
+  if (identical(a$mode,"ratio")) {
+    if (is.null(a$dose)) return(NULL)
+    return(tagList(paste0("Split 1:",a$dose),
+      if (!is.null(a$live_per_unit)) tagList(" · ",cell_count(a$live_per_unit),
+        paste0(" live cells/",unit," (calculated)"))))
+  }
+  amount <- a$dose %||% d$seed_live_per_unit %||% d$seed_live_per_ml %||% d$seed_live_per_cm2
+  if (is.null(amount)) return(NULL)
+  if (identical(a$mode,"live_cells_ml") || !is.null(d$seed_live_per_ml)) unit <- "mL"
+  if (identical(a$mode,"live_cells_cm2") || !is.null(d$seed_live_per_cm2)) unit <- "cm²"
+  tagList(if (is.null(a)) "Seed " else "Seed target ",cell_count(amount),paste0(" live cells/",unit))
+}
+
+history_start <- function(group,zone,source) {
+  episode <- group[["episode"]]
+  if (is.null(episode)) return(NULL)
+  at <- episode$end
+  day <- if (is.null(at)) as.character(as.Date(Sys.time(),tz=zone)) else local_day(at,zone)
+  origin <- episode$origin
+  name <- if (source) "source_previous" else "group_previous"
+  div(class="history-start",
+    history_day(episode,day,zone),
+    if (length(episode$sources)) tags$span(class="history-origins",
+      if (origin$kind=="thaw") "Frozen from" else "From",
+      lapply(names(episode$sources),function(id)
+        tags$button(type="button",class="group-link",`data-previous-id`=id,`data-child-id`=group$id,
+          `aria-controls`=name,`aria-expanded`=if (identical(id,episode$expanded)) "true" else "false",
+          episode$sources[[id]])))
+    else tags$span(if (identical(origin$kind,"thaw")) "External vials" else "Registered"),
+    tags$span(history_seed(episode,group$quantity_unit)))
+}
+
+previous_episode <- function(db,parent,episode,zone) {
+  events <- culture_history(db,list(group_id=parent$id),inline=TRUE)$events
+  last <- match(episode$transfer,vapply(events,`[[`,"","id"))
+  if (is.na(last)) return(NULL)
+  # Keep the source's own arrival and the transfer in question, never
+  # sibling destinations or work on the remaining vessels after transfer.
+  rows <- Filter(function(e) e$id==episode$transfer || switch(e$kind,
+    passage=!is.null(history_destination(e,parent$id)),thaw=e$group_id==e$history_group_id,
+    split_group=FALSE,TRUE),events[seq_len(last)])
+  days <- local_day(vapply(rows,`[[`,"","occurred_at"),zone)
+  start <- list(start=parent$started_at %||% parent$started_on)
+  entry <- function(e) {
+    transfer <- e$id==episode$transfer
+    frozen <- transfer && episode$origin$kind=="thaw"
+    type <- if (frozen) "freeze" else history_type(e)
+    div(class="previous-record",culture_icon(type,inline=TRUE),
+      tags$strong(history_kind(type)),
+      if (!transfer) tags$span(history_headline(e,parent,zone)))
+  }
+  tagList(div(class="previous-head",tags$strong(parent$label),short_passage(parent),
+      tags$button(type="button",class="group-link",`data-source-id`=parent$id,"Full history")),
+    div(class="previous-days",lapply(unique(days),function(day)
+      div(class="previous-day",
+        div(history_day(start,day,zone),tags$time(datetime=day,date_with_weekday(day))),
+        div(lapply(rows[days==day],entry))))))
+}
+
 # The summary stays short even for a passage with many destinations.
 # Each disclosure uses the full width for its tables and audit metadata.
 history_headline <- function(e,group,zone) {
@@ -201,6 +300,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
     group$quantity_unit <- e$quantity_unit
   }
   secondary <- if (e$kind!="note") e$note
+  performed <- local_time(e$occurred_at,zone)
   inherited <- !is.null(e$history_group_id) && e$history_group_id!=group$id
   edited <- length(e$edits)>0L
   changes_id <- paste0(prefix,"-changes-",e$id)
@@ -210,7 +310,9 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
     history_plan_checkbox(e,zone),
     tags$details(class="history-event",
       tags$summary(
-        tags$time(class="history-time",datetime=e$occurred_at,local_time(e$occurred_at,zone)),
+        tags$span(class="history-chevron",`aria-hidden`="true"),
+        tags$time(class="history-time",datetime=e$occurred_at,
+          tags$span(class="sr-only",substr(performed,1,10)),substr(performed,11,16)),
         tags$strong(class="history-kind",culture_icon(type,inline=TRUE),history_operation(e)),
         tags$span(class="history-text",
           tags$span(class=if (e$kind=="note") "history-headline standalone-note" else "history-headline",
@@ -235,8 +337,10 @@ history_days <- function(events,group,zone,prefix,archive=FALSE) {
     rows <- days[[day]]
     tags$section(class="history-day",`data-day`=day,
       hidden=if (!archive && all(vapply(rows,function(e) !is.null(e$voided),TRUE))) NA,
-      tags$h4(class="history-date",tags$time(datetime=day,date_with_weekday(day))),
-      lapply(rows,function(e) history_event(e,if (archive) e else group,zone,prefix,archive)))
+      tags$h4(class="history-date",history_day(group[["episode"]],day,zone),
+        tags$time(datetime=day,date_with_weekday(day))),
+      div(class="history-records",
+        lapply(rows,function(e) history_event(e,if (archive) e else group,zone,prefix,archive))))
   })
 }
 
@@ -252,9 +356,10 @@ passage_link <- function(group) {
     `aria-label`=paste("Edit passage number for",group$label,short_passage(group)),short_passage(group))
 }
 
-history_identity <- function(group,parents,source=FALSE) {
-  labels <- vapply(parents,`[[`,"","label")
-  repeated <- duplicated(labels) | duplicated(labels,fromLast=TRUE)
+history_identity <- function(group,parents,source=FALSE,zone=display_zone()) {
+  if (length(group[["episode"]]$sources)) parents <- Filter(function(p) p$relation=="split",parents)
+  ids <- vapply(parents,`[[`,"","id")
+  labels <- lineage_labels(ids,vapply(parents,`[[`,"","label"))
   conditions <- c(if (!is.null(group$culture_mode)) culture_description(group),
     group$medium,group$location,if (!is.null(group$initial_treatment))
     paste("Initial treatment",group$initial_treatment))
@@ -266,21 +371,20 @@ history_identity <- function(group,parents,source=FALSE) {
       if (!source && group$status=="ended") tags$span(class="card-passage","Ended"),
       if (!source) tags$span(class="group-line",paste(c(group$cell_line,group$clone),collapse=" / ")),
       if (length(parents)) tags$span(class="history-parents","Parent(s):",
-        lapply(seq_along(parents),function(i) {
-          parent <- parents[[i]]
-          label <- if (repeated[i]) paste(parent$label,"·",substr(parent$id,1,8)) else parent$label
-          tags$button(type="button",class="group-link",`data-source-id`=parent$id,label)
-        }))),
+        lapply(ids,function(id)
+          tags$button(type="button",class="group-link",`data-source-id`=id,labels[[id]])))),
     if (!source) tags$span(class="group-vessels",if (group$status=="active")
       paste(group$quantity,"×",group$vessel) else group$vessel),
-    if (!source && length(conditions)) p(paste(conditions,collapse=" · ")))
+    if (!source && length(conditions)) p(paste(conditions,collapse=" · ")),
+    history_start(group,zone,source))
 }
 
 group_header <- function(r,parents,zone) {
   active <- r$status=="active"
   div(class="detail-head group-header",
-    div(class="group-summary",history_identity(r,parents),
+    div(class="group-summary",history_identity(r,parents,zone=zone),
       if (active) div(class="group-reading",card_observation(r,zone,detail=TRUE),card_feed(r,zone))),
+    if (length(r[["episode"]]$sources)) uiOutput("group_previous",class="previous-episode"),
     if (active) tagList(ongoing_treatments_ui(r,zone),
       div(class="actions culture-actions",
         culture_action("feed","Feed"),culture_action("passage"),culture_action("note"),
@@ -303,7 +407,7 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
       `aria-label`=label,hidden=NA,culture_icon(direction))
   }
   actions <- div(class="history-head",
-    if (source) history_identity(group,parents,source=TRUE),
+    if (source) history_identity(group,parents,source=TRUE,zone=zone),
     if (source) group_views(group),history_plan_controls(),export_button(group))
   tools <- div(class="history-tools",
     tags$button(type="button",class="group-link",`data-history-order`=if (oldest) "desc" else "asc",
@@ -319,11 +423,14 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
   div(class="history-browser",`data-history-key`=paste(prefix,group$id),`data-history-id`=group$id,`data-order`=order,
     `data-reuse-target`=reuse_target,
     if (source) tagList(actions,tools) else div(class="history-bar",tools,actions),
+    if (source && length(group[["episode"]]$sources)) uiOutput("source_previous",class="previous-episode"),
     history_plan_shortcut(prefix),
     div(class="history-filters",id=filter_id,hidden=NA,
       tags$label("Operation type",tags$select(class="form-control",tags$option(value="","All operations"),
         lapply(kinds,function(kind) tags$option(value=kind,history_kind(kind))))),
       tags$label("Search records",tags$input(type="search",class="form-control",placeholder="Text or note"))),
-    div(class="history-list",div(class="history-entries",history_days(events,group,zone,prefix)),
+    div(class="history-list",
+      div(class="history-columns",tags$span(paste(group$label,"history")),tags$span("Plan"),tags$span("Record")),
+      div(class="history-entries",history_days(events,group,zone,prefix)),
       p(class="empty history-empty",role="status",hidden=if (!all(voided)) NA,"No matching records.")))
 }

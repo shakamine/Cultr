@@ -53,6 +53,14 @@ $(function () {
     b.addEventListener('click',fn);
     return b;
   }
+  function historyButton(g,reuse) {
+    const b=button('',()=>Shiny.setInputValue('compare_history',{id:g.id,reuse},{priority:'event'}),
+      reuse?'cm-reuse':'cm-history');
+    b.title=(reuse?'Reuse in Plans':'History')+' · '+g.display;
+    b.setAttribute('aria-label',b.title);
+    b.append(reuse?window.cultrPlanIcon({kind:'plan'}):el('i','fa-solid fa-clock-rotate-left'));
+    return b;
+  }
   function input(type,label) {
     const n=el('input');
     n.type=type;
@@ -351,14 +359,7 @@ $(function () {
     label.append(meta);
     const group=el('div','cm-group');
     group.append(label);
-    if (!g.reference) {
-      const reuse=button('',()=>Shiny.setInputValue('compare_reuse',g.id,{priority:'event'}),'cm-reuse');
-      reuse.title='Reuse in Plans · '+g.display;
-      reuse.setAttribute('aria-label',reuse.title);
-      reuse.dataset.reuseGroup=g.id;
-      reuse.append(window.cultrPlanIcon({kind:'plan'}));
-      group.append(reuse);
-    }
+    if (!g.reference) group.append(historyButton(g,true));
     left.append(group);
     tr.append(left);
     const rating=tr.insertCell();
@@ -509,7 +510,7 @@ $(function () {
     pin.addEventListener('pointerleave',()=>emphasize(pinned));
     pin.addEventListener('focus',()=>{if(pin.matches(':focus-visible')) emphasize(g.id);});
     pin.addEventListener('blur',()=>emphasize(pinned));
-    item.append(pin);
+    item.append(pin,historyButton(g,false));
     if (!g.reference) {
       const remove=button('×',()=>choose(g,false),'cm-remove');
       remove.setAttribute('aria-label','Remove '+g.display);

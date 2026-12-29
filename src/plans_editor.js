@@ -793,7 +793,7 @@
     if (copying || editing || history) {
       const start=field('start',{type:'date',id:'pe-start',required:true,max:'9999-12-31'});
       const week=el('span','pe-weekday');
-      const shift = div('pe-shift',labeled(copying || history?'Day 0':'Move first date to',start,'',week),
+      const shift = div('pe-shift',labeled(history?'Plan start':copying?'Day 0':'Move first date to',start,'',week),
         el('span','pe-hint','Shift all dated items together. Times and spacing stay the same.'));
       const draftDays=()=>draft.flatMap(r=>r.dates?.days() || [r.day.value]).filter(Boolean).sort();
       syncStart=()=>{

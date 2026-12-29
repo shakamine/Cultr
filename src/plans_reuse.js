@@ -74,7 +74,8 @@ window.cultrPlanReuse = ({editor,form,rows,actions,draft,data,el,div,button,grou
     for (const c of checks) {
       const item=rowValue(c.r);
       c.line.classList.toggle('pr-skip',!c.input.checked);
-      c.offset.textContent=!c.input.checked?'Omit':item.day?'Day '+(dayNumber(item.day)-dayNumber(start.value)):'Date open';
+      const dayLabel=copying?'Day ':'Day +';
+      c.offset.textContent=!c.input.checked?'Omit':item.day?dayLabel+(dayNumber(item.day)-dayNumber(start.value)):'Date open';
       c.after.replaceChildren(c.input.checked?describe(item):item.title);
       if (ambiguous.has(c.r)) c.after.append(el('span','record-warning','Several starts match. Check the group in Edit details.'));
     }

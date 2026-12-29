@@ -146,6 +146,14 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await save();
   await tap('.saved-notice [data-saved-view]');
   await selected('After thaw');
+  const fromStock = page.locator('#details .history-origins');
+  assert.match(await fromStock.innerText(),/Frozen from/);
+  await fromStock.locator('button').click();
+  const previous = page.locator('#group_previous .previous-record');
+  await previous.first().waitFor();
+  assert.equal((await previous.last().innerText()).trim(),'Freeze');
+  await fromStock.locator('button').click();
+  await previous.first().waitFor({state:'hidden'});
   await click('action_passage');
   await set('#dest_1_label','Too early');
   await set('#dest_1_ratio','2');

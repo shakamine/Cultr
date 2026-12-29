@@ -11,7 +11,7 @@ $(function () {
   // History uses the same active IDs and lab day as the schedule editor.
   window.cultrPlanTarget = id => {
     const group = data?.groups.find(g => g.id===id && g.status==='active');
-    return group && {id,label:group.label,today:data.today};
+    return {today:data?.today,target:group};
   };
   const get = id => data.items.find(i=>i.id===id);
   const amountText=i=>i?.amounts?window.cultrAmountText(i,data):'';

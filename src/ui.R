@@ -85,7 +85,8 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
         }, {priority:'event'});
         const source = e.target.closest('[data-source-id]');
         if (source) Shiny.setInputValue('read_source', {
-          id: source.dataset.sourceId, nested: !!source.closest('#source_records')
+          id: source.dataset.sourceId, nested: !!source.closest('#source_records'),
+          fullHistory: !!source.closest('#group_previous')
         }, {priority:'event'});
         const destination = e.target.closest('[data-read-stock]');
         if (destination) Shiny.setInputValue('read_stock',destination.dataset.readStock,{priority:'event'});
@@ -549,13 +550,16 @@ mount_workspace <- function(input, output, session, db, zone) {
       saved_group(NULL)
     }
   },priority=10)
+  history_group <- function(id) {
+    # A linked group can fall outside the current inventory filters.
+    matches <- list_cultures(db,list(status="all",group_id=id),show_archived=TRUE)$cultures
+    if (length(matches)) matches[[1L]]
+  }
   selected <- reactive({
     id <- group_context$focus()
     if (is.null(id)) return(NULL)
-    # The open group can fall outside the current inventory filters.
     version()
-    matches <- list_cultures(db,list(status="all",group_id=id),show_archived=TRUE)$cultures
-    if (length(matches)) matches[[1L]]
+    history_group(id)
   })
   observe({
     if (!is.null(group_context$focus()) && is.null(selected())) group_context$removed()
@@ -564,7 +568,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     row <- selected()
     if (is.null(row)) return(list(events=list(),parents=list()))
     version()
-    group_history(db,row$id)
+    history_view(db,row)
   })
   output$registration_action <- renderUI({
     version()
@@ -610,8 +614,27 @@ mount_workspace <- function(input, output, session, db, zone) {
     version()
     orphaned_history(orphaned_voids(db),zone)
   })
+  # Keep the disclosure independent of the History list, including its
+  # filters, expanded records and any selections for Reuse in Plans.
+  previous_panel <- function(name,view) {
+    pick <- reactive({
+      choice <- input[[paste0(name,"_pick")]]
+      group <- view()$group
+      if (!is.null(choice) && identical(choice$child,group$id) && choice$id %in% names(group$episode$sources)) choice$id
+    })
+    output[[name]] <- renderUI({
+      id <- pick()
+      if (!is.null(id)) previous_episode(db,req(history_group(id)),view()$group$episode,zone)
+    })
+    function() {
+      group <- view()$group
+      if (!is.null(group)) group$episode$expanded <- isolate(pick())
+      group
+    }
+  }
+  header_group <- previous_panel("group_previous",history)
   output$group_header <- renderUI({
-    r <- selected()
+    r <- header_group()
     if (is.null(r)) return(NULL)
     if (r$status=="active") invalidateLater(60000,session)
     tags$section(class = "panel-box detail",`data-group-id`=r$id,
@@ -621,7 +644,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   output$group_records <- renderUI({
     r <- selected()
     if (is.null(r)) return(NULL)
-    history_list(history()$events,r,zone,order=history_order())
+    history_list(history()$events,history()$group,zone,order=history_order())
   })
 
   # Each source link opens a new level. Keep the previous group's ID
@@ -631,10 +654,10 @@ mount_workspace <- function(input, output, session, db, zone) {
   # Order and Back navigation belong to the cursor. Only an ID change
   # needs a different source history.
   observe({source_id(source_cursor()$id)},priority=10)
-  open_history <- function(cursor,title="Group history") {
+  open_history <- function(cursor,reuse=FALSE) {
     source_cursor(cursor)
-    topic <- if (is.null(cursor$reuse_target)) "history" else "plan-from-history"
-    showModal(modalDialog(title=help_title(title,topic),uiOutput("source_records"),
+    title <- if (reuse) help_title("Reuse in Plans","plan-from-history") else help_title("Group history","history")
+    showModal(modalDialog(title=title,uiOutput("source_records",`data-reuse`=if (reuse) "true"),
       footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
   }
   mount_history_plan(input,session,db,zone,selected,source_cursor,open_history)
@@ -648,7 +671,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   observeEvent(input$read_source, {
     target <- input$read_source
-    if (!isTRUE(target$nested)) return(group_context$follow(target$id))
+    if (!isTRUE(target$nested)) return(group_context$follow(target$id,full_history=isTRUE(target$fullHistory)))
     previous <- req(source_cursor())
     source_cursor(list(id=target$id,order=previous$order,previous=previous,reuse_target=previous$reuse_target))
   })
@@ -671,15 +694,12 @@ mount_workspace <- function(input, output, session, db, zone) {
   source_history <- reactive({
     id <- req(source_id())
     version()
-    h <- group_history(db,id)
-    h$group <- records(query(db,"SELECT g.id,g.label,v.name AS vessel,v.unit AS quantity_unit,e.passage
-      FROM culture_groups g JOIN vessels v ON g.vessel_id=v.id JOIN group_episodes e ON g.id=e.group_id WHERE g.id=?",
-      id))[[1]]
-    h
+    history_view(db,req(history_group(id)))
   })
+  dialog_group <- previous_panel("source_previous",source_history)
   output$source_records <- renderUI({
     h <- source_history()
-    history_list(h$events,h$group,zone,source=TRUE,order=source_cursor()$order,parents=h$parents,
+    history_list(h$events,dialog_group(),zone,source=TRUE,order=source_cursor()$order,parents=h$parents,
                  reuse_target=source_cursor()$reuse_target)
   })
 

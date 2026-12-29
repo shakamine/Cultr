@@ -45,10 +45,10 @@ Four days after passage, **Compare** shows **75%** confluence for Control Cells 
 
 ### Reuse a schedule and compare the results
 
-In **Plans**, reuse the parent culture’s observation schedule for each group. Here, Day 0 is the first observation, one day after passage.
+In **History**, choose **Reuse in Plans** to copy the parent culture’s observation schedule. **Day +0** marks the first selected day. Here, the new schedule starts one day after passage.
 
 <p align="center">
-  <a href="docs/demo/plan-days.png"><img src="docs/demo/plan-days-focus.png" width="440" alt="The parent culture’s observation dates become Day 0, Day 2 and Day 3 for Control Cells."></a>
+  <a href="docs/demo/plan-days.png"><img src="docs/demo/plan-days-focus.png" width="440" alt="The parent culture’s observation dates become Day +0, Day +2 and Day +3 for Control Cells."></a>
 </p>
 
 After you record the observations, **Ask Cultr** can summarize both groups on your phone.

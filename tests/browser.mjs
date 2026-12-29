@@ -426,6 +426,7 @@ await runBrowser(url, mode, async controls => {
     await direct();
     await history('passage').filter({hasText:'Linked revision'}).waitFor();
     assert.match(await changes('passage'),/Checked shared history/);
+    await tap('.detail [data-previous-id]');
     await tap('.detail [data-source-id]');
     await selected('G01');
     assert.match(await changes('passage'),/Checked shared history/);
@@ -498,6 +499,8 @@ await runBrowser(url, mode, async controls => {
     await until(historyTitle+'==="Z01" && '+orderButton+'.dataset.historyOrder==="desc"','oldest first in source history');
     await tap('#details [data-history-order]');
     await until(orderButton+'.dataset.historyOrder==="asc"','switch the first source to newest first');
+    await tap('.detail [data-previous-id]');
+    await page.locator('#group_previous .previous-head').filter({hasText:'A01'}).waitFor();
     await parentLink.click();
     await until(historyTitle+'==="A01"','second source');
     await tap('#details [data-history-order]');

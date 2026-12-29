@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.12.0-dev · History and plan reuse
+
+- History shows the culture day, origin and seeding conditions. Expand the source to check the previous generation without leaving the current group.
+- Open a group's History from its clock in the Compare legend. The comparison stays in place.
+- **Reuse in Plans** shows original and proposed dates together. Adjust **Plan start** by date or one day at a time. The first selected day is **Day +0**. Preview the schedule before saving.
+
 ## 6.11.0-dev · Record entry
 
 - Observe / Feed shows the scheduled item under Date. A short ID distinguishes otherwise identical items. **Use date** changes only the day. Matching dates share one shortcut.

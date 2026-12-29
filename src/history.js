@@ -81,6 +81,15 @@ $(function () {
     });
   }
   document.addEventListener('click', e => {
+    const previous = e.target.closest('[data-previous-id]');
+    if (previous) {
+      const expand = previous.getAttribute('aria-expanded') !== 'true';
+      for (const button of previous.parentElement.querySelectorAll('button')) {
+        button.setAttribute('aria-expanded', String(expand && button === previous));
+      }
+      Shiny.setInputValue(previous.getAttribute('aria-controls') + '_pick',
+        expand ? {child:previous.dataset.childId, id:previous.dataset.previousId} : null);
+    }
     const changes = e.target.closest('.history-edited');
     if (changes) {
       const block = changes.closest('.history-item').querySelector('.history-changes');

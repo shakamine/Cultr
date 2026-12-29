@@ -187,6 +187,7 @@
     ['#rename_remaining > summary', 'Rename the vessels left in the original group. One destination can then keep its previous label.'],
     ['[data-culture-id]', 'Open this group’s actions and history.'],
     ['[data-source-id]', 'Open this group’s history without changing your inventory selection.'],
+    ['[data-previous-id]', 'Show the previous generation through the passage or freeze.'],
     ['[data-read-stock]', 'View the frozen stock and remaining vials.'],
     ['[data-thaw-id]', 'Use vials from this stock to create an active group.'],
     ['[data-reference-id]', 'Review changes to the shared reference and its linked groups.'],

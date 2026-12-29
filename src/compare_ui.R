@@ -15,7 +15,7 @@ compare_page <- function() {
 
 # Record IDs come from the chart. Resolve them within the current comparison,
 # including inherited points that belong to an earlier group.
-mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,reuse) {
+mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,open_history) {
   snapshot <- reactive({
     req(view()=="compare",focus())
     version()
@@ -24,10 +24,10 @@ mount_compare <- function(input,session,db,zone,version,view,focus,read_focus,re
   observe({
     session$sendCustomMessage("cultr-compare",snapshot())
   })
-  observeEvent(input$compare_reuse,{
-    id <- input$compare_reuse
-    req(scalar_text(id),id!=focus(),id %in% vapply(snapshot()$groups,`[[`,"","id"))
-    reuse(id,focus())
+  observeEvent(input$compare_history,{
+    pick <- input$compare_history
+    req(scalar_text(pick$id),pick$id %in% vapply(snapshot()$groups,`[[`,"","id"))
+    open_history(list(id=pick$id,order="asc",reuse_target=focus()),reuse=isTRUE(pick$reuse))
   })
   event_at <- function(id) {
     req(scalar_text(id))

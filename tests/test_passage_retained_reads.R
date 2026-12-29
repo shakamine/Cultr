@@ -67,6 +67,14 @@ test_passage_retained_reads <- function() {
   pid <- pool$event_id
   pooled <- pool$children[[1]]$group_id
   family <- lineage_data(db,pooled,"family")
+  members <- api("list_cultures")$cultures
+  episode <- history_view(db,find(members,pooled))$group$episode
+  stopifnot(setequal(names(episode$sources),c(a,b)),identical(episode$transfer,pid))
+  for (gid in c(a,b)) {
+    previous <- as.character(previous_episode(db,find(members,gid),episode,"UTC"))
+    stopifnot(grepl(paste0('data-source-id="',gid,'"'),previous,fixed=TRUE),
+      grepl("Passage",previous),!grepl("Lot|Pooled",previous))
+  }
   for (gid in c(a,b,pooled)) {
     headline <- as.character(history_headline(history(gid,pid),group_snapshot(db,gid),"UTC"))
     stopifnot(grepl(as.character(source_live_total(160)),headline,fixed=TRUE))

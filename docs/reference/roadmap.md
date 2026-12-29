@@ -323,9 +323,17 @@ Use these goals to guide improvements to the Ask Cultr system prompt and MCP too
 
 ### Proposed order
 
-The milestones below are proposals. Prioritize reproducible problems with saving, reopening or restoring records over new features.
+Prioritize reproducible problems with saving, reopening or restoring records over new features.
 
-| Order | Focus | First useful result |
+| Stage | Focus | First question |
+| --- | --- | --- |
+| M43 | Connect Plans with actual records | Where do operators repeat work when recording a scheduled item or checking what remains pending? |
+| M44 | Simplify Frozen stock | How can operators identify the right stock, confirm the remaining count and reach the source history faster? |
+| M45 | Review the interface as a whole | Which actions, labels or screens could be simplified or combined across desktop and phone layouts? |
+
+### Recent work
+
+| Stage | Focus | Implemented behavior |
 | --- | --- | --- |
 | M36 | [Redesign Plans](m36-planning.md) | 6.5.0-dev includes single entry, a weekly grid, planned outputs, [seeding units](m36-seeding.md), Day 0 reuse and [schedule changes](m36-planning.md#managing-saved-plans). Check phone keyboard and safe-area behavior on a device before release. |
 | M34 | Open forms and prepare drafts | 6.6.0-dev includes [M34-1](m34-forms.md) for opening one verified form and [M34-2](m34-drafts.md) for suggested values with review and explicit user approval. |
@@ -335,9 +343,48 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | M40 | [Manage Plans through MCP](m40-mcp-plans.md) | 6.8.0-dev adds client-reviewed schedule changes, record links and server access modes. Check [receipt replay](../../tests/mcp_plans.py) and [live refresh](../../tests/plan_mcp.mjs) before release. |
 | Record previews | [Simplify the review before saving](#record-previews) | 6.9.0-dev shows a branching view for Passage, Freeze, Thaw and Regroup. |
 | M38 | Confluence area guide | 6.10.0-dev adds an optional visual reference for adherent groups in Observe / Feed. Dispersed and Clustered illustrate the same entered percentage. Check blank and zero readings, typed decimals, slider changes, group switches and the browser preference. Other donut charts, Treat, edits and suspension entries stay unchanged. |
-| M41 | Record entry | 6.11.0-dev brings [scheduled dates](../../tests/plan_today.mjs) next to Date, shares one date across [Passage steps](../../tests/form_layout.mjs), supports [keyboard entry](../../tests/suspension_entry.mjs) and shortens edit headings. |
+| M41 | Record entry | 6.11.0-dev brings [scheduled dates](../../tests/plan_today.mjs) next to Date, shares one date across [Passage steps](../../tests/form_layout.mjs), groups [batch tabs by lineage](../../tests/inventory_lineage.mjs), supports [keyboard entry](../../tests/suspension_entry.mjs) and shortens edit headings. |
+| M42 | [Find and reuse past records](#m42--find-and-reuse-past-records) | 6.12.0-dev adds culture days, previous-generation summaries, History from the Compare legend and a date preview for Reuse in Plans. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
+
+### M42 · Find and reuse past records
+
+**M42-1 · Priorities.** Make familiar tasks easier. Check the current group first, look back one generation on demand, then reuse selected records in Plans. Keep the current group in focus.
+
+**M42-2 · History layout.** Show elapsed days, origin and the recorded seeding method and value together in the group heading. For a split ratio, also show the calculated live count per vessel when available. Distinguish the calculated value from a recorded target and the source total. Keep each operation on its own row and put secondary information in the expandable details.
+
+Use the episode start as `Day 0`. Pair each day's elapsed time with the recorded lab date and weekday. Split and Rename keep the same start. Omit elapsed days if the start is unknown and stop counting when a group ends. A late registration never resets the culture clock.
+
+**M42-3 · Previous generation.** Keep `From H21` collapsed by default. Expand it in place to see a short, read-only timeline by day for the preceding episode. Use corrected records through the transfer to the current group. Exclude sibling destinations and later work on the source. Split and Rename stay within the same generation. Link to the full source History for details, edits and reuse.
+
+For a pool, let the operator choose one source at a time. Identify sources by ID even when labels repeat. For a thaw from recorded stock, show `Frozen from H21` through the freeze. Omit the link for external vials.
+
+**M42-4 · History from Compare.** Place a History clock beside each group name in the chart legend. Put a vertical divider only between the clock and the remove button. Keep the name for highlighting and chart points for individual records. Open the group's History over Compare in browsing mode. Closing it preserves the reference, selected groups, highlight, filters, chart settings and scroll position.
+
+When the operator chooses Reuse in Plans, default to the active Compare reference. Leave the target unassigned if the reference has ended. Keep follow-ups linked to their copied destinations and retain the candidate calendar shortcut for direct selection.
+
+**M42-5 · Reuse in Plans.** Label the date picker **Plan start**. Default to today in the lab and allow date entry and one-day steps during selection. Keep the date editable in the draft. Label the earliest selected effective lab date `Day +0`, even if a filter hides it. Preserve the gaps to subsequent dates. Changing the selection keeps the chosen plan start. Update dates, weekdays and offsets together.
+
+On wide screens, align **H17 history**, **H22 plan** and **Record** in separate columns. Keep operation names close to their values. Show the proposed date and offset only for selected records. Use a single date heading for records on the same day unless their effective dates differ. On phones, put the recorded and proposed dates together above the rows. Keep weekdays visible, shorten same-year dates and include the year where needed. Show full dates in Preview.
+
+In selection mode, clicking a selectable row or its checkbox toggles the record once. Use a separate chevron for details. Keep ordinary History row behavior unchanged. Collapse **Copy options** by default. Include quantities and treatments initially, with time and attached notes off. A standalone Note still becomes a Task. Keep filters, Select matches and Show selected.
+
+Use **Preview** to open the existing draft directly for straightforward assignments. Retain the assignment step for branches, multiple groups, missing targets or an explicit change. Register group and Thaw create new planned groups. Preserve linked destinations, Edit details and Edit in grid. Cancel keeps the History selection. Only Save creates items.
+
+**M42-6 · Scope and implementation order.** Target `6.12.0-dev` on `develop`. Reuse existing History, lineage, Compare and schedule data. Keep the database format, MCP and export contracts, chart calculations, ordinary schedule duplication and plan completion rules unchanged. M43 covers links between planned and completed work.
+
+| Step | Work | First local check |
+| --- | --- | --- |
+| M42-7a | Resolve the corrected episode start, end, origin and selected destination from [History](../../src/service.R) and [ended outcomes](../../src/ended.R). Share the result between the page and dialog. | Test date-only and timed starts, unknown starts, late registration, corrections, same-label transfers, Split and Rename. Verify destination values for both culture modes. |
+| M42-7b | Render the [group heading and daily rows](../../src/history_ui.R). Keep the recorded target, calculated quantity and source total distinct. | Check active and ended groups, missing counts, filters, history order, edit and void actions at desktop and phone widths. |
+| M42-7c | Load the previous episode on expansion. Use [lineage edges](../../src/lineage.R) to identify the contributing source and transfer by ID. Preserve access to immediate split parents. | Check partial transfers, pools, stock from Freeze & Passage, external vials and Full history → Back. Exclude voided events, unrelated branches and later source work. Keep the disclosure open during a header refresh. |
+| M42-7d | Connect [legend clocks](../../src/compare.js) to the existing History dialog. Separate the initial selection mode from the reference ID used for reuse. | Compare the clock and calendar paths. Reopen after a prior selection, check active and ended references and confirm that closing restores the comparison. |
+| M42-7e | Share the [lab calendar](../../src/plans_dates.js) and [reuse rules](../../src/history_plan.R) across selection, assignment and Preview. Keep Plan start available even when the target needs review. | Check reverse selection, hidden records, corrected starts, shared dates, year boundaries and removing the earliest item. Match the displayed dates to the saved dates. |
+| M42-7f | Apply the compact date columns, row selection, copy options and Preview action to [History reuse](../../src/history_plan.js). Limit changes in the [shared draft](../../src/plans_reuse.js) to the History flow. | Check touch, mouse and keyboard selection, independent details, Cancel, editing, destination links and Save. Repeat ordinary History and Duplicate as regression checks. |
+| M42-7g | Update Help and check affected README examples. Run the complete flow on a disposable local Shiny database in both themes and at desktop and phone widths. | Open H17 History from H22 Compare. Select Dec 9 and 11, 2026 and start on Dec 21. Expect Mon Dec 21 (`Day +0`) and Wed Dec 23 (`Day +2`). Move the start one day and verify Tuesday and Thursday without changing either culture. |
+
+Extend the [existing local checks](checks.md#browser-checks) with each step. Prioritize `history`, `freeze-passage`, `compare`, `suspension-compare`, `history-plan`, `schedule`, `plan-grid` and `help`. Finish with separate reviews for bugs and unnecessary complexity.
 
 ### Record previews
 

@@ -5,20 +5,72 @@
 .history-select-matches:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 .history-plan-shortcut { display: flex; flex-wrap: wrap; gap: 5px 20px; align-items: center;
   padding: 7px 15px; margin-bottom: 8px; background: var(--tint); font-size: 13px; }
-.history-plan-target, .history-plan-shortcut > label { display: flex; align-items: center; gap: 7px;
+.history-plan-target, .history-plan-start { display: flex; align-items: center; gap: 5px;
   margin: 0; font-weight: 500; min-width: 0; }
 .history-plan-target strong { overflow-wrap: anywhere; }
-.history-plan-shortcut input[type=date] { width: 145px; height: 32px; padding: 3px 6px; font-size: inherit; }
+.history-plan-start label { font: inherit; margin: 0; white-space: nowrap; }
+.history-plan-start input[type=date] { width: 135px; height: 32px; padding: 3px 5px; font-size: inherit; }
+.history-plan-start .group-link[data-day-step] { font-size: 20px; width: 30px; height: 34px;
+  text-decoration: none; border-radius: 5px; }
+.history-plan-start .group-link:hover { background: var(--hover); }
+.history-plan-weekday { width: 2.3em; color: var(--teal); font-weight: 600; }
+.history-copy summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--teal); padding: 6px 0; }
+.history-copy summary::after { content: ' ▾'; }
+.history-copy[open] summary::after { content: ' ▴'; }
+.history-plan-shortcut .history-copy[open] { width: 100%; }
 .history-plan-shortcut .history-plan-options { gap: 0 14px; }
 .history-plan-shortcut .group-link { font-size: inherit; }
 .history-browser:not(.history-planning) :is(.history-plan-actions,.history-select),
-.history-planning .history-plan-toggle,
+.history-planning :is(.history-plan-toggle,.history-date .history-age),
 .history-planning .history-event:not([open]) + .history-actions [data-correct-id],
 .history-selected-only :is(.history-filters,.history-filter-controls) { display: none; }
 .history-planning input.history-select { position: absolute; left: 14px; top: 13px; width: 17px;
   height: 17px; margin: 0; accent-color: var(--teal); cursor: pointer; }
-.history-planning .history-event > summary { padding-left: 42px; }
+.history-planning .history-event > summary { grid-template-columns: minmax(0,1fr) auto;
+  align-items: center; padding: 8px 6px 8px 42px; gap: 2px 8px; min-height: 44px; }
+.history-planning .history-chevron { grid-column: 2; grid-row: 1 / 4; align-self: center;
+  padding: 12px 15px; margin-block: -6px; border-radius: 5px; }
+.history-planning .history-chevron:hover { background: var(--hover); }
+.history-planning .history-chevron::before { margin: 0; }
+.history-planning :is(.history-time,.history-kind,.history-text) { grid-column: 1; margin: 0; }
+.history-planning .history-item:has(.history-edited) .history-kind { margin: 0; }
+.history-planning .history-time { display: none; }
+.history-planning .history-event[open] .history-time { display: block; }
+.history-planning .history-item .history-actions { position: static; padding: 0 10px 0 42px; }
+.history-planning .history-actions button { padding: 5px 0; }
 .history-item:has(.history-select:checked) { background: var(--tint); }
+.history-columns { display: none; }
+.history-projected { display: inline-flex; flex-direction: row-reverse; flex-wrap: wrap-reverse;
+  justify-content: flex-end; align-items: baseline; gap: 0 8px; font-size: 13px; color: var(--teal); }
+.history-projected time { font-weight: 650; color: var(--teal); white-space: nowrap; }
+.history-projected .history-reuse-offset { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.history-planning .history-date { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.history-planning .history-date > time { color: var(--muted); font-weight: 400; }
+.history-item > .history-projected { display: flex; padding: 5px 8px 0 42px; pointer-events: none; }
+@container (max-width: 734px) {
+  .history-date .history-projected::after { content: '→'; color: var(--muted); }
+}
+@container (min-width: 735px) {
+  .history-planning .history-list { --recorded: 122px; --planned: 182px; --dates: calc(var(--recorded) + var(--planned)); }
+  .history-planning .history-columns { display: grid; grid-template-columns: var(--recorded) var(--planned) minmax(0,1fr);
+    position: sticky; top: 0; z-index: 2; padding-block: 7px; font-size: 12px; font-weight: 600;
+    color: var(--muted); background: var(--surface); }
+  .history-columns span { padding-left: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-columns span:nth-child(2) { color: var(--teal); }
+  .history-planning .history-day { display: grid; grid-template-columns: var(--dates) minmax(0,1fr);
+    border-top: 1px solid var(--line); }
+  .history-planning .history-date { display: grid; grid-template-columns: var(--recorded) var(--planned);
+    gap: 0; position: sticky; top: 32px; align-self: start; background: var(--surface); padding: 13px 0;
+    border: 0; pointer-events: none; }
+  .history-planning .history-date > * { padding-left: 14px; }
+  .history-planning .history-records { border-left: 1px solid var(--line); }
+  .history-planning .history-item:first-child { border-top: none; }
+  .history-planning .history-item > .history-projected { position: absolute; top: 13px; left: calc(-1 * var(--planned));
+    padding: 0 0 0 14px; width: var(--planned); z-index: 1; }
+  .history-planning .history-event:not([open]) > summary { grid-template-columns: fit-content(142px) minmax(0,1fr) auto; }
+  .history-planning .history-event:not([open]) .history-text { grid-column: 2; }
+  .history-planning .history-event:not([open]) .history-chevron { grid-column: 3; grid-row: 1; }
+}
 .history-plan-settings h4 { margin: 12px 0; font-size: 16px; font-weight: 650; }
 .history-plan-settings .form-group { margin-bottom: 10px; }
 .history-offsets { margin: 0 0 10px; padding: 0; list-style: none; max-height: 24vh; overflow: auto;
@@ -45,7 +97,12 @@
   .history-plan-buttons { width: 100%; justify-content: space-between; }
   .history-plan-actions button { min-height: 30px; }
   .history-create-schedule { padding: 4px 8px; font-size: 13px; }
-  .history-planning input.history-select { left: 8px; top: 10px; }
+  .history-planning input.history-select { left: 8px; top: 13px; }
   .history-planning .history-event > summary { padding-left: 32px; }
-  .history-planning .history-event[open] + .history-actions { position: static; padding: 0 10px 0 48px; }
+  .history-planning .history-date { padding-inline: 10px; }
+  .history-item > .history-projected { padding-left: 32px; }
+  .history-plan-start { width: 100%; gap: 2px; }
+  .history-plan-start label { margin-right: auto; }
+  .history-plan-start input[type=date] { min-width: 0; flex: 0 1 137px; }
+  .history-plan-start .group-link[data-day-step] { height: 40px; }
 }

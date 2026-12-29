@@ -42,6 +42,21 @@ export async function exerciseCompare({page, click, fill, save, tap, screenshot,
   await compare.locator('.cm-empty').waitFor();
   assert.equal(await candidate.count(),0);
   assert.ok(await pin.isVisible());
+  await pin.click();
+  for (const name of ['G01','G02']) {
+    const history=compare.getByRole('button',{name:'History · '+name,exact:true});
+    await history.click();
+    const source=page.locator('#source_records');
+    await source.getByRole('heading',{name,exact:true}).waitFor();
+    assert.ok(await source.locator('.history-plan-toggle').isVisible());
+    await page.locator('#shiny-modal').getByRole('button',{name:'Close',exact:true}).click();
+    await source.waitFor({state:'detached'});
+    assert.equal(await pin.getAttribute('aria-pressed'),'true');
+    assert.equal(await search.inputValue(),'missing');
+    assert.equal(await opacity.inputValue(),'0.75');
+    assert.equal(await compare.locator('#cm-name').innerText(),'G02');
+  }
+  await pin.click();
   await search.clear();
   await filters.click();
   await compare.getByLabel('Status',{exact:true}).selectOption('ended');

@@ -135,12 +135,15 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
     focus(id)
     navigate(view())
   })
-  follow <- function(id,row=FALSE) {
+  follow <- function(id,row=FALSE,full_history=FALSE) {
     req(scalar_text(id))
     if (is.null(focus())) return(open(id))
     if (identical(id,focus())) return()
     if (!nrow(query(db,"SELECT 1 FROM culture_groups WHERE id=?",id)))
       return(info("This group is no longer available.",TRUE))
+    # Full history in the shared header must not replace the chart's focus.
+    if (full_history && view() %in% c("compare","lineage"))
+      return(open_history(list(id=id,order=history_order(),reuse_target=if (view()=="compare") focus())))
     step <- list(id=focus(),order=history_order())
     trail(tail(c(trail(),list(step)),100L))
     focus(id)
@@ -154,8 +157,7 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
     trail(head(trail(),-1L))
     navigate(view())
   })
-  compare_context <- mount_compare(input,session,db,zone,version,view,focus,read_focus,
-    reuse=function(id,target) open_history(list(id=id,order="asc",reuse_target=target),"Reuse in Plans"))
+  compare_context <- mount_compare(input,session,db,zone,version,view,focus,read_focus,open_history)
   data <- reactive({
     req(view()=="lineage",focus(),input$lineage_scope %in% c("ancestors","family"))
     version()
