@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.10.0-dev · Confluence area guide
+
+- In **Observe / Feed** for adherent groups, open **Area guide** beside **Confluence**. The **Dispersed** and **Clustered** examples show the same percentage of area covered as you move the slider or type.
+- The guide starts closed. Your choice to open or close it carries over as you switch groups in the same form. Select **Always show area guide** under **Options** to start with it open in this browser.
+- Changes to the area guide and schedule time defaults apply to new forms in other tabs. Open forms keep their current settings.
+
 ## 6.9.0-dev · Record previews
 
 - Follow each source to its destinations in Passage, Freeze, Thaw and Regroup previews. Check the remaining stock, vessel counts, treatment changes and any frozen vials before saving.

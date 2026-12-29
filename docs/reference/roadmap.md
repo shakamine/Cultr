@@ -334,7 +334,7 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | M37 | [Feedback and navigation](m37-feedback.md) | 6.7.0 adds save receipts, navigation cues, an optional compact grid and feedback on changed plans. Check phone keyboard and safe-area behavior on a device. |
 | M40 | [Manage Plans through MCP](m40-mcp-plans.md) | 6.8.0-dev adds client-reviewed schedule changes, record links and server access modes. Check [receipt replay](../../tests/mcp_plans.py) and [live refresh](../../tests/plan_mcp.mjs) before release. |
 | Record previews | [Simplify the review before saving](#record-previews) | 6.9.0-dev shows a branching view for Passage, Freeze, Thaw and Regroup. |
-| M38 | Decide whether to add a confluence visualization | After record previews, assess whether a simulated field of view helps users interpret the current donut or enter estimates more consistently. Keep the current UI if there is no clear benefit. If useful, consider an optional illustration in Observe, collapsed by default with a preference to start expanded. No image measurement is planned. |
+| M38 | Confluence area guide | 6.10.0-dev adds an optional visual reference for adherent groups in Observe / Feed. Dispersed and Clustered illustrate the same entered percentage. Check blank and zero readings, typed decimals, slider changes, group switches and the browser preference. Other donut charts, Treat, edits and suspension entries stay unchanged. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 

@@ -1,13 +1,5 @@
 // The editor owns an isolated draft. Nothing is written until the final save.
 (() => {
-  const timeKey = 'cultr.plans.showTime';
-  $(function () {
-    const pref=document.getElementById('schedule_time_default');
-    try { pref.checked=localStorage.getItem(timeKey)==='true'; } catch {}
-    pref.addEventListener('change',()=>{
-      try { localStorage.setItem(timeKey,String(pref.checked)); } catch {}
-    });
-  });
   function el(tag, cls, ...children) {
     const node = document.createElement(tag);
     node.className = cls;

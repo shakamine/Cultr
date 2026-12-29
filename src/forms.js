@@ -88,10 +88,22 @@ $(function () {
     showIcons(icons.checked);
     try { localStorage.setItem(iconsKey, String(icons.checked)); } catch { /* Session only. */ }
   });
+  // Defaults apply when a form opens. Existing drafts keep their own toggles.
+  const defaults = document.querySelectorAll('.option-menu input[data-preference]');
   window.addEventListener('storage', e => {
     if (e.key === key) refresh(e.newValue);
     if (e.key === iconsKey) showIcons(e.newValue !== 'false');
+    for (const pref of defaults) {
+      if (e.key === pref.dataset.preference || e.key === null) pref.checked = e.newValue === 'true';
+    }
   });
+  for (const pref of defaults) {
+    const name = pref.dataset.preference;
+    try { pref.checked = localStorage.getItem(name) === 'true'; } catch {}
+    pref.addEventListener('change', () => {
+      try { localStorage.setItem(name, String(pref.checked)); } catch { /* Session only. */ }
+    });
+  }
   // More actions is replaced whenever Shiny renders a different group.
   const menus = '.display-options[open], .more-actions[open]';
   document.addEventListener('click', e => {
@@ -839,7 +851,10 @@ $(function () {
         }
       });
     $(clear).on('click.cultr', () => {
-      choose(null);
+      // Clearing disables this button before delegated click handlers run.
+      // Let the form see the same input event as deleting a typed reading.
+      number.value = '';
+      number.dispatchEvent(new Event('input', {bubbles:true}));
       el.focus();
     });
   };

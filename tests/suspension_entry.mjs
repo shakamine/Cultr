@@ -34,12 +34,16 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await click('plans_count');
   await tap('[data-plan-observations]');
   await pct.waitFor();
+  await tap('.area-guide-toggle');
+  await modal.locator('.area-guide').waitFor();
   assert.ok(await live.isHidden());
   assert.ok(await viability.isHidden());
   await pct.fill('25');
   await pct.press('Enter');
   await live.waitFor();
   assert.ok(await pct.isHidden());
+  assert.ok(await modal.locator('.area-guide-toggle').isHidden());
+  assert.ok(await modal.locator('.area-guide').isHidden());
   assert.equal(await volume.inputValue(),'3.5');
   assert.equal(await viability.inputValue(),'');
   assert.equal(await find('#save_record').innerText(),'Save 1 group');
@@ -58,6 +62,8 @@ await runBrowser(process.argv[2], 'suspension-entry', async ({page,openGroup,cli
   await change('#viability_pct','92.5');
   await click('quick_prev');
   assert.equal(await pct.inputValue(),'25');
+  assert.ok(await modal.locator('.area-guide').isVisible());
+  assert.match(await modal.locator('.area-guide canvas').first().getAttribute('aria-label'),/25%/);
   await click('quick_next');
   assert.equal(await live.inputValue(),'250K');
   assert.equal(await volume.inputValue(),'2.5');

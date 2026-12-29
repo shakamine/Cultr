@@ -79,10 +79,10 @@ group_label_input <- function(id="label", title="Group label", base=NULL, value=
     tags$small(id=status, class="label-status", role="status", `aria-live`="polite"))
 }
 
-confluence_slider <- function(id, label, recorded=NULL, optional=FALSE) {
+confluence_slider <- function(id, label, recorded=NULL, optional=FALSE, action=NULL) {
   div(class=paste("form-group confluence-field",if (!optional) "wide-field"),
     div(class="confluence-heading",
-      tags$label(class="control-label", `for`=id, label),
+      tags$label(class="control-label", `for`=id, label), action,
       if (optional) tags$button(type="button",class="group-link confluence-clear",
         `aria-label`="Clear confluence",disabled=NA,"Clear")),
     div(class="confluence-inputs",

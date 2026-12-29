@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {runBrowser} from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click, change, tap, screenshot}) => {
+await runBrowser(process.argv[2], 'quick-entry', async ({page, openTab, openGroup, click, change, tap, screenshot}) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const find = selector => page.locator(selector);
@@ -23,6 +23,44 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   const back = async () => {
     if (await find('#group_page').isVisible()) await click('back_to_cultures');
   };
+  const guideDefault = find('#area_guide_default');
+  const guideToggle = quick.locator('.area-guide-toggle');
+  const guide = quick.locator('.area-guide');
+  const checkGuide = async (reading=null) => {
+    assert.equal(await guideToggle.getAttribute('aria-expanded'),'true');
+    assert.ok(await guide.isVisible());
+    const {unset,diagrams,different} = await guide.evaluate(el => {
+      let first, different = false;
+      const diagrams = Array.from(el.querySelectorAll('canvas'),canvas => {
+        const {width,height} = canvas;
+        const pixels = canvas.getContext('2d').getImageData(0,0,width,height).data;
+        let painted = 0;
+        for (let i=3; i<pixels.length; i+=4) {
+          if (pixels[i]) painted++;
+          if (first && Boolean(pixels[i])!==Boolean(first[i])) different = true;
+        }
+        first ??= pixels;
+        return {label:canvas.getAttribute('aria-label'),pct:100*painted/(Math.PI*width*height/4)};
+      });
+      return {unset:el.classList.contains('area-unset'),diagrams,different};
+    });
+    assert.equal(unset,reading===null);
+    assert.equal(diagrams.length,2);
+    assert.equal(diagrams[0].pct,diagrams[1].pct);
+    if (reading===50) assert.ok(different,'The two patterns must cover different pixels at 50%');
+    for (const diagram of diagrams) {
+      assert.ok(diagram.label.endsWith(reading==null ? 'Not entered' : reading+'%'));
+      assert.ok(Math.abs(diagram.pct-(reading??0))<0.1);
+    }
+  };
+  // The browser preference survives a reload. Collapsing the guide in
+  // one Feed leaves the next Feed expanded.
+  await card('G01').waitFor();
+  await tap('.display-options summary');
+  assert.equal(await guideDefault.isChecked(),false);
+  await guideDefault.check();
+  await tap('.display-options summary');
+
   // Hold the server's replies until both clicks have left the same form.
   // The first save starts a new group before the browser sees the change.
   let replies, client;
@@ -36,6 +74,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   page.setDefaultTimeout(7000);
   await tap('.display-options summary');
   assert.match(await find('.app-version').innerText(),/^Cultr \d+\.\d+\.\d+(?:-dev)?$/);
+  assert.ok(await guideDefault.isChecked());
   await tap('.display-options summary');
 
   // Opening a ready-to-save Feed is not an edit. A real change on a
@@ -43,17 +82,30 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   const recent = () => modal.locator('.recent-media button').allTextContents();
   const usual = ['Second medium','DMEM plain','DMEM + serum'];
   await open('G02','feed');
+  await checkGuide();
+  await guideToggle.click();
+  assert.ok(await guide.isHidden());
   assert.deepEqual(await recent(),usual);
   assert.equal(await find('#save_record').isDisabled(),false);
   assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
   await click('quick_cancel');
   await modal.waitFor({state:'detached'});
   await open('G02','feed');
+  assert.ok(await guide.isVisible());
+  // A preference change in another tab applies to the next form only.
+  const other = await openTab();
+  await other.tap('.display-options summary');
+  await other.page.locator('#area_guide_default:checked').uncheck();
+  await find('#area_guide_default:not(:checked)').waitFor({state:'attached'});
+  await other.page.close();
+  await checkGuide();
   await click('quick_reset');
   assert.equal(await find('#save_record').isDisabled(),true);
   await click('quick_cancel');
   await modal.waitFor({state:'detached'});
   await open('G02','feed');
+  assert.equal(await guideToggle.getAttribute('aria-expanded'),'false');
+  assert.ok(await guide.isHidden());
   await change('#performed_day input','2026-12-32');
   await click('quick_cancel');
   await tap('.quick-discard [data-dismiss=modal]');
@@ -101,19 +153,29 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   // An unselected group with no previous observation is still actionable.
   await open('G02','observe');
   assert.equal(await find('#quick_feed').isChecked(),false);
+  assert.equal(await guideToggle.getAttribute('aria-expanded'),'false');
+  assert.ok(await guide.isHidden());
+  await guideToggle.click();
+  await checkGuide();
+  assert.equal(await find('.confluence-number').inputValue(),'');
+  assert.equal(await quick.evaluate(f=>f.hasUnsavedEntries()),false);
   assert.equal(await find('#save_record').isDisabled(),true);
   // Visiting G02 without entering anything does not lock it to today.
   // An explicit day on G01 must survive even though G01 has no reading.
   const day = find('#performed_day input');
   await click('quick_prev');
+  await checkGuide();
   await change('#performed_day input','2026-12-09');
   await click('quick_next');
   assert.equal(await day.inputValue(),'2026-12-09');
   await find('#confluence_pct').press('Enter');
+  await checkGuide(50);
   assert.equal(await saveText(),'Save observation');
   await click('quick_reset');
+  await checkGuide();
   assert.equal(await find('#save_record').isDisabled(),true);
   await find('#confluence_pct').press('Home');
+  await checkGuide(0);
   assert.equal(await saveText(),'Save observation');
   await find('#quick_feed').check();
   await find('#washed').check();
@@ -138,12 +200,21 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   assert.equal(await find('#washed').isChecked(),false);
   assert.ok(await number.evaluate(el=>el===document.activeElement));
   assert.equal(await number.inputValue(),'');
+  await checkGuide();
+  await number.fill('46.7');
+  await checkGuide(46.7);
+  await tap('.confluence-clear');
+  await checkGuide();
+  assert.equal(await saveText(),'Save 1 group');
+  await number.fill('101');
+  await checkGuide();
   await change('.confluence-number','46.7');
   await number.press('Enter');
   assert.equal(await saveText(),'Save 2 groups');
   await click('quick_prev');
   assert.equal(await find('#note').inputValue(),'Saved from details');
   assert.equal(await find('#confluence_pct').inputValue(),'0');
+  await checkGuide(0);
   assert.ok(await find('#washed').isChecked());
   await click('quick_prev');
   assert.equal(await day.inputValue(),'2026-12-09');
@@ -157,6 +228,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   assert.equal(await day.inputValue(),'2026-12-08');
   await find('.quick-tabs button').nth(2).click();
   assert.equal(await number.inputValue(),'46.7');
+  await checkGuide(46.7);
   // A server-side error must reopen the right panel without saving the others.
   await click('quick_prev');
   await change('#performed_day input','2026-11-30');
@@ -209,6 +281,7 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
 
   await page.setViewportSize({width:360,height:760});
   await open('G01','feed');
+  assert.ok(await guide.isHidden());
   assert.equal(await find('#quick_feed').isChecked(),true);
   assert.equal(await saveText(),'Save feed');
   assert.ok(await quick.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -394,5 +467,5 @@ await runBrowser(process.argv[2], 'quick-entry', async ({page, openGroup, click,
   await openGroup('G03');
   await history('observe').filter({hasText:'42% confluence'}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS: batch drafts, explicit notes, planned links, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
+  console.log('PASS: area guide, batch drafts, explicit notes, planned links, dates, navigation, rollback, washed corrections and ongoing treatment selection.');
 });

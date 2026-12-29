@@ -45,7 +45,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
               "plans_editor","plans_quick","plans_grid","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
   scripts <- c("theme","feedback","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_quick","plans_grid","plans_reuse","plans_editor","plans_paper","plans_print","plan_record","plans","forms","lineage","backup",
-               "help","tooltips","operator","history_plan","history","edit","archive","quick_entry","saved_notice","recovery")
+               "help","tooltips","operator","history_plan","history","edit","archive","area_guide","quick_entry","saved_notice","recovery")
   if (ai_enabled) {
     styles <- c(styles,"ai_settings","ai_chat")
     scripts <- c(scripts,"ai_ask","ai_history","ai_markdown","ai_form","ai_draft","ai_record","ai_chat","ai_settings")
@@ -115,7 +115,10 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
             tags$option(value="power","5.0 x 10^5"),tags$option(value="compact","500K / 1M"))),
           tags$label(class="option-check",tags$input(type="checkbox",id="inline_icons",checked=NA),
                      "Show inline icons"),
-          tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default"),
+          tags$label(class="option-check",tags$input(type="checkbox",id="area_guide_default",
+                     `data-preference`="cultr.observe.areaGuide"),"Always show area guide"),
+          tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default",
+                     `data-preference`="cultr.plans.showTime"),
                      "Always show schedule time fields"),
           tags$button(id="mobile_masters",type="button","Reference data",'aria-controls'="reference_page"),
           if (ai_enabled) tags$button(id="ai_settings_open",type="button","AI settings",'aria-controls'="ai_settings_dialog"),

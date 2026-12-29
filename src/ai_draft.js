@@ -53,7 +53,7 @@ function watchDraft(form) {
       if (e.type==='change' && e.target.closest('#performed_day:not(.shiny-bound-input)')) return;
       touch(e.target);
     })
-    .on('click','.confluence-clear,.confluence-slider,#performed_mode summary',function() {
+    .on('click','.confluence-slider,#performed_mode summary',function() {
       touch(this.closest('#performed_mode') ? find('performed_clock') : this);
     });
 

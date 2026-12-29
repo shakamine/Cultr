@@ -8,6 +8,7 @@
     operator_value: 'Optional default for this browser. Clear the name to show Unknown.',
     editor_name: 'The person making this edit. The original performer is kept separately.',
     schedule_time_default: 'Show an optional time field on every schedule item in this browser.',
+    area_guide_default: 'Open the confluence guide by default in Observe / Feed on this browser.',
     action_note: 'Add a dated note to this group without changing any quantities.',
     action_split_group: 'Split or rename this group',
     retained_label: 'Edit this label to rename the original group. Its quantity updates as you add groups.',

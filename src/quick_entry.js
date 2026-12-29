@@ -11,6 +11,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   const slider = this, feed = find('#quick_feed'), details = find('.quick-details');
   feed.addEventListener('input',()=>foldSection(find('.quick-feed-fields')));
   const number = find('.confluence-number'), keepNote = find('#keep_note');
+  const refreshGuide = bindAreaGuide(form,number);
   const live = find('#live_cells_ml'), volume = find('#volume_per_vessel_ml'), viability = find('#viability_pct');
   const counts = window.cultrCounts;
   const byId = new Map(items.map(item => [item.id,item]));
@@ -182,6 +183,7 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
   function update() {
     if (form.switchingTab || saving) return;
     const d = capture();
+    refreshGuide();
     const count = drafts.filter(ready).length;
     const problem = drafts.findIndex(incomplete);
     const scheduled = groups[pos].scheduled;
@@ -397,6 +399,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     }
     update();
   });
-  $(form).on('click','.confluence-clear,.confluence-slider',update);
+  $(form).on('click','.confluence-slider',update);
   show(start);
 });
