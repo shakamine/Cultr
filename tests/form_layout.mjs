@@ -113,7 +113,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await checkFit('desktop-regroup','#preview',false);
   await openPreview();
   await until(contains('#record-review','G01 → Dish A'),'mixed rename and split');
-  assert.equal(await page.locator('#record-review .review-grid strong').innerText(),'Dish B');
+  assert.equal(await page.locator('#record-review .review-outputs strong').innerText(),'Dish B');
   await tap('#edit_record');
   await fill('dest_1_quantity','4');
   assert.equal(await available.innerText(),'1');
@@ -166,12 +166,11 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await fill('label','Freeze preview'); await fill('storage_location','Fixture box');
   await openPreview();
   const source = page.locator('#record-review .review-card').filter({hasText:'G01'});
-  assert.equal(await source.locator('dt:text-is("Harvested") + dd').innerText(),'2 dishes');
-  assert.equal(await source.locator('dt:text-is("Still active") + dd').innerText(),'3 of 5');
+  assert.match(await source.innerText(),/Used 2 of 5 dishes\s+3 remain/);
   await until(contains('#record-review','3 vials frozen'), 'frozen vial output');
   // Only read-only counts are rounded. Switching notation keeps the original
   // amount in both the draft input and the preview's source data.
-  const vialCount = page.locator('#record-review p span.cell-count');
+  const vialCount = page.locator('#record-review .frozen-node .cell-count');
   assert.equal(Number(await vialCount.getAttribute('data-count')),1166666.6789);
   for (const [style,expected] of [['grouped','1,166,666.68'],['compact','1.17M'],
     ['power','1.17 x 10^6'],['scientific','1.17E6']]) {
@@ -285,8 +284,14 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await openPreview();
   assert.equal(await previewTime(),'2026-12-10 10:15');
   await until(contains('.modal-body','1.2E5 / plate'), 'per-plate preview');
-  await until(contains('#record-review','5 mL'), 'suspension volume in preview');
+  const flow = page.locator('#record-review .review-flow');
+  assert.equal(await flow.locator('.review-path').count(),2);
+  assert.match(await flow.locator('.review-origin').innerText(),/Total source\s+6\.0E6 live cells/);
+  assert.equal((await flow.innerText()).match(/1\.2E5 \/ plate/g).length,1);
   await checkFit('phone-preview','#commit',false);
+  await flow.locator('.review-origin summary').click();
+  assert.equal(await flow.locator('dt:text-is("Suspension (mL)") + dd').innerText(),'5');
+  await checkFit('phone-preview-counts','#commit',false);
   await tap('#edit_record');
   await until(visible('#dest_1_cells'),'editing first destination again');
   assert.equal(await editor.evaluate(el=>el.scrollTop),editTop);
@@ -475,10 +480,11 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   // Preview immediately without waiting for the asynchronous label check.
   await tap('[data-reuse-label]');
   await openPreview();
-  const destination = page.locator('#record-review .review-section ~ .review-grid .review-card');
+  const destination = page.locator('#record-review .review-outputs .review-card');
   await until(contains('#record-review','Paired marker'),'inherited treatment before destination cards');
   assert.equal(await destination.locator('.review-card-head strong').innerText(),'Second dish');
   await until(contains('#record-review','saved as a target'), 'uncounted dose warning');
+  await destination.locator('summary').click();
   await until(contains('#record-review','9.09E3'), 'rounded density');
   await tap('#commit');
   await tap('.saved-notice [data-saved-view]');
@@ -604,9 +610,10 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await tap('.step-next');
   await tap(keep);
   await openPreview();
-  const renamedSource = page.locator('#record-review .review-card').filter({hasText:'G01 → G02'});
-  assert.equal(await renamedSource.locator('dt:text-is("Still in culture") + dd').innerText(),'3');
-  const seeded = page.locator('#record-review .review-section ~ .review-grid .review-card');
+  const renamedSource = page.locator('#record-review .review-origin');
+  assert.equal(await renamedSource.locator('strong').innerText(),'G01');
+  assert.match(await renamedSource.innerText(),/3 remain as G02/);
+  const seeded = page.locator('#record-review .review-outputs .review-card');
   assert.equal(await seeded.locator('.review-card-head strong').innerText(),'G01');
   assert.match(await seeded.locator('.review-card-head').innerText(),/2 × Example 10 cm dish/);
   await tap('#commit');

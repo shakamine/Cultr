@@ -333,9 +333,16 @@ The milestones below are proposals. Prioritize reproducible problems with saving
 | Deployment follow-up | Reach one logbook through multiple addresses | 6.6.2-dev accepts multiple live URLs for [managed deployments](setup.md#optional-deployment-from-git). Add `--allow-local PORT` for localhost and IPv4 and IPv6 loopback access. |
 | M37 | [Feedback and navigation](m37-feedback.md) | 6.7.0 adds save receipts, navigation cues, an optional compact grid and feedback on changed plans. Check phone keyboard and safe-area behavior on a device. |
 | M40 | [Manage Plans through MCP](m40-mcp-plans.md) | 6.8.0-dev adds client-reviewed schedule changes, record links and server access modes. Check [receipt replay](../../tests/mcp_plans.py) and [live refresh](../../tests/plan_mcp.mjs) before release. |
-| M38 | Confluence visualization | After M40, compare the inventory donut with a simulated field of view. Prototype an optional preview in Observe, collapsed by default with a preference to start expanded. Evaluate distraction and consistency. No image measurement is planned. |
+| Record previews | [Simplify the review before saving](#record-previews) | 6.9.0-dev shows a branching view for Passage, Freeze, Thaw and Regroup. |
+| M38 | Decide whether to add a confluence visualization | After record previews, assess whether a simulated field of view helps users interpret the current donut or enter estimates more consistently. Keep the current UI if there is no clear benefit. If useful, consider an optional illustration in Observe, collapsed by default with a preference to start expanded. No image measurement is planned. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
+
+### Record previews
+
+The [branching preview](../../src/preview_ui.R) keeps the source balance and total together. Each destination shows the group, passage, vessels, requested amount and calculated volume per vessel when available. Selecting a card reveals measurements or conditions. Warnings, treatment changes and schedule choices stay visible.
+
+Check [multiple destinations and retained labels](../../tests/form_layout.mjs), [pooled sources](../../tests/saved_notice.mjs), [Freeze & Passage](../../tests/freeze_passage.mjs) and [remaining vials after Thaw](../../tests/thaw_counts.mjs). Preserve the draft when returning to edit. Keep correction differences and affected records visible.
 
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
@@ -356,8 +363,6 @@ Use past entries to suggest relevant follow-up questions. For example, if the op
 **Confirmation in Ask Cultr.** For AI-assisted entries and corrections, use the normal validation and preview to show the proposed values, affected groups and warnings. Show before and after values for corrections. Let the operator adjust or cancel the draft. Only the operator can approve the displayed version and select **Save**. Changes require a fresh preview and approval.
 
 ### Deferred ideas
-
-- **Simplify record previews, starting with Passage.** Audit the [current preview](../../src/preview_ui.R) and [destination values](../../src/branch_ui.R). Decide which details help catch a mistake before saving, which belong behind a disclosure and which can be removed. Compare visual layouts for a single destination, multiple branches, a retained source and Freeze & Passage on desktop and phone. Test whether an operator can quickly spot a wrong group, quantity or unit, distinguish source totals from per-destination values and see warnings or unresolved plan choices without expanding details. Apply the findings to other record previews.
 
 - **Plan corrections.** Defer bulk group reassignment (M36-10b) and unlinking a performed record (M36-11) until real cases justify them. Keep actual records intact when correcting a schedule. Voiding a valid record can affect downstream entries and inventory.
 

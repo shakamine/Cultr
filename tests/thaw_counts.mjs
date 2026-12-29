@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set, save, tap, openGroup}) => {
+await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set, save, tap, openGroup, screenshot}) => {
   const selected = name => page.locator('#details').getByRole('heading', {name, exact:true}).waitFor();
   const label = page.getByLabel('Cells per vial (label)');
   const mode = page.locator('input[name=count_mode]:checked');
@@ -66,7 +66,13 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await set('#vials','2');
   await set('#cells_per_vial','23');
   await fill('label','Managed');
-  await save();
+  await click('preview');
+  const origin = page.locator('#record-review .review-origin');
+  assert.equal(await origin.locator('dt:text-is("Vials remaining") + dd').innerText(),'1 of 3');
+  assert.equal(await origin.locator('dt:text-is("Cells/vial (label)") + dd').innerText(),'23');
+  assert.equal(await page.locator('#record-review .review-outputs strong').innerText(),'Managed');
+  await screenshot('preview-managed-thaw');
+  await click('commit');
   await page.locator('.saved-notice [data-saved-view]').waitFor();
   assert.equal(await page.locator('#inventory').inputValue(),'frozen');
   assert.equal(await page.locator('#stock_search').inputValue(),'Fixture');

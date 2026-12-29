@@ -233,6 +233,14 @@ await runBrowser(process.argv[2], 'saved-notice', async ({page,openGroup,openTab
   await pool('Batch');
   await page.locator('#include_freeze').check();
   await fill('cells_per_vial','100');
+  await click('preview');
+  const flow = page.locator('#record-review .review-flow');
+  await flow.waitFor();
+  assert.deepEqual(await flow.locator('.flow-source strong').allInnerTexts(),['Batch A','Batch']);
+  assert.deepEqual(await flow.locator('.flow-balance span:last-child').allInnerTexts(),
+    ['1 remains','Group ends']);
+  assert.deepEqual(await flow.locator('.review-outputs .flow-passage').allInnerTexts(),['P5','P4']);
+  await click('edit_record');
   await submit();
   await back();
   assert.equal(await search.inputValue(),'Batch');

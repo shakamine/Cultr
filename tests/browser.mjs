@@ -363,7 +363,10 @@ await runBrowser(url, mode, async controls => {
     await fill('wells_per_vial','1.5');
     await fill('confluence_pct','70');
     await click('preview');
-    await until(text('Missing stock label') + ' && ' + text('1.5 well equivalents per vial at 70%'), 'unlabeled stock warning and optional contents');
+    await page.locator('#record-review .record-warning').filter({hasText:'Missing stock label'}).waitFor();
+    const frozen = page.locator('#record-review .frozen-node');
+    assert.equal(await frozen.locator('dt:text-is("Well equivalents per vial") + dd').innerText(),'1.5 at 70% confluence');
+    assert.equal(await frozen.locator('dt:text-is("Cells per vial")').count(),0);
     await closeRecord('commit');
     await history('freeze').filter({hasText:'Unlabeled'}).waitFor();
     await openEdit('freeze');
@@ -468,7 +471,7 @@ await runBrowser(url, mode, async controls => {
     await tap('details:has(#destination_passage) > summary');
     await fill('destination_passage','8'); await fill('dest_1_label','Z01');
     await fill('dest_1_quantity','2'); await fill('dest_1_ratio','4');
-    await review('Destination passage · 8');
+    await review('P8');
     await tap('.saved-notice [data-saved-view]');
     await until('document.querySelector("#details .history-number")?.textContent==="P8"','reported destination number');
     await click('back_to_cultures');

@@ -139,7 +139,7 @@ test_passage_treatment <- function() {
     outputs=list(destination("Left",treatment="Shared",ongoing=TRUE),
                  destination("Right",treatment="Additional",ongoing=TRUE)),
     freeze=list(label="Lot",vials=1L))
-  shown <- as.character(review_branch("passage",preview$changes,row(source),"UTC"))
+  shown <- as.character(review_branch(preview$operation,preview$changes,row(source),"UTC"))
   stopifnot(grepl("Continued Shared · Started 2026-03-02 02:00",shown,fixed=TRUE),
             !grepl("Shared (Keep active)",shown,fixed=TRUE),!grepl("Stopped|Once",shown))
   labels <- treatment_display(preview$changes$inherited_treatments,"UTC",db)
@@ -241,7 +241,7 @@ test_passage_treatment <- function() {
   reject(transfer(x,x),"only once")
   reject(transfer(right),"source")
   preview <- transfer(x)
-  shown <- as.character(review_branch("passage",preview$changes,row(source),"UTC"))
+  shown <- as.character(review_branch(preview$operation,preview$changes,row(source),"UTC"))
   stopifnot(grepl("Ended First",shown),grepl("Continued First",shown))
   moved <- api("commit_operation",draft_id=preview$draft_id,request_id=new_id(db))
   left <- moved$children[[1]]$group_id

@@ -219,9 +219,12 @@ split_balance <- function(changes) {
         else "remain · source group ends")
 }
 
+destination_treatment <- function(a) {
+  if (isTRUE(a$ongoing)) paste(a$treatment,"(Keep active)") else a$treatment
+}
+
 destination_conditions <- function(a) {
-  treatment <- if (isTRUE(a$ongoing)) paste(a$treatment,"(Keep active)") else a$treatment
-  paste(c(culture_description(a),a$medium,treatment,a$location),collapse=" · ")
+  paste(c(culture_description(a),a$medium,destination_treatment(a),a$location),collapse=" · ")
 }
 
 has_treatment_ends <- function(allocations) {

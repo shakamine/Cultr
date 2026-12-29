@@ -4,6 +4,11 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.9.0-dev · Record previews
+
+- Follow each source to its destinations in Passage, Freeze, Thaw and Regroup previews. Check the remaining stock, vessel counts, treatment changes and any frozen vials before saving.
+- Open a source or destination to check measurements, calculated values and conditions. Warnings and schedule choices remain visible.
+
 ## 6.8.0-dev · Manage Plans through MCP
 
 - Preview schedule changes across plans and save them together with one confirmation in the MCP client. A preview shows affected items, warnings and changes suggested by the client. A changed proposal needs a fresh preview.

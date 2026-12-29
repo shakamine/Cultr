@@ -3,12 +3,16 @@ import { runBrowser } from './browser_session.mjs';
 
 await runBrowser(process.argv[2], 'passage-counts', async ({page, openGroup, click, fill, set, screenshot}) => {
   const review = page.locator('#record-review');
-  const destination = review.locator('.review-section + .review-grid .review-card');
+  const destination = review.locator('.review-outputs .review-card');
   const metric = name => destination.locator('dt:text-is("' + name + '") + dd').innerText();
   async function check(cells, density, missing) {
     await review.locator('#commit').waitFor();
+    assert.equal(await metric('Split ratio'),'1:10');
+    assert.ok(await destination.locator('.flow-details').isHidden());
+    await destination.locator('summary').click();
     assert.equal(await metric('Live cells'), cells);
     assert.equal(await metric('Live cells/cm²'), density);
+    await destination.locator('summary').click();
     const warnings = await review.locator('.record-warning').allInnerTexts();
     assert.deepEqual(warnings,missing ? ['To calculate live cells from the split ratio, enter ' + missing + '.'] : []);
   }

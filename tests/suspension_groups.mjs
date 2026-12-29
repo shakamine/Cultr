@@ -98,11 +98,15 @@ await runBrowser(process.argv[2], 'suspension-groups', async ({page,openGroup,cl
   await screenshot('suspension-destination-phone');
   await click('preview');
   await review.waitFor();
-  const cards = review.locator('.review-section + .review-grid .review-card');
+  const cards = review.locator('.review-outputs .review-card');
   assert.equal(await cards.locator('dt:text-is("Live cells/cm²")').count(),0);
-  assert.match(await cards.nth(1).innerText(),/1,000 \/ flask/);
   assert.match(await cards.nth(1).innerText(),/200 \/ mL/);
+  assert.match(await cards.nth(0).innerText(),/1:10/);
+  await cards.nth(0).locator('summary').click();
   assert.match(await cards.nth(0).innerText(),/300 \/ mL/);
+  await cards.nth(1).locator('summary').click();
+  assert.match(await cards.nth(1).innerText(),/1,000 \/ flask/);
+  assert.equal((await cards.nth(1).innerText()).match(/200 \/ mL/g).length,1);
   await click('commit');
   await closed();
   await page.setViewportSize({width:1280,height:800});
