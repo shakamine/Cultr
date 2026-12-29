@@ -9,6 +9,10 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 - In **Observe / Feed** for adherent groups, open **Area guide** beside **Confluence**. The **Dispersed** and **Clustered** examples show the same percentage of area covered as you move the slider or type.
 - The guide starts closed. Your choice to open or close it carries over as you switch groups in the same form. Select **Always show area guide** under **Options** to start with it open in this browser.
 - Changes to the area guide and schedule time defaults apply to new forms in other tabs. Open forms keep their current settings.
+- **Back to edit** keeps schedule choices when the destinations and related items are unchanged, even after opening the **Void** confirmation or updating an unrelated plan.
+- Open a source card in Preview to review measurements and entered values.
+- The schedule editor and MCP both check that removing a planned start leaves no new follow-up without a start.
+- MCP correction and void previews include affected pending or canceled items. Cultr rechecks these effects on save and applies the 100-item limit to the proposal.
 
 ## 6.9.0-dev · Record previews
 

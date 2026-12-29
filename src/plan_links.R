@@ -91,7 +91,7 @@ protected_starts <- function(db,items) {
   if (!any(vapply(items,function(i) length(i$destinations)>0L,TRUE))) return(character())
   links <- plan_dependencies(db)
   single <- !duplicated(links$id) & !duplicated(links$id,fromLast=TRUE)
-  unique(links$producer[single & !is.na(links$producer)])
+  intersect(vapply(items,`[[`,"","id"),links$producer[single])
 }
 
 edit_plan_preview <- function(db,scope) {
@@ -158,17 +158,42 @@ plan_link_labels <- function(items) {
 
 plan_assignment_key <- function(i,d) paste0("plan_assign_",i$id,"_",d$planned_id)
 
-plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=display_zone())) {
+# Remember only this form's controls. Going back is allowed even while a
+# multi-destination choice is incomplete. Validate the choices on Save.
+remember_plan_choices <- function(links,input,rows) {
   if (is.null(links)) return(NULL)
+  values <- list(plan_link=input$plan_link,plan_observation_link=input$plan_observation_link)
+  for (i in links$candidates) for (d in i$destinations) {
+    key <- plan_assignment_key(i,d)
+    if (length(links$followups[[d$planned_id]])) values[[key]] <- input[[key]]
+  }
+  for (i in links$affected) {
+    key <- paste0("plan_route_",i$id)
+    values[[key]] <- input[[key]]
+    if (identical(input[[key]],"copy")) {
+      boxes <- paste0(key,"_targets")
+      values[[boxes]] <- input[[boxes]]
+    }
+  }
+  list(links=links,rows=rows,values=values)
+}
+
+plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=display_zone()),
+                               previous=NULL,rows=NULL) {
+  if (is.null(links)) return(NULL)
+  # Target positions are meaningful only for exactly the same rows, labels
+  # and schedule revisions, including all eligible follow-ups.
+  restored <- if (identical(previous$rows,rows) && identical(previous$links,links)) previous$values
   targets <- links$targets
   candidate_ids <- vapply(links$candidates,`[[`,"","id")
   observation_ids <- vapply(links$observations,`[[`,"","id")
   items <- c(links$candidates,links$observations,links$affected)
   labels <- plan_link_labels(items)
   today_ids <- vapply(Filter(function(i) identical(i$day,today),items),`[[`,"","id")
-  picker <- function(key,label,options) {
+  picker <- function(key,label,options,unchanged) {
     if (!length(options)) return(NULL)
     selected <- if (isTRUE(links$preferred %in% options)) links$preferred else "none"
+    if (unchanged) selected <- previous$values[[key]] %||% selected
     choices <- stats::setNames(options,labels[options])
     due <- options %in% today_ids
     if (any(due)) {
@@ -181,16 +206,19 @@ plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=displ
   }
   shiny::tags$section(class="inset-section",
     shiny::tags$h3("Plans"),
-    picker("plan_link","Complete scheduled item (optional)",candidate_ids),
-    picker("plan_observation_link","Complete scheduled observation (optional)",observation_ids),
+    picker("plan_link","Complete scheduled item (optional)",candidate_ids,
+           identical(previous$links$candidates,links$candidates) && identical(previous$links$preferred,links$preferred)),
+    picker("plan_observation_link","Complete scheduled observation (optional)",observation_ids,
+           identical(previous$links$observations,links$observations)),
     lapply(links$candidates,function(i) {
       controls <- lapply(i$destinations,function(d) {
         items <- links$followups[[d$planned_id]]
         if (!length(items)) return(NULL)
+        key <- plan_assignment_key(i,d)
         shiny::tagList(
-          shiny::selectInput(plan_assignment_key(i,d),paste("Follow-ups for",planned_display(d)),
+          shiny::selectInput(key,paste("Follow-ups for",planned_display(d)),
             c("Keep planned group"="none",stats::setNames(as.character(seq_along(targets)),paste("Assign to",targets))),
-            selected="none",selectize=FALSE,width="100%"),
+            selected=restored[[key]] %||% "none",selectize=FALSE,width="100%"),
           shiny::tags$details(class="extra-fields",
             shiny::tags$summary(paste("Pending items ·",length(items))),
             lapply(items,function(item) shiny::tags$p(plan_link_label(item)))))
@@ -206,11 +234,12 @@ plan_link_controls <- function(links,today=format(Sys.time(),"%Y-%m-%d",tz=displ
       control <- shiny::tagList(
         shiny::selectInput(key,labels[[i$id]],c("Decide later · Needs review"="later",
           stats::setNames("keep",keep),moves,if (length(targets)>1L) c("Copy to several…"="copy"),
-          if (!protected) c("Cancel item"="cancel")),selectize=FALSE,width="100%"),
+          if (!protected) c("Cancel item"="cancel")),selected=restored[[key]] %||% "later",selectize=FALSE,width="100%"),
         if (protected) shiny::tags$p(class="field-hint","To cancel, remove or reassign the follow-ups in Plans first."),
         if (length(targets)>1L) shiny::conditionalPanel(paste0("input.",key," === 'copy'"),
           shiny::checkboxGroupInput(paste0(key,"_targets"),"Choose two or more destinations",
-            choices=stats::setNames(as.character(seq_along(targets)),targets)),
+            choices=stats::setNames(as.character(seq_along(targets)),targets),
+            selected=restored[[paste0(key,"_targets")]]),
           shiny::tags$p(class="field-hint","Move the item to the first selected destination and create a copy for each other selection.")))
       if (i$id %in% candidate_ids) shiny::conditionalPanel(sprintf("input.plan_link !== '%s'",i$id),control)
       else control

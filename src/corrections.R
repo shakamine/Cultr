@@ -211,6 +211,8 @@ plan_correction <- function(db,op,group,draft_id=NULL) {
   with_preview(db,{
     if (op$field %in% c(inventory_fields,"medium","location","occurred_at","treatment","ongoing"))
       plan$changes$impact <- apply_correction(db,plan$changes,group$id)
+    ended <- ended_by_edit(plan$changes$impact)
+    if (length(ended)) plan$changes$pending_items <- pending_for_groups(db,ended)
     plan$warnings <- correction_warnings(db,plan$changes)
     plan
   })

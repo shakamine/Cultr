@@ -58,6 +58,11 @@ test_branch_edits <- function() {
   reject(commit_edit(db,f,v,ctx),"plan item")
   stopifnot(exists_group(b),remaining(source)==0L)
   plan_write(db,list(op="cancel",id=p,revision=1L))
+  reject(commit_edit(db,f,v,ctx),"Canceled plan items changed")
+  preview <- review_edit(db,f,v)
+  stopifnot(identical(preview$canceled_items,list(plan_item(db,p))),
+            grepl("unassigned",as.character(review_edit_ui(preview,"UTC",f))))
+  v$canceled_items <- preview$canceled_items
   commit_edit(db,f,v,ctx)
   stopifnot(!exists_group(b),remaining(source)==2L,remaining(c_id)==2L,remaining(d)==1L,
     group_snapshot(db,d)$episode_id==group_snapshot(db,source)$episode_id,

@@ -196,20 +196,26 @@ seed_volume <- function(ml,unit=NULL) {
   if (is.null(unit)) volume else paste(volume,"/",unit)
 }
 
+allocation_label <- function(key) {
+  switch(key,dose="Requested dose",ml_per_unit="Volume to seed",ratio="Split ratio",
+         live_cells="Live cells",live_cells_ml="Live cells/mL",live_cells_cm2="Live cells/cm²")
+}
+
 allocation_values <- function(a) {
   target <- a$mode!="ratio"
   unit <- switch(a$mode,live_cells_ml="mL",live_cells_cm2="cm²",a$unit)
   suspension <- identical(a$culture_mode,"suspension")
   density <- allocation_density(a)
-  values <- list("Requested dose"=if (is.null(a$dose)) tagList("Unknown",
-         tags$small(if (target) paste("Live cells /",unit) else "Split ratio"))
-       else if (target) tagList(cell_count(a$dose),paste(" /",unit)) else paste0("1:",a$dose),
-       "Volume to seed"=seed_volume(a$ml_per_unit,a$unit),
-       "Live cells"=tagList(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
-                            if (target && !is.null(a$live_per_unit)) tags$small("Target")))
-  label <- if (suspension) "Live cells/mL" else "Live cells/cm²"
-  values[[label]] <- tagList(cell_density(density,if (suspension) "mL" else "cm²"),
-                             if (target && !is.null(density)) tags$small("Target"))
+  values <- list(
+    dose=if (is.null(a$dose)) tagList("Unknown",
+      tags$small(if (target) paste("Live cells /",unit) else allocation_label("ratio")))
+    else if (target) tagList(cell_count(a$dose),paste(" /",unit)) else paste0("1:",a$dose),
+    ml_per_unit=seed_volume(a$ml_per_unit,a$unit),
+    live_cells=tagList(if (is.null(a$live_per_unit)) "Unknown" else tagList(cell_count(a$live_per_unit),paste(" /",a$unit)),
+                       if (target && !is.null(a$live_per_unit)) tags$small("Target")))
+  key <- if (suspension) "live_cells_ml" else "live_cells_cm2"
+  values[[key]] <- tagList(cell_density(density,if (suspension) "mL" else "cm²"),
+                           if (target && !is.null(density)) tags$small("Target"))
   values
 }
 
@@ -263,10 +269,10 @@ branch_history <- function(kind,changes,zone=display_zone()) {
       cell_count_table(measurement$counts,source=TRUE)),
     if (length(allocations)) {
       fields <- lapply(allocations,allocation_values)
-      headers <- names(fields[[1]])
+      headers <- vapply(names(fields[[1]]),allocation_label,"")
       if (length(unique(vapply(allocations,function(a) a$culture_mode %||% "adherent","")))>1L)
-        headers[length(headers)] <- "Live cell density"
-      data_table(c("Destination","Quantity",headers),Map(function(a,values) {
+        headers[names(headers) %in% c("live_cells_ml","live_cells_cm2")] <- "Live cell density"
+      data_table(c("Destination","Quantity",unname(headers)),Map(function(a,values) {
         cells <- c(list(tagList(a$label,tags$small(destination_conditions(a)),
                         if (separate) continued_treatments_ui(starts,a$end_treatment_ids)),
                         paste(a$quantity,"×",a$vessel)),unname(values))

@@ -11,9 +11,10 @@ test_mcp_edits <- function() {
   edit <- function(e,field,...) preview("correct",group_id=e$entity_id,event_id=e$event_id,field=field,...)
   group <- function(e) group_snapshot(db,e$entity_id)
   detail <- function(e) read_detail(db,e$event_id)
-  reject <- function(expr) {
+  reject <- function(expr,code=c("VALIDATION_ERROR","CONFLICT")) {
     err <- tryCatch(force(expr),cultr_error=identity)
-    stopifnot(inherits(err,"cultr_error"),err$code %in% c("VALIDATION_ERROR","CONFLICT"))
+    stopifnot(inherits(err,"cultr_error"),err$code %in% code)
+    err$message
   }
   day <- "2026-04-01"
   line <- save("register_cell_line",name="One")$entity_id
@@ -85,7 +86,55 @@ test_mcp_edits <- function() {
   save("thaw",stock_id=detail(branch)$stock_id,occurred_at=day,label="E",vessel_id=vessel,quantity=1L,vials=1L)
   reject(edit(branch,"freeze",clear_value=TRUE))
   stopifnot(group(root)$quantity==3L)
+
+  # Only the schedule changes between preview and save, including an edit
+  # that restores the same text but advances the item revision.
+  plan <- new_plan(db,"Work")
+  add <- function(id) plan_insert(db,list(plan_id=plan,group_id=id,kind="observe",day=day))
+  partial <- save("end",group_id=root$entity_id,occurred_at=day,quantity=1L)
+  close_all <- function(event) edit(event,"quantity",replacement_quantity=3L)
+  stale <- close_all(partial)
+  id <- add(root$entity_id)
+  reject(commit(stale),"CONFLICT")
+  p <- close_all(partial)
+  pending <- p$changes$pending_items
+  stopifnot(length(pending)==1L,identical(pending[[1]]$id,id),pending[[1]]$revision==1L,
+            any(grepl("need review",unlist(p$warnings))),!plan_item(db,id)$needs_review)
+  plan_change(db,id,1L,list(notes="Edited"),"Edited")
+  plan_change(db,id,2L,list(notes=NULL),"Edited")
+  reject(commit(p),"CONFLICT")
+  stopifnot(group(root)$quantity==2L,!plan_item(db,id)$needs_review)
+  p <- close_all(partial)
+  unrelated <- add(external$entity_id)
+  saved <- commit(p)
+  stopifnot(group(root)$status=="ended",plan_item(db,id)$needs_review==1L,
+            !plan_item(db,unrelated)$needs_review,is.null(detail(saved)$changes$pending_items))
+
+  # The same 100-item limit covers single-field and destination edits,
+  # including canceled assignments on a withdrawn destination.
+  owner <- save("register_group",cell_line_id=line,vessel_id=vessel,label="Source",quantity=6L)
+  split <- save("split_group",group_id=owner$entity_id,occurred_at=day,
+    outputs=lapply(c("Left","Middle","Right"),function(label) list(label=label,quantity=1L)))
+  partial <- save("end",group_id=owner$entity_id,occurred_at=day,quantity=1L)
+  left <- split$children[[1]]$group_id
+  replace_branch <- function() edit(split,"destinations",destination_changes=list(
+    list(group_id=left,remove=TRUE),list(group_id=split$children[[2]]$group_id,quantity=4L)))
+  ids <- write_transaction(db,replicate(100,add(owner$entity_id)))
+  stopifnot(length(close_all(partial)$changes$pending_items)==100L)
+  stale <- replace_branch()
+  canceled <- add(left)
+  plan_write(db,list(op="cancel",id=canceled,revision=1L))
+  reject(commit(stale),"CONFLICT")
+  stopifnot(grepl("101 items",reject(replace_branch())),plan_item(db,canceled)$group_id==left)
+  extra <- add(owner$entity_id)
+  stopifnot(grepl("101 items",reject(close_all(partial))))
+  for (i in c(extra,ids[1])) plan_write(db,list(op="cancel",id=i,revision=1L))
+  p <- replace_branch()
+  stopifnot(length(p$changes$pending_items)==99L,identical(p$changes$canceled_items,list(plan_item(db,canceled))),
+            any(grepl("unassigned",unlist(p$warnings))))
+  commit(p)
+  stopifnot(is.null(plan_item(db,canceled)$group_id),plan_item(db,ids[2])$needs_review==1L)
 }
 
 test_mcp_edits()
-cat("PASS: MCP group properties, measurements and combined stock edits.\n")
+cat("PASS: MCP group properties, measurements, stock edits and schedule impacts.\n")

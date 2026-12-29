@@ -846,13 +846,15 @@ draft_operation <- function(db, op, scheduled=NULL, schedule=NULL) {
   plan <- plan_operation(db, op, id, schedule$item_id %||% scheduled)
   payload <- plan$operation
   hash <- draft_hash(plan)
-  if (!is.null(schedule) && (length(schedule) || length(plan_link_scope(plan)$affected)) &&
-      !op$kind %in% c("correct","void")) {
+  if (!is.null(schedule) && op$kind %in% c("correct","void")) {
+    if (length(schedule)) invalid("schedule","Schedule choices are unavailable for this operation.")
+    plan$warnings <- c(plan$warnings,review_edit_schedule(plan$changes))
+  } else if (!is.null(schedule) && (length(schedule) || length(plan_link_scope(plan)$affected))) {
     review <- mcp_record_schedule(db,plan,schedule)
     payload <- list(kind="scheduled_record",operation=payload,schedule=schedule)
     hash <- schedule_hash(hash,review)
     plan$schedule <- review$items
-  } else if (length(schedule)) invalid("schedule","Schedule choices are unavailable for this operation.")
+  }
   draft <- store_draft(db,id,payload,hash,plan$expected_revision,plan$versions)
   plan$versions <- NULL
   plan$edit <- NULL

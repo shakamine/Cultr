@@ -124,6 +124,11 @@ test_plan_links <- function() {
   reject(plan_link_inputs(opts,choices),"copy Medium change.*G01.*at least two destinations")
   choices[[paste0("plan_route_",copy,"_targets")]] <- c("1","2")
   stopifnot(length(opts$affected)==6L,grepl("Move to G04",as.character(plan_link_controls(opts))))
+  previous <- remember_plan_choices(opts,choices,1:2)
+  restored <- as.character(plan_link_controls(opts,previous=previous,rows=1:2))
+  stopifnot(grepl('value="move_2" selected',restored,fixed=TRUE),
+            grepl('value="copy" selected',restored,fixed=TRUE),
+            length(regmatches(restored,gregexpr('checked="checked"| checked[ >]',restored))[[1]])==2L)
   pick <- plan_link_inputs(opts,choices)
   stopifnot(length(pick$routes)==5L,item(move)$group_id==source,item(later)$needs_review==0L)
   plan_change(db,cancel,1L,list(notes="Revised in another tab"),"Edited")
@@ -211,6 +216,16 @@ test_plan_links <- function() {
   input[[control]] <- "3"
   reject(plan_link_inputs(opts,input))
   input[[control]] <- "2"
+  previous <- remember_plan_choices(opts,input,1:2)
+  assigned <- function(current,rows=1:2)
+    grepl('value="2" selected',as.character(plan_link_controls(current,previous=previous,rows=rows)),fixed=TRUE)
+  # A new row with the same name and position is still a different destination.
+  stopifnot(assigned(preview()),!assigned(preview(),c(1L,3L)))
+  # A separate group's new start and follow-up do not change this choice.
+  unrelated <- list(planned_key="draft:separate",planned_label="Separate child")
+  plan_write(db,list(op="save",mode="new",rows=list(
+    list(kind="passage",group_id=g5,destinations=list(unrelated)),c(list(kind="feed"),unrelated))))
+  stopifnot(assigned(preview()))
   pick <- plan_link_inputs(opts,input)
   input$plan_link <- "none"
   stopifnot(is.null(plan_link_inputs(opts,input)$link),pick$link$assignments[[proposed]]$target==2L)
@@ -220,6 +235,7 @@ test_plan_links <- function() {
   count <- nrecords()
   reject(commit(d,wrong))
   plan_change(db,ids[2],item(ids[2])$revision,list(notes="Other tab"),"Edited")
+  stopifnot(!assigned(preview()))
   reject(commit(d,pick))
   pick <- plan_link_inputs(preview(),input)
   extra <- plan_write(db,list(op="save",mode="new",rows=list(list(kind="feed",planned_id=proposed))))$ids[[1]]

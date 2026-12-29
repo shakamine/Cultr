@@ -1282,6 +1282,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   prepare_record <- function(preview) {
     require_current_session(session)
     f <- req(form())
+    plan_controls <- function(links) plan_link_controls(links,previous=f$previous_plans,rows=dest_ids())
     return_to <- if (preview) "preview" else "save_record"
     preview <- preview || length(f$assisted)>0L
     req(is.null(pending()))
@@ -1289,6 +1290,7 @@ mount_workspace <- function(input, output, session, db, zone) {
       if (!is.null(f$target)) {
         values <- record_edit_values(f,input,zone,dest_ids(),pool_ids())
         result <- review_edit(db,f,values)
+        values$canceled_items <- result$canceled_items
         omission <- edit_omission(values,result$fields)
         pending(list(edit=values,links=result$links,return_to=return_to))
         if (!preview && !result$required && is.null(omission)) return(commit_record())
@@ -1296,7 +1298,7 @@ mount_workspace <- function(input, output, session, db, zone) {
                            if (!is.null(result$shortfall)) p(class="record-warning",role="alert",result$shortfall),
                            review_context(f$target$occurred_at,values$editor,zone,f$target$display_kind),
                            review_edit_ui(result,zone,f),
-                           plan_link_controls(result$links),omission=omission))
+                           plan_controls(result$links),omission=omission))
       }
       op <- form_operation(f,input,zone,dest_ids(),pool_ids())
       if (f$kind=="correct" && (require_group(db,f$group$id)$revision != f$group$revision ||
@@ -1321,18 +1323,25 @@ mount_workspace <- function(input, output, session, db, zone) {
         if (is.null(links) && is.null(omission)) return(commit_record())
         return(show_review(paste("Confirm ·",action),
           if (!is.null(draft$observation)) review_observation(draft$observation,draft$changes$quantity_before),
-          plan_link_controls(links),omission=omission))
+          plan_controls(links),omission=omission))
       }
       show_review(paste(c("Preview",action,if (f$kind=="note") f$group$label),collapse=" · "),
         lapply(draft$warnings,function(w) p(class="record-warning",role="alert",w)),
         record_review_ui(f,draft,zone,all_masters()),
-        plan_link_controls(links),omission=omission)
+        plan_controls(links),omission=omission)
     },cultr_error=record_error)
   }
   observeEvent(input$preview,prepare_record(TRUE))
   observeEvent(input$save_record,record_request(prepare_record(FALSE)))
   resume_editing <- function() {
-    target <- pending()$return_to
+    draft <- pending()
+    target <- draft$return_to
+    # Void has no routing controls. Returning from it leaves the edit choices intact.
+    if (is.null(draft$void) && (!is.null(draft$links) || !is.null(form()$previous_plans))) {
+      f <- form()
+      f$previous_plans <- remember_plan_choices(draft$links,input,dest_ids())
+      form(f)
+    }
     pending(NULL)
     removeUI(selector="#record-review", immediate=TRUE)
     session$sendCustomMessage("cultr-focus",target)

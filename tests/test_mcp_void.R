@@ -105,9 +105,15 @@ test_mcp_void <- function() {
   stale <- void(target)
   plan_write(db,list(op="link",id=item_id,revision=item()$revision,event_id=target$event_id))
   reject(commit(stale),"CONFLICT")
+  stale <- void(target)
+  canceled <- plan_insert(db,list(plan_id=item()$plan_id,kind="observe",group_id=target$entity_id,day=day))
+  plan_write(db,list(op="cancel",id=canceled,revision=1L))
+  reject(commit(stale),"CONFLICT")
   d <- void(target)
   linked <- item()
   stopifnot(identical(d$changes$linked,linked),d$changes$unassigned,
+            identical(d$changes$canceled_items,list(plan_item(db,canceled))),
+            any(grepl("review if restored",unlist(d$warnings))),
             identical(d$changes$removed_groups,list(target$entity_id)),linked$status=="completed")
   version <- change_version(db)
   key <- new_id(db)
@@ -123,10 +129,24 @@ test_mcp_void <- function() {
   result <- commit(d,key)
   retired <- Filter(function(e) e$id==target$event_id,orphaned_voids(db))[[1]]
   stopifnot(result$reopened_plan_item_id==item_id,identical(result$removed_groups,list(target$entity_id)),
+            is.null(plan_item(db,canceled)$group_id),plan_item(db,canceled)$status=="canceled",
             identical(retired$voided$channel,"mcp"),is.null(retired$voided$editor),!present(target),
             item()$status=="pending",is.null(item()$group_id),item()$needs_review==1L,
             identical(commit(d,key),result),call("get_operation_result",request_id=key)$result$event_id==target$event_id,
             change_version(db)==version+1L,!nrow(query(db,"PRAGMA foreign_key_check")))
+
+  # The linked item reopens in addition to the canceled items losing their assignments.
+  target <- register("Limit")
+  plan_write(db,list(op="link",id=item_id,revision=item()$revision,event_id=target$event_id))
+  plan <- item()$plan_id
+  write_transaction(db,{
+    for (i in seq_len(100L)) {
+      id <- plan_insert(db,list(plan_id=plan,kind="observe",group_id=target$entity_id))
+      plan_change(db,id,1L,list(status="canceled"),"Canceled")
+    }
+  })
+  stopifnot(grepl("101 items",reject(void(target))),present(target),item()$status=="completed",
+            plan_item(db,id)$group_id==target$entity_id)
   cat("PASS: MCP Void ownership, preview, conflicts, audit, plan reopening, rollback and retry.\n")
 }
 test_mcp_void()

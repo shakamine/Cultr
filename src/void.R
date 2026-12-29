@@ -54,20 +54,21 @@ remove_destination <- function(db,group_id,event_id) {
   execute(db,"DELETE FROM allocations WHERE child_id=? AND event_id=?",group_id,event_id)
   execute(db,"DELETE FROM group_relations WHERE child_id=? AND event_id=?",group_id,event_id)
   withdraw_group(db,group)
-  group
 }
 
+# Return the original assignments for both Void and destination edit previews.
 withdraw_group <- function(db,group) {
   # Keep canceled items and the original assignment in plan history. A later
   # restore starts unassigned, even if the label is used by a different group.
-  canceled <- records(query(db,"SELECT id,revision FROM plan_items WHERE group_id=? AND status='canceled'",group$id))
-  for (i in canceled) plan_change(db,i$id,i$revision,list(group_id=NULL,needs_review=1L),"Destination removed")
+  canceled <- plan_records(query(db,paste(plan_select,"WHERE i.group_id=? AND i.status='canceled' ORDER BY i.rowid"),group$id))
+  for (i in canceled) plan_change(db,i$id,i$revision,list(group_id=NULL,needs_review=1L),"Destination removed",before=i)
   execute(db,"DELETE FROM draft_versions WHERE group_id=?",group$id)
   execute(db,"DELETE FROM correction_groups WHERE group_id=?",group$id)
   execute(db,"DELETE FROM group_passages WHERE group_id=?",group$id)
   execute(db,"DELETE FROM culture_groups WHERE id=?",group$id)
   execute(db,"DELETE FROM episodes WHERE id=? AND NOT EXISTS
     (SELECT 1 FROM culture_groups WHERE episode_id=episodes.id)",group$episode_id)
+  canceled
 }
 
 read_history_record <- function(db,id) {
@@ -187,7 +188,7 @@ apply_void <- function(db,context) {
   kind <- record$kind
   gid <- record$group_id
   detail <- record$details
-  impacts <- later <- list()
+  impacts <- later <- canceled <- list()
   impact <- function(g,metric,old,new) {
     impacts[[length(impacts)+1L]] <<- list(group_id=g$id,label=g$label,metric=metric,previous=old,replacement=new)
   }
@@ -222,7 +223,7 @@ apply_void <- function(db,context) {
   # Release reused labels before restoring quantities on the source groups.
   for (group in context$groups) {
     impact(group,"Group removed",group$quantity,0L)
-    withdraw_group(db,group)
+    canceled <- c(canceled,withdraw_group(db,group))
   }
   # Reopening must check the restored name. A later Passage may still
   # have an active successor under the name we are undoing.
@@ -264,6 +265,7 @@ apply_void <- function(db,context) {
   changed <- setdiff(affected,context$removed_groups)
   if (length(changed)) execute(db,"UPDATE culture_groups SET revision=revision+1 WHERE id=?",changed)
   c(context[c("record","linked","unassigned","version")],
+    if (length(canceled)) list(canceled_items=canceled),
     list(affected=as.list(affected),removed_groups=as.list(context$removed_groups),
          impact=impacts,later=unname(later),changes=changes))
 }

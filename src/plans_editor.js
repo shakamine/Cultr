@@ -242,6 +242,8 @@
       return !hasFollowUp(r,outputs.map(t=>t.reference()));
     }
     function hasFollowUp(r,refs) {
+      // A saved output can have another start. Check the final edit in syncGroups.
+      if (editing) refs=refs.filter(ref=>!ref.startsWith('planned:'));
       const linked=draft.find(row=>row!==r && !isStart(row.kind.value) && refs.includes(row.target.reference()));
       if (!linked) return false;
       warn('Remove or reassign '+data.kinds[linked.kind.value]+' for '+
@@ -362,12 +364,16 @@
         }
         return byId(ref)?.culture_mode || 'adherent';
       }
+      // A follow-up can be selected after its destination was removed.
+      const savedStarts=editing && api.firstStarts(data.items,groupKey);
       for (const r of draft) {
         const seen=new Map();
         r.sourceMode=sourceMode(r.target.reference());
         for (const [index,t] of targets(r).entries()) {
           if (t.group.disabled) continue;
           const ref=t.reference();
+          if (editing && !t.destination && savedStarts.has(ref) && !conditions.has(ref))
+            t.group.setCustomValidity(t.group.selectedOptions[0].textContent+' has no remaining start. Keep a start or choose another group.');
           if (seen.has(ref)) {
             const other=seen.get(ref) ? 'destination '+seen.get(ref) : 'the source';
             t.group.setCustomValidity('Destination '+index+' uses the same group as '+other+'. Choose a different planned group.');

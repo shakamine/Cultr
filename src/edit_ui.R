@@ -258,9 +258,16 @@ edit_diff <- function(fields,zone,f=NULL) {
     if (length(simple)) tags$tbody(simple),sections))
 }
 
+review_canceled_items <- function(items) {
+  if (!length(items)) return(NULL)
+  tagList(p(class="record-warning",canceled_item_warning),
+          tags$ul(lapply(plan_link_labels(items),tags$li)))
+}
+
 review_edit_ui <- function(result,zone,f=NULL) {
   warnings <- lapply(result$warnings,function(w) p(class="record-warning",role="alert",w))
-  tagList(warnings,if (length(result$fields)) edit_diff(result$fields,zone,f),review_impact(result$impact,zone))
+  tagList(warnings,if (length(result$fields)) edit_diff(result$fields,zone,f),review_impact(result$impact,zone),
+          review_canceled_items(result$canceled_items))
 }
 
 preview_edit_void <- function(db,f) {
@@ -291,6 +298,7 @@ void_dialog <- function(preview,zone) {
       lapply(preview$later,function(e) p(paste(e$label,history_kind(e$display_kind %||% e$kind),local_time(e$occurred_at,zone),sep=" · ")))),
     if (!is.null(preview$linked)) p(plan_link_label(preview$linked)," · Completed → Pending",
                                     if (isTRUE(preview$unassigned)) " · Unassigned"),
+    review_canceled_items(preview$canceled_items),
     p(class="record-warning","This cannot be undone. The saved record will remain in change history.",
       "Any unsaved edits will be discarded."),
     field_grid(operator_input("Edited by","void_editor"),textInput("void_reason","Reason (optional)")),

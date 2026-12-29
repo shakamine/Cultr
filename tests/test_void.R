@@ -126,6 +126,11 @@ test_void <- function() {
   stopifnot(grepl('aria-disabled="true"',blocked),grepl("pending plan item Medium change",blocked),
             grepl(substr(task,1,8),blocked))
   plan_write(db,list(op="cancel",id=task,revision=item(task)$revision))
+  reject(commit_void(db,earlier),"changed")
+  preview <- preview_void(db,split$event_id)
+  warning <- as.character(review_canceled_items(preview$canceled_items))
+  stopifnot(identical(preview$canceled_items,list(item(task))),grepl("Medium change",warning),
+            grepl("unassigned",warning),grepl("review if restored",warning))
   stopifnot(!grepl("aria-disabled",button(split$event_id)),item(task)$status=="canceled",!missing_group(child))
   timed <- "2026-01-05T15:35:00Z"
   dependent <- save("note",group_id=child,occurred_at=timed,note="Check")

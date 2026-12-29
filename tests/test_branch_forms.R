@@ -7,6 +7,28 @@ test_branch_forms <- function() {
     seed_volume(0.000099,"plate")=="<0.1 μL / plate",seed_volume(0.0001,"plate")=="0.1 μL / plate",
     seed_volume(0.12346,"dish")=="123.5 μL / dish",seed_volume(0.9999,"dish")=="999.9 μL / dish",
     seed_volume(1,"flask")=="1 mL / flask",seed_volume(1.27,"flask")=="1.3 mL / flask")
+
+  # Preview shows each target once. History keeps the requested dose and calculated columns.
+  allocation <- function(mode,...) list(mode=mode,label="Example",unit="dish",vessel="Dish",quantity=1L,...)
+  ratio <- allocation("ratio",dose=2,ml_per_unit=0.5)
+  missing <- allocation("live_cells")
+  area <- allocation("live_cells_cm2",dose=10,live_per_cm2=10,live_per_unit=100)
+  suspension <- allocation("live_cells_ml",culture_mode="suspension",dose=20,volume_per_vessel_ml=5,live_per_unit=100)
+  labels <- function(ui,selector) vapply(htmltools::tagQuery(div(ui))$find(selector)$selectedTags(),
+    function(tag) tag$children[[1]],"",USE.NAMES=FALSE)
+  card <- function(a) review_destination(a,3L,list(),"adherent")
+  headings <- function(...) labels(branch_history("passage",list(allocations=list(...)),"UTC"),"th")
+  stopifnot(identical(names(allocation_values(area)),c("dose","ml_per_unit","live_cells","live_cells_cm2")),
+    identical(labels(card(ratio),"dt"),c("Split ratio","Volume to seed","Live cells","Live cells/cm²")),
+    identical(labels(card(ratio),".flow-summary dd"),c("1:2","500 μL / dish")),
+    identical(labels(card(missing),"dt"),c("Live cells","Live cells/cm²")),
+    identical(labels(card(missing),".flow-summary dd"),"Unknown"),
+    identical(labels(card(area),"dt"),c("Live cells/cm²","Live cells")),
+    identical(labels(card(suspension),"dt"),c("Live cells/mL","Live cells")),
+    identical(tail(headings(area),1),"Live cells/cm²"),identical(tail(headings(suspension),1),"Live cells/mL"),
+    identical(headings(area,suspension),c("Destination","Quantity","Requested dose","Volume to seed",
+      "Live cells","Live cell density")))
+
   db <- open_database(":memory:")
   on.exit(DBI::dbDisconnect(db))
   call <- function(tool,...) dispatch_tool(db,tool,object(...),list(channel="shiny",client="Branch fixture"))

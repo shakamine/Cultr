@@ -24,7 +24,10 @@ catalog$preview_plan_changes <- define_tool("preview_plan_changes",paste(
   "Preview up to 100 schedule items together. Use search_records domain plans for saved IDs.",
   "Create in a new plan (shared plan_key, optional plan_name) or append by plan_id.",
   "Reference a new destination by planned_key, a saved proposal by planned_id, or a culture by group_id.",
-  "days and group_ids expand as all combinations. Edit by item_id or item_ids. Omitted fields stay unchanged.",
+  "days and group_ids expand as all combinations. Edit by item_id or item_ids.",
+  "Edits keep omitted fields with these exceptions. Changing kind clears the old title and amounts.",
+  "Clearing day also clears time. Choosing a group replaces the previous assignment.",
+  "Output amounts follow their destination IDs. Removing destinations clears their output amounts.",
   'To replace all quantities, include clear=["amounts"] and the complete new amounts object.',
   "postpone shifts pending work from item_id by positive offset_days. Whole-plan cancel, restore and duplicate",
   "select pending, canceled and noncanceled items respectively. link uses item_id and an unclaimed event_id.",
@@ -269,8 +272,7 @@ plan_action_apply <- function(db,x,ids,zone,reason) {
   ids
 }
 
-mcp_check_dependencies <- function(db,before,after,aliases,affected,original_outputs) {
-  issues <- plan_dependency_issues(before,after,original_outputs)
+mcp_check_dependencies <- function(db,issues,aliases,affected) {
   check_plan_count(length(union(affected,issues$id)))
   if (!nrow(issues)) return()
   message <- tryCatch(invalid_plan_dependency(issues[1,]),cultr_error=function(e)e$message)
@@ -288,7 +290,6 @@ run_plan_changes <- function(db,a) {
   zone <- display_zone()
   start <- plan_version(db)
   marks <- plan_new_ids(db)
-  before <- plan_dependencies(db)
   for (x in a$changes) {
     extra <- setdiff(names(x),c("action","suggested",plan_actions[[x$action]]))
     if (length(extra)) invalid("changes",paste("Unexpected field for",x$action,extra[[1]]))
@@ -298,6 +299,8 @@ run_plan_changes <- function(db,a) {
     for (d in x$destinations) check_plan_target(d)
   }
   actions <- vapply(a$changes,`[[`,"","action")
+  before <- plan_dependencies(db)
+  outputs <- if ("edit" %in% actions) plan_edit_outputs(db)
   shifts <- lapply(a$changes,function(x) {
     if (x$action!="postpone") return(NULL)
     if (is.null(x$item_id)) invalid("item_id","Choose the item to postpone.")
@@ -323,11 +326,9 @@ run_plan_changes <- function(db,a) {
   for (shift in shifts) if (!is.null(shift)) shift_plan_items(db,shift,a$reason)
   editing <- selections[actions=="edit"]
   edits <- list()
-  original_outputs <- character()
   proposed_names <- character()
   if (length(editing)) {
     originals <- unname(initial[unlist(editing,use.names=FALSE)])
-    original_outputs <- unlist(lapply(originals,plan_output_ids))
     requests <- a$changes[actions=="edit"]
     edits <- Map(mcp_plan_row,originals,rep(requests,lengths(editing)))
     for (x in requests) if (isTRUE(x$suggested)) {
@@ -367,7 +368,7 @@ run_plan_changes <- function(db,a) {
     ORDER BY h.action='Named destination',h.seq",start)
   if (!nrow(history)) invalid("changes","No schedule changes. Check the selected items and values.")
   history <- history[!duplicated(history$item_id),,drop=FALSE]
-  mcp_check_dependencies(db,before,after,aliases,history$item_id,original_outputs)
+  mcp_check_dependencies(db,plan_dependency_issues(before,after,outputs),aliases,history$item_id)
   effects <- plan_effects(db,history,initial,aliases,suggested,proposed_names)
   warnings <- plan_review_warnings(db,history$item_id,effects,aliases,before,after)
   # Transfers, duplicates and anonymous destinations can create references

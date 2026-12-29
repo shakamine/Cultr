@@ -140,7 +140,11 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await click('action_split_group');
   await click('add_output');
   await preview('dest_1_label','G02');
-  await page.locator('#record-review select[id^=plan_route_]').filter({hasText:/Move to G02/}).selectOption('move_1');
+  const moved = page.locator('#record-review select[id^=plan_route_]').filter({hasText:/Move to G02/});
+  await moved.selectOption('move_1');
+  await click('edit_record');
+  await preview('note','Keep the scheduled observation');
+  assert.equal(await moved.inputValue(),'move_1');
   await commit();
   await page.locator('#details h2').filter({hasText:/^G02$/}).waitFor();
   await page.locator(upcoming).filter({hasText:/Observation/}).waitFor();
@@ -171,11 +175,18 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   await recordNow('.pv-pending .pv-open[title*="Passage"]');
   assert.equal(await page.locator('#dest_1_label').inputValue(),'Planned child');
   assert.equal(await page.locator('#dest_2_label').inputValue(),'Another child');
+  await preview('dest_2_label','Temporary child');
+  const followUp = page.locator('#record-review select[id^=plan_assign_]');
+  await followUp.selectOption('2');
+  await click('edit_record');
   await preview('dest_2_label','Actual child');
   const assign = page.locator('#record-review select[id^=plan_assign_]').filter({hasText:/Assign to Actual child/});
   await assign.waitFor();
   assert.equal(await assign.inputValue(),'none');
   await assign.selectOption('2');
+  await click('edit_record');
+  await preview('note','Remember this assignment');
+  assert.equal(await assign.inputValue(),'2');
   await commit();
   await tap('.saved-notice summary');
   await page.locator('.saved-notice [data-saved-view]').first().click();
@@ -221,6 +232,15 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
   const route = page.locator('#record-review select[id^=plan_route_]');
   assert.equal(await route.inputValue(),'later');
   assert.doesNotMatch(await route.textContent(),/Move to/);
+  // Inspecting Void and returning to the edit keeps the choice for the pending observation.
+  await route.selectOption('cancel');
+  await click('edit_record');
+  await click('pick_void');
+  await page.locator('#confirm_void').waitFor();
+  await click('edit_record');
+  await click('preview');
+  assert.equal(await route.inputValue(),'cancel');
+  await route.selectOption('later');
   await commit();
   await click('tab_plans');
   await page.locator('#plans_view [data-plan-open]').filter({hasText:'G01'}).locator('.pv-review').waitFor();

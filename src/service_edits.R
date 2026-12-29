@@ -51,6 +51,7 @@ plan_record_edit <- function(db,op,group,target,draft_id) {
   changes$added <- review$added
   changes$removed <- review$removed
   changes$pending_items <- review$links$affected
+  changes$canceled_items <- review$canceled_items
   if (length(review$fields)>1L) changes$fields <- review$fields
   warnings <- review$warnings
   if (target$kind=="passage") {
@@ -67,8 +68,19 @@ plan_record_edit <- function(db,op,group,target,draft_id) {
     else if (is.null(op$replacement_freeze$label)) warnings <- c(warnings,list("Missing stock label"))
   }
   if (length(review$removed)) warnings <- c(warnings,list("The listed destinations will be removed."))
-  if (length(changes$pending_items)) warnings <- c(warnings,list("Pending items on ended groups will need review in Plans."))
   list(operation=op,expected_revision=group$revision,changes=changes,warnings=unique(warnings),edit=edit)
+}
+
+canceled_item_warning <- "These items will stay canceled and become unassigned. They will need review if restored."
+
+# A linked Freeze item may also appear among the pending items after replay.
+review_edit_schedule <- function(changes) {
+  items <- c(changes$pending_items,changes$canceled_items)
+  linked <- unlist(lapply(changes$impact,`[[`,"plan_item_id"),use.names=FALSE)
+  ids <- c(changes$linked$id,linked,vapply(items,`[[`,"","id"))
+  check_plan_count(length(unique(ids)))
+  c(if (length(changes$pending_items)) list("Pending items on ended groups will need review in Plans."),
+    if (length(changes$canceled_items)) list(canceled_item_warning))
 }
 
 apply_planned_edit <- function(db,plan,ctx) {

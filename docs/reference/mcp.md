@@ -112,7 +112,9 @@ Each entry in `planned_outputs` has a `planned_id` and a label that may be blank
 {"changes":[{"action":"create","kind":"task","title":"Review plans","days":["2027-01-04","2027-01-07"]}]}
 ```
 
-Edit by `item_id` or `item_ids`. Omitted fields stay unchanged. Use `clear` to remove optional values. To replace all planned quantities in one edit, send `"clear":["amounts"]` together with the complete new `amounts` object. Include any quantities you want to keep when switching entry methods.
+Edit by `item_id` or `item_ids`. Use `clear` to remove optional values. Omitted fields normally keep their values. Changing `kind` clears the previous title and quantities. Clearing the day also clears the time. Removing a destination drops its planned quantities.
+
+To replace all planned quantities in one edit, send `"clear":["amounts"]` together with the complete new `amounts` object. Include any quantities you want to keep when switching entry methods.
 
 A postponement starts at one item and stays within its plan. Include necessary changes in other plans explicitly. Set `suggested: true` on additional proposals. The preview groups identical changes and lists each affected item. Conflicts reject the entire request.
 
@@ -193,6 +195,8 @@ To preview a vessel registration, send the following object.
 ### Correct or void a record
 
 Use the original event's `id` and owning `group_id` from `get_culture_history`. An inherited event can belong to a different group. Preview one correction at a time. Supply the optional editor in `performed_by` and a `reason` if useful. Ask Codex to show the old and new values, affected groups and warnings before committing.
+
+If a correction ends a group, `changes.pending_items` lists the items that will need review in Plans. If a correction or void removes a group, `changes.canceled_items` lists the canceled items that will lose their assignment. They stay canceled until restored. These items count toward the 100-item limit. If the effects change before approval, preview again.
 
 For example, ask “Find the Thaw that started this group. Preview a change to its start date, list all affected groups and wait for my approval.” With the actual IDs, the preview arguments look like this.
 

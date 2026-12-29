@@ -143,6 +143,22 @@ test_plans <- function() {
             dest[[2]]$planned_id==item(check[2])$planned_id,
             identical(dest,log(check[1])[[1]]$after$destinations))
   reject(create(task("Taken",planned_label="New b")))
+
+  # An output with no follow-up yet can get its first one in the same edit
+  # that removes it. Check the final schedule, regardless of row order.
+  pair <- create(list(kind="passage",destinations=list(list(planned_label="Alpha"))),task("Inspect"))
+  outputs <- item(pair[1])$destinations
+  remove <- row(pair[1],destinations=list())
+  follow <- row(pair[2],planned_id=outputs[[1]]$planned_id)
+  reject(write(op="save",mode="edit",rows=list(remove,follow)),"reassign Task for Alpha")
+  reject(write(op="save",mode="edit",rows=list(follow,remove)),"reassign Task for Alpha")
+  stopifnot(identical(item(pair[1])$destinations,outputs),is.null(item(pair[2])$planned_id))
+  create(list(kind="thaw",destinations=outputs))
+  write(op="save",mode="edit",rows=list(remove,follow))
+  stopifnot(item(pair[2])$group_label=="Alpha")
+  write(op="save",mode="edit",rows=list(row(pair[2],planned_id=item(same[1])$planned_id)))
+  stopifnot(item(pair[2])$group_label=="Repeated")
+
   copy <- write(op="save",mode="duplicate",rows=list(row(check[1])))$ids[[1]]
   fresh <- item(copy)$destinations
   stopifnot(all(vapply(fresh,function(d) !nzchar(d$label),TRUE)),

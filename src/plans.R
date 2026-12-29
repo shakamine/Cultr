@@ -622,6 +622,13 @@ plan_dependencies <- function(db,ids=character(),status=NULL) {
     ORDER BY s.day IS NULL,s.day,s.time,s.entry_order",json(as.list(ids)),status)
 }
 
+# A pending start can lose an output and gain its first follow-up in the
+# same edit. Such outputs have no row in plan_dependencies before the edit.
+plan_edit_outputs <- function(db) {
+  query(db,"SELECT DISTINCT d.planned_id FROM plan_destinations d
+    JOIN plan_items i ON i.id=d.item_id WHERE i.status='pending'")$planned_id
+}
+
 # Unknown days do not impose an order. Compare times only when both are known.
 before_plan_start <- function(day,time,start_day,start_time) {
   !is.na(day) & !is.na(start_day) & (day<start_day |
@@ -635,7 +642,6 @@ plan_dependency_issues <- function(before,after,original_outputs=character()) {
   early <- function(x) which(!duplicated(x$id) & before_plan_start(x$day,x$time,x$start_day,x$start_time))
   signatures <- function(x) paste(x$id,x$producer,x$day,x$time,x$start_day,x$start_time)
   newly_early <- setdiff(signatures(after)[early(after)],signatures(before)[early(before)])
-  # The first follow-up may arrive in the same edit that removes its start.
   defined <- c(original_outputs,before$planned_id[!is.na(before$producer)])
   lost <- setdiff(defined,after$planned_id[!is.na(after$producer)])
   # A copy may point to a canceled output even if no pending item used it before.
@@ -645,8 +651,8 @@ plan_dependency_issues <- function(before,after,original_outputs=character()) {
   after[problem,,drop=FALSE]
 }
 
-check_plan_dependencies <- function(before,after) {
-  issues <- plan_dependency_issues(before,after)
+check_plan_dependencies <- function(before,after,original_outputs=character()) {
+  issues <- plan_dependency_issues(before,after,original_outputs)
   if (nrow(issues)) invalid_plan_dependency(issues[1,])
 }
 
@@ -662,8 +668,9 @@ plan_write <- function(db,a,zone=Sys.getenv("CULTR_TZ","America/New_York"))
   write_transaction(db,{
     if (identical(a$op,"batch")) plan_batch(db,a) else {
       before <- plan_dependencies(db)
+      outputs <- if (identical(a$mode,"edit")) plan_edit_outputs(db)
       result <- plan_mutate(db,a,zone)
-      check_plan_dependencies(before,plan_dependencies(db))
+      check_plan_dependencies(before,plan_dependencies(db),outputs)
       result
     }
   })

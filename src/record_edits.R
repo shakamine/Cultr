@@ -300,6 +300,8 @@ commit_edit <- function(db,f,values,ctx,routes=NULL) {
   write_transaction(db,{
     edit_conflict(db,f)
     result <- apply_edit_fields(db,f,values)
+    if (!identical(result$canceled_items,values$canceled_items))
+      cultr_error("CONFLICT","Canceled plan items changed. Preview the edit again.","record")
     save_record_edit(db,f,result,values,ctx,routes)
     execute(db,"UPDATE change_state SET version=version+1 WHERE singleton=1")
     result

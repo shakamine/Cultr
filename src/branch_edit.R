@@ -39,7 +39,7 @@ edit_frozen_destination <- function(db,event,stock_id,stock,source,impact,stock_
                   "Frozen destination removed",before=item)
       # The linked item can belong to any pooled source.
       impact(list(id=item$group_id,label=item$group_label),"Linked Freeze item","Completed","Pending",
-             plan_item_id=item$id)
+             plan_item_id=item$id,plan_item_revision=item$revision)
     }
     impact(source,"Vials remaining",old$remaining_vials,0L)
     execute(db,"DELETE FROM frozen_stocks WHERE id=?",stock_id)
@@ -150,7 +150,8 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   if (length(treatment_groups)) active_before <- branch_treatments(db,treatment_groups)
   # A Split template needs the first original child, which may be removed.
   if (length(additions)) template <- branch_edit_template(db,detail)
-  for (row in removals) remove_destination(db,row$group_id,event)
+  canceled <- list()
+  for (row in removals) canceled <- c(canceled,remove_destination(db,row$group_id,event))
   # Temporarily release names inside this transaction, so a name can move
   # between rows and a formerly exhausted parent can regain its own name.
   for (i in which(changed & !is.na(index)))
@@ -248,6 +249,7 @@ apply_branch_edit <- function(db,f,op,dest_ids) {
   }
   if (length(impacts)) fields[[1]]$impact <- impacts
   list(fields=fields,impact=impacts,removed=removals,added=additions,shortfall=ch$shortfall,
+       canceled_items=if (length(canceled)) canceled,
        measurement=ch$measurement,allocations=ch$allocations,
        warnings=pool_mode_warning(sources),
        group_ids=unique(c(group_ids,ids[edited])))

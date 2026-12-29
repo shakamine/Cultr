@@ -24,10 +24,10 @@ review_card <- function(title,detail=NULL,...) {
     div(class="review-card-head",tags$strong(title),if (!is.null(detail)) tags$span(detail)),...)
 }
 
-review_metrics <- function(values) {
+review_metrics <- function(values,label=identity) {
   values <- Filter(Negate(is.null),values)
   if (length(values)) tags$dl(class="review-metrics",lapply(names(values),function(key)
-    div(tags$dt(key),tags$dd(values[[key]]))))
+    div(tags$dt(label(key)),tags$dd(values[[key]]))))
 }
 
 review_change <- function(label,before,after) {
@@ -139,22 +139,19 @@ review_destination <- function(a,passage,starts,source_mode) {
   # Reuse History's formatting. A target already shown in the summary
   # does not need to appear again as a calculated value.
   fields <- allocation_values(a)
-  label <- switch(a$mode,ratio="Split ratio",live_cells="Live cells",
-                  live_cells_ml="Live cells/mL",live_cells_cm2="Live cells/cm²")
-  headline <- fields[c("Requested dose","Volume to seed")]
-  names(headline)[1] <- label
-  if (is.null(a$dose)) headline[[1]] <- "Unknown"
-  if (is.null(a$ml_per_unit)) headline[["Volume to seed"]] <- NULL
-  extra <- fields[setdiff(names(fields),c("Requested dose","Volume to seed",label))]
+  headline <- list()
+  headline[[a$mode]] <- if (is.null(a$dose)) "Unknown" else fields$dose
+  if (!is.null(a$ml_per_unit)) headline$ml_per_unit <- fields$ml_per_unit
+  extra <- fields[setdiff(names(fields),c("dose","ml_per_unit",a$mode))]
   show_mode <- identical(a$culture_mode,"suspension") || !identical(a$culture_mode,source_mode)
   treatment <- destination_treatment(a)
   review_node(tagList(
     review_heading(a$label,passage,review_vessels(a$quantity,a$unit,a$vessel)),
-    review_metrics(headline),
+    review_metrics(headline,allocation_label),
     if (show_mode) tags$small(culture_description(a)),
     continued_treatments_ui(starts,a$end_treatment_ids),
     if (!is.null(treatment)) p(treatment)),
-    tagList(review_metrics(extra),if (!show_mode) tags$small(culture_description(a)),review_conditions(a)))
+    tagList(review_metrics(extra,allocation_label),if (!show_mode) tags$small(culture_description(a)),review_conditions(a)))
 }
 
 review_branch <- function(op,ch,group,zone=display_zone()) {

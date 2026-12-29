@@ -150,6 +150,8 @@ apply_lifecycle <- function(db, plan, ctx, now) {
             if (kind == "harvest_cells") "cells" else "supernatant", op$quantity, op$volume_ml)
   }
   if (kind == "correct") {
+    # Keep the schedule snapshot in the preview and the plan history separate.
+    changes$pending_items <- NULL
     apply_correction(db, changes, group_id)
     for (impact in changes$impact)
       execute(db,"INSERT OR IGNORE INTO correction_groups VALUES (?,?)",event,impact$group_id)
