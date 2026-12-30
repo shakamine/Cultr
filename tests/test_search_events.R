@@ -66,7 +66,9 @@ test_search_events <- function() {
   stopifnot(!anyDuplicated(all$id),!"correct" %in% all$kind,!gone$event_id %in% all$id,
     !withdrawn$event_id %in% all$id,is.na(row(feed)$note),
     !any(grepl("json|operation|client",names(all))),!any(all$note=="Old",na.rm=TRUE),
-    row(reading)$day=="2026-03-31",row(reading)$confluence_pct==0,row(reading)$note=="Current",
+    row(reading)$day=="2026-03-31",row(reading)$lab_time=="2026-03-31 23:59",
+    row(reading)$culture_day==44L,row(feed)$lab_time==day,is.na(row(feed)$culture_day),
+    row(reading)$confluence_pct==0,row(reading)$note=="Current",
     row(reading)$performed_by=="Reader",row(reading)$original_label=="Parent",
     row(feed)$day==day,is.na(row(feed)$confluence_pct),row(feed)$washed,row(feed)$medium=="Fresh",
     row(start)$ongoing,row(start)$treatment=="Revised",row(finish)$kind=="end_treatment",
@@ -74,9 +76,17 @@ test_search_events <- function() {
   stopifnot(identical(events(parents[2])$id,c(pool$event_id,split$event_id)),
     identical(events(ids(pool)[2])$id,pool$event_id),row(pool)$group_id==parents[1],
     is.na(row(pool)$viability_pct),row(pool)$stock_id==pool$stock_id,
+    row(pool)$pooled,is.na(row(pool)$vessels_before),row(pool)$vessels_harvested==2L,
+    row(pool)$source_live_cells==160,row(pool)$source_vessel=="Fixture",
+    row(pool)$destination_labels=="A, B",is.na(row(feed)$pooled),is.na(row(feed)$vessels_before),
     row(pool)$note=="Pooled",row(pool)$treatment=="A = Condition",
     identical(row(pool)$linked_group_ids,paste(c(parents[2],ids(pool)),collapse=", ")),
     grepl("Right",row(pool)$linked_labels),!thaw$event_id %in% events(parents[1])$id)
+
+  # A source vessel is searchable even if it is absent from the projected fields.
+  by_vessel <- dispatch_read_tool(db,"search_records",object(domain="events",kind="passage",
+    search="IxTuR",fields=list("id")))
+  stopifnot(by_vessel$total_records==1L,identical(by_vessel$records[[1]]$id,pool$event_id))
 
   # The model sees one measured pool before allocation, even from a single destination.
   review <- ai_tool_result(db,"get_review_snapshot",list(group_ids=list(ids(pool)[1])))

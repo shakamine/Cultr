@@ -345,6 +345,7 @@ Prioritize reproducible problems with saving, reopening or restoring records ove
 | M41 | Record entry | 6.11.0-dev brings [scheduled dates](../../tests/plan_today.mjs) next to Date, shares one date across [Passage steps](../../tests/form_layout.mjs), groups [batch tabs by lineage](../../tests/inventory_lineage.mjs), supports [keyboard entry](../../tests/suspension_entry.mjs) and shortens edit headings. |
 | M42 | [Find and reuse past records](#m42--find-and-reuse-past-records) | 6.12.0-dev adds culture days, previous-generation summaries, History from the Compare legend and a date preview for Reuse in Plans. |
 | M43 | [Connect Plans with actual records](#m43--connect-plans-with-actual-records) | 6.13.0-dev adds date-based suggestions, batch link review, earlier work in Today and links from saved records. |
+| M23-3 | [Improve Ask Cultr and MCP searches](#m23-3--improve-prompts-and-mcp-tools-from-observed-failures) | 6.14.0-dev adds compact historical lookups, lab calendar ranges and follow-up context. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 
@@ -433,7 +434,9 @@ Check [multiple destinations and retained labels](../../tests/form_layout.mjs), 
 
 ### M23-3 · Improve prompts and MCP tools from observed failures
 
-**On hold until more real usage data is available.** Resume when recurring mistakes can be identified. Reproduce them with synthetic examples, then adjust the system prompt or shared read tools and add regression tests. Keep private logs out of the repository.
+6.14.0-dev covers recurring lookup mistakes with [synthetic history search tests](../../tests/test_ai_history_search.R). Ask Cultr and MCP share the same fields for dates, observed values, Passage quantities and related records. Ask Cultr supplies calendar ranges, distinguishes History links from the groups discussed and fits whole rows into the existing result limits. Optional server logs record search rounds, sizes and errors.
+
+When checking future changes, compare the answers and search attempts on the same fictional records. Include missing values, reused labels, corrections, split groups and differences between plans and actual work. Keep private logs out of the repository.
 
 ### M34 · Future AI-assisted recording
 

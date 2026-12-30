@@ -999,6 +999,8 @@ dispatch_read_tool <- function(db, name, args=object()) {
   result <- switch(name,
     list_cultures = {
       result <- list_cultures(db,a)
+      if (!length(result$cultures) && !is.null(a$cell_line))
+        result$lookup_hint <- cell_line_hint(db,a$cell_line)
       if (length(a$fields)) result$cultures <- lapply(result$cultures,`[`,unique(unlist(a$fields)))
       result
     },

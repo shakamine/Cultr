@@ -64,6 +64,8 @@ def main():
                 assert switch["from"] == "busy" and switch["to"] == "good" and "rate limit" in switch["reason"]
                 search, = latest["searches"]
                 assert search["model"] == "good" and search["tool"] == "list_cultures" and search["count"] == 1
+                assert latest["cultr_version"] and search["round"] == 1
+                assert search["chars"] > 0 and search["remaining_chars"] == 24000 - search["chars"]
                 assert "fields" in search["arguments"] and "content" not in search
                 help_entry = next(e for e in entries if e["question"] == "How do I rename a group?")
                 lookup, = help_entry["searches"]

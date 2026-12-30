@@ -149,7 +149,9 @@ CULTR_AI_LOG_DAYS=30
 
 Use an existing writable directory and a positive whole number of days. The default is 30 days, including today in UTC. While enabled, the server checks for expired files at startup and every 24 hours. Unset `CULTR_AI_LOG_DIR` and restart to stop logging and cleanup. Existing files remain on disk.
 
-Each `cultr-ask-YYYY-MM-DD.jsonl` file contains one UTF-8 JSON object per exchange. Entries include timestamps, a chat ID when available, the question, the displayed answer, status and the last model used. Each search records the model that requested it, tool name, arguments, result count and any error. If a temporary failure triggers a fallback, `switches` records both model IDs and a short reason. Subsequent requests during the fallback interval do not repeat that failure.
+Each `cultr-ask-YYYY-MM-DD.jsonl` file contains one UTF-8 JSON object per exchange. Entries include the Cultr version, timestamps, a chat ID when available, the question, the displayed answer, status and the last model used. Each search records its model, round, tool name, arguments, result count and any error. Search diagnostics include the response length in characters, the remaining character budget after the round, whether the page was shortened and any continuation offset.
+
+If a temporary failure triggers a fallback, `switches` records both model IDs and a short reason. Subsequent requests during the fallback interval do not repeat that failure.
 
 The exchange's `elapsed_ms` matches the processing time shown in chat before rounding. Each entry in `requests` identifies the model and requested `effort` (`default` if omitted). Completed calls include `elapsed_ms` and any available `usage` counts in tokens. The provider may report prompt, completion and total counts, plus cached prompt tokens and reasoning tokens. These breakdowns are already included in the corresponding counts. Missing values are unknown. An interrupted request can lack timing or usage.
 

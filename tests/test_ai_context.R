@@ -14,7 +14,28 @@ test_ai_context <- function() {
   roles <- function(messages) vapply(messages,`[[`,"","role")
 
   messages <- ask(list(turn))
+  prior <- decode(messages[[2]]$content)
+  stopifnot(identical(prior$reference_group_ids,list(h11,h13)),
+            isTRUE(decode(ask(list(c(turn,list(partial=TRUE))))[[2]]$content)$partial))
+  # A Passage search may only link the source, even when the answer names
+  # two destinations. The source must not be passed as the answer's subject.
+  passage <- turn
+  passage$answer <- "H12 and H14."
+  passage$references <- ai_answer_references(turn$references[1],passage$answer)
+  follow <- ask(list(passage),"When were both last observed?")
+  previous <- decode(follow[[2]]$content)
+  stopifnot(identical(previous$reference_group_ids,list(h11)),is.null(previous$answer_group_ids),
+            identical(follow[[3]]$content,passage$answer),latest(follow)$page$group_id==h13)
+  direct <- turn
+  direct$references <- ai_answer_references(turn$references,direct$answer)
+  previous <- decode(ask(list(direct),"When was it last observed?")[[2]]$content)
+  stopifnot(identical(previous$reference_group_ids,list(h13)),previous$page$group_id==h11)
   user <- latest(messages)
+  stopifnot(identical(user$calendar_ranges$this_week,list("2026-03-29","2026-04-04")),
+            identical(ai_calendar_ranges("2026-12-29"),list(
+              this_week=list("2026-12-27","2027-01-02"),previous_week=list("2026-12-20","2026-12-26"),
+              last_7_days=list("2026-12-23","2026-12-29"))),
+            ai_calendar_ranges("2026-03-08")$this_week[[1]]=="2026-03-08")
   stopifnot(identical(roles(messages),c("system","user","assistant","user")),
     decode(messages[[2]]$content)$page$group_id==h11,messages[[3]]$content==turn$answer,
     identical(user$page,list(name="history",group_id=h13)),

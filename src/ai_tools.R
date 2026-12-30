@@ -54,8 +54,10 @@ ai_tools <- function() {
 ai_group_references <- function(result,name,domain) {
   groups <- function(rows,id="id",label="label") {
     lapply(rows,function(row) {
-      if (scalar_text(row[[id]]) && scalar_text(row[[label]]))
-        list(group_id=row[[id]],label=row[[label]])
+      value <- row[[label]]
+      if (is.null(value) && identical(domain,"events")) value <- row[["group_label"]]
+      if (scalar_text(row[[id]]) && scalar_text(value))
+        list(group_id=row[[id]],label=value)
     })
   }
   refs <- switch(name,
@@ -72,14 +74,71 @@ ai_group_references <- function(result,name,domain) {
   unname(refs[!duplicated(ai_values(refs,"group_id"))])
 }
 
+# Find the largest whole page that fits, including its continuation. Work
+# from the same read so the order and snapshot cannot change between tries.
+ai_smaller_page <- function(result,key,offset,max_chars) {
+  rows <- result[[key]]
+  fit <- 0L
+  over <- length(rows)
+  best <- NULL
+  while (over-fit>1L) {
+    n <- (over+fit)%/%2L
+    result[[key]] <- rows[seq_len(n)]
+    if (key=="records") {
+      result$has_more <- TRUE
+      result$next_offset <- offset+n
+    } else result$possible_next_offset <- offset+n
+    content <- json(result)
+    if (nchar(content)<=max_chars) {
+      fit <- n
+      best <- list(result=result,content=content,end_offset=offset+length(rows))
+    } else over <- n
+  }
+  best
+}
+
+# Keep the row selection separate from the fields returned for each row.
+# A review snapshot already identifies its selection, fields and content.
+ai_page_key <- function(name,args,snapshot_id=NULL) {
+  if (isTRUE(args$summary_only) || name=="get_reference_data") return(NULL)
+  if (!is.null(snapshot_id)) return(list(query=snapshot_id))
+  args$limit <- args$offset <- args$summary_only <- NULL
+  # Match validation and query semantics only in this key. Keep the requested
+  # field names in the response, even when they are aliases.
+  for (key in names(args))
+    if (is.character(args[[key]])) args[[key]] <- normalize_text(args[[key]])
+  if (name=="list_cultures") {
+    args$status <- args$status %||% "active"
+    args$sort <- args$sort %||% "last_observation_desc"
+    if (!is.null(args$search)) args$search <- label_keys(args$search)
+    # SQLite NOCASE on the two master columns folds ASCII letters only.
+    for (key in intersect(c("cell_line","clone"),names(args)))
+      args[[key]] <- chartr("A-Z","a-z",args[[key]])
+  } else if (name=="get_culture_history") {
+    args$order <- args$order %||% "asc"
+  } else if (name=="search_records") {
+    for (key in intersect(c("kind","status","cell_line","clone","search"),names(args)))
+      args[[key]] <- tolower(args[[key]])
+    if (length(args$ids)) args$ids <- sort(unique(normalize_text(unlist(args$ids))))
+    if (is.null(args$fields)) args$fields <- c("id",search_defaults[[args$domain]])
+  }
+  fields <- if (length(args$fields)) normalize_text(unlist(args$fields)) else character()
+  if (identical(args$domain,"events")) fields[fields=="group_label"] <- "label"
+  args$fields <- NULL
+  list(query=paste(name,json(args[order(names(args))])),fields=sort(unique(fields)))
+}
+
 ai_tool_result <- function(db,name,args,max_chars=8000L) {
-  fail <- function(message,field=NULL) {
+  fail <- function(message,field=NULL,type="validation") {
+    if (identical(field,"group_id") && !ai_context_id(args[["group_id"]]))
+      message <- paste(message,"Use list_cultures with status='all' and search for the label.",
+                       "Check the exact match and pass its id as group_id. Use get_culture_history for pre-split records.")
     error <- list(error=message)
     if (scalar_text(field) && grepl("^[a-z_]{1,48}$",field)) error$field <- field
     content <- json(error)
     if (nchar(content)>max_chars) content <- '{"error":"Narrow the request."}'
     if (nchar(content)>max_chars) content <- "{}"
-    list(content=content,references=list(),incomplete=TRUE,field=error$field,error=message)
+    list(content=content,references=list(),incomplete=TRUE,field=error$field,error=message,error_type=type)
   }
   if (!ai_tool_allowed(name)) return(fail("Unknown read tool."))
   if (!is_object(args)) return(fail("Use a JSON object with unique argument names."))
@@ -93,7 +152,7 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
     # sys.source can leave the UTF-8 Help text unmarked in the C locale.
     Encoding(text) <- "UTF-8"
     content <- json(list(topic=args$topic,text=text))
-    if (nchar(content)>max_chars) return(fail("Not enough space for this Help topic."))
+    if (nchar(content)>max_chars) return(fail("Not enough space for this Help topic.",type="oversize"))
     return(list(content=content,references=list(),help_id=names(topics)[i],incomplete=FALSE,count=1L))
   }
 
@@ -114,24 +173,34 @@ ai_tool_result <- function(db,name,args,max_chars=8000L) {
   if (paged && !"limit" %in% names(args)) args$limit <- if (name=="list_cultures") 20L else 5L
   tryCatch({
     result <- dispatch_read_tool(db,name,args)
-    sizes <- lengths(result[pages])
-    if (paged && any(sizes==args$limit))
+    if (paged && any(lengths(result[pages])==args$limit))
       result$possible_next_offset <- (args$offset %||% 0L)+args$limit
     # The export field guide is thousands of characters of static file documentation.
     result$guide <- NULL
     content <- json(result)
-    if (nchar(content)>max_chars) {
+    # Reference data has several independently paged lists. Never drop
+    # values from one list while advancing the offset for the others.
+    oversized <- nchar(content)>max_chars
+    smaller <- if (oversized && length(pages)<=1L)
+      ai_smaller_page(result,pages %||% "records",args$offset %||% 0L,max_chars)
+    if (!is.null(smaller)) {
+      result <- smaller$result
+      content <- smaller$content
+    } else if (oversized) {
       hint <- switch(name,
-        list_cultures="Request fewer fields or a smaller limit.",
-        get_culture_history="Use a smaller limit for history or list_cultures with group_id for the latest reading.",
-        search_records="Try summary_only, fewer fields or a smaller limit.",
-        get_review_snapshot="Try summary_only, fewer groups or a smaller limit.",
+        list_cultures="Request fewer fields.",
+        get_culture_history="Use search_records with selected fields or list_cultures with group_id for the latest reading.",
+        search_records="Try summary_only, fewer fields or excerpt in place of note.",
+        get_review_snapshot="Try summary_only or fewer groups.",
         "Use a smaller limit or search_records with selected fields.")
-      return(fail(paste("Result too large.",hint)))
+      return(fail(paste("Result too large.",hint),type="oversize"))
     }
-    count <- if (length(sizes)) sum(sizes) else if (!is.null(result$records)) length(result$records)
+    count <- if (length(pages)) sum(lengths(result[pages])) else if (!is.null(result$records)) length(result$records)
       else result$total_records %||% result$summary$count
-    list(content=content,references=ai_group_references(result,name,domain),incomplete=FALSE,count=count)
-  },cultr_error=function(e) fail(e$message,e$field),
-     error=function(e) fail("Could not read these records."))
+    list(content=content,references=ai_group_references(result,name,domain),incomplete=FALSE,count=count,
+         next_offset=result$next_offset %||% result$possible_next_offset,reduced=!is.null(smaller),
+         end_offset=smaller$end_offset,page_key=ai_page_key(name,args,result$snapshot_id))
+  },cultr_error=function(e) fail(e$message,e$field,switch(e$code,
+       VALIDATION_ERROR="validation",CONFLICT="conflict","read")),
+     error=function(e) fail("Could not read these records.",type="read"))
 }

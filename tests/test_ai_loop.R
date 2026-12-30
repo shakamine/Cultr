@@ -132,6 +132,7 @@ test_ai_loop <- function() {
   ask(page=list(name="frozen"))
   respond(form_call("thaw",source="stock"))
   stopifnot(response$type=="answer",is.null(response$proposal$group),response$proposal$intent=="open")
+  form_assistant <- assistant
 
   entries <- list()
   audit <- list(write=function(entry) entries[[length(entries)+1L]] <<- entry)
@@ -141,7 +142,9 @@ test_ai_loop <- function() {
   respond(text="Found it.",usage=list(total_tokens=17))
   entry <- entries[[1]]
   lookup <- entry$searches[[1]]
-  stopifnot(entry$elapsed_ms>=0,entry$elapsed_ms==response$elapsed_ms,
+  stopifnot(entry$cultr_version==cultr_version,lookup$round==1L,lookup$chars>0L,
+            lookup$remaining_chars==24000L-lookup$chars,
+            entry$elapsed_ms>=0,entry$elapsed_ms==response$elapsed_ms,
             length(entry$requests)==2L,entry$requests[[1]]$effort=="default",
             is.null(entry$requests[[1]]$usage),entry$requests[[2]]$usage$total_tokens==17,
             entry$requests[[2]]$elapsed_ms>=0,is.null(response$usage),is.null(response$requests))
@@ -211,20 +214,60 @@ test_ai_loop <- function() {
   plans <- call("search_records",object(domain="plans"),id="b")
   ask("Summarize notes and plans.")
   respond(notes)
-  stopifnot(grepl("Result too large",payload()$error))
+  stopifnot(payload()$has_more,payload()$next_offset==4L,payload()$total_records==6L)
   respond(plans)
   stopifnot(payload()$total_records==0L)
   respond(text="No plans.")
   stopifnot(response$partial,grepl("could not be checked",response$message))
   ask()
   respond(notes)
-  for (offset in c(0L,3L)) {
-    args <- object(domain="events",kind="note",fields=list("note"),limit=3L)
-    if (offset) args$offset <- offset
-    respond(call("search_records",args))
-    stopifnot(length(payload()$records)==3L)
-  }
+  for (offset in 4:5)
+    respond(call("search_records",object(domain="events",kind="note",fields=list("note"),
+                                         summary_only=FALSE,limit=1L,offset=offset)))
   respond(text="Checked all six notes.")
+  stopifnot(!response$partial)
+  ask()
+  respond(notes)
+  respond(call("search_records",object(domain="events",kind="note",fields=list("note"),offset=5L)))
+  respond(text="Skipped a row.")
+  stopifnot(response$partial)
+  # Shortened results cannot identify the oldest note until the last page.
+  assistant <- form_assistant
+  before <- opened
+  columns <- list("label","group_id","note","day")
+  lookup <- function(offset,fields=columns,kind="note",...) call("search_records",
+    object(domain="events",kind=kind,fields=fields,offset=offset,...))
+  ask("Open Note on the group with the oldest note.",page=list(name="active"))
+  respond(lookup(0L))
+  stopifnot(payload()$has_more)
+  respond(form_call(group_id=h13))
+  stopifnot(response$type=="error",grepl("unchecked",response$message),opened==before)
+  # The same row numbers do not count if the next read omits a column or changes the filter.
+  for (next_page in list(lookup(4L,fields=list("label","group_id","id","day")),
+                         lookup(4L,fields=c(columns,"id"),group_id=h13))) {
+    ask()
+    respond(lookup(0L))
+    stopifnot(payload()$next_offset==4L)
+    respond(next_page)
+    stopifnot(length(payload()$records)>0L)
+    respond(text="Done.")
+    stopifnot(response$partial)
+  }
+  ask("Open Note on the group with the oldest note.",page=list(name="active"))
+  respond(lookup(0L))
+  # The model can add the ID for editing and use the event label alias on the next page.
+  respond(lookup(payload()$next_offset,fields=list("id","group_label","group_id","note","day"),kind="Note"))
+  oldest <- tail(payload()$records,1L)[[1L]]
+  stopifnot(identical(oldest$id,event),identical(oldest$group_label,"H11"),is.null(oldest$label))
+  respond(form_call(group_id=h11))
+  stopifnot(response$proposal$group==h11,opened==before+1L,!response$partial)
+  assistant <- setup()
+  # A wider page already returned in an earlier round counts as well.
+  ask()
+  respond(lookup(4L,fields=c(columns,"id")))
+  respond(lookup(0L))
+  stopifnot(payload()$next_offset==4L)
+  respond(text="All six notes checked.")
   stopifnot(!response$partial)
   ask()
   respond(notes,plans)
@@ -235,6 +278,28 @@ test_ai_loop <- function() {
   ask()
   respond(text="Only part of the answer.",finish="content_filter")
   stopifnot(response$partial,grepl("filter",response$message))
+
+  # Two short pages can leave two separate holes. Processing a batch in a
+  # different order must not change which rows the model has actually seen.
+  stopifnot(change_version(db)==revision)
+  for (i in 1:5) save("note",group_id=h13,occurred_at="2026-01-05",note=strrep("z",1800))
+  revision <- change_version(db)
+  page <- function(offset,limit) call("search_records",object(domain="events",kind="note",
+    group_id=h13,fields=list("id","note"),offset=offset,limit=limit),id=paste0("p",offset))
+  ask()
+  respond(page(0,5),page(5,5))
+  stopifnot(payload()$next_offset==9L,payload()$total_records==10L)
+  respond(page(4,1))
+  respond(text="One row still missing.")
+  stopifnot(response$partial)
+  for (reverse in c(FALSE,TRUE)) {
+    ask()
+    respond(page(0,10))
+    stopifnot(payload()$next_offset==4L)
+    if (reverse) respond(page(8,2),page(4,4)) else respond(page(4,4),page(8,2))
+    respond(text="All ten rows checked.")
+    stopifnot(!response$partial)
+  }
 
   # A duplicate search cannot consume the remaining rounds. The final
   # model request has no tools and reports the unfinished part.

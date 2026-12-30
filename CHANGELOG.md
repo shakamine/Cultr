@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.14.0-dev · Ask Cultr and record search
+
+- Ask Cultr uses the lab calendar for weekly questions and keeps the subjects of earlier answers available for follow-ups.
+- Ask Cultr and MCP can look up observation days, observations saved with Feed or Treat, and Passage source and destination details. Searches match source vessel names and suggest registered names for incomplete cell line names.
+- Ask Cultr returns smaller pages when a result exceeds the text limit. It recognizes follow-up pages even when the model requests extra fields, uses the event label alias or changes capitalization in a case-insensitive filter.
+- Optional server logs include the app version, search rounds and result sizes.
+
 ## 6.13.0-dev · Plans and recorded work
 
 - Observe / Feed suggests a matching item for each entry. In batch review, **Use date** also updates untouched groups and keeps dates already entered for other groups.

@@ -99,6 +99,10 @@ test_inventory_edits <- function() {
   commit(edit(child,"quantity",replacement_quantity=4L))
   stopifnot(qty(child_id)==2L,detail(p)$changes$sources[[1]]$remaining==2L,detail(child)$children[[1]]$quantity==4L)
   harvested <- commit(edit(p,"source_quantities",replacement_quantities=rows(1L)))
+  transfer <- call("search_records",domain="events",ids=list(p$event_id),
+    fields=list("vessels_before","vessels_harvested","source_live_cells"))$records[[1]]
+  stopifnot(transfer$vessels_before==4L,transfer$vessels_harvested==1L,
+            transfer$source_live_cells==8000)
   stopifnot(any(vapply(call("get_culture_history",group_id=next_id)$events,
                        function(e) e$id==harvested$event_id,logical(1))))
   stopifnot(qty(child_id)==3L,detail(p)$changes$allocated_ml==6,

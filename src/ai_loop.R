@@ -59,6 +59,34 @@ ai_pending_reads <- function(pending,calls,results) {
   pending
 }
 
+# Keep row numbers and column names for this question, not the record contents.
+ai_track_pages <- function(pages,calls,results) {
+  for (i in seq_along(calls)) {
+    result <- results[[i]]
+    page <- result$page_key
+    if (is.null(page)) next
+    offset <- calls[[i]]$args$offset %||% 0L
+    page$read <- offset+seq_len(result$count)
+    if (result$reduced) page$omitted <- seq.int(offset+result$count+1L,result$end_offset)
+    pages[[length(pages)+1L]] <- page
+  }
+  pages
+}
+
+# Pages can arrive out of order. A wider read covers a narrower one, never the reverse.
+ai_unchecked_pages <- function(pages) {
+  for (page in pages) {
+    if (!length(page$omitted)) next
+    missing <- page$omitted
+    for (other in pages) {
+      if (identical(page$query,other$query) && all(page$fields %in% other$fields))
+        missing <- setdiff(missing,other$read)
+    }
+    if (length(missing)) return(TRUE)
+  }
+  FALSE
+}
+
 # A broad search may return many candidates for an answer about one group.
 # Narrow the verified references, never resolve a model-supplied label to an ID.
 ai_answer_references <- function(refs,answer) {
@@ -128,6 +156,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     active <<- job
     on_attempt <- if (!is.null(log)) function(model,effort,fallback,reason) {
       if (is.null(job$entry)) job$entry <- list(
+        cultr_version=cultr_version,
         chat_id=if (ai_context_id(a$chat_id)) a$chat_id,
         started_at=utc_now(),question=question,searches=list())
       ai_log_attempt(job,model,effort,fallback,reason)
@@ -136,6 +165,8 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
     references <- list()
     help_topics <- character()
     pending <- list()
+    pages <- list()
+    unchecked <- function() length(pending)>0L || ai_unchecked_pages(pages)
     remaining <- chars
     steps <- 0L
     problem <- NULL
@@ -182,7 +213,8 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       proposal <- NULL
       batch <- lapply(batch,ai_read_call)
       if ("request_form" %in% ai_values(batch,"name")) {
-        if (length(batch)!=1L || final || length(pending) || is.null(prepare_form) ||
+        if (unchecked()) invalid("ai","Some records remain unchecked. Specify the group or narrow the search.")
+        if (length(batch)!=1L || final || is.null(prepare_form) ||
             isTRUE(r$finish_reason %in% c("length","content_filter")))
           invalid("ai","Ask for one form at a time after checking the target.")
         args <- validate_fields(batch[[1]]$args,ai_form_tool$inputSchema)
@@ -215,7 +247,7 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
         answer <- proposal$title %||% r$message$content
         if (!scalar_text(answer) || !nzchar(trimws(answer))) invalid("ai","The model returned no answer.")
         warnings <- c(problem,
-          if (length(pending)) "Some requested information could not be checked.",
+          if (unchecked()) "Some requested information could not be checked.",
           if (identical(r$finish_reason,"length")) "The model reached its output limit.",
           if (identical(r$finish_reason,"content_filter")) "The provider filtered part of the answer.")
         if (nchar(answer)>6000L) {
@@ -246,10 +278,11 @@ ai_assistant <- function(client,settings,reply,path=database_path(),zone=display
       remaining <<- read$remaining
       results <- read$results
       if (!is.null(job$entry)) {
-        searches <- Map(ai_log_search,batch,results,job$entry$model)
+        searches <- Map(ai_log_search,batch,results,job$entry$model,steps,remaining)
         job$entry$searches <- c(job$entry$searches,searches)
       }
       pending <<- ai_pending_reads(pending,batch,results)
+      pages <<- ai_track_pages(pages,batch,results)
       assistant <- list(role="assistant",content=NULL,tool_calls=lapply(batch,`[[`,"wire"))
       replies <- Map(function(call,result) list(role="tool",tool_call_id=call$id,
                                                 content=result$content),batch,results)

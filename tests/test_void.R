@@ -34,12 +34,17 @@ test_void <- function() {
   obs <- combined$observation_event_id
   edit <- save("correct",group_id=g,event_id=obs,field="confluence_pct",replacement_pct=70,
                performed_by="Editor",reason="Corrected")
+  paired <- function() search_records(db,list(domain="events",ids=list(combined$event_id),
+    fields=list("observation_event_id","observation_lab_time")))$records[[1]]
+  stopifnot(paired()$observation_event_id==obs,paired()$observation_lab_time==at)
   stopifnot(row(g)$last_confluence_pct==70)
   version <- change_version(db)
   preview <- preview_void(db,obs)
   stopifnot(preview$record$id==obs,preview$record$confluence_pct==70,change_version(db)==version,
             exists_event(obs),exists_event(edit$event_id),row(g)$last_confluence_pct==70)
   commit_void(db,preview,editor="Reviewer",reason="Duplicate")
+  # The older standalone reading on that date must not replace a voided pair.
+  stopifnot(is.null(paired()$observation_event_id),is.null(paired()$observation_lab_time))
   old <- archive(obs)
   stopifnot(old$editor=="Reviewer",old$reason=="Duplicate",length(decode(old$changes_json))==1L,
             decode(old$record_json)$original_confluence_pct==60,decode(old$record_json)$confluence_pct==70,

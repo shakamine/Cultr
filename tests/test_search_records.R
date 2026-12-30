@@ -47,6 +47,11 @@ test_search_records <- function() {
   archived <- mcp("list_cultures",object(group_id=id,status="all",fields=list("id","last_confluence_pct")))
   stopifnot(identical(archived$cultures,list(list(id=id,last_confluence_pct=0))))
   stopifnot(lookup(kind="Observe")$records[[1]]$id==reading,lookup("plans",kind="task")$total_records==2L)
+  reject(lookup("plans",kind="observation"),"kind")
+  wrong <- reject(lookup("plans",fields=list("planned_at","label")),"fields")
+  stopifnot(grepl("planned_at",wrong$message),grepl("day, time",wrong$message))
+  aliases <- lookup(kind="observe",fields=list("label","group_label"))$records[[1]]
+  stopifnot(identical(names(aliases),c("label","group_label")),aliases$group_label==aliases$label)
 
   filters <- object(domain="events",search="g01",day_from="2026-03-01",day_to="2026-03-31",
                     cell_line="DEMO LINE",clone="alpha")
@@ -78,6 +83,7 @@ test_search_records <- function() {
   reject(lookup(status="active"),"status")
   reject(lookup(day_from="2026-02-30"),"day_from")
   reject(lookup(day_from="2026-03-01",day_to="2026-02-01"),"day_to")
+  stopifnot(is.null(lookup(cell_line="DEMO LINE",day_from="2030-01-01")$lookup_hint))
   reject(lookup(ids=list("bad")),"ids")
   reject(lookup(sql="SELECT 1"),"sql")
   cat("PASS: shared read tools, performed dates, field selection, literal search and paging.\n")

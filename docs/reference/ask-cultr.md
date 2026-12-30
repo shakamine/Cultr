@@ -32,7 +32,9 @@ Use a nonblocking server-side adapter for OpenAI-compatible endpoints. Start wit
 
 ## M14-3 · Context and search loop
 
-The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, before any external confirmation. Navigation alone sends nothing. The [system prompt and context builder](../../src/ai_context.R) include the lab date and time zone, the current question (up to 4,000 characters), up to five complete recent exchanges (6,000 characters combined) and up to eight recent group IDs. Previous answers can be stale. The model should check current records by ID and clarify ambiguous questions. Automatic summarization is deferred.
+The [browser](../../src/ai_ask.js) captures the view and relevant IDs at Send, before any external confirmation. Navigation alone sends nothing. The [system prompt and context builder](../../src/ai_context.R) include the lab date, time zone and date ranges for this week, last week and the last seven days. Weeks begin on Sunday. This week's recorded work runs through today. Plans can cover the whole week.
+
+The model receives the question (up to 4,000 characters), up to five complete recent exchanges (6,000 characters combined) and up to eight recent group IDs. Earlier exchanges distinguish the page you opened from the History links below an answer. A link may point to the source of a Passage when you ask about its destinations. The model can reformat an earlier answer directly. New facts and requests to double-check a value call for a fresh lookup.
 
 Compare selections and Plans filters include up to eight IDs per list. A longer list carries its total count so the model can report what was omitted. Retries and saved conversations preserve the counts.
 
@@ -42,7 +44,9 @@ For “How do I rename a group?”, the model can request **Regroup** from the [
 
 Each question allows five search rounds and 12 tool calls. The shared [question timeout](openai-compatible-api.md#4-choose-profiles-and-fallback) defaults to 90 seconds. Each model request uses that model's own reasoning effort, including after fallback.
 
-Results are limited to 8,000 characters per call and 24,000 in total. Oversized results return a suggestion to narrow the query. A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
+Results are limited to 8,000 characters per call and 24,000 in total. When a page of cultures, events or search results is too large, Cultr returns whole rows and a continuation offset. A page covers omitted rows if it uses the same filters and sort order and includes all the original fields. It can include extra fields. If any omitted rows go unchecked, the answer carries a warning and Cultr blocks form requests for that question. If even one row cannot fit or the result cannot be split, the model gets a suggestion to narrow the query.
+
+A repeated search or an exhausted search budget triggers one final answer request without tools. A partial answer carries a reason. The browser receives up to 6,000 characters of answer text and group references from the records. Raw tool responses stay out of browser history.
 
 If every lookup fails, Cultr reports that it could not verify the records. A successful search can return zero matches. Warnings remain visible if a later search succeeds on a different topic or the provider cuts an answer short. Cultr skips interrupted tool requests, even if their arguments look complete.
 

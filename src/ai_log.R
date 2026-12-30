@@ -46,10 +46,12 @@ ai_log_schedule <- function(log) {
   shiny::onStop(function() next_run())
 }
 
-# Keep the model's arguments and a small outcome, never the returned rows.
-ai_log_search <- function(call,result,model) {
-  list(model=model,tool=call$name,arguments=call$args,count=result$count,
-       error=if (result$incomplete) result$error,field=result$field)
+# Each search records its own size and the budget left after the whole round.
+ai_log_search <- function(call,result,model,round,remaining) {
+  list(model=model,round=round,tool=call$name,arguments=call$args,count=result$count,
+       chars=nchar(result$content),remaining_chars=remaining,
+       reduced=result$reduced,next_offset=result$next_offset,
+       error_type=result$error_type,error=if (result$incomplete) result$error,field=result$field)
 }
 
 # Record the selected model before dispatch so canceled calls remain visible.

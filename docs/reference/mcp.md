@@ -74,7 +74,11 @@ For schedules, try “Preview two observation dates for H13 next week. Wait for 
 
 For the latest observation, call `list_cultures` with the exact `group_id` and `status="all"` to include ended groups. Select `id`, `label`, `last_observed_at` and either `last_confluence_pct` or `last_live_cells_ml`. This uses the same corrected and inherited readings as the culture list.
 
-Use `search_records` to find work by performed day across active, ended and archived groups. For observations, use `kind="observe"` and request `occurred_at` for the performed date or time. Unsupported event kinds return a validation error.
+Use `search_records` to find work by performed day across active, ended and archived groups. Both events and plans use `kind="observe"` for observations. Unsupported kinds return a validation error. An unknown exact cell line name can return suggestions in `lookup_hint` without changing the matches.
+
+Event searches include `distinct_days` across all matches. Request `lab_time` for local dates and times, `culture_day` for observations relative to the start of the episode (Day 0), or `observation_event_id` for an observation saved with Feed or Treat. The event fields `label` and `group_label` are equivalent.
+
+For Passage, `source_live_cells` is Total source before allocation. Request `vessels_harvested` for the number collected and `destination_labels` for the new groups. A pooled Passage leaves `vessels_before` blank because a single group's count would be misleading.
 
 ```json
 {"domain":"events","kind":"observe","day_from":"2026-11-01","day_to":"2026-11-30","fields":["id","group_id","label","occurred_at","confluence_pct"]}
