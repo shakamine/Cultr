@@ -86,12 +86,11 @@ registration_action <- function(db) {
 empty_inventory <- function(db,status,search,origin=NULL,show_archived=FALSE) {
   if (!blank(search) || !is.null(origin)) {
     message <- if (!is.null(origin)) "No matches in this lineage." else switch(status,
-      frozen="No frozen stock matches this search.",ended="No matching ended cultures.",
+      ended="No matching ended cultures.",
       active="No cultures match this search.")
     return(div(class="empty actions",message,
       actionLink("clear_inventory",if (is.null(origin)) "Clear search" else "Clear filters")))
   }
-  if (status=="frozen") return(p(class="empty","No frozen stock on this page."))
   ended <- nrow(query(db,"SELECT 1 FROM culture_groups WHERE status='ended' LIMIT 1"))>0L
   if (status=="ended") return(div(class="empty actions","No matching ended cultures.",
     if (ended && !show_archived) actionLink("view_archived","Show archived")))
@@ -106,9 +105,8 @@ inventory_filters_ui <- function() {
       "Ended cultures"="ended"),selectize=FALSE),
     tags$button(id="inventory_more",type="button",`aria-controls`="inventory_options",
                 `aria-expanded`="false",`aria-label`="Filters",culture_icon("filter"),tags$span("Filters")),
+    conditionalPanel("input.inventory === 'frozen'",class="stock-controls",stock_controls("stock")),
     div(id="inventory_options",
-      conditionalPanel("input.inventory === 'frozen'",class="culture-search stock-search",
-        search_control("stock_search","Find frozen stock","Stock, cell line, source or location")),
       conditionalPanel("input.inventory !== 'frozen'",class="culture-search group-search",
         search_control("search","Find a culture","Group, cell line, clone or location")),
       conditionalPanel("input.inventory === 'active'",class="culture-sort",
@@ -124,28 +122,6 @@ inventory_filters_ui <- function() {
         tags$input(type="checkbox",id="group_by_lineage",class="sr-only",checked=NA),
         tags$span(culture_icon("lineage"),tags$span("Group by lineage"))),
       culture_view_control()))
-}
-
-# Include all contributors and the generated labels of unnamed stocks. Filter
-# before paging so a match on a later page is reachable from the first one.
-filtered_stocks <- function(db,search,labels,offset=0L) {
-  filtering <- !blank(search)
-  sql <- paste(stock_select,"ORDER BY e.sort_at DESC,s.label,s.id LIMIT ? OFFSET ?")
-  rows <- records(query(db,sql,if (filtering) -1L else 21L,if (filtering) 0L else offset))
-  if (!length(rows)) return(rows)
-  sources <- stock_pool_sources(db,rows)
-  rows <- lapply(rows,function(s) {
-    s$pool_sources <- sources[[s$freeze_event_id]]
-    s
-  })
-  if (!filtering) return(rows)
-  term <- label_keys(search)
-  matches <- Filter(function(s) {
-    pool <- vapply(s$pool_sources,`[[`,"","label")
-    values <- c(labels[s$id],s$cell_line,s$source_label,pool,s$storage_location)
-    any(grepl(term,tolower(values),fixed=TRUE))
-  },rows)
-  head(if (offset) tail(matches,-offset) else matches,21L)
 }
 
 # Feed and treatment ages follow the lab calendar, including date-only entries.

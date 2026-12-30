@@ -17,6 +17,7 @@ source("src/ai_settings_ui.R", local=TRUE)
 source("src/ai_chat_ui.R", local=TRUE)
 source("src/ai_record.R", local=TRUE)
 source("src/culture_grid.R", local=TRUE)
+source("src/stock_ui.R", local=TRUE)
 source("src/saved_notice.R", local=TRUE)
 source("src/reference_ui.R", local=TRUE)
 source("src/plans_ui.R", local=TRUE)
@@ -41,11 +42,11 @@ app_brand <- function() {
 }
 
 app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
-  styles <- c("theme","style","feedback","preview","lineage","culture_grid","reference","compare","compare_chart","export","plans","plans_views",
+  styles <- c("theme","style","feedback","preview","lineage","culture_grid","stock","reference","compare","compare_chart","export","plans","plans_views",
               "plans_editor","plans_quick","plans_grid","plans_dates","plans_print","plans_amounts","backup","help","tooltips","branch","history","history_plan","archive","quick_entry","workspace")
   scripts <- c("theme","feedback","compare_match","compare_chart","export","compare","plans_views","plans_dates","plans_amounts",
                "plans_quick","plans_grid","plans_reuse","plans_editor","plans_paper","plans_print","plan_record","plans","forms","lineage","backup",
-               "help","tooltips","operator","history_plan","history","edit","archive","area_guide","quick_entry","saved_notice","recovery")
+               "help","tooltips","operator","history_plan","history","edit","archive","area_guide","quick_entry","saved_notice","stock","recovery")
   if (ai_enabled) {
     styles <- c(styles,"ai_settings","ai_chat")
     scripts <- c(scripts,"ai_ask","ai_history","ai_markdown","ai_form","ai_draft","ai_record","ai_chat","ai_settings")
@@ -67,8 +68,6 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
         }
       });
       document.addEventListener('click', function(e) {
-        const stock = e.target.closest('[data-thaw-id]');
-        if (stock) Shiny.setInputValue('pick_stock', stock.dataset.thawId, {priority:'event'});
         const reference = e.target.closest('[data-reference-id]');
         if (reference) Shiny.setInputValue('pick_reference', {
           id: reference.dataset.referenceId, kind: reference.dataset.kind
@@ -86,6 +85,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
         const source = e.target.closest('[data-source-id]');
         if (source) Shiny.setInputValue('read_source', {
           id: source.dataset.sourceId, nested: !!source.closest('#source_records'),
+          picker: source.closest('.stock-picker') ? source.id : null,
           fullHistory: !!source.closest('#group_previous')
         }, {priority:'event'});
         const destination = e.target.closest('[data-read-stock]');
@@ -395,7 +395,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   observeEvent(input$clear_origin,{origin_filter(NULL); page(0L)})
   observeEvent(input$clear_inventory, {
     if (inventory()=="active") origin_filter(NULL)
-    updateTextInput(session,if (inventory()=="frozen") "stock_search" else "search",value="")
+    updateTextInput(session,"search",value="")
     page(0L)
   })
   observeEvent(input$view_frozen,updateSelectInput(session,"inventory",selected="frozen"))
@@ -404,6 +404,10 @@ mount_workspace <- function(input, output, session, db, zone) {
   last_batch <- reactiveVal(NULL)
   output$inventory_title <- renderUI({
     title <- tags$h1(inventory_name(inventory()))
+    if (inventory()=="frozen") {
+      matches <- stocks$result()
+      return(tagList(title,stock_totals(length(matches$rows),matches$vials)))
+    }
     if (inventory()!="active") return(title)
     tagList(title,
       if (!is.null(origin_filter())) actionButton("clear_origin",class="origin-filter",
@@ -417,10 +421,28 @@ mount_workspace <- function(input, output, session, db, zone) {
     page(0L)
     refresh_versions()
   })
-  observeEvent(input$stock_search,page(0L),ignoreInit=TRUE,priority=20)
-  stocks <- reactive({
+  stock_catalogue <- reactive({
     version()
-    filtered_stocks(db,input$stock_search,session$userData$stock_names(),offset=page())
+    stock_rows(db,session$userData$stock_names(),zone)
+  })
+  stocks <- stock_browser(input,stock_catalogue,"stock",page)
+  pick_offset <- reactiveVal(0L)
+  picks <- stock_browser(input,stock_catalogue,"pick",pick_offset)
+  output$pick_table <- renderUI(picks$table(picker=TRUE))
+  output$pick_pages <- renderUI({
+    slice <- picks$slice()
+    page_controls("pick",slice$offset,slice$more)
+  })
+  observeEvent(input$pick_next,pick_offset(picks$slice()$offset+20L))
+  observeEvent(input$pick_prev,pick_offset(max(0L,picks$slice()$offset-20L)))
+  observeEvent(if (inventory()=="frozen") stock_catalogue(),{
+    choices <- stock_choices(stock_catalogue())
+    current <- input$stock_scope
+    updateSelectInput(session,"stock_scope",choices=choices,
+      selected=if (length(current) && current %in% choices) current else "")
+  })
+  observe({
+    if (inventory()=="frozen" && page()!=stocks$slice()$offset) page(stocks$slice()$offset)
   })
   # Start a new ordering on explicit navigation or filter changes. Paging,
   # changes to the underlying records and switching grid/list keep the order.
@@ -575,18 +597,7 @@ mount_workspace <- function(input, output, session, db, zone) {
     registration_action(db)
   })
   output$current_table <- renderUI({
-    if (inventory() == "frozen") {
-      rows <- head(stocks(),20L)
-      if (!length(rows)) return(empty_inventory(db,"frozen",input$stock_search))
-      return(data_table(c("Stock label", "Remaining / frozen", "Location", "Source culture", "Action"),
-        lapply(rows, function(s) tags$tr(
-          tags$td(stock_display(s$label,s$id)),
-          tags$td(paste(s$remaining_vials, "/", s$initial_vials),tags$small(vial_description(s)),
-                  freezing_description(s,tags$small)), tags$td(s$storage_location %||% "—"),
-          tags$td(tags$small(s$cell_line), stock_source(s,zone,s$pool_sources)),
-          tags$td(if (s$remaining_vials) tags$button(type="button", class="btn btn-default", `data-thaw-id`=s$id, "Thaw")
-                  else "Exhausted")))))
-    }
+    if (inventory()=="frozen") return(stocks$table())
     if (inventory()=="active") invalidateLater(60000, session)
     rows <- visible()
     if (!length(rows)) return(empty_inventory(db,inventory(),input$search,origin_filter(),isTRUE(input$show_archived)))
@@ -606,7 +617,7 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   output$culture_pages <- renderUI({
     if (ended_chart()) return(NULL)
-    more <- if (inventory()=="frozen") length(stocks())>20L else length(groups()$order)>page()+20L
+    more <- if (inventory()=="frozen") stocks$slice()$more else length(groups()$order)>page()+20L
     page_controls("groups",page(),more)
   })
   output$voided_groups <- renderUI({
@@ -671,6 +682,15 @@ mount_workspace <- function(input, output, session, db, zone) {
   })
   observeEvent(input$read_source, {
     target <- input$read_source
+    if (!is.null(target$picker)) {
+      group <- history_group(target$id)
+      if (is.null(group)) return(info("This source is no longer available.",TRUE))
+      # Keep the picker mounted so Back preserves its filters, page and scroll.
+      insertUI("#shiny-modal .modal-content:has(.stock-picker):not(:has(#stock_history))",
+               where="afterBegin",immediate=TRUE,
+               ui=stock_source_history(history_view(db,group),zone,target$picker))
+      return(session$sendCustomMessage("cultr-focus","pick_back"))
+    }
     if (!isTRUE(target$nested)) return(group_context$follow(target$id,full_history=isTRUE(target$fullHistory)))
     previous <- req(source_cursor())
     source_cursor(list(id=target$id,order=previous$order,previous=previous,reuse_target=previous$reuse_target))
@@ -884,7 +904,9 @@ mount_workspace <- function(input, output, session, db, zone) {
     }
     external <- is.null(stock)
     begin_form("thaw",stock_id=stock$id,external=external)
-    operation_modal(if (external) "Thaw external vials" else paste("Thaw ·", stock_display(stock$label,stock$id)),scheduled=scheduled,
+    operation_modal(if (external) "Thaw external vials" else "Thaw from stock",scheduled=scheduled,
+      if (external) div(class="wide-field muted","External vials do not change frozen stock.")
+      else thaw_stock_summary(stock,m$cell_lines),
       performed_input(zone),
       if (external) tagList(
         textInput("external_source","External vial label, lot or source (optional)"),
@@ -902,11 +924,13 @@ mount_workspace <- function(input, output, session, db, zone) {
                    textInput("location","Culture location")))
   }
   observeEvent(input$external_thaw, thaw_form())
-  observeEvent(input$pick_stock, {
-    matches <- Filter(function(stock) stock$id == input$pick_stock, stocks())
-    req(length(matches), matches[[1]]$remaining_vials > 0)
-    thaw_form(matches[[1]])
-  })
+  # Reuse the workspace's change signal. Never replace the operator's entry.
+  observeEvent(version(),{
+    f <- form()
+    id <- req(f$stock_id)
+    left <- query(db,"SELECT remaining_vials FROM frozen_stocks WHERE id=?",id)$remaining_vials
+    session$sendCustomMessage("cultr-stock-left",list(token=f$token,left=if (length(left)) left else 0L))
+  },ignoreInit=TRUE)
   edit_context <- function(pick) {
     if (isTRUE(pick$compare)) return(group_context$compare(pick$point %||% pick$id))
     if (!is.null(pick$lineage)) return(group_context$lineage(pick$lineage))
@@ -1330,12 +1354,28 @@ mount_workspace <- function(input, output, session, db, zone) {
   }
   if (isTRUE(session$userData$ai_enabled))
     mount_ai_records(input,session,db,zone,open_record,quick_form,open_edit,form,pending,dest_ids,add_destination)
+  observeEvent(input$pick_stock,tryCatch({
+    pick <- input$pick_stock
+    refresh_versions()
+    item <- if (!is.null(pick$plan)) record_plan_item(db,pick$plan,list(kind="thaw"))
+    stock <- NULL
+    if (!isTRUE(pick$external)) {
+      matches <- Filter(function(s) identical(s$id,pick$id) && s$remaining_vials>0L,stock_catalogue())
+      if (!length(matches)) return(info("This lot is no longer available. Choose another lot.",TRUE))
+      stock <- matches[[1]]
+    }
+    open_record("thaw",stock=stock,item=item,from_plans=!is.null(item))
+  },error=function(e) info(conditionMessage(e),TRUE)))
   mount_plans(input,session,db,zone,version,plan_revision,function(queue) {
     item <- queue[[1]]
     kind <- item$kind
     rows <- lapply(queue,plan_record_group,db=db)
     row <- rows[[1]]
     if (kind %in% c("observe","feed")) return(quick_form(row,kind,rows,queue))
+    if (kind=="thaw") {
+      pick_offset(0L)
+      return(showModal(stock_picker(item,stock_catalogue())))
+    }
     open_record(kind,row,item,from_plans=TRUE)
   })
 

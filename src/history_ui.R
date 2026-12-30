@@ -291,7 +291,7 @@ history_body <- function(e,group,zone) {
       tags$span(tags$strong("Entry"),entry)))
 }
 
-history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
+history_event <- function(e,group,zone,prefix="history",archive=FALSE,read_only=FALSE) {
   void <- !is.null(e$voided)
   type <- history_type(e)
   if (void) {
@@ -307,7 +307,7 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
   tags$article(class=if (void) "history-item history-voided" else "history-item",
     `data-event-id`=e$id,`data-event-kind`=type,`data-event-group`=e$group_id,
     hidden=if (void && !archive) NA,
-    history_plan_checkbox(e,zone),
+    if (!read_only) history_plan_checkbox(e,zone),
     tags$details(class="history-event",
       tags$summary(
         tags$span(class="history-chevron",`aria-hidden`="true"),
@@ -321,16 +321,16 @@ history_event <- function(e,group,zone,prefix="history",archive=FALSE) {
             history_headline(e,group,zone)),
           if (!blank(secondary)) tags$span(class="history-note",secondary))),
       history_body(e,group,zone),
-      if (!archive && !inherited && identical(e$group_id,group$id)) saved_plan_slot(e,zone)),
+      if (!read_only && !archive && !inherited && identical(e$group_id,group$id)) saved_plan_slot(e,zone)),
     div(class="history-actions",
       if (void && edited) tags$span("Voided"),
       if (edited || void) tags$button(type="button",class="group-link history-edited",
         `aria-controls`=changes_id,`aria-expanded`="false",title="Change history",if (edited) "Edited" else "Voided"),
-      if (history_editable(e)) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
+      if (!read_only && history_editable(e)) tags$button(type="button",class="group-link",`data-correct-id`=e$id,"Edit")),
     if (edited || void) history_changes(e,zone,changes_id))
 }
 
-history_days <- function(events,group,zone,prefix,archive=FALSE) {
+history_days <- function(events,group,zone,prefix,archive=FALSE,read_only=FALSE) {
   # Use the same lab clock as the row, preserving date-only values unchanged.
   dates <- local_day(vapply(events,`[[`,"","occurred_at"),zone)
   days <- split(events,factor(dates,levels=unique(dates)))
@@ -341,7 +341,7 @@ history_days <- function(events,group,zone,prefix,archive=FALSE) {
       tags$h4(class="history-date",history_day(group[["episode"]],day,zone),
         tags$time(datetime=day,date_with_weekday(day))),
       div(class="history-records",
-        lapply(rows,function(e) history_event(e,if (archive) e else group,zone,prefix,archive))))
+        lapply(rows,function(e) history_event(e,if (archive) e else group,zone,prefix,archive,read_only))))
   })
 }
 

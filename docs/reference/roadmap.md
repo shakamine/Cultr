@@ -327,7 +327,6 @@ Prioritize reproducible problems with saving, reopening or restoring records ove
 
 | Stage | Focus | First question |
 | --- | --- | --- |
-| M44 | Simplify Frozen stock | How can operators identify the right stock, confirm the remaining count and reach the source history faster? |
 | M45 | Review the interface as a whole | Which actions, labels or screens could be simplified or combined across desktop and phone layouts? |
 
 ### Recent work
@@ -346,8 +345,46 @@ Prioritize reproducible problems with saving, reopening or restoring records ove
 | M42 | [Find and reuse past records](#m42--find-and-reuse-past-records) | 6.12.0-dev adds culture days, previous-generation summaries, History from the Compare legend and a date preview for Reuse in Plans. |
 | M43 | [Connect Plans with actual records](#m43--connect-plans-with-actual-records) | 6.13.0-dev adds date-based suggestions, batch link review, earlier work in Today and links from saved records. |
 | M23-3 | [Improve Ask Cultr and MCP searches](#m23-3--improve-prompts-and-mcp-tools-from-observed-failures) | 6.14.0-dev adds compact historical lookups, lab calendar ranges and follow-up context. |
+| M44 | [Simplify Frozen stock](#m44--simplify-frozen-stock) | 6.15.0-dev groups lots by cell line and clone, shows vial balances and shares the lot picker with planned Thaw. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
+
+### M44 · Simplify Frozen stock
+
+**M44-1 · Starting point and use cases.** Before M44 the inventory included exhausted stocks and lacked separate clone, passage and freeze date searches.
+
+| Starting point | What the operator needs |
+| --- | --- |
+| A vial in hand | Match the full label or location, including long labels and generated names for unlabeled stocks. |
+| A cell line or clone | Compare available lots by passage at freezing, date, remaining vials and location. |
+| A source group | Inspect [each contributor](../../tests/frozen_stock.mjs) to a pooled stock, then return to the same search and scroll position. Keep exhausted stocks discoverable for past work. |
+| A planned or completed Thaw | Distinguish a [listed stock](../../tests/thaw_counts.mjs) from external vials before entry. Only a managed Thaw deducts inventory. |
+
+**M44-2 · Agreed layout.** Group lots by cell line and clone, with a lot count and a total of remaining vials in each collapsible heading. Show the remaining and original counts on every lot. Draw individual vials for small lots and use a single vial with a multiplier for larger ones. Selecting the stock label reveals the full label and details inline. Keep source History and Thaw directly accessible.
+
+**M44-3 · Agreed row and details.** Show cells or well equivalents per vial in the list. Use a dash for missing contents. Draw up to six vials based on the original count and fade used vials. For larger lots, show one vial with a multiplier. Always keep the numeric remaining and original counts visible. Preserve the start and end of long labels where space allows. Start with all details closed and expand one lot at a time. Show the full label and any recorded confluence, freezing medium, volume per vial and notes inline.
+
+**M44-4 · Agreed search and sorting.** Keep search visible. Match all space-separated terms across the stock label, cell line, clone, source groups, location, passage and freeze date. Search all pages before grouping and counting. Put the cell line and clone picker, lot order and Show exhausted under Filters. Keep active choices visible and removable when Filters is closed. Hide exhausted lots by default and offer to show them if they are the only matches. Order groups by their newest available freeze. Within each group, offer newest first (default), oldest first, lowest passage or most vials.
+
+**M44-5 · Agreed Thaw workflow.** From Plans, Record now opens the available stock list with the planned item in view. Select a lot or choose Use external vials. Retain the plan link by default. From Frozen stock, open Thaw directly and choose any plan link explicitly. Keep Copy values separate from Link on save.
+
+- Show the selected lot and the remaining count before and after the entered quantity. Warn if the planned count exceeds availability. Allow a valid actual count and reject quantities above the current balance. Never silently reduce a quantity or switch sources.
+- Reserve no vials when scheduling. Only a successful save against a listed lot deducts stock. External vials leave inventory unchanged. Complete a pending item only when linked.
+- Return to the starting view after saving. Refresh its data and offer View in the receipt to open the new group's History. Keep the stock list position and filters when returning from a source History, including each contributor to a pool.
+
+**M44-6 · Scope and implementation order.** Target `6.15.0-dev` on `develop`. Share the stock list and existing Thaw form between both entry points. Keep the database schema, backup format, MCP and export contracts unchanged. No reservations, multi-lot draws or automatic lot selection.
+
+| Step | Work | First local check |
+| --- | --- | --- |
+| M44-7a | Build one [stock list](../../src/stock_ui.R) using current [labels and source IDs](../../src/lifecycle_ui.R), clone, corrected event notes and the local freeze date. Filter, group by cell line ID, count and sort before slicing into pages of 20 lots. | Extend [inventory checks](../../tests/test_culture_search.R) with clones sharing a name, generated and duplicate labels, a pooled source, corrected data and a group spanning pages. Compare counts with the full filtered set. |
+| M44-7b | Render the grouped rows, vial icons and one inline detail in both layouts. Keep full labels and actions accessible by keyboard and touch. | Check [Frozen stock](../../tests/frozen_stock.mjs) with 0, 1, 6 and 7 vials, a large lot, long labels, missing contents and both content units. Check independent source links and disabled actions on exhausted rows. |
+| M44-7c | Connect search, Filters, sorting, pagination and return navigation. Keep the first result in view after a page change. | Check multi-field searches, active filter removal, exhausted-only matches, changing sort and returning from each pooled History. Recheck the 390 × 844 case where Next scrolled past the first result. |
+| M44-7d | Add the lot summary, projected balance and planned-count warning to the existing [Thaw form](../../src/ui.R). Keep [server validation and stock updates](../../src/lifecycle.R) authoritative. | Extend [Thaw checks](../../tests/thaw_counts.mjs). For two planned and one available, allow one actual vial and reject two. Verify zero, invalid inputs, Preview, Back, Cancel and a changed balance. |
+| M44-7e | Route [Record now](../../src/plans_ui.R) through the shared picker. Resolve the lot by ID independently of the Cultures page. Recheck the pending item and revision before opening the form. | Check [planned entry](../../tests/plan_entry.mjs) with a listed lot, external vials, no available lots, a canceled item, a reserved label and follow-ups. Confirm that copying values and opting out of a link remain independent. |
+| M44-7f | Refresh the originating view and reuse the [saved receipt](../../src/saved_notice.R) to open the new group's History by ID. | Check [both origins](../../tests/stock_plans.mjs), link on and off, a failed save, consumption of the last visible lot, a repeated save request and a void. Verify inventory, group and completion counts together. |
+| M44-7g | Update [Help](../../src/help_content.R), tooltips and [local checks](checks.md#browser-checks). Check README examples for affected instructions. | Run the combined workflow on a disposable local Shiny database in both themes at desktop and phone widths. Check Ask Cultr's existing source choices, record links and MCP stock reads. Finish with separate reviews for bugs and unnecessary complexity. |
+
+**Implementation defaults to verify.** Repeat a split group's heading with totals for the full matching group. Keep unrecorded passages last when sorting by passage and exhausted lots after available lots. Return to page one on search, filter or sort changes. If saving removes the last lot on a page, move to the nearest nonempty page. Keep the Plans picker independent of the regular inventory's filters. When no stock is available, keep the external option explicit.
 
 ### M43 · Connect Plans with actual records
 

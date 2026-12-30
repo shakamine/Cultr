@@ -207,7 +207,6 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
 .ended-links .group-link { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
 .ended-links [data-read-stock] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 721px) {
-  #current_table .record-table td[data-column="Stock label"] { width: 36%; }
   #current_table td[data-column="Destination / reason"] { width: 30%; }
   #current_table td[data-column="Ended"] time { white-space: nowrap; }
 }
@@ -252,11 +251,10 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
     color: var(--teal); background: var(--surface); font-weight: 600; font-size: 13px; }
   #inventory_more[aria-expanded=true] { background: var(--selected); border-color: var(--teal); }
   .inventory-filters:has(#inventory option[value=active]:checked) #inventory_more span { display: none; }
-  .inventory-filters:has(#inventory option[value=frozen]:checked):has(#stock_search.has-filter) #inventory_more,
   .inventory-filters:not(:has(#inventory option[value=frozen]:checked)):has(#search.has-filter) #inventory_more,
   .inventory-filters:has(#inventory option[value=ended]:checked):has(#show_archived:checked) #inventory_more {
     color: white; background: var(--accent); }
-  #inventory_more[aria-expanded=false] + #inventory_options { display: none; }
+  #inventory_more[aria-expanded=false] ~ #inventory_options { display: none; }
   #inventory_options { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; order: 2; }
   #inventory_options .culture-search, #inventory_options .culture-sort { grid-column: 1/-1; min-width: 0; }
   #inventory_options .archive-visibility { grid-column: 1/-1; }
@@ -280,7 +278,6 @@ button.card-observation:hover { border-color: var(--teal); background: var(--hov
     grid-template-columns: repeat(auto-fill, minmax(min(45%, 166px), 1fr)); }
   .culture-card { row-gap: 7px; padding: 9px; }
   .card-actions .btn, .card-menu .btn { min-height: 42px; }
-  #current_table .record-table td[data-column="Stock label"],
   #current_table .record-table td[data-column="Record"], #current_table .record-table td[data-column="View"] { grid-column: 1/-1; }
   #current_table .record-table td[data-column="Record"]::before,
   #current_table .record-table td[data-column="View"]::before { display: none; }

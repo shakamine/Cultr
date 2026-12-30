@@ -137,7 +137,8 @@ await runBrowser(process.argv[2], 'freeze-passage', async ({page,click,fill,set,
   await fill('inventory','frozen');
   const stock=page.locator('#current_table tr').filter({hasText:'Revised stock'});
   await stock.filter({hasText:'2 / 2'}).waitFor();
-  assert.match(await stock.innerText(),/Frozen B · 0\.5 mL per vial/);
+  await stock.locator('.stock-label').click();
+  assert.match(await page.locator('.stock-detail:visible').innerText(),/Frozen B\s+Volume per vial\s+0\.5 mL/);
   await stock.locator('[data-thaw-id]').click();
   assert.equal(await value('cells_per_vial'),'15');
   assert.equal(await page.locator('input[name=count_mode]:checked').inputValue(),'');

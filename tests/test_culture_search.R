@@ -175,22 +175,44 @@ test_culture_search <- function() {
   for (i in 1:22)
     add("freeze",group_id=source,quantity=1L,vials=1L,label=sprintf("Lot %02d",i),
         storage_location=if (i==22L) "Last box" else "First box",occurred_at="2026-06-01")
-  labels <- stock_names(db,"UTC")
-  check <- function(term,offset=0L) vapply(filtered_stocks(db,term,labels,offset),`[[`,"","label")
+  read_stocks <- function() stock_rows(db,stock_names(db,"UTC"),"UTC")
+  stocks <- read_stocks()
+  check <- function(term,offset=0L) vapply(stock_page(stock_results(stocks,term),offset)$rows,`[[`,"","label")
+  result <- stock_results(stocks,"lot")
   stopifnot(identical(head(check(""),2L),c("Lot 23","Lot 01")),identical(check(""),check("lot")),
-            length(check("lot"))==21L,identical(check(" lot 22 "),"Lot 22"),
+            length(check("lot"))==20L,identical(check(" lot 22 "),"Lot 22"),
+            identical(check("Lot 02"),"Lot 02"),identical(check("2026-06-02"),"Lot 23"),
             identical(check("LAST BOX"),"Lot 22"),identical(check("stock source",20L),c("Lot 21","Lot 22")),
-            identical(check("",20L),c("Lot 20","Lot 21","Lot 22")),identical(check("",20L),check("lot",20L)))
-  # Unnamed duplicates must be searchable by the exact label shown in the table.
+            identical(check("",20L),c("Lot 20","Lot 21","Lot 22")),identical(check("",20L),check("lot",20L)),
+            result$totals[[line]]$lots==23L,result$totals[[line]]$vials==23L,stock_page(result,40L)$offset==20L,
+            !length(stock_page(stock_results(stocks,"No such data"),20L)$rows))
   other <- add("register_group",label="Other",cell_line_id=line,vessel_id=vessel,quantity=2L)
   for (i in 1:2) add("freeze",group_id=other,quantity=1L,vials=1L,occurred_at="2026-06-01")
   labels <- stock_names(db,"UTC")
   unnamed <- labels[startsWith(labels,"Unlabeled")]
   stopifnot(length(unnamed)==2L,!anyDuplicated(unnamed))
   for (id in names(unnamed)) {
-    match <- filtered_stocks(db,unnamed[[id]],labels)
+    match <- stock_results(read_stocks(),unnamed[[id]])$rows
     stopifnot(length(match)==1L,match[[1]]$id==id)
   }
+  clone <- add("register_cell_line",name="Example Line",clone="Blue")
+  owner <- add("register_group",label="Clone source",cell_line_id=clone,vessel_id=vessel,quantity=1L,passage=4L)
+  add("freeze",group_id=owner,quantity=1L,vials=7L,label="Clone stock",note="Box lid",occurred_at="2026-06-04")
+  stocks <- read_stocks()
+  choices <- stock_choices(stocks)
+  all_clones <- choices[endsWith(names(choices),"· All clones")]
+  stopifnot(length(all_clones)==1L,stock_results(stocks,scope=all_clones)$vials==32L,
+            choices[["Example line / No clone"]]==paste0("id:",line),
+            choices[["Example Line / Blue"]]==paste0("id:",clone))
+  subset <- stock_results(stocks,"P4 BLUE\t2026-06",scope=all_clones)
+  stopifnot(length(subset$rows)==1L,subset$rows[[1]]$note=="Box lid",
+            stock_results(stocks,scope=paste0("id:",clone))$vials==7L,
+            stock_results(stocks,sort="oldest")$rows[[2]]$day=="2026-06-01",
+            stock_results(stocks,sort="passage")$rows[[1]]$clone=="Blue")
+  stocks[[1]]$remaining_vials <- 0L
+  stopifnot(stock_results(stocks,"blue")$empty==1L,!length(stock_results(stocks,"blue")$rows),
+            stock_results(stocks,exhausted=TRUE,sort="most")$rows[[1]]$cell_line_id==line)
+
   for (label in c("H10","H2-12","H2","H1","H2-3"))
     add("register_group",label=label,cell_line_id=line,vessel_id=vessel,quantity=1L)
   by_name <- function(search,offset=0L) {

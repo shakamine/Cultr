@@ -110,7 +110,7 @@ await runBrowser(url, mode, async controls => {
   if (mode === 'read-only') {
     await until('!!document.querySelector("#current_table .empty, #current_table [data-culture-id]")', 'the live inventory');
     await fill('inventory', 'frozen');
-    await until(text('No frozen stock on this page.') + ' || ' + text('Remaining / frozen'), 'the live frozen inventory');
+    await until(text('No frozen stock') + ' || ' + text('Vials left'), 'the live frozen inventory');
     await until('!!document.querySelector("#external_thaw")?.getClientRects().length', 'external vial action');
     await fill('inventory', 'ended');
     await until('document.querySelector("#inventory_title")?.textContent === "Ended cultures"', 'the ended inventory');
@@ -265,11 +265,11 @@ await runBrowser(url, mode, async controls => {
     await click('back_to_cultures');
     await fill('inventory','frozen');
     await until(text('3 / 3'), 'new frozen balance');
-    const names = await evaluate('Array.from(document.querySelectorAll("#current_table tbody tr"), tr=>tr.cells[0].firstChild.textContent.trim())');
+    const names = await page.locator('#current_table .stock-label').allTextContents();
     assert.equal(new Set(names).size,2);
     assert.ok(names.every(name=>/^Unlabeled 2026-12-10 10:15 · [a-f0-9]{8}$/.test(name)),names);
     await fill('cell_format','grouped');
-    await until(text('500,000 cells per vial'), 'comma display');
+    await until(text('500,000 cells'), 'comma display');
     await fill('inventory','active');
     await openGroup('G01');
     await click('action_passage');
@@ -401,7 +401,7 @@ await runBrowser(url, mode, async controls => {
     await fill('cell_format','grouped');
     await click('back_to_cultures');
     await fill('inventory','frozen');
-    await until(text('Lot A') + ' && ' + text('4,500 cells per vial'), 'revised lot in frozen inventory');
+    await until(text('Lot A') + ' && ' + text('4,500 cells'), 'revised lot in frozen inventory');
     await fill('inventory','active');
     await openGroup('G01');
     await openEdit('freeze');

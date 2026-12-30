@@ -264,6 +264,8 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   const linked=el('.pv-block').filter({hasText:'Start and feed'});
   await linked.locator('.pv-open[title^="Named thaw · Thaw"]').click();
   await button('Record now');
+  await el('#pick_table').filter({hasText:'No frozen stock available.'}).waitFor();
+  await tap('[data-use-external]');
   // A label-only item cannot replace an entered name or claim a copy.
   await fill('label','Operator label');
   await tap('#use_planned');

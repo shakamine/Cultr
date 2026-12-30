@@ -4,6 +4,12 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.15.0-dev · Frozen stock and planned Thaw
+
+- Frozen stock groups lots by cell line and clone. Compare contents per vial and remaining counts, then expand a label to see details.
+- Search across fields, filter by cell line or clone and sort lots within each group. Exhausted lots are hidden by default.
+- A planned Thaw lets you choose a listed lot or external vials. Check the projected balance before saving.
+
 ## 6.14.0-dev · Ask Cultr and record search
 
 - Ask Cultr uses the lab calendar for weekly questions and keeps the subjects of earlier answers available for follow-ups.

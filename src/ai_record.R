@@ -49,11 +49,11 @@ ai_stock_choices <- function(db,a,zone) {
   labels <- stock_names(db,zone)
   if (!is.null(a$stock_label)) stocks <- Filter(function(s)
     label_keys(a$stock_label) %in% label_keys(c(s$label,labels[[s$id]])),stocks)
-  pools <- stock_pool_sources(db,stocks)
+  by_event <- stock_sources(db,stocks)
   matches <- function(g) (is.null(a$group_id) || g$id==a$group_id) &&
     (is.null(a$group_label) || label_keys(g$label)==label_keys(a$group_label))
   options <- Filter(Negate(is.null),lapply(stocks,function(s) {
-    sources <- pools[[s$freeze_event_id]] %||% list(list(id=s$source_group_id,label=s$source_label))
+    sources <- by_event[[s$freeze_event_id]]
     if (!any(vapply(sources,matches,TRUE))) return(NULL)
     origin <- paste(ai_values(sources,"label"),collapse=" + ")
     list(kind="thaw",stock=s$id,revision=s$revision,key=s$id,

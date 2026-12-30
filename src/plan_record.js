@@ -89,7 +89,13 @@ window.cultrPlanBar = choice => {
     else if (!key) summary.textContent='';
     else if (!item) summary.textContent='Schedule changed. Reopen the record.';
     else summary.textContent=item.kind==='passage' ? window.cultrPassageFlow(item,data) : window.cultrAmountText(item,data);
-    showDate(preview ? pending(preview.key) : item);
+    const target=preview ? pending(preview.key) : item;
+    showDate(target);
+    const stock=form.querySelector('.thaw-stock');
+    if (stock) {
+      stock.dataset.planned=link.checked ? target?.amounts?.vials || '' : '';
+      updateThawBalance(form);
+    }
     copyFrom.hidden=!copyFrom.dataset.key || copyFrom.dataset.key===(preview?.key || key);
     Shiny.setInputValue('record_plan',{token,choice:key,automatic:!fixed,opt_out:optOut,
       key:link.checked && !preview ? key : null,other:link.checked ? preview?.key : null});

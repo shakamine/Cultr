@@ -25,6 +25,25 @@ browser_fixture <- function(path,scenario) {
   if (scenario=="forms") save("register_vessel",list(name="Example flask",unit="flask"))
   data$observation$group_id <- save("register_group",group)$entity_id
   save("observe",data$observation)
+  if (scenario=="stock-plans") {
+    today <- as.Date(Sys.time(),tz=display_zone())
+    group$label <- "Bank"
+    group$started_on <- as.character(today-3L)
+    group$quantity <- 22L
+    source <- save("register_group",group)$entity_id
+    for (i in 1:22) {
+      stock <- save("freeze",list(group_id=source,quantity=1L,occurred_at=as.character(today-2L),
+        label=sprintf("Batch %02d",i),vials=if (i %in% 1:2) 5L+i else 1L))
+    }
+    save("thaw",list(stock_id=stock$stock_id,label="Other draw",occurred_at=as.character(today-1L),
+      vials=1L,vessel_id=group$vessel_id,quantity=1L))
+    # Keep completed items in the list even if the exercise crosses midnight.
+    day <- as.character(today+1L)
+    plan_write(db,list(op="save",mode="new",name="Test starts",rows=list(
+      list(kind="thaw",day=day,destinations=list(list(planned_label="Listed")),amounts=list(vials=2L)),
+      list(kind="thaw",day=day,destinations=list(list(planned_label="Outside"))),
+      list(kind="thaw",day=day,destinations=list(list(planned_label="Later")),amounts=list(vials=2L)))))
+  }
   if (scenario=="plan-batch") {
     day <- function(n) as.character(as.Date(Sys.time(),tz=display_zone())+n)
     create <- function(name,...) plan_write(db,list(op="save",mode="new",name=name,rows=list(...)))$ids
@@ -191,6 +210,8 @@ browser_fixture <- function(path,scenario) {
     save("freeze",list(group_id=data$observation$group_id,quantity=if (scenario=="ended") group$quantity else 1L,occurred_at="2026-12-04",
                        label=strrep("AB1234",20L),vials=3L,storage_location="Box A",cells_per_vial=100L))
     if (scenario=="ended") group$quantity <- 1L
+    if (scenario=="frozen-stock")
+      group$cell_line_id <- save("register_cell_line",list(name="Example Line",clone="Second clone"))$entity_id
     group$label <- "G02"
     group$passage <- 4L
     source <- save("register_group",group)$entity_id
@@ -218,6 +239,8 @@ browser_fixture <- function(path,scenario) {
       additional_pooled_sources=list(list(group_id=secondary,harvested=1L)),
       freeze=list(label="Lot C",vials=2L,storage_location="Box C",cells_per_vial=200L),
       outputs=list(list(label="G06",vessel_id=group$vessel_id,quantity=1L,mode="ratio"))))
+    if (scenario=="frozen-stock") plan_write(db,list(op="save",mode="new",rows=list(
+      list(kind="thaw",day=as.character(as.Date(Sys.time(),tz=display_zone()))))))
     if (scenario=="inventory-lineage") {
       save("split_group",list(group_id=source,occurred_at="2026-12-09",outputs=list(list(label="G07",quantity=1L))))
       save("split_group",list(group_id=primary,occurred_at="2026-12-09",outputs=list(list(label="G08",quantity=1L))))

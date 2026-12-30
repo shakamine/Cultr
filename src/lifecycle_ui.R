@@ -66,28 +66,19 @@ stock_display <- function(label, id, frozen_at=NULL,zone=display_zone()) {
   label %||% paste("Unlabeled",local_time(frozen_at,zone))
 }
 
-# Resolve current group labels for the visible page, including archived sources.
-stock_pool_sources <- function(db,stocks) {
+# Resolve current group labels, including archived sources, before filtering.
+stock_sources <- function(db,stocks) {
   ids <- lapply(stocks,`[[`,"freeze_event_id")
   rows <- query(db,"SELECT s.event_id,g.id,g.label FROM suspensions s
     JOIN suspension_sources ss ON ss.suspension_id=s.id
     JOIN culture_groups g ON g.id=ss.group_id
     WHERE s.event_id IN (SELECT value FROM json_each(?)) ORDER BY ss.rowid",json(ids))
-  split(records(rows),rows$event_id)
-}
-
-stock_source <- function(stock,zone,sources=NULL) {
-  day <- local_day(stock$frozen_at,zone)
-  link <- function(id,label) tags$button(type="button",class="group-link",`data-source-id`=id,label)
-  # A correction to one parent can change the pool without changing the other parents.
-  pooled <- length(sources)>1L
-  tagList(
-    if (pooled) div(lapply(seq_along(sources),function(i)
-      tagList(if (i>1L) " + ",link(sources[[i]]$id,sources[[i]]$label))))
-    else link(stock$source_group_id,stock$source_label),
-    tags$span(title="Passage at freezing",paste(if (pooled) "Pooled ·" else "·",short_passage(stock))),
-    if (identical(stock$culture_mode,"suspension")) tags$small("Suspension culture at Freeze"),
-    tags$small("Frozen ",tags$time(datetime=day,date_with_weekday(day))))
+  by_event <- split(records(rows),rows$event_id)
+  for (s in stocks) {
+    if (is.null(by_event[[s$freeze_event_id]]))
+      by_event[[s$freeze_event_id]] <- list(list(id=s$source_group_id,label=s$source_label))
+  }
+  by_event
 }
 
 vial_description <- function(record) {

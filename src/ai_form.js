@@ -31,8 +31,8 @@ function cultrFormAttachment(isBusy) {
     const schedule = source.matches('.pe-form');
     const title = schedule ? source.closest('.pe-editor').querySelector('.pe-header h2') :
       source.querySelector('#review-title') || source.closest('.modal-content').querySelector(':scope > .modal-header .modal-title');
-    const group = source.querySelector('.quick-nav strong');
-    const name = [caption(title),group?.textContent].filter(Boolean).join(' · ');
+    const subject = source.querySelector('.quick-nav strong, .thaw-stock strong');
+    const name = [caption(title),subject?.textContent].filter(Boolean).join(' · ');
     const result = {title:name.slice(0,200),fields:[],partial:name.length>200};
     const rows = Array.from(source.querySelectorAll('.pe-row'));
     let budget = 4000;

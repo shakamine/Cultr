@@ -157,7 +157,12 @@ await runBrowser(process.argv[2],'ai-forms',async ({page,openGroup,click,fill})=
   await actions.getByRole('button',{name:/CHO-X/}).click();
   assert.equal(await actions.locator('.ask-record-item').count(),1);
   await press('Link & open');
-  await title('CHO-X');
+  await title('Thaw from stock');
+  await modal.locator('.thaw-stock').filter({hasText:'CHO-X'}).waitFor();
+  await panel.locator('#ask_review summary').click();
+  const lot=await modal.locator('.thaw-stock strong').innerText();
+  await panel.locator('#ask_form_title').filter({hasText:'Thaw from stock · '+lot}).waitFor();
+  await panel.locator('#ask_review summary').click();
   assert.equal(await modal.locator('#external_source').count(),0);
   await modal.locator('.plan-date-hint').waitFor();
   await dismiss();

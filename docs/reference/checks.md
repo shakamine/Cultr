@@ -70,6 +70,8 @@ For [links between plans and records](roadmap.md#m43--connect-plans-with-actual-
 
 Run `grid` and `inventory-lineage` to check both layouts, stored preferences, origin searches, pooled groups and the order used for quick entry.
 
+For Frozen stock, run `python3 tests/m12_acceptance.py frozen-stock freeze-passage thaw-counts stock-plans plan-entry`. Check full group totals across pages, pooled History links, exhausted lots and both Thaw entry points. Compare a listed lot with external vials. Check the remaining count, the linked item and the new group after saving.
+
 Run `lineage` and `ended` to check ancestor highlighting, sibling branches, Thaw boundaries and monthly navigation from Ended cultures.
 
 Set `CULTR_TRACES` to a local directory to capture a failed scenario or `CULTR_SCREENSHOTS` for supported layout checks. Diagnostic files can contain page contents and requests. Use disposable data. To inspect a saved trace, run `pnpm --dir tests exec playwright show-trace ../.local/traces/history-plan.zip` with the path to your trace.

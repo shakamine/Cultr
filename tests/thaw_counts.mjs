@@ -55,7 +55,15 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await fill('inventory','frozen');
   await set('#stock_search','Fixture');
   await tap('#current_table [data-thaw-id]');
+  const balance=page.locator('.stock-projection');
+  await balance.filter({hasText:'3 → 2'}).waitFor();
+  assert.ok(await page.locator('.stock-shortage').isHidden());
+  for (const value of ['0','1.5','4','']) {
+    await set('#vials',value);
+    assert.match(await balance.innerText(),/whole number/);
+  }
   await click('vials-limit');
+  await balance.filter({hasText:'3 → 0'}).waitFor();
   assert.equal(await page.locator('#vials').inputValue(),'3');
   assert.equal(await page.locator('#quantity-limit').count(),0);
   assert.equal(await timeToggle.innerText(),'+ Time');
@@ -72,6 +80,9 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   assert.equal(await origin.locator('dt:text-is("Cells/vial (label)") + dd').innerText(),'23');
   assert.equal(await page.locator('#record-review .review-outputs strong').innerText(),'Managed');
   await screenshot('preview-managed-thaw');
+  await click('edit_record');
+  await balance.filter({hasText:'3 → 1'}).waitFor();
+  await click('preview');
   await click('commit');
   await page.locator('.saved-notice [data-saved-view]').waitFor();
   assert.equal(await page.locator('#inventory').inputValue(),'frozen');
@@ -118,7 +129,7 @@ await runBrowser(process.argv[2], 'thaw-counts', async ({page, click, fill, set,
   await fill('inventory','frozen');
   const stock = page.locator('#current_table tr').filter({hasText:'Fixture stock'});
   await stock.filter({hasText:'1 / 3'}).waitFor();
-  await stock.getByText('17 cells per vial',{exact:true}).waitFor();
+  await stock.locator('.stock-per').filter({hasText:'17 cells'}).waitFor();
 
   // An external thaw can record both a label and a separate reading.
   await tap('#external_thaw');
