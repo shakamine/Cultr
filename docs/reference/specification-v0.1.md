@@ -170,9 +170,13 @@ A plan can span multiple groups and dates. Its name is optional. **New plan** in
 
 Store plans separately from actual operations. A plan must not mutate quantities or provenance. Confirm execution, then compare actual and planned values.
 
-**Print scope (M6-5b).** Open a checklist preview from **Print** in the Plans header, **Print** in **List → Group by Plan** or **Select items → Print selected**. The header defaults to today in the lab time zone. Support an inclusive date range across plans, one plan by ID or an explicit selection across views. Only the selection can include undated items. Put them last under **Date open**. Start with Notes on, Plan name and Completed off. Always exclude canceled items.
+**Print scope (M6-5b).** Open a checklist preview from **Print** in the Plans header, **List → Plan → ⋯ → Print plan** or **Select items → Print selected**. The header defaults to today in the lab time zone. Support an inclusive date range across plans, one plan by ID or an explicit selection across views. Only the selection can include undated items. Put them last under **Date open**. Start with Notes on, Plan name and Completed off. Always exclude canceled items.
 
-**Checklist layout.** Use a compact monochrome list with weekday and date headings. Skip empty days and let consecutive days share a page. Sort each day by time, then list items without a time. Show a checkbox, the scheduled time if supplied, group, proposed passage destinations and operation or task title. Keep each item together on one page. Include the print timestamp and page number in the footer. Preview Letter by default, support A4 and use portrait orientation for both. Use the browser's print dialog for paper or PDF. Previewing and printing create no events or database writes. Custom lab forms and DOCX output remain outside this release.
+**Print order.** Checklist and Worksheet share the [M46 ordering and page breaks](m46-plans.md). Print dates in ascending order. Default to no grouping and time order, with untimed tasks last. Optionally group each day by Operation, Culture or Plan. Sort within the day or section by Time or a remaining key. Use Time if the new grouping conflicts with the sort. Keep distinct IDs separate and preserve the destination order of each Passage.
+
+**Layout.** The compact Checklist shows a checkbox, optional time, group, proposed passage destinations and operation or task title. Worksheet leaves writing space for missing values. Skip empty days and let consecutive days share a page. Keep each section heading with its first task and, when both fit on a fresh page, its second. Repeat the date and any continuing section on the next page. Split oversized Passage blocks only between destinations. Count the task once.
+
+Include the print timestamp and page number in the footer. Preview Letter by default, support A4 and use portrait orientation for both. Use the browser's print dialog for paper or PDF. Previewing and printing create no events or database writes. Custom lab forms and DOCX output remain outside this release.
 
 **Scheduled operations and free-text tasks.** A scheduled operation is completed through a confirmed link to an actual record. A free-text task can be created with or without a group. Checking its completion box in Plans records the completion time in Plans only. Even when linked to a group, a task creates no History entry and is excluded from record matching.
 
@@ -613,6 +617,8 @@ Accept typed local times and 15-minute presets. A blank time leaves the item dat
 **Filters.** Offer searchable multi-select lists for plans and active groups. Match any selected ID within each list and require both lists to match when both have selections. Share filters across Calendar, List, bulk selection and print. Clearing these choices leaves the status filters unchanged.
 
 **Navigation.** Offer **Calendar** and **List** in the Plans header. Show **Group by** only in List. Keep **Completed** and **Canceled** filters and eligible selections when switching views or grouping. Keep the two-week and four-week Calendar options.
+
+**Select items.** Apply filters before selecting. Calendar offers the visible weeks, individual days and a separate **Date open** checkbox. Preserve selections when changing weeks and count selected dated items outside the visible period. List offers **Select all** and a checkbox for each visible section. An empty or partial checkbox selects its scope. A checked box clears only that scope. **Date range** adds all matching dated items between the two endpoints, inclusive.
 
 | Group by | List behavior |
 | --- | --- |

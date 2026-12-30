@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowser} from './browser_session.mjs';
+import {duplicatePlan,runBrowser} from './browser_session.mjs';
 await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})=>{
   const errors=[];
   page.on('pageerror',e=>{errors.push(e.message);console.error(e);});
@@ -237,7 +237,7 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   await button('Close');
   // The two copied first destinations have no names. Review must identify each source.
   const earlier=el('.pv-block').filter({hasText:'Earlier outputs'});
-  await earlier.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(earlier);
   // A copy cannot explicitly reuse an output the server would replace.
   const volumePassage=el('.pr-line').filter({hasText:'Old volume'}).filter({hasText:'Passage'});
   for (const line of await el('.pr-line').all()) {
@@ -249,7 +249,7 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   assert.equal(await destinations.locator('option').filter({hasText:'Old volume'}).count(),0);
   assert.equal(await destinations.locator('option').filter({hasText:'Old area'}).count(),1);
   await tap('#pe-cancel');
-  await earlier.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(earlier);
   await button('Edit in grid');
   await button('Review');
   const feeds=el('.pg-record').filter({hasText:'Medium change'});
@@ -303,7 +303,7 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   assert.match(await el('.plan-body .record-warning').textContent(),/Earliest start/);
   assert.ok(await el('#plan_dialog').getByRole('button',{name:'Move item'}).isDisabled());
   await button('Close');
-  await original.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(original);
   const deep=el('.pr-after').filter({hasText:'Medium change'}).filter({hasText:/Destination 1 · Destination 1/});
   assert.match(await deep.innerText(),/G01/);
   const startDay=el('#pe-start');
@@ -330,7 +330,7 @@ await runBrowser(process.argv[2],'plan-grid',async ({page,tap,click,screenshot})
   assert.deepEqual(await original.locator('.pv-open').evaluateAll(entries=>entries.map(b=>b.title)),originalDays);
   assert.equal(await original.locator('.pv-open').count(),8);
   // Removing the last copied item lets the operator start fresh in the grid.
-  await original.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(original);
   const checks=el('.pr-line input');
   for (let i=1;i<await checks.count();i++) await checks.nth(i).uncheck();
   await button('Edit in grid');

@@ -28,7 +28,7 @@ window.cultrPlanViews = function (root, api) {
   const dayKey = item => item.day ?? null;
   const planKey = item => item.plan_id ?? null;
 
-  let data, allItems, items, start, dragged, selecting = false, from, to, todayOnly = false;
+  let data, allItems, items, start, dragged, selecting = false, showRange = false, from, to, todayOnly = false;
   let todayRows, earlierRows, showEarlier;
   const showStatus = {completed:true, canceled:false};
   const selected = new Set();
@@ -43,6 +43,7 @@ window.cultrPlanViews = function (root, api) {
   const isEarlier = i => i.day && i.day<data.today;
   const isPast = i => isEarlier(i) && !isPending(i);
   const end = () => add(start, weeks*7 - 1);
+  const inRange = (day,first,last) => !!day && day>=first && day<=last;
   function itemLabels(i,title=i.title) {
     const group = i.group_label || i.destinations?.length ? api.group(i) : '';
     return {group, label:[group,title].filter(Boolean).join(' · ')};
@@ -247,6 +248,7 @@ window.cultrPlanViews = function (root, api) {
     const select = button(selecting?'Done selecting':'Select items',()=>{
       selecting = !selecting;
       selected.clear();
+      showRange = false;
       from = start;
       to = end();
       paint();
@@ -256,7 +258,7 @@ window.cultrPlanViews = function (root, api) {
     select.disabled = !items.length && !selecting;
     const create = button([api.icon({kind:'plan'}),'Add items'],()=>api.newItem({day:data.today}),'btn btn-primary','Add items');
     create.dataset.planNew = '';
-    const grid=button('Grid entry',()=>api.newItem({grid:true}),'btn btn-default');
+    const grid=button([api.icon({kind:'grid_entry'}),'Grid entry'],()=>api.newItem({grid:true}),'btn btn-primary');
     grid.dataset.planGrid='';
     const tools = div('pv-tools',printButton('today'));
     return div('toolbar pv-heading', node('h1','','Plans'),
@@ -282,9 +284,34 @@ window.cultrPlanViews = function (root, api) {
     for (const menu of root.querySelectorAll('.pv-more[open]')) if (!menu.contains(e.target)) menu.open=false;
   });
 
-  // A date range selects across plans and across the calendar's visible weeks.
-  // Users can refine the selection item by item before opening the editor.
+  function setSelection(rows,checked) {
+    for (const i of rows) {
+      if (checked) selected.add(i.id);
+      else selected.delete(i.id);
+    }
+    paint();
+  }
+  function pick(rows,key,caption,name) {
+    const count=rows.filter(i=>selected.has(i.id)).length;
+    const box=node('input');
+    box.type='checkbox';
+    box.dataset.planPick=key;
+    box.disabled=!rows.length;
+    box.checked=count>0 && count===rows.length;
+    box.indeterminate=count>0 && count<rows.length;
+    if (name) box.setAttribute('aria-label',name);
+    box.addEventListener('change',()=>setSelection(rows,box.checked));
+    return node('label','pv-pick',box,caption);
+  }
+  // An explicit date range can reach beyond the calendar's visible weeks.
   function selectionBar() {
+    const last=end();
+    const inPeriod=i=>inRange(i.day,start,last);
+    const all=view==='calendar' ? pick(items.filter(inPeriod),'period','Select '+weeks+' weeks')
+                                : pick(items,'all','Select all');
+    const rangeToggle=button('Date range',()=>{showRange=!showRange;paint();},'pv-link');
+    rangeToggle.dataset.planRangeToggle='';
+    rangeToggle.setAttribute('aria-expanded',String(showRange));
     function field(text,key,value,change) {
       const input = node('input','form-control');
       input.type = 'date';
@@ -303,14 +330,14 @@ window.cultrPlanViews = function (root, api) {
         error.textContent = 'Choose a valid date range.';
         return;
       }
-      const match = items.filter(i=>i.day && i.day>=from && i.day<=to);
+      const match = items.filter(i=>inRange(i.day,from,to));
       if (!match.length) {
         error.textContent = 'No items on these dates.';
         return;
       }
-      match.forEach(i=>selected.add(i.id));
-      paint();
+      setSelection(match,true);
     });
+    addRange.dataset.planRange='apply';
     const opts = items.filter(i=>selected.has(i.id));
     const edit = button('Edit selected',()=>api.edit(opts.map(i=>i.id)));
     const duplicate = button('Duplicate',()=>api.duplicate(opts.map(i=>i.id)),'btn btn-primary');
@@ -330,14 +357,14 @@ window.cultrPlanViews = function (root, api) {
     if (restore && pending.length) extra.unshift(restore);
     edit.disabled = !opts.length || includesClosed;
     duplicate.disabled = clear.disabled = !opts.length;
-    const count = span('pv-count',opts.length+' selected');
+    const outside=view==='calendar' && opts.filter(i=>i.day && !inPeriod(i)).length;
+    const count = span('pv-count',opts.length+' selected'+(outside?' · '+outside+' outside dates':''));
     count.setAttribute('role','status');
     return div('pv-bulk panel-box',
-      div('pv-date-range',a,b,addRange),
+      all,rangeToggle,showRange && div('pv-date-range',a,b,addRange),
       div('actions',count,clear,restore && !pending.length?restore:edit,print,duplicate,
         extra.length?more('Selection actions',extra):null),
-      error,span('pv-hint',includesClosed?'Only pending items can be edited together.':
-        'Select dates across plans or choose individual items in any view.'));
+      error,includesClosed && span('pv-hint','Only pending items can be edited together.'));
   }
 
   function flags(i) {
@@ -385,9 +412,7 @@ window.cultrPlanViews = function (root, api) {
     else if (task && i.status!=='canceled') entry.append(taskBox(i,label));
     const open = button([],()=>{
       if (!selectable) return api.open(i.id);
-      if (selected.has(i.id)) selected.delete(i.id);
-      else selected.add(i.id);
-      paint();
+      setSelection([i],!selected.has(i.id));
     },'pv-open');
     open.dataset.planOpen = i.id;
     if (selectable) open.setAttribute('aria-pressed',String(selected.has(i.id)));
@@ -482,18 +507,20 @@ window.cultrPlanViews = function (root, api) {
       box.dataset.planDay = day;
       box.setAttribute('aria-label',dayText(day));
       if (day===data.today) box.setAttribute('aria-current','date');
-      const header = button([
-        span('pv-num',Number(day.slice(8))),span('pv-weekday',weekday(day)),span('pv-plus','+')
-      ],()=>api.newItem({day,quick:true}),'pv-day-head','Schedule on '+dayText(day));
+      const date=[span('pv-num',Number(day.slice(8))),span('pv-weekday',weekday(day))];
+      const header = selecting ?
+        (entries.length ? pick(entries,day,date,'Select '+dayText(day)) : div('',date)) :
+        button([...date,span('pv-plus','+')],()=>api.newItem({day,quick:true}),'','Schedule on '+dayText(day));
+      header.classList.add('pv-day-head');
       box.append(header,div('pv-slots',entries.map(i=>item(i,true))));
       calendar.append(dropZone(box,day));
     }
     const last = end();
-    if (filterCount() && !items.some(i=>i.day && i.day>=start && i.day<=last))
+    if (filterCount() && !items.some(i=>inRange(i.day,start,last)))
       result.append(items.length ? div('pv-empty','No matching items on these dates.') : emptyMessage());
     result.append(calendar);
     if (!filterCount() && !items.length) result.append(emptyMessage());
-    const other = items.filter(i=>i.day && (i.day<start || i.day>last) &&
+    const other = items.filter(i=>i.day && !inRange(i.day,start,last) &&
       isPending(i) && (i.needs_review || i.overdue));
     if (other.length) {
       const outside = node('details','pv-outside',
@@ -507,7 +534,10 @@ window.cultrPlanViews = function (root, api) {
   }
 
   function itemList(title,entries,buttons) {
-    const header = div('pv-list-head',node('h3','',title),buttons);
+    // Use the exact section, including separate Past and Overdue rows on the same date.
+    const heading=selecting && !todayOnly ?
+      pick(entries,'section:'+entries[0].id,span('',title)) : title;
+    const header = div('pv-list-head',node('h3','',heading),buttons);
     return node('section','pv-block',header,div('pv-list panel-box',entries.map(i=>item(i))));
   }
   function observationStart(entries) {
@@ -559,8 +589,8 @@ window.cultrPlanViews = function (root, api) {
     }));
   }
 
-  function byCulture() {
-    const cultures = Map.groupBy(items,i=>{
+  function cultureSections(rows) {
+    const cultures = Map.groupBy(rows,i=>{
       const planned=i.planned_id || api.startLabel(i)?.planned_id;
       return i.group_id ? 'group:'+i.group_id : planned ? 'planned:'+planned : '';
     });
@@ -568,11 +598,17 @@ window.cultrPlanViews = function (root, api) {
       key,entries,name:entries[0].group_label || api.startLabel(entries[0])?.display_label || 'Unassigned'
     }));
     const labels = Map.groupBy(sections,s=>s.name.trim().toLowerCase());
+    for (const s of sections) {
+      if (s.key && labels.get(s.name.trim().toLowerCase()).length>1) s.suffix=s.key.split(':')[1].slice(0,8);
+      s.planned=s.key.startsWith('planned:');
+    }
+    return sections;
+  }
+  function byCulture() {
+    const sections=cultureSections(items);
     sections.sort((a,b)=>Number(!a.key)-Number(!b.key) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
-    return div('pv-section pv-rows',sections.map(({key,name,entries})=>{
-      const repeated = labels.get(name.trim().toLowerCase()).length>1;
-      const title = [name,repeated && key && span('pv-progress',key.split(':')[1].slice(0,8)),
-        key.startsWith('planned:') && span('pv-planned','Planned')];
+    return div('pv-section pv-rows',sections.map(({key,name,suffix,planned,entries})=>{
+      const title = [name,suffix && span('pv-progress',suffix),planned && span('pv-planned','Planned')];
       const section = itemList(title,entries);
       section.dataset.planCulture = key || 'unassigned';
       return section;
@@ -651,7 +687,7 @@ window.cultrPlanViews = function (root, api) {
     const item=allItems.find(i=>i.id===id);
     if (!item) return;
     if (root.hidden || todayOnly) api.allPlans();
-    if (view==='calendar' && item.day && (item.day<start || item.day>end())) start=weekStart(item.day);
+    if (view==='calendar' && item.day && !inRange(item.day,start,end())) start=weekStart(item.day);
     if (view==='list' && isPast(item)) showPast=true;
     if (!isPending(item)) showStatus[item.status]=true;
     if (plans.ids.size && !plans.ids.has(item.plan_id)) plans.ids.clear();
@@ -678,7 +714,7 @@ window.cultrPlanViews = function (root, api) {
     if (first) return button(root.hidden?'View plans':'View',()=>reveal(first.id));
   }
   return {
-    pendingPlans,destination,
+    pendingPlans,destination,cultureSections,
     planLabel:i=>plans.choices.get(i.plan_id) || i.plan_name || 'Unnamed plan',
     clearSelection() {
       selecting=false;

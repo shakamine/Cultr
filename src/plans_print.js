@@ -42,6 +42,14 @@ window.cultrPlanPrint = function (root,data,options,api) {
   const planField=field('Plan',plan);
   const paper=select('paper',[['Letter','Letter'],['A4','A4']]);
   const format=select('format',[['checklist','Checklist'],['worksheet','Worksheet']]);
+  const keys=[['operation','Operation'],['culture','Culture'],['plan','Plan']];
+  const grouping=select('grouping',[['none','None'],...keys]);
+  const sort=select('sort',[['time','Time'],...keys]);
+  grouping.onchange=()=>{
+    if (sort.value===grouping.value) sort.value='time';
+    for (const option of sort.options)
+      option.hidden=option.disabled=option.value===grouping.value;
+  };
   const names=checkbox('names','Plan name');
   const notes=checkbox('notes','Notes',true);
   const completed=checkbox('completed','Completed');
@@ -49,7 +57,8 @@ window.cultrPlanPrint = function (root,data,options,api) {
   const fields=node('pp-fields',field('Print scope',scope),today,dates,planField);
   if (options.matches) fields.append(text('span','Using filters from Plans.','pp-today'));
   const appearance=node('pp-include',text('strong','Include'),names.control,notes.control,completed.control);
-  const settings=node('pp-settings',field('Format',format),field('Paper size',paper),fields,appearance);
+  const settings=node('pp-settings',field('Format',format),field('Paper size',paper),fields,
+    field('Group within day',grouping),field('Sort by',sort),appearance);
   const pages=node('pp-pages');
   const empty=text('div','','pp-empty');
   const viewport=node('pp-viewport',empty,pages);
@@ -70,24 +79,15 @@ window.cultrPlanPrint = function (root,data,options,api) {
   root.append(node('pp-dialog',head,main,actions));
   api.show();
 
-  // IDs, including those of unnamed plans, determine membership. A short
-  // suffix distinguishes plans that would otherwise look identical.
+  // List supplies the same labels for unnamed plans and duplicate names.
   function planOptions(id) {
     const plans=new Map();
     for (const i of data.items) {
       if (i.status==='canceled' || plans.has(i.plan_id)) continue;
-      plans.set(i.plan_id,i.plan_name || dateLabel(i.day)+' · '+i.title);
-    }
-    const labels=new Set(), repeated=new Set();
-    for (const label of plans.values()) {
-      if (labels.has(label)) repeated.add(label);
-      labels.add(label);
+      plans.set(i.plan_id,api.planLabel(i));
     }
     plan.replaceChildren(new Option('Choose a plan…',''));
-    for (const [key,label] of plans) {
-      const title=repeated.has(label) ? label+' · '+key.slice(0,6) : label;
-      plan.add(new Option(title,key));
-    }
+    for (const [key,label] of plans) plan.add(new Option(label,key));
     plan.value=plans.has(id)?id:'';
   }
   const inScope=i=>{
@@ -98,9 +98,34 @@ window.cultrPlanPrint = function (root,data,options,api) {
     if (scope.value==='range') return i.day>=from.value && i.day<=to.value;
     return i.day===data.today;
   };
-  const compare=(a,b)=>Number(!a.day)-Number(!b.day) ||
-    (a.day || '').localeCompare(b.day || '') || Number(!a.time)-Number(!b.time) ||
-    (a.time || '').localeCompare(b.time || '');
+  // Only the filtered copy is sorted. Days stay outermost, with Date open last.
+  function arrange(items) {
+    const cultures=new Map();
+    if (grouping.value==='culture' || sort.value==='culture') {
+      for (const s of api.cultureSections(items)) {
+        const culture={key:s.key,label:[s.name,s.suffix,s.planned && 'Planned'].filter(Boolean).join(' · ')};
+        for (const i of s.entries) cultures.set(i,culture);
+      }
+    }
+    const label={
+      operation:i=>data.kinds[i.kind],culture:i=>cultures.get(i).label,plan:api.planLabel
+    };
+    const key={none:()=>null,operation:i=>i.kind,plan:i=>i.plan_id,culture:i=>cultures.get(i).key};
+    const order=new Intl.Collator('en',{numeric:true});
+    const by=label[sort.value];
+    const compare=(a,b)=>(by && order.compare(by(a),by(b))) ||
+      (a.time || '24:00').localeCompare(b.time || '24:00');
+    items.sort((a,b)=>Number(!a.day)-Number(!b.day) || (a.day || '').localeCompare(b.day || ''));
+    const sections=[];
+    for (const [day,entries] of Map.groupBy(items,i=>i.day || null)) {
+      const groups=Map.groupBy(entries,key[grouping.value]);
+      const grouped=Array.from(groups.values(),rows=>({
+        day,total:entries.length,title:label[grouping.value]?.(rows[0]),items:rows.sort(compare)
+      }));
+      sections.push(...grouped.sort((a,b)=>order.compare(a.title,b.title)));
+    }
+    return sections;
+  }
 
   const clock=new Intl.DateTimeFormat('en-US',{timeZone:data.zone,year:'numeric',month:'short',day:'numeric',
     hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -118,9 +143,9 @@ window.cultrPlanPrint = function (root,data,options,api) {
     pages.append(node('pp-frame',sheet));
     return list;
   }
-  // Measure at full physical width before scaling the screen preview. Reserve
-  // room for a date with its first item and repeat it after a page break.
-  function paginate(items) {
+  // Measure at physical width before scaling. Long headings can wrap differently
+  // on the first page and on a continuation.
+  function paginate(sections) {
     pages.style.removeProperty('--pp-scale');
     const worksheet=format.value==='worksheet';
     const {row,connect}=window.cultrPlanPaper(data,api,node,{
@@ -128,51 +153,69 @@ window.cultrPlanPrint = function (root,data,options,api) {
     });
     let list=page();
     const height=el=>el.getBoundingClientRect().height+parseFloat(getComputedStyle(el).marginTop);
-    const totals=new Map();
-    for (const i of items) totals.set(i.day,(totals.get(i.day) || 0)+1);
-    const heading=day=>node('pp-day',dateLabel(day),text('small',totals.get(day)+(totals.get(day)===1?' item':' items')));
-    const sample=heading(items[0].day);
-    const rows=items.map(item=>({item,line:row(item),offset:0}));
-    list.append(sample,...rows.map(r=>r.line));
-    const limit=height(list)-2, headerHeight=height(sample);
-    const rowLimit=limit-headerHeight;
-    for (let j=0;j<rows.length;j++) {
-      const {item,line,offset}=rows[j];
-      rows[j].height=height(line);
-      if (rows[j].height<=rowLimit) continue;
-      // Repeat the source for an oversized branch. Keep each destination intact.
-      const n=line.querySelectorAll('.pp-dest').length;
-      if (n>1) {
-        const half=Math.ceil(n/2);
-        const parts=[{offset,line:row(item,offset,half),item},
-          {offset:offset+half,line:row(item,offset+half,n-half),item}];
-        line.replaceWith(...parts.map(part=>part.line));
-        rows.splice(j,1,...parts);
-        j--;
-        continue;
+    const limit=height(list)-2;
+    const tally=n=>text('small',n+(n===1?' item':' items'));
+    function measure({day,total,title,items}) {
+      const date=node('pp-day',dateLabel(day),tally(total));
+      const heading=title && node('pp-section',text('strong',title),tally(items.length));
+      const continued=title && node('pp-section',text('strong',title+' (continued)'));
+      const rows=items.map(item=>({item,line:row(item),offset:0}));
+      list.replaceChildren(date,...(title?[heading,continued]:[]),...rows.map(r=>r.line));
+      const dateHeight=height(date);
+      const firstHeight=heading?height(heading):0;
+      const repeatHeight=continued?height(continued):0;
+      let keepPair=!!heading && items.length>1;
+      for (let j=0;j<rows.length;j++) {
+        const {item,line,offset}=rows[j];
+        const rowLimit=limit-dateHeight-(j?repeatHeight:firstHeight);
+        rows[j].height=height(line);
+        if (rows[j].height<=rowLimit) continue;
+        // Repeat the source for an oversized branch. Keep each destination intact.
+        const n=line.querySelectorAll('.pp-dest').length;
+        if (n>1) {
+          if (j<2) keepPair=false;
+          const half=Math.ceil(n/2);
+          const parts=[{offset,line:row(item,offset,half),item},
+            {offset:offset+half,line:row(item,offset+half,n-half),item}];
+          line.replaceWith(...parts.map(part=>part.line));
+          rows.splice(j,1,...parts);
+          j--;
+          continue;
+        }
+        let size=100;
+        while (height(line)>rowLimit && size>30) {
+          size-=5;
+          line.style.fontSize=size+'%';
+        }
+        rows[j].height=height(line);
       }
-      let size=100;
-      while (height(line)>rowLimit && size>30) {
-        size-=5;
-        line.style.fontSize=size+'%';
-      }
-      rows[j].height=height(line);
+      let openingHeight=firstHeight+rows[0].height;
+      if (keepPair && dateHeight+openingHeight+rows[1].height<=limit) openingHeight+=rows[1].height;
+      return {day,date,heading,continued,rows,dateHeight,firstHeight,repeatHeight,openingHeight};
     }
+    const measured=sections.map(measure);
     list.replaceChildren();
     let used=0, previous;
-    for (const {item,line,height} of rows) {
-      const day=item.day;
-      if (used && used+height+(day!==previous?headerHeight:0)>limit) {
-        list=page();
-        used=0;
+    for (const {day,date,heading,continued,rows,dateHeight,firstHeight,repeatHeight,openingHeight} of measured) {
+      for (const [index,part] of rows.entries()) {
+        const needed=index ? part.height : (day===previous?0:dateHeight)+openingHeight;
+        if (used && used+needed>limit) {
+          list=page();
+          used=0;
+        }
+        const newPage=!used;
+        if (newPage || day!==previous) {
+          list.append(date.cloneNode(true));
+          used+=dateHeight;
+        }
+        if (heading && (!index || newPage)) {
+          list.append(index?continued.cloneNode(true):heading);
+          used+=index?repeatHeight:firstHeight;
+        }
+        list.append(part.line);
+        used+=part.height;
+        previous=day;
       }
-      if (!used || day!==previous) {
-        list.append(heading(day));
-        used+=headerHeight;
-      }
-      list.append(line);
-      used+=height;
-      previous=day;
     }
     pages.querySelectorAll('.pp-targets').forEach(connect);
     const total=pages.childElementCount, time=stamp();
@@ -201,7 +244,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
     if (!dates.hidden && (!from.value || !to.value || !from.validity.valid || !to.validity.valid || from.value>to.value))
       problem='Choose a valid date range.';
     if (!planField.hidden && !plan.value) problem=plan.options.length>1?'Choose a plan.':'No plans available.';
-    const items=problem?[]:data.items.filter(inScope).sort(compare);
+    const items=problem?[]:data.items.filter(inScope);
     if (!items.length && !problem && scope.value==='plan' &&
         data.items.some(i=>i.plan_id===plan.value && !i.day && i.status!=='canceled' &&
           (i.status==='pending' || completed.box.checked)))
@@ -209,7 +252,7 @@ window.cultrPlanPrint = function (root,data,options,api) {
     pages.replaceChildren();
     empty.hidden=!!items.length;
     print.disabled=zoom.hidden=!items.length;
-    if (items.length) paginate(items);
+    if (items.length) paginate(arrange(items));
     else empty.textContent=problem || (completed.box.checked?'No matching items.':'No pending items. Try another scope or include completed items.');
     const n=pages.childElementCount;
     count.textContent=items.length+(items.length===1?' item':' items')+' · '+n+(n===1?' page':' pages');

@@ -11,7 +11,7 @@ Cultr is a cell culture logbook and planner for small labs. Record confluence an
 Use the same logbook on your computer and phone. Cultr runs in R Shiny and keeps your records in one SQLite database.
 
 - **Trace and compare** — Follow a family tree or timeline. Compare confluence, cell density or, for suspension cultures (beta), total live cells.
-- **Plan ahead** — Reuse past records, adjust dates and print a checklist or worksheet. Link each task to the work you record.
+- **Plan ahead** — Schedule several groups in a grid or reuse past records. Print a checklist or worksheet and link tasks to the work you record.
 - **Export records** — From **History** or **Compare**, choose **Export** to save selected records as JSON or Markdown.
 - **[Ask Cultr](#ai-integration) (beta)** — Find records and review suggested entries before saving. Connect Codex through the built-in MCP server.
 - **[Set up Cultr](#setup)** — Run it in R, on Shiny Server or with Docker (beta).
@@ -27,37 +27,45 @@ Use the same logbook on your computer and phone. Cultr runs in R Shiny and keeps
 > **For local or trusted private LAN use only.** Cultr has no built-in login. Do not expose the app or its MCP endpoint to the public internet.
 
 <details>
-<summary><strong>View all screenshots</strong> · Lineage, Compare, Plans and Ask Cultr</summary>
+<summary><strong>View all screenshots</strong> · Lineage, Plans, Compare and Ask Cultr</summary>
 
-### How did the two groups grow after passage?
+### Follow two groups after passage
 
-Follow one culture from passage 3 to two groups at passage 5 in **Lineage**.
+**Lineage** traces Control Cells and Treated Cells back to the same parent.
 
 <p align="center">
   <a href="docs/demo/tree.png"><img src="docs/demo/tree-focus.png" width="360" alt="Starting culture at P3 leads to Parent culture at P4, then Control Cells and Treated Cells at P5."></a>
 </p>
 
-Four days after passage, **Compare** shows **75%** confluence for Control Cells and **60%** for Treated Cells.
+Use **Reuse in Plans** in the parent’s History to copy its observation schedule. Here, **Day +0** is the first planned observation, one day after passage.
+
+<p align="center">
+  <a href="docs/demo/plan-days.png"><img src="docs/demo/plan-days-focus.png" width="440" alt="The parent’s observation dates become Day +0, Day +2 and Day +3 for Control Cells."></a>
+</p>
+
+### How did the two groups grow?
+
+In **Compare**, day 0 marks the passage that created these groups. By day 4, confluence reached **75%** in Control Cells and **60%** in Treated Cells.
 
 <p align="center">
   <a href="docs/demo/growth.png"><img src="docs/demo/growth-focus.png" width="400" alt="The two groups had similar confluence on day 1 and diverged by day 4."></a>
 </p>
 
-### Reuse a schedule and compare the results
-
-In **History**, choose **Reuse in Plans**, select the parent culture’s observations and choose **Preview**. **Day +0** marks the first selected day. Here, the new schedule starts one day after passage.
+On your phone, **Ask Cultr** can summarize the same observations.
 
 <p align="center">
-  <a href="docs/demo/plan-days.png"><img src="docs/demo/plan-days-focus.png" width="440" alt="The parent culture’s observation dates become Day +0, Day +2 and Day +3 for Control Cells."></a>
-</p>
-
-After you record the observations, **Ask Cultr** can summarize both groups on your phone.
-
-<p align="center">
-  <a href="docs/demo/summary.png"><img src="docs/demo/summary-focus.png" width="280" alt="Day 2 and Day 3 confluence rose from 55% to 75% in Control Cells and from 45% to 60% in Treated Cells."></a>
+  <a href="docs/demo/summary.png"><img src="docs/demo/summary-focus.png" width="280" alt="From day 3 to day 4 after passage, confluence rose from 55% to 75% in Control Cells and from 45% to 60% in Treated Cells."></a>
 </p>
 
 <p align="center"><sub>This example uses fictional records and a mock AI model. Answer quality depends on the model you connect.</sub></p>
+
+### Plan the next week
+
+In **Plans → Grid entry**, choose **Observe** or **Feed** and pick dates in each group’s row. Here, one save schedules six observations and two feeds.
+
+<p align="center">
+  <a href="docs/demo/grid-entry.png"><img src="docs/demo/grid-entry-focus.png" width="604" alt="Grid entry with three observations and one feed scheduled for each of the two groups."></a>
+</p>
 
 </details>
 

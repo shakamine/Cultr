@@ -115,7 +115,13 @@
 .pv-weekday { color: var(--muted); font-size: 13px; font-weight: 500; }
 .pv-num { display: grid; place-items: center; height: 25px; min-width: 25px; border-radius: 50%; }
 .pv-plus { font-weight: 400; color: var(--muted); font-size: 19px; margin-left: auto; }
-.pv-day-head:hover { background: var(--hover); }
+.pv-day-head:is(button,label):hover { background: var(--hover); }
+.pv-pick { display: inline-flex; align-items: center; gap: 7px; margin: 0; padding-block: 5px;
+  color: var(--ink); cursor: pointer; min-width: 0; }
+#plans_view .pv-pick input { margin: 0; width: 16px; height: 16px; flex: none;
+  cursor: pointer; accent-color: var(--teal); }
+#plans_view .pv-day-head input { order: 1; margin-left: auto; }
+.pv-pick:has(:disabled) { opacity: .6; cursor: default; }
 .pv-day[aria-current=date] { box-shadow: inset 0 3px 0 var(--teal); background: var(--pv-today); }
 .pv-day[aria-current=date] .pv-weekday { color: var(--teal); font-weight: 700; }
 .pv-day[aria-current=date] .pv-num { color: white; background: var(--accent); }
@@ -169,6 +175,8 @@
 
 .pv-list-head { margin: 0 0 7px; justify-content: space-between; }
 .pv-list-head h3 { margin: 0; overflow-wrap: anywhere; }
+.pv-list-head .pv-pick { display: flex; font: inherit; }
+.pv-list-head .pv-pick > span { min-width: 0; }
 .pv-list-head .btn { font-size: 13px; padding: 5px 10px; }
 .pv-progress { display: inline-block; padding-left: 10px; font-size: 13px; font-weight: 400; color: var(--muted); }
 .pv-list { overflow: hidden; }
@@ -232,7 +240,7 @@
 }
 
 .pv-bulk {
-  padding: 10px 12px; gap: 7px 14px; margin-bottom: 14px; align-items: flex-end;
+  padding: 10px 12px; gap: 7px 14px; margin-bottom: 14px;
   font-size: 13px; color: var(--muted);
 }
 .pv-bulk .actions { margin-left: auto; }

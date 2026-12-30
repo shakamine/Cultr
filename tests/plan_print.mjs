@@ -33,7 +33,7 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
     const directory = process.env.CULTR_SCREENSHOTS;
     const format = await value('#pp-format');
     const bytes = await page.pdf({preferCSSPageSize:true,printBackground:true,
-      path:directory ? join(directory,'plan-print-'+format+'-'+paper+'.pdf') : undefined});
+      path:directory ? join(directory,'plan-print-'+format+'-'+paper+'-'+(await value('#pp-grouping'))+'.pdf') : undefined});
     // Chromium emits plain-text page dictionaries even when the content streams are compressed.
     const raw = bytes.toString('latin1');
     assert.equal(raw.match(/\/Type\s*\/Page\b/g)?.length,count,paper+' page count');
@@ -164,7 +164,20 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   assert.equal(new Set(await rowIds()).size,17);
   await pdf('Letter',612,792);
   await pdf('A4',595,842);
+  await set('#pp-grouping','plan');
+  await set('#pp-sort','culture');
+  const groups=pages.first().locator('.pp-section strong');
+  assert.notEqual(await groups.first().textContent(),await groups.nth(1).textContent());
+  assert.ok((await groups.first().innerText()).includes(name));
+  await screenshot('plan-print-grouped');
+  await pdf('Letter',612,792);
+  await pdf('A4',595,842);
   await set('#pp-format','worksheet');
+  await set('#pp-grouping','operation');
+  await pdf('A4',595,842);
+  await pdf('Letter',612,792);
+  await set('#pp-grouping','none');
+  await set('#pp-sort','time');
   await pdf('A4',595,842);
   await pdf('Letter',612,792);
   await click('pp-close');
@@ -191,6 +204,10 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
   assert.equal(await value('#pp-scope'),'selected');
   await tap('#pp-completed');
   await ids([morning,done,next,undated]);
+  await set('#pp-grouping','culture');
+  await ids([morning,done,next,undated]);
+  assert.equal(await pages.locator('.pp-section strong').last().innerText(),'Unassigned');
+  assert.match(await pages.locator('.pp-day').last().innerText(),/Date open/);
   await click('pp-close');
   await tap('[data-plan-view=list]');
   assert.equal(await page.locator('.pv-selected').count(),5);

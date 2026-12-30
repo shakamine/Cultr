@@ -325,12 +325,6 @@ Use these goals to guide improvements to the Ask Cultr system prompt and MCP too
 
 Prioritize reproducible problems with saving, reopening or restoring records over new features.
 
-For the next minor update, review these Plans changes after M45 lands on `develop`.
-
-- In Select mode, add controls to select all items or all items on a specific date. Decide how filters and items with an open date should affect selection.
-- Make Grid entry easier to spot. Compare several icon options before choosing the button design.
-- Explore sorting and grouping for printed tasks in Checklist and Worksheet. Keep date and time as the default. Compare presets (for example, group by operation within each day), separate grouping and sorting controls, and a short list of sort keys in priority order. Check how headings and page breaks affect readability.
-
 ### Recent work
 
 | Stage | Focus | Implemented behavior |
@@ -349,6 +343,7 @@ For the next minor update, review these Plans changes after M45 lands on `develo
 | M23-3 | [Improve Ask Cultr and MCP searches](#m23-3--improve-prompts-and-mcp-tools-from-observed-failures) | 6.14.0-dev adds compact historical lookups, lab calendar ranges and follow-up context. |
 | M44 | [Simplify Frozen stock](#m44--simplify-frozen-stock) | 6.15.0-dev groups lots by cell line and clone, shows vial balances and shares the lot picker with planned Thaw. |
 | M45 | [Simplify everyday workflows](m45-workflows.md) | 6.16.0 focuses Reuse in Plans on record selection, separates Schedule from recording, shortens plan headings and puts Reference data under Options on all screens. |
+| M46 | [Plans selection and printing](m46-plans.md) | 6.17.0-dev adds selection by period and section, emphasizes Grid entry and supports grouping and sorting within each printed day. Both Current cultures grids share lineage headers. The [README demos](../../README.md#highlights) show desktop and phone entry and a weekly grid. |
 
 Track beta feedback as it arrives. Check Next and Done on a physical iPhone, including whether the keyboard keeps the next field in view.
 

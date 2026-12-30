@@ -4,6 +4,13 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.17.0-dev · Plans and culture grids
+
+- Select a day, the visible weeks or Date open in Calendar. In List, select a whole section or all filtered items. See how many selected items fall outside the visible weeks.
+- Grid entry now sits beside Add items with a new grid and plus icon and the same emphasis.
+- Group and sort each day's checklist or worksheet by operation, culture or plan. Section headings stay with their tasks and repeat across pages.
+- Grid and Compact grid use the same lineage headers. Grid still starts each lineage on a new row.
+
 ## 6.16.0 · Everyday workflows
 
 - Group menus separate scheduling from recording. Choose Schedule for quick entry, Add items for the full editor or Grid entry for several groups.

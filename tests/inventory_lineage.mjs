@@ -23,12 +23,19 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   assert.equal(await sections.count(),5);
   assert.equal(await sections.last().locator('button').count(),2);
   assert.equal(await table.locator('.culture-card [data-inventory-origin]').count(),0);
+  // The header spans its cards, even for a lineage with only one group.
+  const headerWidths = () => sections.evaluateAll(nodes=>nodes.map(n=>n.offsetWidth));
+  const widths = await headerWidths();
+  assert.equal(widths[0],await table.locator('.culture-card').first().evaluate(n=>n.offsetWidth));
+  assert.ok(widths[1]>widths[0]);
+  assert.equal(await sections.evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetTop)).size),5);
   await screenshot('overview-grouped');
   const layout = mode=>tap('#culture_view [data-view='+mode+']');
   const compact = table.locator('.compact-grid');
   await layout('compact');
   await compact.waitFor();
   await ordered(grouped);
+  assert.deepEqual(await headerWidths(),widths);
   const tops = await compact.locator('section').evaluateAll(nodes=>nodes.map(n=>n.offsetTop));
   assert.equal(tops[0],tops[1]);
   await screenshot('overview-compact');
@@ -160,7 +167,7 @@ await runBrowser(process.argv[2], 'inventory-lineage', async ({page,click,change
   for (const width of [1024,760,390,320]) {
     await page.setViewportSize({width,height:750});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
-      Array.from(document.querySelectorAll('.inventory-filters,#current_table,.culture-card'))
+      Array.from(document.querySelectorAll('.inventory-filters,#current_table,.culture-card,.inventory-lineage'))
         .every(el=>el.scrollWidth<=el.clientWidth+1)), 'fits '+width);
     if (width===390 || width===320) await screenshot('overview-'+width);
   }

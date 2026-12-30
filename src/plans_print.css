@@ -54,6 +54,10 @@
 /* Override Bootstrap's white backgrounds in print as well as in preview. */
 .pp-day { padding: 7px 10px; font-size: 12pt; font-weight: 700; background: #eaf2ef !important; border-bottom: 1px solid #809d95; }
 .pp-day small { font-size: 10pt; font-weight: 500; }
+.pp-section { display: flex; align-items: center; gap: 8px; padding: 8px 9px 3px; color: var(--ink); }
+.pp-section strong { min-width: 0; }
+.pp-section::after { content: ""; flex: 1; min-width: 1em; border-top: 1px solid var(--rule); }
+.pp-section small { order: 1; white-space: nowrap; font-size: 9.5pt; color: #455c55; }
 .pp-footer { padding: 6pt 3pt 0; font-size: 9pt; color: #455c55; }
 
 .pp-row {

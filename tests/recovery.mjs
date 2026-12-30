@@ -127,7 +127,7 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap,openGroup}) => {
   await next.click();
   await next.click();
   assert.equal(await page.locator('.pv-selected').count(),0);
-  assert.equal(await page.locator('.pv-count').innerText(),'1 selected');
+  assert.equal(await page.locator('.pv-count').innerText(),'1 selected · 1 outside dates');
   await expectProtected();
 
   // The earlier group's selection survives a change of History panel.

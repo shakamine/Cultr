@@ -5,6 +5,7 @@ culture_icon <- function(name, inline=FALSE) {
     note = "M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h5",
     list = "M3 5h18M3 12h18M3 19h18",
     grid = "M2 3h20v7H2zM2 14h20v7H2zM9 3v7m0 4v7",
+    grid_entry = "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 17.5h7m-3.5-3.5v7",
     compact = "M2.5 2.5h19v19h-19zM2.5 9h19M10 9v12.5M14 2.5V9",
     filter = "M3 4h18l-7 8v6l-4 2v-8Z",
     up = "M5 4h14M12 21V8m-6 6 6-6 6 6",
@@ -312,9 +313,10 @@ culture_inventory <- function(rows,selected_id,zone,grid,outcomes=NULL,sections=
     grids <- if (is.null(sections)) culture_grid(rows,selected_id,zone) else
       lapply(sections,function(s) tags$section(
         class=if (s$pooled) "pooled",
-        style=if (compact) paste0("--size:",length(s$indices)),
+        style=paste0("--size:",length(s$indices)),
         s$heading,culture_grid(rows[s$indices],selected_id,zone)))
-    classes <- c(if (length(rows)<=4L) "small-grid",if (compact) "compact-grid")
+    classes <- c(if (length(rows)<=4L) "small-grid",if (!is.null(sections)) "lineage-grid",
+                 if (compact) "compact-grid")
     return(div(class=paste(classes,collapse=" "),grids))
   }
   group_cell <- function(r) {

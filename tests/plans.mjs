@@ -179,6 +179,7 @@ export async function exercisePlans(controls) {
   await tap(completed);
   assert.equal(await card.count(),0);
   assert.equal(await page.locator('.pv-count').textContent(),'0 selected');
+  await tap('[data-plan-range-toggle]');
   await press('.pv-bulk','Select range');
   assert.equal(await page.locator('.pv-selected').count(),2);
   await tap('[data-plan-select]');
@@ -198,6 +199,7 @@ export async function exercisePlans(controls) {
 
   // A range can include unrelated plans. Copy those items into one new plan.
   await tap('[data-plan-select]');
+  await tap('[data-plan-range-toggle]');
   await press('.pv-bulk','Select range');
   assert.equal(await page.locator('.pv-selected').count(),3);
   await press('.pv-bulk','Duplicate');

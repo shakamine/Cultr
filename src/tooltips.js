@@ -129,6 +129,8 @@
     shift_reason: 'Optional explanation kept in the affected items’ schedule history.',
     'pp-scope': 'Choose which scheduled items to print. Canceled items are always excluded.',
     'pp-format': 'Choose a compact checklist or a worksheet with room for handwritten values.',
+    'pp-grouping': 'Divide each day into sections by operation, culture or plan.',
+    'pp-sort': 'Order items within each day or section. Dates stay in order.',
     'pp-completed': 'Include completed items and mark them as done.',
 
     backup_open: 'Manage automatic backups, save a copy or compare a backup with current data.',
@@ -165,7 +167,7 @@
     'Reset match settings': 'Select all six fields and restore the default tolerances.',
     'Reset to defaults': 'Restore default match, chart and sorting preferences for this browser.',
     'Select items': 'Choose items across dates and plans to edit, copy or print.',
-    'Select range': 'Add items on both dates and all dates between them using the current status filters.',
+    'Select range': 'Add matching items from the first date through the last, even outside the visible weeks.',
     'Duplicate item': 'Copy this item and its dates into another editable row.',
     Duplicate: 'Make independent copies, leaving the original schedule unchanged.',
     Omit: 'Exclude this item from this operation. The original stays in its plan.',

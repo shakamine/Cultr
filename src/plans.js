@@ -716,7 +716,8 @@ $(function () {
     observations:items=>request({op:'observations',items:items.map(ref)},close),
     print:options=>{
       prepare(true);
-      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,groupName,helpButton});
+      printPreview=window.cultrPlanPrint(body,data,options,{show,close,text,button,primary,dateLabel,groupName,helpButton,
+        planLabel:views.planLabel,cultureSections:views.cultureSections});
     },
     newItem:options=>openEditor({mode:'new',...options}),
     edit:ids=>openEditor({mode:'edit',ids}),
@@ -821,8 +822,8 @@ $(function () {
     window.cultrSavedPlans(data.items);
     transferSummary();
     refreshEditor?.(data);
-    printPreview?.update(data);
     renderPlans();
+    printPreview?.update(data);
     if (pendingReply) finishRequest(pendingReply);
   });
   Shiny.addCustomMessageHandler('cultr-plan-clock',({today,now})=>{

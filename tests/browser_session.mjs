@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { chromium, errors } from 'playwright';
 
+export async function duplicatePlan(section) {
+  await section.locator('.pv-more summary').click();
+  await section.getByRole('button',{name:'Duplicate',exact:true}).click();
+}
+
 function browserZone(mode) {
   if (mode === 'forms' || mode === 'grid') return 'Asia/Tokyo';
   if (mode === 'plan-print') {

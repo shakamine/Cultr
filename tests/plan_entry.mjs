@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {runBrowser} from './browser_session.mjs';
+import {duplicatePlan,runBrowser} from './browser_session.mjs';
 await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGroup,screenshot})=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -45,7 +45,17 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   await tap('.display-options > summary');
   await click('tab_plans');
   assert.equal((await el('[data-plan-new]').innerText()).trim(),'Add items');
-  assert.equal(await el('[data-plan-grid]').innerText(),'Grid entry');
+  assert.equal((await el('[data-plan-grid]').innerText()).trim(),'Grid entry');
+  await tap('[data-plan-select]');
+  await el('[data-plan-grid]').press('Enter');
+  await el('.pg-table').waitFor();
+  await el('#plan_dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await closed();
+  await tap('[data-plan-new]');
+  assert.equal(await el('.pe-header h2').innerText(),'Add items');
+  await tap('#pe-cancel');
+  await closed();
+  await tap('[data-plan-select]');
   const date='[data-plan-day="'+day+'"]';
   await tap(date+' .pv-day-head');
   assert.ok((await el('.pe-header h2').innerText()).startsWith('Schedule · '+day));
@@ -289,7 +299,7 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   await tap('#commit');
   await el('#shiny-modal').waitFor({state:'detached'});
   await linked.locator('.pv-open[title^="Named thaw · Medium change"]').waitFor();
-  await linked.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(linked);
   const feed=el('.pr-line').filter({hasText:'Medium change'});
   const start=el('.pr-line').filter({hasNotText:'Medium change'}).locator('input');
   assert.match(await feed.locator('.pr-after').textContent(),/Thaw · Date open/);
@@ -301,7 +311,7 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   assert.match(await feedRow.locator('[name=group]').inputValue(),/^draft:/);
   await tap('#pe-cancel');
   const ambiguous=el('.pv-block').filter({hasText:'Ambiguous starts'});
-  await ambiguous.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(ambiguous);
   assert.ok(await el('#pe-save').isDisabled());
   assert.match(await feed.locator('.pr-after .record-warning').textContent(),/Several starts/);
   await start.first().uncheck();
@@ -326,7 +336,7 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   assert.deepEqual(await el('.pe-compare').last().locator('.pe-summary strong').allTextContents(),
     ['Passage · Register group · Date open · planned','Passage · Thaw · Date open · planned']);
   await tap('#pe-cancel');
-  await earlier.getByRole('button',{name:'Duplicate',exact:true}).click();
+  await duplicatePlan(earlier);
   await button('Edit in grid');
   await button('Review');
   await el('#pe-name').fill('Copied starts');

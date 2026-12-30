@@ -15,6 +15,9 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   const groupBy=key=>tap('[data-plan-grouping="'+key+'"]');
   const card=id=>'[data-plan-item="'+id+'"]';
   const open=id=>tap(card(id)+' .pv-open');
+  const pick=key=>find('[data-plan-pick="'+key+'"]');
+  const headingPick=id=>find('.pv-block:has('+card(id)+') h3 input');
+  const selectionCount=async text=>assert.equal(await find('.pv-count').innerText(),text);
   const ids=where=>find(where+' [data-plan-item]').evaluateAll(nodes=>nodes.map(n=>n.dataset.planItem));
   const more=()=>press('.plan-actions','More actions');
   const today='2026-12-06', past='2026-11-03';
@@ -137,6 +140,76 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.deepEqual(await groupLabels('.pp-output .pp-group'),labels);
   await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
   await click('pp-close');
+  // Two different cultures have the same label. Each order below lists item
+  // IDs, with time resolving ties within the requested grouping and sort.
+  const alpha={plan_name:'Alpha',plan_id:'alpha'};
+  await render([item('x',{kind:'task',time:'11:00'}),item('y',{...ended,...alpha,kind:'task',time:'09:00'}),
+    item('z',{...ended,time:'08:00'}),item('w',alpha)]);
+  await tap('[data-plan-print=today]');
+  const printed=()=>find('.pp-pages .pp-row').evaluateAll(nodes=>nodes.map(n=>n.dataset.id));
+  const order={
+    none:{time:'zyxw',operation:'zwyx',culture:'xwzy',plan:'ywzx'},
+    operation:{time:'zwyx',culture:'wzxy',plan:'wzyx'},
+    culture:{time:'xwzy',operation:'wxzy',plan:'wxyz'},
+    plan:{time:'ywzx',operation:'wyzx',culture:'wyxz'}
+  };
+  for (const [group,choices] of Object.entries(order)) {
+    if (group!=='none') await find('#pp-sort').selectOption(group);
+    await find('#pp-grouping').selectOption(group);
+    assert.equal(await find('#pp-sort').inputValue(),'time');
+    assert.deepEqual(await find('#pp-sort option:enabled').evaluateAll(o=>o.map(n=>n.value)),Object.keys(choices));
+    for (const [by,expected] of Object.entries(choices)) {
+      await find('#pp-sort').selectOption(by);
+      assert.deepEqual(await printed(),[...expected],group+' / '+by);
+    }
+  }
+  await find('#pp-format').selectOption('worksheet');
+  assert.deepEqual(await printed(),[...'wyxz']);
+  await click('pp-close');
+
+  // Measure the actual capacity with both headings so the page boundary
+  // stays deterministic across fonts. Vary only the Plan membership.
+  const batch=n=>Array.from({length:32},(_,j)=>item('r'+j,
+    j<n ? {plan_name:'Baseline'} : {plan_id:'pilot',plan_name:'Pilot'}));
+  await render(batch(2));
+  await tap('[data-plan-print=today]');
+  await find('#pp-grouping').selectOption('plan');
+  const sheets=find('.pp-pages .pp-page');
+  const firstRows=sheets.first().locator('.pp-row');
+  const capacity=await firstRows.count();
+  assert.ok(capacity>4 && capacity<31);
+  await render(batch(capacity-1));
+  assert.equal(await firstRows.count(),capacity-1);
+  assert.equal(await sheets.nth(1).locator('.pp-section strong').first().innerText(),'Pilot');
+  await render(batch(capacity-2));
+  assert.equal(await firstRows.count(),capacity);
+  assert.equal(await sheets.nth(1).locator('.pp-section strong').first().innerText(),'Pilot (continued)');
+  assert.equal(new Set(await printed()).size,32);
+
+  const branch=(id,n)=>item(id,{plan_name:'Long project title '.repeat(6),kind:'passage',
+    destinations:Array.from({length:n},(_,j)=>({label:id+'-'+j}))});
+  // The short first Pilot task can fill the last slot when the second needs several sheets.
+  await render([...batch(capacity-1).slice(0,capacity),
+    {...branch('H20',31),plan_id:'pilot',plan_name:'Pilot'}]);
+  assert.equal(await firstRows.count(),capacity);
+  assert.equal(await firstRows.last().getAttribute('data-id'),'r'+(capacity-1));
+  assert.ok(await sheets.locator('[data-id="H20"]').count()>1);
+  assert.equal(await sheets.nth(1).locator('.pp-section strong').first().innerText(),'Pilot (continued)');
+  await find('#pp-format').selectOption('worksheet');
+  await render([branch('H11',6),branch('H12',6)]);
+  assert.equal(await sheets.count(),2);
+  assert.deepEqual(await printed(),['H11','H12']);
+  await render([branch('H21',31)]);
+  assert.ok(await sheets.count()>1);
+  assert.equal(await find('.pp-pages .pp-box').count(),1);
+  assert.deepEqual(await find('.pp-target strong:first-child').allTextContents(),
+    Array.from({length:31},(_,j)=>'H21-'+j));
+  assert.ok(await sheets.evaluateAll(pages=>pages.every(p=>{
+    const rows=p.querySelector('.pp-list');
+    return rows.scrollHeight<=rows.clientHeight+1 && rows.lastElementChild.matches('.pp-row') &&
+      rows.querySelector('.pp-day small').textContent==='1 item';
+  })));
+  await click('pp-close');
   await render([...rows,item('review',{needs_review:true})]);
   await tap('[data-plan-filters]');
   const flag=name=>find('.pv-attention').getByText(name).click();
@@ -207,11 +280,25 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.equal(await find('.pv-past').innerText(),'Past items (2)');
   await tap('[data-plan-select]');
   assert.deepEqual(await checkColumns(),dateColumns);
+  await pick('all').press('Space');
+  await selectionCount('11 selected');
+  assert.ok(await pick('all').evaluate(b=>b===document.activeElement && b.checked));
+  await headingPick('no-day').click();
+  await selectionCount('10 selected');
+  assert.ok(await pick('all').evaluate(b=>b.indeterminate));
+  await press('.pv-bulk','Clear');
+  await tap('[data-plan-range-toggle]');
   await find('[data-plan-range=from]').fill(past);
   await find('[data-plan-range=to]').fill(past);
   await press('.pv-bulk','Select range');
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   await tap('.pv-past');
+  assert.ok(await headingPick('early').isChecked());
+  assert.ok(!await headingPick('done').isChecked());
+  await headingPick('canceled').press('Space');
+  await selectionCount('3 selected');
+  await headingPick('done').press('Space');
+  await selectionCount('1 selected');
   await press('.pv-bulk','Select range');
   assert.equal(await find('.pv-count').innerText(),'3 selected');
   await groupBy('plan');
@@ -221,6 +308,13 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await checkNotes();
   const progress=find('.pv-block:has('+card('early')+') .pv-progress');
   const measured=await progress.innerText();
+  assert.ok(await headingPick('early').evaluate(b=>b.indeterminate));
+  await headingPick('early').click();
+  assert.ok(await headingPick('early').isChecked());
+  assert.ok(!await headingPick('planned').isChecked());
+  await headingPick('early').click();
+  await selectionCount('0 selected');
+  await press('.pv-bulk','Select range');
   await tap('.pv-past');
   assert.equal(await progress.innerText(),measured);
   assert.equal(await find('.pv-count').innerText(),'1 selected');
@@ -230,6 +324,10 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.equal(await find('[data-plan-culture]').count(),4);
   assert.deepEqual(await ids(section('group:a')),['early','timed','later','no-day']);
   assert.deepEqual(await ids(section('group:b')),['ended']);
+  await headingPick('ended').click();
+  assert.ok(await headingPick('ended').isChecked());
+  assert.ok(await headingPick('early').evaluate(b=>b.indeterminate));
+  await headingPick('ended').click();
   assert.match(await find(section('planned:c')+' h3').innerText(),/Planned/);
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   await tap('[data-plan-view=calendar]');
@@ -238,7 +336,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.equal(await find(card('unassigned')+' .pv-meta').count(),0);
   assert.equal(await find(card('planned')+' .pv-group').innerText(),'Planned · Branch');
   assert.ok(await find(card('creation')+' .pv-title .operation-icon').isVisible());
-  assert.equal(await find('.pv-count').innerText(),'1 selected');
+  assert.equal(await find('.pv-count').innerText(),'1 selected · 1 outside dates');
   assert.equal(await find('[data-plan-status=canceled]').isChecked(),true);
   await tap('[data-plan-view=list]');
   await tap('[data-plan-select]');
@@ -306,6 +404,60 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
     return box.top>=0 && box.bottom<=innerHeight;
   }),'Today brings the date heading into view');
 
+  // Week navigation keeps explicit picks. The period excludes Date open and
+  // the separate list of earlier items, even while that list is expanded.
+  await render([item('one'),item('two'),item('end',{day:'2026-12-19'}),
+    item('next',{day:'2026-12-20'}),item('open',{day:null}),item('outside',{day:past,overdue:true})]);
+  await tap('[data-plan-weeks="2"]');
+  await tap('[data-plan-select]');
+  assert.equal(await find('.pv-date-range,.pv-day-head .pv-plus').count(),0);
+  assert.equal(await find('.pv-day-head input').count(),2);
+  await open('one');
+  assert.ok(await pick(today).evaluate(b=>b.indeterminate));
+  await pick(today).click();
+  assert.ok(await pick(today).isChecked());
+  assert.ok(await pick('period').evaluate(b=>b.indeterminate));
+  await headingPick('open').click();
+  await tap('.pv-outside summary');
+  await pick('period').click();
+  await selectionCount('4 selected');
+  assert.equal(await find(card('outside')+' .pv-open').getAttribute('aria-pressed'),'false');
+  for (const mode of ['dark','light']) {
+    await theme(mode);
+    for (const width of [1440,768,390,320]) {
+      await fits(width);
+      const actions=find('.pv-heading .actions .btn-primary');
+      assert.ok(await find('[data-plan-grid] svg').isVisible());
+      const buttons=await actions.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
+      assert.equal(buttons.length,2);
+      assert.equal(buttons[0],buttons[1], 'Entry buttons share a row at '+width);
+      await screenshot('plan-select-'+mode+'-'+width);
+    }
+  }
+  await press('.pv-pager','Next week');
+  await selectionCount('4 selected · 2 outside dates');
+  await pick('period').click();
+  await selectionCount('5 selected · 2 outside dates');
+  await pick('period').click();
+  await selectionCount('3 selected · 2 outside dates');
+  await press('.pv-pager','Today');
+  await tap('[data-plan-weeks="4"]');
+  await pick('period').click();
+  await selectionCount('5 selected');
+  await pick(today).click();
+  await selectionCount('3 selected');
+  await tap('[data-plan-weeks="2"]');
+  await selectionCount('3 selected · 1 outside dates');
+  await tap('[data-plan-range-toggle]');
+  await find('[data-plan-range=from]').fill(past);
+  await find('[data-plan-range=to]').fill(today);
+  await press('.pv-bulk','Select range');
+  await selectionCount('6 selected · 2 outside dates');
+  await press('.pv-bulk','Clear');
+  await selectionCount('0 selected');
+  await tap('[data-plan-select]');
+  assert.equal(await find('button.pv-day-head').count(),14);
+
   await render([item('passage',{...none,kind:'passage',destinations:[{label:''}]})]);
   assert.equal(await find(card('passage')+' .pv-group').innerText(),'Unassigned → Destination 1');
 
@@ -346,6 +498,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   assert.equal(await find(picker).getAttribute('aria-expanded'),'false');
   assert.match(await find('.pv-applied').innerText(),/One · q/);
   await tap('[data-plan-select]');
+  await tap('[data-plan-range-toggle]');
   await press('.pv-bulk','Select range');
   assert.equal(await find('.pv-count').innerText(),'4 selected');
   await tap('[data-plan-view=list]');
@@ -358,7 +511,6 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await tap(filter('plan:q'));
   assert.equal(await find('.pv-count').innerText(),'1 selected');
   await tap('[data-plan-print=selected]');
-  const printed=()=>find('.pp-row').evaluateAll(nodes=>nodes.map(n=>n.dataset.id));
   assert.deepEqual(await printed(),['timed']);
   await click('pp-close');
   await tap('[data-plan-select]');
