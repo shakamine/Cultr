@@ -4,7 +4,7 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
-## 6.16.0-dev · Everyday workflows
+## 6.16.0 · Everyday workflows
 
 - Group menus separate scheduling from recording. Choose Schedule for quick entry, Add items for the full editor or Grid entry for several groups.
 - In List grouped by Plan, open the plan menu to duplicate or print. Add item and Edit stay beside the plan name.

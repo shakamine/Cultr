@@ -38,7 +38,7 @@ In [Grid](../../src/culture_grid.R), each lineage starts a row. Compact grid pla
 
 In [History](../../src/history_ui.R), selecting all three matching observations left the first record at y = 898 on phone, below the 844 px viewport. On desktop all three were visible, starting at y = 563. On phone the next preview showed all three dates and Save 3 together. Consider freeing space above the list during selection. Preserve the ability to verify dates before saving.
 
-## Confluence input (included in 6.16.0-dev)
+## Confluence input (included in 6.16.0)
 
 Open a new observation with an unset Confluence value. Tap the slider thumb at its initial midpoint without dragging. Three Chrome touch trials left the value unset and Save disabled. Three mouse trials selected 50%. Touching another position worked. Direct numeric entry remains available.
 
@@ -113,7 +113,7 @@ Each [plan heading](../../src/plans_views.js) repeats Add item, Edit when applic
 
 ## M45-3 · Scope and implementation plan
 
-The [6.16.0-dev build](../../CHANGELOG.md) on `develop` includes the local Confluence fix. The database schema, backup format, MCP and export contracts, plan membership rules and saved preferences stay unchanged.
+The [6.16.0 release](../../CHANGELOG.md) includes the local Confluence fix. The database schema, backup format, MCP and export contracts, plan membership rules and saved preferences stay unchanged.
 
 ### Interaction rules
 
