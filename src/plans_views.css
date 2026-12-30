@@ -321,14 +321,18 @@
   .pv-date-range input { padding-inline: 4px; }
 }
 @container (max-width: 480px) {
+  .pv-heading .actions { gap: 5px; }
+  .pv-heading .actions .btn { font-size: 13px; padding-inline: 6px; gap: 5px; }
   .pv-pickers { grid-template-columns: minmax(0,1fr); }
   .pv-calendar-controls { justify-content: space-between; width: 100%; }
   .pv-navigation .pv-pager { order: -1; }
   .pv-navigation h2 { width: auto; flex: 1 1 145px; }
   .pv-applied { gap: 3px 10px; }
-  .pv-list-head .actions { gap: 5px; }
+  .pv-list-head:has(.pv-more) { flex-wrap: nowrap; gap: 5px; }
+  .pv-list-head .actions { flex: none; gap: 5px; }
+  .pv-list-head:has(.pv-more) h3 { font-size: 15px; min-width: 0; }
+  .pv-list-head:has(.pv-more) .pv-progress { display: block; padding: 3px 0 0; font-size: 12px; }
   .pv-list-head .btn, .pv-list-head .pv-link { padding-inline: 6px; }
-  .pv-list-head .pv-print span { display: none; }
 }
 @container (max-width: 360px) {
   .pv-filter-button { padding-inline: 8px; }
@@ -339,7 +343,7 @@
   .pv-tools .pv-print span { display: none; }
   .pv-filters { gap: 8px; }
   .pv-filters label { gap: 4px; }
-  .pv-heading .btn { font-size: 13px; padding-inline: 7px; }
+  .pv-heading [data-plan-new] svg { display: none; }
   .pv-navigation .pv-option { padding-inline: 6px; }
   .pv-bulk .actions .btn { font-size: 13px; padding-inline: 8px; }
   .pv-day { grid-template-columns: 86px minmax(0,1fr); gap: 5px; }

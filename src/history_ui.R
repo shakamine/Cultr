@@ -368,6 +368,7 @@ history_identity <- function(group,parents,source=FALSE,zone=display_zone()) {
     if (!source) card_vessel(group),
     div(class="history-group",
       if (source) tags$h3(group$label) else tags$h2(group$label,tabindex="-1"),
+      if (source) history_plan_identity(group,source),
       passage_link(group),
       if (!source && group$status=="ended") tags$span(class="card-passage","Ended"),
       if (!source) tags$span(class="group-line",paste(c(group$cell_line,group$clone),collapse=" / ")),
@@ -407,9 +408,14 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
     tags$button(type="button",class="history-jump",`data-history-jump`=target,
       `aria-label`=label,hidden=NA,culture_icon(direction))
   }
+  reuse <- history_plan_controls(group,source)
   actions <- div(class="history-head",
     if (source) history_identity(group,parents,source=TRUE,zone=zone),
-    if (source) group_views(group),history_plan_controls(),export_button(group))
+    if (source) reuse,
+    if (source) group_views(group),
+    tags$button(type="button",class="btn btn-default history-plan-toggle",`aria-pressed`="false",
+      culture_icon("plan",inline=TRUE),"Reuse in Plans"),
+    export_button(group))
   tools <- div(class="history-tools",
     tags$button(type="button",class="group-link",`data-history-order`=if (oldest) "desc" else "asc",
       title=if (oldest) "Show newest first" else "Show oldest first",
@@ -420,9 +426,14 @@ history_list <- function(events,group,zone,source=FALSE,order="asc",parents=list
       if (any(voided)) tags$label(tags$input(type="checkbox",class="history-show-voided"),"Show voided"),
       tags$button(type="button",class="history-filter",title="Filter history",`aria-label`="Filter history",
         `aria-controls`=filter_id,`aria-expanded`="false",icon("filter")),
-      tags$button(type="button",class="group-link history-clear",hidden=NA,"Clear filters")))
+      tags$button(type="button",class="group-link history-clear",hidden=NA,"Clear filters")),
+    div(class="history-selection",
+      tags$span(class="history-selection-count",role="status","0 selected"),
+      tags$button(type="button",class="group-link history-select-matches",hidden=NA),
+      tags$button(type="button",class="group-link history-show-selected",hidden=NA,"Show selected")))
   div(class="history-browser",`data-history-key`=paste(prefix,group$id),`data-history-id`=group$id,`data-order`=order,
     `data-reuse-target`=reuse_target,
+    if (!source) reuse,
     if (source) tagList(actions,tools) else div(class="history-bar",tools,actions),
     if (source && length(group[["episode"]]$sources)) uiOutput("source_previous",class="previous-episode"),
     history_plan_shortcut(prefix),

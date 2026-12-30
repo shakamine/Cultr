@@ -78,7 +78,7 @@ def model_reply(request):
             assert fields["Destination 1 · Number of dishes"] == "3"
             assert fields["Destination 2 · Number of dishes"] == "5"
             return {"content": "Two destinations."}
-        if draft["title"] == "New schedule":
+        if draft["title"] in ("Add items", "Reuse in Plans"):
             if fields["Item 1 · Item"] == "Freeze":
                 assert fields["Item 1 · Contents per vial"] == "Well equivalents", fields
                 assert "draft:" not in json.dumps(fields)
@@ -95,7 +95,7 @@ def model_reply(request):
                 return {"content": "Ordinary task only."}
             assert fields["Item 1 · Task"] == fields["Item 2 · Task"] == note
             return {"content": "Both note titles and ordinary task."}
-        assert draft["title"] == "Preview · New schedule" and fields["Plan name"] == "unsent-form-value", fields
+        assert draft["title"] == "Preview · Add items" and fields["Plan name"] == "unsent-form-value", fields
         assert "group_id" not in context["page"]
         assert fields["Item 1 · Planned group label"] == "New draft"
         assert fields["Item 1 · Item"] == "Observation" and "private-form-note" not in json.dumps(draft), fields
@@ -155,7 +155,8 @@ def model_reply(request):
         name = "search_records"
         args = {"domain": "events", "kind": "observation"}
     elif latest:
-        if draft and "schedule" in draft["title"] and "group_id" not in context["page"]:
+        if draft and "group_id" not in context["page"]:
+            assert draft["title"] == "Reuse in Plans"
             assert "group_ids" not in context["page"]
             return {"content": "Which group do you mean?"}
         name = "list_cultures"

@@ -28,7 +28,7 @@
     const position=event.target.checked ? branch.dataset.position : 1;
     if (option) option.textContent=option.textContent.replace(/^Destination \d+/, 'Destination '+position);
   });
-  window.cultrHistoryPlan = (panel, updateHistory) => {
+  window.cultrHistoryPlan = (panel, updateHistory, browse) => {
     const group = panel.dataset.historyId;
     const dialog = panel.closest('#source_records');
     const source = !!dialog;
@@ -54,7 +54,7 @@
     // The clock always opens in browse mode. Keep the current mode on the
     // dialog so that changing sort order does not reset it or lose picks.
     function begin() {
-      const selected = selections.get(id) || {ids:new Set(),review:false};
+      const selected = selections.get(id) || {ids:new Set(),dialogs:new WeakSet()};
       selections.set(id,selected);
       if (dialog) dialog.dataset.reuse = 'true';
       return selected;
@@ -64,11 +64,23 @@
     function syncMode() {
       panel.classList.toggle('history-planning', !!plan);
       start.setAttribute('aria-pressed', String(!!plan));
+      if (dialog) {
+        const title = dialog.closest('.modal-content').querySelector('.modal-title');
+        title.querySelector('span').textContent = plan ? 'Reuse in Plans' : 'Group history';
+        title.querySelector('.help-open').dataset.help = plan ? 'plan-from-history' : 'history';
+      }
       // Reopening the clock restores picks only when Reuse starts. Drop
       // withdrawn records then, but keep picks hidden by History filters.
       if (plan) {
         plan.ids = new Set(boxes.filter(box => plan.ids.has(box.value)).map(box => box.value));
-        if (!plan.ids.size) plan.review = false;
+        if (!plan.ids.size) {
+          plan.review = false;
+          // A dialog can show several generations. Start each group's empty
+          // draft from History once, then keep its filter on sort and Back.
+          if (!plan.filters || (dialog && !plan.dialogs.has(dialog)))
+            plan.filters = {...browse.filters};
+        }
+        if (dialog) plan.dialogs.add(dialog);
       }
       for (const box of boxes) box.checked = !!plan?.ids.has(box.value);
       const year = plan && window.cultrPlanTarget().today?.slice(0,4);
@@ -154,6 +166,7 @@
       const hidden = selected.filter(box=>box.closest('.history-item').hidden).length;
       const summary = plan.ids.size + ' selected' + (hidden ? ' · ' + hidden + ' hidden' : '');
       if (count.textContent !== summary) count.textContent = summary;
+      create.textContent = selected.length ? 'Preview ('+selected.length+')' : 'Preview';
       const found = filtered && !plan.review ? matches() : [];
       selectMatches.hidden = found.length<2;
       selectMatches.disabled = found.every(box=>box.checked);
@@ -169,16 +182,20 @@
     });
     start.addEventListener('click', () => {
       plan = begin();
+      if (!dialog) plan.windowTop = window.scrollY;
       syncMode();
-      updateHistory();
+      browse.restore();
+      if (!dialog) window.scrollTo(0,0);
       close.focus({preventScroll:true});
     });
     close.addEventListener('click', () => {
+      const windowTop = plan?.windowTop;
       selections.delete(id);
       if (dialog) delete dialog.dataset.reuse;
       plan = null;
       syncMode();
-      updateHistory();
+      browse.restore();
+      if (windowTop != null && panel.getClientRects().length) window.scrollTo(0,windowTop);
       start.focus({preventScroll:true});
     });
     review.addEventListener('click', () => {
@@ -217,7 +234,11 @@
     create.addEventListener('click', () => open(false));
     changeTarget.addEventListener('click', () => open(true));
     syncMode();
-    return {reviewedIds: () => plan?.review ? plan.ids : null, updateCount};
+    return {
+      get filters() { return plan?.filters ?? browse.filters; },
+      reviewedIds: () => plan?.review ? plan.ids : null,
+      updateCount
+    };
   };
   window.cultrHistoryPlan.hasSelection = () => [...selections.values()].some(plan => plan.ids.size > 0);
   // Canceling a draft leaves the checked records available for another try.

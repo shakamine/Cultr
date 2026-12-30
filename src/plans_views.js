@@ -224,15 +224,14 @@ window.cultrPlanViews = function (root, api) {
     return filters;
   }
   function printButton(scope,planId) {
-    const label = scope==='selected' ? 'Print selected' : 'Print';
+    const label = scope==='selected' ? 'Print selected' : scope==='plan' ? 'Print plan' : 'Print';
     const open = ()=>api.print({scope,ids:[...selected],planId,
       matches:filterCount() ? itemFilter(new Set(plans.ids),new Set(activeGroups.ids),new Set(attention)) : null});
-    const b = button(label,open,scope==='today'?'pv-link':'btn btn-default',
-      scope==='plan'?'Print plan':label);
+    const b = button(label,open,scope==='today'?'pv-link':'btn btn-default',label);
     b.setAttribute('aria-haspopup','dialog');
     if (planId) b.dataset.planPrintId=planId;
     b.dataset.planPrint=scope;
-    if (scope!=='selected') {
+    if (scope==='today') {
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('viewBox','0 0 24 24');
       svg.setAttribute('aria-hidden','true');
@@ -255,9 +254,9 @@ window.cultrPlanViews = function (root, api) {
     select.dataset.planSelect = '';
     select.setAttribute('aria-pressed',String(selecting));
     select.disabled = !items.length && !selecting;
-    const create = button([api.icon({kind:'plan'}),'Schedule'],()=>api.newItem({day:data.today}),'btn btn-primary','Schedule');
+    const create = button([api.icon({kind:'plan'}),'Add items'],()=>api.newItem({day:data.today}),'btn btn-primary','Add items');
     create.dataset.planNew = '';
-    const grid=button('Grid',()=>api.newItem({grid:true}),'btn btn-default','Schedule in grid');
+    const grid=button('Grid entry',()=>api.newItem({grid:true}),'btn btn-default');
     grid.dataset.planGrid='';
     const tools = div('pv-tools',printButton('today'));
     return div('toolbar pv-heading', node('h1','','Plans'),
@@ -270,10 +269,13 @@ window.cultrPlanViews = function (root, api) {
     trigger.setAttribute('aria-label',label);
     trigger.title=label;
     const menu=node('details','pv-more',trigger,div('plan-item-menu',actions));
-    menu.addEventListener('click',e=>{if (e.target.closest('button')) menu.open=false;});
-    menu.addEventListener('keydown',e=>{
-      if (e.key==='Escape') {menu.open=false;trigger.focus();}
-    });
+    function dismiss() {
+      menu.open=false;
+      trigger.focus({preventScroll:true});
+    }
+    // Give the dialog a visible return target before the action calls showModal().
+    menu.addEventListener('click',e=>{if (e.target.closest('button')) dismiss();},{capture:true});
+    menu.addEventListener('keydown',e=>{if (e.key==='Escape') dismiss();});
     return menu;
   }
   document.addEventListener('click',e=>{
@@ -548,11 +550,11 @@ window.cultrPlanViews = function (root, api) {
       const tools = div('actions',
         button('+ Add item',()=>api.newItem({plan_id:id,day:data.today}),'pv-link'),
         pending.length>0 && button('Edit',()=>api.edit(pending.map(i=>i.id))),
-        printButton('plan',id),
-        button(entries.length===full.length?'Duplicate':'Duplicate visible',()=>api.duplicate(entries.map(i=>i.id))),
-        remaining.length && !selecting ? more('Plan actions',[
-          button('Cancel plan',()=>api.batch('cancel',remaining,
-            {plan:title,hidden:remaining.length-pending.length,kept:done}),'btn plan-cancel-item')]) : null);
+        more('Plan actions',[
+          button(entries.length===full.length?'Duplicate':'Duplicate visible',()=>api.duplicate(entries.map(i=>i.id))),
+          printButton('plan',id),
+          remaining.length>0 && !selecting && button('Cancel plan',()=>api.batch('cancel',remaining,
+            {plan:title,hidden:remaining.length-pending.length,kept:done}),'btn plan-cancel-item')]));
       return itemList([title,span('pv-progress',progress)],entries,tools);
     }));
   }
@@ -595,8 +597,8 @@ window.cultrPlanViews = function (root, api) {
     return div(view==='calendar'?'pv-empty':'pv-empty panel-box',
       filterCount() ? 'No items match the selected filters and statuses.' :
       allItems.length ? 'All items are hidden. Change the status filters to see them.' :
-      view==='calendar' ? 'Choose a day to add your first item, or use Schedule to start a plan.' :
-      'No plans yet. Choose Schedule to add an item.');
+      view==='calendar' ? 'Choose a day or select Add items to start a plan.' :
+      'No plans yet. Select Add items to get started.');
   }
   // Keep the previous Calendar or List filters and selections for the return.
   function todayList() {

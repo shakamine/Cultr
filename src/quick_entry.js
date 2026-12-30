@@ -418,7 +418,6 @@ $(document).on('shiny:bound', '.quick-entry #confluence_pct', function () {
     if (e.target===date && e.type==='change' && checkCalendarDate(date)) setDraftDay(pos,date.value);
     update();
   });
-  $(form).on('click','.confluence-slider',update);
   show(start);
   if (!form.hasAttribute('data-focus-reading')) return;
   // Record now can mount the form while the native plan dialog still owns focus.

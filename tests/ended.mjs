@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { runBrowser } from './browser_session.mjs';
 
-await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) => {
+await runBrowser(process.argv[2], 'ended', async ({page,fill,click,tap,openGroup,screenshot}) => {
   const list = page.locator('#current_table');
   const row = name => list.locator('tbody tr').filter({has:page.locator('[data-culture-id]').filter({hasText:name})});
   const modal = page.locator('#shiny-modal');
@@ -13,8 +13,22 @@ await runBrowser(process.argv[2], 'ended', async ({page,fill,click,screenshot}) 
   const oldest = ['Earlier','G01','G02','G03','G04','G05','From B'];
   await list.locator('[data-culture-id]').first().waitFor();
   await activeSort.selectOption('label_asc');
+  // Leaving Reuse via Reference data can keep the hidden History mounted.
+  await openGroup('G06');
+  await tap('#group_records .history-plan-toggle');
+  await tap('#group_records .history-select');
+  await tap('.display-options summary');
+  await tap('#reference_open');
+  await page.locator('#reference_page').waitFor();
+  await tap('.mast .brand');
+  await list.waitFor();
   await fill('inventory','ended');
   await list.locator('td[data-column="Ended"]').first().waitFor();
+  await row('G02').locator('[data-lineage-id]').click();
+  await page.locator('#group_lineage[aria-current]').waitFor();
+  await page.locator('#group_header h2').filter({hasText:'G02'}).waitFor();
+  await tap('#back_to_cultures');
+  await list.waitFor();
   assert.ok(await activeSort.isHidden());
   assert.equal(await endedSort.inputValue(),'end_date_desc');
   assert.deepEqual(await endedSort.locator('option').allTextContents(),[

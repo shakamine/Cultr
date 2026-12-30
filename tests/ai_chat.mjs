@@ -586,6 +586,9 @@ async function checkScheduleGroup(page,ask) {
   const plan = page.locator('#plan_dialog');
   const latest = 'When was this group last observed?';
   await page.click('#details .history-plan-toggle');
+  await page.click('#ask_open');
+  assert.match(await ask(latest),/H13 was last observed .*59%/);
+  await page.click('#ask_close');
   await page.locator('#details [data-event-kind=observe]').filter({hasText:'24%'}).first().locator('.history-select').check();
   await page.click('#details .history-create-schedule');
   await plan.locator('#ask_form').click();

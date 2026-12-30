@@ -135,10 +135,16 @@ await runBrowser(process.argv[2],'recovery', async ({page,tap,openGroup}) => {
   await openGroup('G01');
   await tap('#details .history-plan-toggle');
   await tap('#details [data-event-kind=observe] .history-select');
-  const nextGroup = page.locator('#group_rail [data-rail-id]').filter({hasText:'G02'});
-  const id = await nextGroup.getAttribute('data-rail-id');
-  await nextGroup.click();
-  await page.locator('#details [data-history-id="'+id+'"]').waitFor();
+  const returnHome = async () => {
+    await tap('.brand');
+    await page.locator('#inventory_page').waitFor();
+  };
+  await returnHome();
+  await tap('#current_table .chosen [data-culture-id]');
+  await page.locator('#group_records .history-plan-close:focus').waitFor();
+  assert.equal(await page.locator('.history-select:checked').count(),1);
+  await returnHome();
+  await openGroup('G02');
   assert.equal(await page.locator('.history-select:checked').count(),0);
   await expectProtected();
   // Hold the request so no success can arrive before the connection drops.

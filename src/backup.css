@@ -1,12 +1,9 @@
-#backup_open, #mobile_masters {
+#backup_open, #reference_open {
   background: transparent; color: var(--teal); margin: 14px 0 0; width: 100%; border: 0;
   border-top: 1px solid var(--line); padding: 13px 0 0; text-align: left; font-weight: 600;
 }
-#backup_open::after, #mobile_masters::after { content: "›"; float: right; font-size: 20px; line-height: 17px; }
-#backup_open:hover, #mobile_masters:hover { text-decoration: underline; }
-@media (max-width: 720px) {
-  #masters { display: none; }
-}
+#backup_open::after, #reference_open::after { content: "›"; float: right; font-size: 20px; line-height: 17px; }
+#backup_open:hover, #reference_open:hover { text-decoration: underline; }
 #backup_warning {
   background: #ffd884; color: #612e14; border-radius: 50%; font: bold 13px/17px Arial,sans-serif;
   text-align: center; height: 17px; width: 17px;

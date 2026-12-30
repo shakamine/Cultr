@@ -25,11 +25,16 @@ await runBrowser(process.argv[2], 'history', async ({page, tap, change, click, o
   await tap('#details .history-filter');
   assert.equal(await panel.locator('.history-clear').isVisible(), true);
   // A collapsed filter still applies to all matching rows, even below the fold.
+  const list = panel.locator('.history-list');
+  const scroll = await list.evaluate(el=>{el.scrollTop=120;return el.scrollTop;});
   await tap('#details .history-plan-toggle');
   await panel.getByRole('button',{name:'Select matches (51)'}).click();
   assert.equal(await panel.locator('.history-select:checked').count(),51);
   assert.equal(await panel.locator('.history-plan-target strong').innerText(),'Initial');
+  await tap('#details .history-clear');
   await tap('#details .history-plan-close');
+  assert.equal(await visible.count(),51);
+  assert.equal(await list.evaluate(el=>el.scrollTop),scroll);
   for (const order of ['asc','desc']) {
     if (order === 'desc') {
       await tap('#details [data-history-order]');

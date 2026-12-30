@@ -27,13 +27,11 @@ reference_row_ui <- function(row,kind) {
 
 mount_reference <- function(input,output,db,version,view,navigate) {
   previous <- reactiveVal("inventory")
-  open <- function(from) {
-    previous(from)
+  observeEvent(input$reference_open, {
+    previous(if (isTRUE(input$reference_open$fromPlans)) "plans" else view())
     view("reference")
     navigate("reference")
-  }
-  observeEvent(input$masters,open(view()))
-  observeEvent(input$reference_from_plans,open("plans"))
+  })
   observeEvent(input$reference_close, {
     target <- previous()
     if (target!="plans") view(target)

@@ -80,7 +80,6 @@ window.cultrPlanQuick = (r,{editor,heading,form,save,nameField,more,showTime,el,
     const plan=planPicker?.value?planPicker.selectedOptions[0].textContent:nameField.querySelector('input').value.trim() && 'Plan name';
     details.textContent=expanded?'Details':['Details',day.value && time.value,r.notes.value.trim() && 'Notes',plan].filter(Boolean).join(' · ');
     const g=data.groups.find(x=>x.id===group.value);
-    heading.textContent='New plan · '+(fromGroup?g?.label || 'Unassigned':dayText(day.value));
     mark(observe,kind.value==='observe');
     mark(feed,kind.value==='feed');
     mark(passage,kind.value==='passage');
@@ -100,7 +99,7 @@ window.cultrPlanQuick = (r,{editor,heading,form,save,nameField,more,showTime,el,
     if(!fromGroup) {
       choices.hidden=top.querySelector('strong').hidden=start;
     }
-    if(start) heading.textContent='New plan · '+dayText(day.value);
+    heading.textContent='Schedule · '+(fromGroup && !start ? g?.label || 'Unassigned' : dayText(day.value));
     const pending=data.items.filter(i=>i.status==='pending' && !i.planned_id && !['register_group','thaw'].includes(i.kind));
     const plannedAt=(id,date)=>pending.filter(i=>(i.group_id || '')===id && (i.day || '')===(date || ''));
     const badges=(b,id,date,selected)=>{

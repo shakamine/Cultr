@@ -133,13 +133,22 @@ $(function () {
     }[to] || '#group_header [data-group-id="' + id + '"] h2';
     // Hidden Shiny outputs can arrive after the tabs. Scrolling before
     // their first render leaves most of the new panel below the fold.
-    const content = tab && {history:'#group_records .history-browser',
-      lineage:'#lineage_view .lineage-summary',compare:'#cm-work .cm-chart'}[to];
+    const content = to==='history' ? '#group_records [data-history-id="'+id+'"]' :
+      tab && {lineage:'#lineage_view .lineage-summary',compare:'#cm-work .cm-chart'}[to];
     let frames = 120;
     function focusTarget() {
-      const el = document.querySelector(target);
-      if (!el?.getClientRects().length || (content && !document.querySelector(content)?.getClientRects().length)) {
+      // Returning to a group with picks restores Reuse instead of the group header.
+      const panel = content && document.querySelector(content);
+      const reuse = to==='history' && panel?.classList.contains('history-planning');
+      const el = reuse ? panel.querySelector('.history-plan-close') : document.querySelector(target);
+      if (!el?.getClientRects().length || (content && !panel?.getClientRects().length)) {
         if (--frames > 0) pending = requestAnimationFrame(focusTarget);
+        return;
+      }
+      if (reuse) {
+        lastTab=to;
+        window.scrollTo(0,0);
+        el.focus({preventScroll:true});
         return;
       }
       if (to === 'inventory') {

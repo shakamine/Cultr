@@ -81,6 +81,8 @@ mount_group_views <- function(input,output,session,db,zone,version,visible,selec
   })
   outputOptions(output,"group_rail",suspendWhenHidden=FALSE)
   output$group_tabs <- renderUI(group_tabs(req(focus()),view()))
+  # Reuse hides the tabs based on their current view. Keep that view up to date.
+  outputOptions(output,"group_tabs",suspendWhenHidden=FALSE)
 
   open <- function(id,to="history",plans=FALSE) {
     req(scalar_text(id))

@@ -16,7 +16,7 @@ plans_page <- function() {
 }
 plan_group_button <- function(id="",class="btn btn-default") {
   tags$button(type="button",class=class,
-              `data-schedule`=id,culture_icon("plan",inline=TRUE),"New plan")
+              `data-schedule`=id,culture_icon("plan",inline=TRUE),"Schedule")
 }
 
 plan_next <- function(id) {

@@ -121,7 +121,7 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
           tags$label(class="option-check",tags$input(type="checkbox",id="schedule_time_default",
                      `data-preference`="cultr.plans.showTime"),
                      "Always show schedule time fields"),
-          tags$button(id="mobile_masters",type="button","Reference data",'aria-controls'="reference_page"),
+          tags$button(id="reference_open",type="button","Reference data",'aria-controls'="reference_page"),
           if (ai_enabled) tags$button(id="ai_settings_open",type="button","AI settings",'aria-controls'="ai_settings_dialog"),
           tags$button(id="backup_open",type="button","Backup & restore",'aria-controls'="backup_page"),
           tags$small(class="app-version",paste("Cultr",cultr_version)))),
@@ -138,7 +138,6 @@ app_page <- function(zone=display_zone(),ai_enabled=FALSE,ai_logging=FALSE) {
       conditionalPanel("!output.group_view || output.group_view === 'inventory'", id="inventory_page",
       div(class = "toolbar", div(uiOutput("inventory_title")),
           div(class = "actions",
-              actionButton("masters", "Reference data"),
               conditionalPanel("input.inventory === 'ended'",actionButton("archive_open","Archive")),
               conditionalPanel("input.inventory === 'frozen'",
                 actionButton("external_thaw",tagList(culture_icon("thaw"),"Thaw external vials"),class="btn-primary")),
@@ -667,8 +666,8 @@ mount_workspace <- function(input, output, session, db, zone) {
   observe({source_id(source_cursor()$id)},priority=10)
   open_history <- function(cursor,reuse=FALSE) {
     source_cursor(cursor)
-    title <- if (reuse) help_title("Reuse in Plans","plan-from-history") else help_title("Group history","history")
-    showModal(modalDialog(title=title,uiOutput("source_records",`data-reuse`=if (reuse) "true"),
+    showModal(modalDialog(title=help_title("Group history","history"),
+      uiOutput("source_records",`data-reuse`=if (reuse) "true"),
       footer=tagList(actionButton("source_back","← Back"),modalButton("Close")),size="l",fade=FALSE))
   }
   mount_history_plan(input,session,db,zone,selected,source_cursor,open_history)

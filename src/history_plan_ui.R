@@ -1,15 +1,17 @@
-history_plan_controls <- function() {
-  tagList(
-    tags$button(type="button",class="btn btn-default history-plan-toggle",`aria-pressed`="false",
-      culture_icon("plan",inline=TRUE),"Reuse in Plans"),
-    div(class="history-plan-actions",
-      div(class="history-selection",
-        tags$span(class="history-selection-count",role="status","0 selected"),
-        tags$button(type="button",class="group-link history-select-matches",hidden=NA),
-        tags$button(type="button",class="group-link history-show-selected",hidden=NA,"Show selected")),
-      div(class="history-plan-buttons",
-        tags$button(type="button",class="btn btn-primary history-create-schedule",disabled=NA,"Preview"),
-        tags$button(type="button",class="group-link history-plan-close","Cancel"))))
+history_plan_identity <- function(group,source) {
+  tags$small(class="history-plan-identity",paste(c(if (!source) group$label,
+    paste(c(group$cell_line,group$clone),collapse=" / "),short_passage(group),
+    if (source) substr(group$id,1,8)),collapse=" · "))
+}
+
+history_plan_controls <- function(group,source) {
+  div(class="history-plan-actions",
+    if (!source) div(class="history-plan-heading",
+      tags$strong("Reuse in Plans"),
+      history_plan_identity(group,source)),
+    div(class="history-plan-buttons",
+      tags$button(type="button",class="group-link history-plan-close","Cancel"),
+      tags$button(type="button",class="btn btn-primary history-create-schedule",disabled=NA,"Preview")))
 }
 
 history_plan_checkbox <- function(e,zone) {

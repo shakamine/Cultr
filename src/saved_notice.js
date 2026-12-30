@@ -121,7 +121,7 @@ $(function () {
     }
   });
   window.cultrDismissSaved=()=>dismiss();
-  $(document).on('click','#backup_open,#masters,#mobile_masters',()=>dismiss());
+  $(document).on('click','#backup_open,#reference_open',()=>dismiss());
 
   $(document).on('click', '#review_batch, .saved-notice button, .saved-batch [data-saved-edit]', function () {
     if (!this.closest('.saved-batch') && document.querySelector('#shiny-modal, dialog[open]')) return;

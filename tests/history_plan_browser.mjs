@@ -34,6 +34,10 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     const actions=kind('feed').locator('[data-correct-id]:visible');
     assert.equal(await actions.count(),1);
     await tap('#details .history-plan-toggle');
+    assert.ok(await page.locator('#group_header').isHidden());
+    assert.ok(await page.locator('#group_tabs').isHidden());
+    assert.ok(await page.locator('#group_rail').isHidden());
+    assert.match(await panel.locator('.history-plan-heading').innerText(),/Group/);
     assert.ok(await matches.isHidden());
     assert.ok(await panel.locator('.history-create-schedule').isDisabled());
     assert.ok(await review.isHidden());
@@ -174,11 +178,15 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await click('pe-cancel');
     assert.equal(await count.innerText(),'4 selected · 3 hidden');
     await tap('#details .history-plan-close');
-    await tap('#details .history-clear');
+    assert.ok(await page.locator('#group_tabs').isVisible());
+    assert.ok(await panel.locator('.history-plan-toggle:focus').isVisible());
+    assert.ok(await search.isHidden());
+    assert.equal(await search.inputValue(),'');
     assert.equal(await heading('2026-03-09').innerText(),'2026-03-09 Mon');
     await tap('#details .history-plan-toggle');
     await page.setViewportSize({width:360,height:720});
     await kind('feed').locator('.history-select').press('Space');
+    await tap('#details .history-filter');
     await operation.selectOption('note');
     await search.fill('No match');
     assert.equal(await count.innerText(),'1 selected · 1 hidden');
@@ -322,25 +330,66 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     // An ended reference must not silently assign the active candidate.
     await page.setViewportSize({width:1360,height:840});
     const records=page.locator('#source_records');
+    const sourceKind=records.locator('.history-filters select');
+    const sourceTitle=page.locator('#shiny-modal .modal-title');
+    async function checkSourceTitle(label,topic) {
+      assert.equal(await sourceTitle.locator(':scope > span').innerText(),label);
+      assert.equal(await sourceTitle.locator(':scope > .help-open').getAttribute('data-help'),topic);
+    }
+    const compareNew=page.getByRole('checkbox',{name:'Compare New',exact:true});
     const newClock=page.getByRole('button',{name:'History · New',exact:true});
     await tap('#group_compare');
-    await page.getByRole('checkbox',{name:'Compare New',exact:true}).check();
+    await compareNew.check();
     await newClock.click();
     await records.locator('.history-plan-toggle').click();
+    await checkSourceTitle('Reuse in Plans','plan-from-history');
+    assert.equal(await records.locator('.group-views button:visible, .export-open:visible, .history-number:visible').count(),0);
     await pick(records.locator('[data-event-kind=freeze]'));
     await records.locator('.history-create-schedule').click();
     await settings.waitFor();
     assert.equal(await targets.first().inputValue(),'');
     await click('history_plan_cancel');
     await records.locator('.history-plan-close').click();
+    await checkSourceTitle('Group history','history');
+    assert.ok(await records.locator('.export-open').isVisible());
+    await records.locator('.history-filter').click();
+    await sourceKind.selectOption('note');
     await click('source_back');
     await records.waitFor({state:'detached'});
     await click('group_history');
     await click('previous_group');
     await page.locator('#details [data-history-id="'+reference+'"]').waitFor();
     await tap('#group_compare');
-    await tap('.cm-table tr:has-text("New") .cm-reuse');
+    // The calendar starts from the last clock filter. Cancel restores that filter.
+    const newCalendar=page.getByRole('button',{name:'Reuse in Plans · New',exact:true});
+    await newCalendar.click();
+    assert.equal(await sourceKind.inputValue(),'note');
+    // Closing without picks must not override the next History filter.
+    await tap('#shiny-modal .modal-footer [data-dismiss=modal]');
+    await records.waitFor({state:'detached'});
+    await compareNew.check();
+    await newClock.click();
+    await sourceKind.selectOption('freeze');
+    await records.locator('.history-plan-toggle').click();
+    assert.equal(await sourceKind.inputValue(),'freeze');
+    // A sort within the same dialog must keep even an unselected draft's filter.
+    await sourceKind.selectOption('note');
+    await records.locator('[data-history-order]').click();
+    await records.locator('.history-browser[data-order=desc]').waitFor();
+    assert.equal(await sourceKind.inputValue(),'note');
+    await records.locator('.history-plan-close').click();
+    assert.equal(await sourceKind.inputValue(),'freeze');
+    await sourceKind.selectOption('note');
+    await click('source_back');
+    await records.waitFor({state:'detached'});
+    await newCalendar.click();
+    await sourceKind.selectOption('freeze');
+    await records.locator('.history-plan-close').click();
+    assert.equal(await sourceKind.inputValue(),'note');
+    await records.locator('.history-plan-toggle').click();
+    await sourceKind.selectOption('freeze');
     await tap('#source_records [data-event-kind=freeze] .history-select');
+    await checkSourceTitle('Reuse in Plans','plan-from-history');
     const suggestion=page.locator('#source_records .history-plan-shortcut');
     assert.ok((await suggestion.locator('.history-plan-target strong').innerText()).includes(reference.slice(0,8)));
     await suggestion.locator('.history-copy summary').click();
@@ -355,11 +404,21 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await click('pe-cancel');
     await page.locator('#compare_page').waitFor();
 
-    // The clock always browses first. Explicit reuse restores the canceled draft's selection.
-    await page.getByRole('checkbox',{name:'Compare New',exact:true}).check();
+    // Change the browsing filter while a draft is pending. The calendar
+    // resumes the draft, and Cancel returns to the latest browsing filter.
+    await compareNew.check();
     await newClock.click();
-    await records.locator('.history-plan-toggle').click();
+    assert.equal(await sourceKind.inputValue(),'note');
+    await sourceKind.selectOption('');
+    await click('source_back');
+    await records.waitFor({state:'detached'});
+    await newCalendar.click();
+    assert.equal(await sourceKind.inputValue(),'freeze');
     assert.ok(await records.locator('[data-event-kind=freeze] .history-select').isChecked());
+    await records.locator('.history-plan-close').click();
+    assert.equal(await sourceKind.inputValue(),'');
+    await records.locator('.history-plan-toggle').click();
+    await pick(records.locator('[data-event-kind=freeze]'));
     assert.ok((await suggestion.locator('.history-plan-target strong').innerText()).includes(reference.slice(0,8)));
     // Reusing registration follows the corrected start, not the day of data entry.
     const registration=records.locator('.history-select[data-reuse-day="2026-03-08"]');
@@ -396,11 +455,38 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     // when visiting that parent and when returning to the candidate.
     await tap('.cm-table tr:has-text("Side") .cm-reuse');
     const source=page.locator('#source_records .history-browser');
-    await source.locator('h3').filter({hasText:'Side'}).waitFor();
-    await source.locator('[data-previous-id]').click();
-    await source.locator('[data-source-id]').click();
+    const side=source.locator('h3').filter({hasText:'Side'});
+    const sourceSearch=source.locator('.history-filters input');
+    async function openParent() {
+      await side.waitFor();
+      const origin=source.locator('[data-previous-id]');
+      if (await origin.getAttribute('aria-expanded')!=='true') await origin.click();
+      await source.locator('[data-source-id]').click();
+      await source.locator('h3').filter({hasText:'Group'}).waitFor();
+    }
+    // An empty parent draft from a previous dialog must not hide a later
+    // History match when Reuse starts on the child and follows the parent.
+    await openParent();
+    await source.locator('.history-filter').click();
+    await sourceSearch.fill('No match');
+    await tap('#shiny-modal .modal-footer [data-dismiss=modal]');
+    await records.waitFor({state:'detached'});
+    await page.getByRole('checkbox',{name:'Compare Side',exact:true}).check();
+    await page.getByRole('button',{name:'History · Side',exact:true}).click();
+    await openParent();
+    await source.locator('.history-filter').click();
+    await sourceKind.selectOption('passage');
+    await click('source_back');
+    await side.waitFor();
+    await source.locator('.history-plan-toggle').click();
+    await openParent();
+    assert.equal(await sourceKind.inputValue(),'passage');
+    assert.equal(await sourceSearch.inputValue(),'');
+    assert.ok(await source.locator('[data-event-kind=passage]').isVisible());
     for (const group of ['Group','Side']) {
       await source.locator('h3').filter({hasText:group}).waitFor();
+      const sourceId=await source.getAttribute('data-history-id');
+      assert.ok((await source.locator('.history-plan-identity').innerText()).includes(sourceId.slice(0,8)));
       await pick(source.locator('[data-event-kind=passage]'));
       await source.locator('.history-create-schedule').click();
       await defaults();
@@ -442,10 +528,18 @@ await runBrowser(process.argv[2], 'history-plan', async ({page, click, tap, scre
     await source.locator('.history-plan-toggle').click();
     assert.equal(await sourceCount.innerText(),'1 selected');
     assert.ok(await sourceNote('Single line').locator('.history-select').isChecked());
+    await source.locator('.history-filter').click();
+    await sourceKind.selectOption('note');
     await source.locator('.history-create-schedule').click();
     await page.locator('.pe-reuse .pr-line').waitFor();
     assert.deepEqual(await values('title'),['Single line']);
-    await click('pe-cancel');
+    // Saving closes the source modal. The clock must still open unfiltered.
+    await click('pe-save');
+    await page.locator('#plan_dialog').waitFor({state:'hidden'});
+    await referenceClock.click();
+    await source.locator('.history-plan-toggle').waitFor();
+    assert.equal(await sourceKind.inputValue(),'');
+    assert.ok(await sourceKind.isHidden());
     assert.deepEqual(errors,[]);
     console.log('PASS: schedule drafts from History, branches, editable assignments and mobile source History.');
   } catch(e) {

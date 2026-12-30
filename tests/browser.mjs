@@ -132,7 +132,7 @@ await runBrowser(url, mode, async controls => {
     process.stdout.write('READY\n');
     await until(text('External feed fixture'), 'MCP write to appear without refreshing');
     await click('back_to_cultures');
-    await click('masters'); await click('add_line'); await fill('line_name', 'Browser line'); await direct();
+    await click('reference_open'); await click('add_line'); await fill('line_name', 'Browser line'); await direct();
     await tap('#reference_tabs [data-value=vessels]');
     await click('add_vessel'); await fill('vessel_name', 'Browser dish'); await direct();
     await click('reference_close');
@@ -161,7 +161,7 @@ await runBrowser(url, mode, async controls => {
   if (mode === 'inventory') {
     await tap('#culture_view [data-view=list]');
     await page.locator('#current_table tbody tr').first().waitFor();
-    await click('masters');
+    await click('reference_open');
     await tap('[data-kind=edit_cell_line]');
     await fill('line_name','Renamed line');
     await fill('reason','Confirmed name');

@@ -13,7 +13,7 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
   await change('#search','G0');
   await openGroup('G02');
   await tap('.display-options summary');
-  await click('mobile_masters');
+  await tap('#reference_open');
   await count('1–20 of 22');
   assert.equal(await page.locator('#reference_close').innerText(),'History');
   assert.equal(await rows.count(),20);
@@ -71,14 +71,16 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
   await click('back_to_cultures');
   await overview.waitFor();
   assert.equal(await page.locator('#search').inputValue(),'G0');
-  assert.ok(await page.locator('#masters').isHidden());
+  assert.equal(await overview.getByText('Reference data',{exact:true}).count(),0);
   const title = await page.locator('#inventory_title h1').boundingBox();
   const register = await page.locator('#new_group').boundingBox();
   assert.ok(register.y < title.y+title.height && register.y+register.height > title.y);
   await tap('.display-options summary');
-  await click('mobile_masters');
+  await tap('#reference_open');
   await ref.waitFor();
-  assert.ok(await page.locator('#mobile_masters').isHidden());
+  await tap('.display-options summary');
+  await page.locator('#reference_open').waitFor({state:'hidden'});
+  await tap('.display-options summary');
   await tap('.mast .brand');
   await overview.waitFor();
   // Reference data is also accessible from Options while Backups covers the workspace.
@@ -88,7 +90,7 @@ await runBrowser(process.argv[2], 'reference', async ({page,click,tap,change,sav
     await click('backup_open');
     await page.locator('#backup_page').waitFor();
     await tap('.display-options summary');
-    await click('mobile_masters');
+    await tap('#reference_open');
     await ref.waitFor();
     assert.ok(await page.locator('#backup_page').isHidden());
     assert.equal(await page.locator('.workspace-nav [aria-current=page]').getAttribute('id'),'tab_cultures');

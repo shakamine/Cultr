@@ -9,6 +9,7 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   const id=await openGroup('G01');
   await page.setViewportSize({width:390,height:664});
   await tap('#details [data-schedule]');
+  assert.equal(await el('.pe-header h2').innerText(),'Schedule · G01');
   assert.equal(await el('.pe-preview').locator('*').count(),0);
   await tap('[data-quick-kind=feed]');
   await tap('.pq-date .pq-link:first-of-type');
@@ -43,8 +44,11 @@ await runBrowser(process.argv[2],'plan-entry',async ({page,tap,click,fill,openGr
   await click('inline_icons');
   await tap('.display-options > summary');
   await click('tab_plans');
+  assert.equal((await el('[data-plan-new]').innerText()).trim(),'Add items');
+  assert.equal(await el('[data-plan-grid]').innerText(),'Grid entry');
   const date='[data-plan-day="'+day+'"]';
   await tap(date+' .pv-day-head');
+  assert.ok((await el('.pe-header h2').innerText()).startsWith('Schedule · '+day));
   await tap('[data-quick-kind=observe]');
   await tap('[data-quick-group="'+id+'"]');
   await tap('.pq-details-button');

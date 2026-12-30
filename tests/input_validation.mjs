@@ -84,6 +84,23 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   await screenshot('observe-date');
   await page.setViewportSize({width:320,height:680});
   await screenshot('observe-date-small');
+  // The unset thumb is already at 50, so a tap may not change the native range.
+  const slider = modal.locator('#confluence_pct');
+  await modal.locator('label[for=confluence_pct]').tap();
+  assert.equal(await pct.inputValue(),'');
+  await slider.tap();
+  assert.equal(await pct.inputValue(),'50');
+  assert.ok(await page.locator('#save_record').isEnabled());
+  // The thumb is still at 50 after typing 52. Only a direct tap selects 50.
+  await pct.fill('52');
+  await modal.locator('label[for=confluence_pct]').tap();
+  assert.equal(await pct.inputValue(),'52');
+  await slider.tap();
+  assert.equal(await pct.inputValue(),'50');
+  assert.equal(await slider.getAttribute('data-chosen'),'50');
+  await modal.locator('.confluence-clear').tap();
+  assert.equal(await pct.inputValue(),'');
+  assert.ok(await page.locator('#save_record').isDisabled());
   await page.setViewportSize({width:1280,height:720});
   await date.fill('2026-12-08');
   await date.blur();
@@ -96,6 +113,19 @@ export async function exerciseInputValidation({page, click, tap, fill, save, scr
   assert.ok(await page.locator('#save_record').isDisabled());
   await pct.fill('101');
   await reject('save_record',pct);
+  // A range clamps to its endpoints before the number field is corrected.
+  const track = await slider.boundingBox();
+  await slider.click({position:{x:track.width-7,y:track.height/2}});
+  assert.equal(await pct.inputValue(),'100');
+  assert.equal(await slider.getAttribute('data-chosen'),'100');
+  await pct.fill('-1');
+  await slider.tap({position:{x:7,y:track.height/2}});
+  assert.equal(await pct.inputValue(),'0');
+  assert.equal(await slider.getAttribute('data-chosen'),'0');
+  // Click directly from the focused number field without dismissing it first.
+  await pct.fill('52.2');
+  await slider.click();
+  assert.equal(await pct.inputValue(),'50');
   await pct.fill('62.5');
   assert.notEqual(await background(),unsetBackground);
   await screenshot('observe-number');

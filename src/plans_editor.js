@@ -73,7 +73,7 @@
     const plan = sources[0] || data.items.find(i => i.plan_id === plan_id);
     const canAdd = !copying && !severalPlans;
     const title = copying ? 'Duplicate schedule' :
-      editing ? 'Edit schedule' : plan_id ? 'Add to plan' : 'New schedule';
+      editing ? 'Edit schedule' : plan_id ? 'Add to plan' : history ? 'Reuse in Plans' : 'Add items';
     const heading = el('h2','',title);
     const header = div('pe-header',heading);
     const form = el('form','pe-form');

@@ -5,6 +5,12 @@
 #group_header .detail { margin: 0 0 12px; }
 #group_rail { display: none; }
 #details { min-width: 0; }
+/* Limit the focused layout to the active main History, never a source dialog. */
+#group_page:has(#group_history[aria-current]):has(#group_records .history-planning) {
+  & :is(#group_nav,#group_rail,#group_header,#group_tabs) { display: none; }
+  & .group-layout { grid-template-columns: minmax(0,1fr); }
+  & #history_page { border-top: 1px solid var(--line); border-radius: 9px; }
+}
 .group-tabs {
   background: var(--surface); border: 1px solid var(--line); border-radius: 9px 9px 0 0;
   padding: 0 13px; gap: 4px 8px;

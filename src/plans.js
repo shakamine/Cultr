@@ -209,22 +209,18 @@ $(function () {
     if (event.target.closest('#source_records [data-lineage-id], #source_records [data-compare-id]'))
       window.cultrShowCultures();
   });
-  const reference=el('mobile_masters');
+  const reference=el('reference_open');
   const options=reference.closest('details');
   options.addEventListener('toggle',()=>{
-    if (options.open) reference.hidden=!!(el('masters').getClientRects().length || el('reference_page').getClientRects().length);
-  });
-  el('masters').addEventListener('click',()=>{
-    el('reference_close').textContent=window.cultrWorkspace().name;
+    if (options.open) reference.hidden=!!el('reference_page').getClientRects().length;
   });
   reference.addEventListener('click',()=>{
     options.open=false;
     const fromPlans=!panel.hidden;
     window.cultrShowCultures();
-    if (fromPlans) {
-      el('reference_close').textContent='Plans';
-      Shiny.setInputValue('reference_from_plans',true,{priority:'event'});
-    } else if (!el('reference_page').getClientRects().length) el('masters').click();
+    if (!fromPlans && el('reference_page').getClientRects().length) return;
+    el('reference_close').textContent=fromPlans?'Plans':window.cultrWorkspace().name;
+    Shiny.setInputValue('reference_open',{fromPlans},{priority:'event'});
   });
   el('plans_count').addEventListener('click',()=>switchPage(true,{today:true}));
   el('tab_cultures').addEventListener('click',()=>{

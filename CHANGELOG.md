@@ -4,6 +4,14 @@ Cultr uses **major.minor.patch**. A major version marks a fundamental workflow o
 
 **Options** and the MCP server report the same application version. Database, export and MCP protocol versions are separate.
 
+## 6.16.0-dev · Everyday workflows
+
+- Group menus separate scheduling from recording. Choose Schedule for quick entry, Add items for the full editor or Grid entry for several groups.
+- In List grouped by Plan, open the plan menu to duplicate or print. Add item and Edit stay beside the plan name.
+- Open Reference data from Options on both desktop and phone.
+- Reuse in Plans brings the source, selected records and projected dates together. Filtering a draft keeps your History filters intact, including when you start from Compare.
+- Tap the Confluence slider thumb to use its value, even when the reading is blank or entered by hand. Tapping the label leaves the reading unchanged.
+
 ## 6.15.0-dev · Frozen stock and planned Thaw
 
 - Frozen stock groups lots by cell line and clone. Compare contents per vial and remaining counts, then expand a label to see details.

@@ -843,7 +843,10 @@ $(function () {
     const box = el.closest('.confluence-field');
     const clear = box.querySelector('.confluence-clear');
     const number = box.querySelector('.confluence-number');
+    let tap;
     function choose(value,typing=false) {
+      // A number field can fire change on blur after the slider's pointerdown.
+      if (!typing) tap = null;
       if (value == null) delete el.dataset.chosen;
       else el.dataset.chosen = String(value);
       el.value = value ?? el.defaultValue;
@@ -858,9 +861,17 @@ $(function () {
       .on('input.cultr change.cultr', () => choose(number.value === '' ? null : number.valueAsNumber,true));
     $(el).on('quickvalue.cultr', (_,value) => choose(value))
       .on('input.cultr change.cultr', () => choose(el.value))
-      .on('click.cultr', event => {
-        // A click forwarded by the label only focuses the slider.
-        if (event.detail) choose(el.value);
+      // The thumb may already be at the rounded or clamped value. A direct
+      // tap accepts that step, including for a blank field, but not partial text.
+      .on('pointerdown.cultr', ({originalEvent:e}) => {
+        const needsInput = !number.validity.badInput && number.valueAsNumber !== el.valueAsNumber;
+        tap = e.isPrimary && e.button === 0 && !el.disabled && needsInput ? e : null;
+      }).on('pointermove.cultr pointercancel.cultr', ({originalEvent:e}) => {
+        if (tap && (e.type === 'pointercancel' || Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY) > 8))
+          tap = null;
+      }).on('pointerup.cultr', ({originalEvent:e}) => {
+        if (tap && tap.pointerId === e.pointerId) el.dispatchEvent(new Event('input',{bubbles:true}));
+        tap = null;
       }).on('keydown.cultr', event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

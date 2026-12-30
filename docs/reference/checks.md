@@ -70,6 +70,8 @@ For [links between plans and records](roadmap.md#m43--connect-plans-with-actual-
 
 Run `grid` and `inventory-lineage` to check both layouts, stored preferences, origin searches, pooled groups and the order used for quick entry.
 
+For [everyday workflows](m45-workflows.md), run `grid plan-entry plan-grid reference plan-batch plan-print history history-plan recovery input-validation`. Check a plan with hidden items and one with no pending items. In Reuse in Plans, compare the source and target IDs when labels match, then check the selection, filters and focus after canceling and reopening.
+
 For Frozen stock, run `python3 tests/m12_acceptance.py frozen-stock freeze-passage thaw-counts stock-plans plan-entry`. Check full group totals across pages, pooled History links, exhausted lots and both Thaw entry points. Compare a listed lot with external vials. Check the remaining count, the linked item and the new group after saving.
 
 Run `lineage` and `ended` to check ancestor highlighting, sibling branches, Thaw boundaries and monthly navigation from Ended cultures.

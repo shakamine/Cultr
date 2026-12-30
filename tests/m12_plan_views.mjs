@@ -367,6 +367,7 @@ await runBrowser(process.argv[2],'plan-views',async ({page,tap,click,press,scree
   await render([...schedules,item('new'),item('hidden',{group_id:'d'})],groups);
   assert.deepEqual(await printed(),['timed','new']);
   await click('pp-close');
+  await tap('.pv-list-head .pv-more summary');
   await tap('[data-plan-print=plan]');
   assert.deepEqual(await printed(),['early','timed','new','later']);
   await click('pp-close');

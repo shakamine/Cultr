@@ -7,8 +7,9 @@ $(function () {
   const recordText = row => normalize(Array.from(row.querySelectorAll('.history-event > summary, .history-body'),
     el => el.textContent).join(' '));
   function mount(panel) {
-    const plan = window.cultrHistoryPlan(panel, update);
     const key = panel.dataset.historyKey;
+    const browsing = filters.get(key) || {};
+    filters.set(key,browsing);
     const filter = panel.querySelector('.history-filter');
     const drawer = panel.querySelector('.history-filters');
     const operation = drawer.querySelector('select');
@@ -25,12 +26,15 @@ $(function () {
     });
     size.observe(list);
     size.observe(list.querySelector('.history-entries'));
-    const state = filters.get(key);
-    if (state) {
-      if (Array.from(operation.options).some(o => o.value === state.kind)) operation.value = state.kind;
-      search.value = state.text;
-      drawer.hidden = !state.open;
-      if (showVoided) showVoided.checked = state.voided;
+    const plan = window.cultrHistoryPlan(panel, update, {filters:browsing, restore});
+    function restore() {
+      const {kind,text,open,voided,order,scrollTop} = plan.filters;
+      operation.value = Array.from(operation.options).some(o => o.value === kind) ? kind : '';
+      search.value = text ?? '';
+      drawer.hidden = !open;
+      if (showVoided) showVoided.checked = !!voided;
+      update();
+      list.scrollTop = order === panel.dataset.order ? scrollTop : 0;
     }
     function update() {
       const selectedOnly = plan.reviewedIds();
@@ -38,7 +42,7 @@ $(function () {
       const text = normalize(search.value);
       const kind = operation.value;
       const voided = !!showVoided?.checked;
-      filters.set(key, {text: search.value, kind, open: !drawer.hidden, voided,
+      Object.assign(plan.filters, {text: search.value, kind, open: !drawer.hidden, voided,
         order: panel.dataset.order, scrollTop: list.scrollTop});
       filter.setAttribute('aria-expanded', String(!drawer.hidden));
       filter.classList.toggle('active', !!(text || kind));
@@ -58,9 +62,8 @@ $(function () {
       panel.querySelector('.history-empty').hidden = count !== 0;
       plan.updateCount(!!(text || kind));
     }
-    update();
-    if (state?.order === panel.dataset.order) list.scrollTop = state.scrollTop;
-    list.addEventListener('scroll', () => { filters.get(key).scrollTop = list.scrollTop; });
+    restore();
+    list.addEventListener('scroll', () => { plan.filters.scrollTop = list.scrollTop; });
     filter.addEventListener('click', () => {
       drawer.hidden = !drawer.hidden;
       update();

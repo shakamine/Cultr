@@ -28,6 +28,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     await more.click();
     await menu.waitFor();
     assert.equal(await menu.locator('strong').textContent(),label);
+    assert.ok(await menu.locator('.card-menu-head [data-schedule]').isVisible());
     assert.equal(await menu.getByRole('button',{name:'End treatment'}).isVisible(),ongoing);
     assert.ok(await menu.evaluate(el=>{
       const r=el.getBoundingClientRect();
@@ -43,7 +44,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
     await page.mouse.click(3,3);
     assert.ok(await menu.isHidden());
     await more.click();
-    await menu.getByRole('button',{name:'New plan',exact:true}).click();
+    await menu.getByRole('button',{name:'Schedule',exact:true}).click();
     const editor = page.locator('#plan_dialog[open]');
     assert.equal(await editor.locator('.pe-row [name=group]').inputValue(),await more.getAttribute('data-group-id'));
     assert.ok(await menu.isHidden());
@@ -207,6 +208,8 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   assert.equal(await evaluate(el('.more-actions')+'.open'),false);
   assert.equal(await evaluate('document.activeElement === '+el('.more-actions > summary')),true);
   await click('action_split_group');
+  // Keep the split between the December 3 and December 28 fixture records.
+  await set('#performed_day input','2026-12-04');
   await click('add_output');
   await fill('dest_1_label','G02');
   await click('add_output');
@@ -360,7 +363,7 @@ export async function exerciseGrid({page, click, fill, set, change, until, evalu
   await saveDirect();
   const datedItem = `Array.from(document.querySelectorAll('#details .history-item'))
     .find(row => row.querySelector('.history-headline').textContent.trim()==='Date fixture · Started')`;
-  const recordedTime = datedItem + `?.querySelector('.history-time').textContent`;
+  const recordedTime = datedItem + `?.querySelector('.history-time').textContent.trim().replace(/\\s+/g,' ')`;
   await until(recordedTime + '==="2026-12-28"','date-only treatment history');
   const latest = el(cards + '.chosen [data-condition=treat] time');
   await back();

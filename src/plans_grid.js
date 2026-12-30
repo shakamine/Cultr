@@ -205,7 +205,7 @@ window.cultrPlanGrid = ({editor,heading,actions,workspace,el,div,button,api,copy
       current.block.setAttribute('data-grid-group',target);
     }
     editor.classList.toggle('pg-review',review && !current);
-    heading.textContent=current?label(current.kind.value):review?'Review schedule':'Schedule in grid';
+    heading.textContent=current?label(current.kind.value):review?'Review schedule':'Grid entry';
     done.hidden=!current;
     remove.hidden=!current || !previous?.some(i=>i.source===current.source);
     save.hidden=undo.hidden=toggle.hidden=!!current;

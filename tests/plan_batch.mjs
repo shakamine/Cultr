@@ -26,6 +26,15 @@ await runBrowser(process.argv[2],'plan-batch',async ({page,tap,click,screenshot}
   await click('tab_plans');
   await tap('[data-plan-view=list]');
   await tap('[data-plan-grouping=plan]');
+  const trigger=first.locator('.pv-more summary');
+  for (const name of [/^Print plan$/, /^Duplicate/]) {
+    await trigger.press('Enter');
+    await first.getByRole('button',{name}).press('Enter');
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await closed();
+    assert.ok(await trigger.evaluate(el=>el===document.activeElement && !el.parentElement.open));
+  }
   await tap('[data-plan-filters]');
   await tap('[data-plan-filter^="group:"]');
   await first.locator('summary').click();
@@ -66,6 +75,10 @@ await runBrowser(process.argv[2],'plan-batch',async ({page,tap,click,screenshot}
   await within(el('#plans_view'),'Clear filters');
   await tap('[data-plan-filters]');
   await select();
+  await first.locator('summary').click();
+  assert.equal(await first.getByRole('button',{name:'Cancel plan'}).count(),0);
+  assert.ok(await first.getByRole('button',{name:'Print plan'}).isVisible());
+  await first.locator('summary').press('Escape');
   await pick('Observation');
   await pick('Other');
   await menu();
@@ -90,6 +103,9 @@ await runBrowser(process.argv[2],'plan-batch',async ({page,tap,click,screenshot}
   await count('pending',1);
   await count('completed',1);
   // A plan with only completed or canceled items is still reachable explicitly.
+  await first.locator('summary').click();
+  assert.deepEqual(await first.locator('.plan-item-menu button').allInnerTexts(),['Duplicate visible','Print plan']);
+  await first.locator('summary').press('Escape');
   await tap('[data-plan-new]');
   await el('#pe-append').waitFor();
   assert.deepEqual(await el('#pe-append option').allTextContents(),['New plan','Second week']);

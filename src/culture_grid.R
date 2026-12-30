@@ -48,8 +48,8 @@ card_menu_actions <- c("note","split_group","treat","end_treatment","freeze",
 
 card_menu <- function() {
   div(id="card_menu",class="culture-actions card-menu",role="group",hidden=NA,
-    `aria-labelledby`="card_menu_label",tags$strong(id="card_menu_label"),
-    plan_group_button(),
+    `aria-labelledby`="card_menu_label",
+    div(class="card-menu-head",tags$strong(id="card_menu_label"),plan_group_button()),
     lapply(card_menu_actions,function(kind)
       tags$button(type="button",class="btn btn-default",`data-action`=kind,
                   culture_icon(kind),title_for[[kind]])))

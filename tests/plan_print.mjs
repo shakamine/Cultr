@@ -171,7 +171,9 @@ export async function exercisePlanPrint({page,click,fill,tap,press,set,screensho
 
   // Invoking Print on a plan with a duplicate name still targets one plan only.
   await tap('[data-plan-grouping=plan]');
-  await tap('.pv-block:has([data-plan-item="'+morning+'"]) [data-plan-print=plan]');
+  const block='.pv-block:has([data-plan-item="'+morning+'"])';
+  await tap(block+' .pv-more summary');
+  await tap(block+' [data-plan-print=plan]');
   await ids([morning,passage,any,next]);
   assert.equal(await value('#pp-scope'),'plan');
   assert.ok(await value('#pp-plan'));

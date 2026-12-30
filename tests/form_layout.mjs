@@ -458,7 +458,7 @@ export async function exerciseForms({page, click, fill, until, evaluate, save, t
   await checkFit('phone-registration','#save_record');
   await tap('.modal-footer [data-dismiss="modal"]');
   await tap('.display-options summary');
-  await click('mobile_masters');
+  await click('reference_open');
   await tap('#reference_tabs [data-value=vessels]');
   await click('add_vessel');
   await fill('unit', 'plate');

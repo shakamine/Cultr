@@ -16,9 +16,10 @@ export async function exercisePlanLinks({page,click,fill,tap,press,change,screen
 
   async function schedule(kind) {
     await empty();
-    const schedule = page.locator('#details').getByRole('button',{name:'New plan',exact:true});
+    const schedule = page.locator('#details').getByRole('button',{name:'Schedule',exact:true});
     await schedule.click();
     await page.click('#pe-advanced');
+    assert.equal(await page.locator('.pe-header h2').innerText(),'Add items');
     assert.equal(await page.locator('.pe-row [name=group]').inputValue(),await schedule.getAttribute('data-schedule'));
     await change('.pe-row [name=kind]',kind);
     await click('pe-save');

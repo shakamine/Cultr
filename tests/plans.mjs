@@ -185,6 +185,7 @@ export async function exercisePlans(controls) {
   await list('plan');
   assert.equal(await card.count(),0);
   assert.match(await page.locator('#plans_view').innerText(),/1 of 3 completed/);
+  await tap('.pv-list-head:has-text("1 of 3 completed") .pv-more summary');
   await press('.pv-list-head','Duplicate visible');
   assert.equal(await page.locator('.pe-row').count(),2);
   await click('pe-cancel');
